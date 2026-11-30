@@ -6,6 +6,13 @@
   animation-fill-mode: backwards;
 }
 
+#mio-home .home-hero {
+  display: block;
+}
+#mio-home .home-hero::before {
+  content: none;
+}
+
 /* The rail, content and fixed bars share one width, including when labels are hidden. */
 html[data-nav-collapsed='true'] {
   --nav-width: 66px;

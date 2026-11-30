@@ -9,80 +9,6 @@ import { useUI } from '../../app/ui-store';
 import { CheckItem, manualHref, useQuickStart } from '../../components/HelpDrawer';
 import { quickStartDismissed, setQuickStartDismissed } from '../../app/onboarding';
 
-/** A comic page illustration for the home screen. */
-function HomeArt() {
-  return (
-    <div className="home-art" aria-hidden>
-      <svg viewBox="0 0 420 320" fill="none">
-        <defs>
-          <linearGradient
-            id="home-paper"
-            x1="100"
-            y1="20"
-            x2="320"
-            y2="300"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop stopColor="var(--home-paper)" />
-            <stop offset="1" stopColor="var(--home-paper-shade)" />
-          </linearGradient>
-        </defs>
-        <ellipse cx="220" cy="280" rx="150" ry="18" fill="currentColor" opacity=".07" />
-        <path d="M39 243 348 69M63 57 375 254" stroke="currentColor" strokeOpacity=".14" />
-        <rect
-          x="105"
-          y="35"
-          width="224"
-          height="242"
-          rx="9"
-          transform="rotate(10 105 35)"
-          fill="var(--home-sage)"
-          stroke="currentColor"
-          strokeOpacity=".2"
-        />
-        <rect
-          x="80"
-          y="36"
-          width="230"
-          height="248"
-          rx="9"
-          transform="rotate(-7 80 36)"
-          fill="url(#home-paper)"
-          stroke="currentColor"
-          strokeOpacity=".24"
-        />
-        <g transform="rotate(-7 80 36)">
-          <path d="M101 59H289M101 262H289" stroke="#405642" strokeOpacity=".3" />
-          <rect x="101" y="76" width="188" height="103" rx="4" fill="#4c6856" />
-          <circle cx="247" cy="104" r="13" fill="#d0d6ad" />
-          <path d="m101 153 49-43 52 45 37-24 50 36v12H101Z" fill="#84997a" />
-          <path d="m101 167 50-22 44 25 51-25 43 17v17H101Z" fill="#304c40" />
-          <rect x="101" y="190" width="88" height="55" rx="4" fill="#a7b697" />
-          <circle cx="145" cy="209" r="9" fill="#40584a" />
-          <path d="M123 245c2-13 10-19 22-19s20 6 22 19Z" fill="#40584a" />
-          <rect x="201" y="190" width="88" height="55" rx="4" fill="#c3b993" />
-          <path
-            d="M215 197h60a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6h-41l-12 9v-9h-7a6 6 0 0 1-6-6v-20a6 6 0 0 1 6-6Z"
-            fill="#f4f2e1"
-            stroke="#776f50"
-            strokeOpacity=".55"
-          />
-          <path
-            d="M220 209h48m-48 9h32"
-            stroke="#776f50"
-            strokeOpacity=".7"
-            strokeLinecap="round"
-            strokeWidth="2"
-          />
-        </g>
-        <path d="m353 38 5 13 13 5-13 5-5 13-5-13-13-5 13-5Z" fill="var(--home-sage)" />
-        <circle cx="47" cy="203" r="7" stroke="var(--home-sage)" strokeWidth="3" />
-        <circle cx="365" cy="224" r="3" fill="currentColor" opacity=".45" />
-      </svg>
-    </div>
-  );
-}
-
 const PATHS: { id: 'comfy' | 'novelai' | 'openai'; icon: IconName; to: string }[] = [
   { id: 'comfy', icon: 'nodes', to: '/engine?tab=instances' },
   { id: 'novelai', icon: 'image', to: '/engine?tab=channels&kind=novelai' },
@@ -196,7 +122,6 @@ export default function HomePage() {
             </button>
           </div>
         </div>
-        <HomeArt />
       </header>
       <section className="home-section home-get-started" aria-label={t('legacy.home.guide')}>
         <FirstRun />
