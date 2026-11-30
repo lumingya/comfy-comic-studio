@@ -3,8 +3,10 @@ import type { ThemeInfo } from '../api/open';
 import {
   applyTheme,
   effectiveThemeBackground,
+  hasThemeMode,
   migrateChoice,
   resolveTheme,
+  resolveThemePalette,
   shouldPauseThemeVideo,
   SYSTEM,
   toggled,
@@ -102,6 +104,26 @@ describe('theme', () => {
     expect(toggled('dark', recent)).toBe('ext-cream');
     expect(toggled('light', recent)).toBe('ext-midnight');
     expect(toggled('light', { light: 'ext-cream' })).toBe('ink');
+  });
+
+  it('resolves a second palette without changing the theme identity', () => {
+    const dual = {
+      ...themes[0],
+      id: 'dual',
+      variants: { light: { tokens: { bg: '#fffdf8', text: '#29332a' } } },
+    };
+    expect(resolveThemePalette(dual, 'light')).toMatchObject({ bg: '#fffdf8', text: '#29332a' });
+    expect(resolveTheme('dual', [dual], true, { dual: 'light' })).toMatchObject({
+      id: 'dual',
+      mode: 'light',
+    });
+    expect(resolveThemePalette(dual, 'dark').bg).toBe('#101312');
+  });
+
+  it('keeps a single-mode theme on its declared mode', () => {
+    const single = theme('night-only', 'dark', '#101010');
+    expect(resolveTheme('night-only', [single], false).mode).toBe('dark');
+    expect(hasThemeMode(single, 'light')).toBe(false);
   });
 
   it('preserves a complete media descriptor, with a package fallback for missing private media', () => {

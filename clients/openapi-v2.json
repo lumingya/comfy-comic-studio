@@ -6285,7 +6285,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "maxProperties": 28,
+      "maxProperties": 32,
       "title": "Tokens",
       "type": "object"
      }
@@ -13510,6 +13510,13 @@
       },
       "title": "Tokens",
       "type": "object"
+     },
+     "variants": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/ThemePalette"
+      },
+      "title": "Variants",
+      "type": "object"
      }
     },
     "required": [
@@ -13517,6 +13524,7 @@
      "name",
      "mode",
      "tokens",
+     "variants",
      "background",
      "style_file",
      "script_file",
@@ -13607,6 +13615,24 @@
      "default"
     ],
     "title": "ThemeFileUploadSetting",
+    "type": "object"
+   },
+   "ThemePalette": {
+    "additionalProperties": false,
+    "description": "A complete or partial palette for one appearance mode.\n\nPalette values are resolved against the matching built-in base when exposed to the UI. Keeping\nthe source values here makes imported themes portable while allowing new semantic tokens to be\nadded without rewriting every package.",
+    "properties": {
+     "tokens": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Tokens",
+      "type": "object"
+     }
+    },
+    "required": [
+     "tokens"
+    ],
+    "title": "ThemePalette",
     "type": "object"
    },
    "ThemeSelectOption": {

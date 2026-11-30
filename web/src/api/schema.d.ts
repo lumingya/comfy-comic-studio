@@ -7964,6 +7964,10 @@ export interface components {
             tokens: {
                 [key: string]: string;
             };
+            /** Variants */
+            variants: {
+                [key: string]: components["schemas"]["ThemePalette"];
+            };
             background: components["schemas"]["ThemeBackground"] | null;
             /** Style File */
             style_file: "theme.css" | null;
@@ -8011,6 +8015,20 @@ export interface components {
             type: "file_upload";
             /** Default */
             default: null;
+        };
+        /**
+         * ThemePalette
+         * @description A complete or partial palette for one appearance mode.
+         *
+         *     Palette values are resolved against the matching built-in base when exposed to the UI. Keeping
+         *     the source values here makes imported themes portable while allowing new semantic tokens to be
+         *     added without rewriting every package.
+         */
+        ThemePalette: {
+            /** Tokens */
+            tokens: {
+                [key: string]: string;
+            };
         };
         /** ThemeSelectOption */
         ThemeSelectOption: {

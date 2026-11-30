@@ -166,6 +166,16 @@ it('records the execution timeout and releases the frame, ports and colors on cl
   expect(codes()).toHaveLength(3);
 });
 
+it('keeps script-controlled wallpaper surfaces on the shared opacity scale', async () => {
+  const view = await ready();
+  message(view.port, { type: 'set-color', name: 'wallpaper-navigation', value: '#123456' });
+  expect(document.documentElement.style.getPropertyValue('--wallpaper-navigation')).toBe(
+    'color-mix(in srgb, #123456 68%, transparent)',
+  );
+  view.unmount();
+  expect(document.documentElement.style.getPropertyValue('--wallpaper-navigation')).toBe('');
+});
+
 it.each(['error', 'rate'] as const)(
   'reports a runtime %s and ignores messages after its lifecycle ends',
   async (reason) => {

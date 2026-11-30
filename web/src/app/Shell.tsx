@@ -181,9 +181,14 @@ function Topbar() {
       <button
         type="button"
         className="ibtn"
-        title={t('legacy.theme')}
+        title={
+          theme.hasAlternatePalette
+            ? t('legacy.theme')
+            : t('settings.themes.mode.single', { mode: t(`settings.themes.mode.${theme.mode}`) })
+        }
         aria-label={t('legacy.theme')}
-        onClick={theme.toggle}
+        aria-disabled={!theme.canToggle}
+        onClick={theme.canToggle ? theme.toggle : undefined}
       >
         <Icon name={theme.mode === 'dark' ? 'sun' : 'moon'} />
       </button>

@@ -830,7 +830,7 @@ const zh = {
       system: '跟随系统',
       systemHint: '浅色用「纸」，深色用「墨」',
       missing: '所选主题暂不可用，当前跟随系统。',
-      mode: { dark: '深色', light: '浅色' },
+      mode: { dark: '深色', light: '浅色', dual: '浅色 / 深色', single: '仅{{mode}}' },
     },
     ext: {
       hint: '扩展以 zip 安装，启用时信任当前内容的摘要；文件变动后需要重新确认。',

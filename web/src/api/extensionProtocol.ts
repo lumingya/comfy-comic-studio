@@ -104,6 +104,10 @@ export const BRIDGE = {
     'control-focus',
     'surface-panel',
     'surface-raised',
+    'wallpaper-navigation',
+    'wallpaper-toolbar',
+    'wallpaper-editor',
+    'wallpaper-overlay',
   ],
 } as const;
 

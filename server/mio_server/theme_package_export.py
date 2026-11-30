@@ -24,6 +24,15 @@ from .theme_package_validation import (
 )
 from .themes import Theme, resolved
 
+
+def _portable_theme_document(theme: Theme) -> dict:
+    """Return a package document with every declared palette fully resolved."""
+    document = theme.model_dump(mode="json", exclude={"created_at"})
+    document["tokens"] = resolved(theme)
+    document["variants"] = {mode: {"tokens": resolved(theme, mode)} for mode in theme.variants}
+    return document
+
+
 _CARD_ID_MARKER = "self"
 
 
@@ -130,8 +139,7 @@ def _resource_identity(name: str, data: bytes, theme_id: str) -> bytes:
 def package_theme(theme: Theme, resources: dict[str, bytes] | None = None) -> tuple[str, bytes]:
     """Package validated theme data and referenced assets without executing its script."""
     resources = resources or {}
-    document = theme.model_dump(mode="json", exclude={"created_at"})
-    document["tokens"] = resolved(theme)
+    document = _portable_theme_document(theme)
     document.pop("id", None)
     canonical = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     resource_ids = {
@@ -189,8 +197,7 @@ def package_theme(theme: Theme, resources: dict[str, bytes] | None = None) -> tu
 
 def package_theme_to_file(theme: Theme, resources: dict[str, Path], destination: Path) -> str:
     """Write a validated theme ZIP while streaming resource files from disk."""
-    document = theme.model_dump(mode="json", exclude={"created_at"})
-    document["tokens"] = resolved(theme)
+    document = _portable_theme_document(theme)
     document.pop("id", None)
     canonical = json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     sizes: dict[str, int] = {}

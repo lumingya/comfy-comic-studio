@@ -25,6 +25,12 @@ vi.mock('../api/open', () => ({
       },
       { id: 'paper', mode: 'light', tokens: { bg: '#f3f5f0' } },
       { id: 'custom', mode: 'dark', tokens: { 'radius-control': '12px' } },
+      {
+        id: 'dual-wallpaper',
+        mode: 'dark',
+        tokens: { bg: '#10131a' },
+        variants: { light: { tokens: { bg: '#fffdf8' } } },
+      },
     ],
   }),
   useThemePreferences: () => ({
@@ -127,7 +133,7 @@ describe('theme ownership', () => {
     expect([...listeners.values()].flatMap((group) => [...group])).toHaveLength(0);
   });
 
-  it('clears custom control overrides when switching to an ordinary theme', () => {
+  it('keeps a single-mode theme selected when the other palette is unavailable', () => {
     useUI.setState({ theme: 'custom' });
     render(
       <ThemeProvider>
@@ -136,8 +142,36 @@ describe('theme ownership', () => {
     );
     expect(document.documentElement.style.getPropertyValue('--radius-control')).toBe('12px');
     fireEvent.click(screen.getByRole('button', { name: 'toolbar: dark' }));
-    expect(document.documentElement.style.getPropertyValue('--radius-control')).toBe('');
-    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#f3f5f0');
+    expect(useUI.getState().theme).toBe('custom');
+    expect(document.documentElement.style.getPropertyValue('--radius-control')).toBe('12px');
+  });
+
+  it('keeps the fallback theme toggle available after a selected theme is removed', () => {
+    useUI.setState({ theme: 'removed-theme' });
+    render(
+      <ThemeProvider>
+        <Toggle name="toolbar" />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'toolbar: dark' }));
+    expect(useUI.getState().theme).toBe('paper');
+  });
+
+  it('switches a dual-palette wallpaper in place and keeps its media selection', () => {
+    wallpaperState.selected = true;
+    useUI.setState({ theme: 'dual-wallpaper' });
+    render(
+      <ThemeProvider>
+        <Toggle name="toolbar" />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'toolbar: dark' }));
+    expect(useUI.getState().theme).toBe('dual-wallpaper');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.querySelector('.theme-backdrop img')).toHaveAttribute(
+      'src',
+      '/api/themes/ink/wallpapers/wallpaper_1/file',
+    );
   });
 
   it('provides a keyboard recovery shortcut for a custom stylesheet that hides the UI', () => {

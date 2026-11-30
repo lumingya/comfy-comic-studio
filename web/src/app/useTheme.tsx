@@ -4,21 +4,31 @@ import {
   applyTheme,
   effectiveThemeBackground,
   resolveTheme,
+  resolveThemePalette,
   shouldPauseThemeVideo,
   systemPrefersDark,
   toggled,
+  hasThemeMode,
+  SYSTEM,
+  type ThemeMode,
 } from './theme';
 import { useUI } from './ui-store';
 import { ThemeBackdrop } from './themeBackdrop';
 import { themeScriptKey, useThemeScript } from './themeScript';
 import { ThemeStylesheet } from './themeStylesheet';
 
-const ThemeMode = createContext<'dark' | 'light' | null>(null);
+type ThemeContextValue = {
+  id: string;
+  mode: ThemeMode;
+  theme?: import('../api/open').ThemeInfo;
+};
+const ThemeMode = createContext<ThemeContextValue | null>(null);
 
 /** The shell owns theme resolution, the system subscription and writes to <html>. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const choice = useUI((s) => s.theme);
   const setTheme = useUI((s) => s.setTheme);
+  const themeVariants = useUI((s) => s.themeVariants);
   const themeOpacity = useUI((s) => s.themeOpacity);
   const paused = useUI((s) => s.themeBackgroundPaused);
   const pauseWhenUnfocused = useUI((s) => s.pauseWallpaperWhenUnfocused);
@@ -52,7 +62,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => query.removeEventListener?.('change', onChange);
   }, []);
 
-  const resolved = resolveTheme(choice, themes.data ?? [], prefersDark);
+  const resolved = resolveTheme(choice, themes.data ?? [], prefersDark, themeVariants);
   const activeThemeId = resolved.theme?.id ?? null;
   const preferences = useThemePreferences(activeThemeId);
   const wallpapers = useThemeWallpapers(activeThemeId);
@@ -77,8 +87,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       resolved.theme,
       backgroundEnabled,
       dynamicBackground,
+      resolveThemePalette(resolved.theme, resolved.mode),
     );
-  }, [resolved.mode, resolved.theme, backgroundEnabled, dynamicBackground]);
+  }, [resolved.mode, resolved.theme, backgroundEnabled, dynamicBackground, themeVariants]);
   useEffect(() => {
     const resetTheme = (event: KeyboardEvent) => {
       if (
@@ -100,7 +111,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       enabledThemeScripts.includes(themeScriptKey(resolved.theme) ?? ''),
   );
   return (
-    <ThemeMode.Provider value={resolved.mode}>
+    <ThemeMode.Provider value={{ id: resolved.id, mode: resolved.mode, theme: resolved.theme }}>
       <ThemeStylesheet theme={resolved.theme} />
       <ThemeBackdrop
         background={background}
@@ -123,12 +134,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 /** Flip between the last dark and light themes (top bar button, command palette). */
 export function useThemeToggle() {
-  const mode = useContext(ThemeMode);
+  const current = useContext(ThemeMode);
   const setTheme = useUI((s) => s.setTheme);
+  const choice = useUI((s) => s.theme);
   const recentThemes = useUI((s) => s.recentThemes);
-  if (mode === null) throw new Error('useThemeToggle requires ThemeProvider');
+  if (current === null) throw new Error('useThemeToggle requires ThemeProvider');
+  const target: ThemeMode = current.mode === 'dark' ? 'light' : 'dark';
+  const followsFallback = choice === SYSTEM || choice !== current.id;
+  const hasAlternatePalette = followsFallback || hasThemeMode(current.theme, target);
   return {
-    mode,
-    toggle: () => setTheme(toggled(mode, recentThemes), mode === 'dark' ? 'light' : 'dark'),
+    mode: current.mode,
+    theme: current.theme,
+    canToggle: hasAlternatePalette,
+    hasAlternatePalette,
+    toggle: () => {
+      if (followsFallback) {
+        setTheme(toggled(current.mode, recentThemes), target);
+      } else if (hasAlternatePalette) {
+        setTheme(current.id, target);
+      }
+    },
   };
 }

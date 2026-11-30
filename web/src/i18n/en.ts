@@ -876,7 +876,7 @@ const en: Widen<Dict> = {
       system: 'Follow system',
       systemHint: 'Paper when light, Ink when dark',
       missing: 'The selected theme is unavailable; following the system.',
-      mode: { dark: 'Dark', light: 'Light' },
+      mode: { dark: 'Dark', light: 'Light', dual: 'Light / dark', single: '{{mode}} only' },
     },
     ext: {
       hint: 'Extensions install from a zip. Enabling trusts the current content digest; any file change needs a new confirmation.',

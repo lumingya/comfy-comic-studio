@@ -92,7 +92,11 @@ export function CommandPalette() {
       },
       {
         id: 'theme',
-        label: theme.mode === 'dark' ? t('legacy.palette.toLight') : t('legacy.palette.toDark'),
+        label: theme.hasAlternatePalette
+          ? theme.mode === 'dark'
+            ? t('legacy.palette.toLight')
+            : t('legacy.palette.toDark')
+          : t('settings.themes.mode.single', { mode: t(`settings.themes.mode.${theme.mode}`) }),
         kind: 'pref',
         icon: 'sun',
         run: theme.toggle,

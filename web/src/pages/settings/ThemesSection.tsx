@@ -13,7 +13,7 @@ import {
   useThemeWallpapers,
   type ThemeInfo,
 } from '../../api/open';
-import { effectiveThemeBackground, SYSTEM } from '../../app/theme';
+import { effectiveThemeBackground, hasThemeMode, SYSTEM } from '../../app/theme';
 import { themeScriptKey } from '../../app/themeScript';
 import { useUI } from '../../app/ui-store';
 import { ContextMenu, useContextMenu } from '../../components/ContextMenu';
@@ -90,7 +90,9 @@ function ThemeCard(props: {
             {props.active ? <Check size={14} className="accent-text" /> : null}
           </div>
           <span className="small muted">
-            {t(`settings.themes.mode.${theme.mode}`)}
+            {hasThemeMode(theme, 'light') && hasThemeMode(theme, 'dark')
+              ? t('settings.themes.mode.dual')
+              : t('settings.themes.mode.single', { mode: t(`settings.themes.mode.${theme.mode}`) })}
             {theme.author ? ` · ${theme.author}` : ''}
             {theme.source !== 'builtin'
               ? ` · ${t(

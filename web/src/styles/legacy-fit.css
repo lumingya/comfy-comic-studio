@@ -39,7 +39,7 @@ html[data-nav-collapsed='true'] .workspace-profile-button {
   }
 
   :root[data-theme-dynamic-background='true'] #sidebar {
-    background: var(--wallpaper-surface);
+    background: var(--wallpaper-navigation);
   }
 }
 
@@ -150,7 +150,7 @@ a.workspace-profile-button {
 /* Top bar: the service chip is a button (legacy styles it as such); queue badge. */
 /* Scrolled page text must not show through the fixed bars' wallpaper surface. */
 :root[data-theme-dynamic-background='true'] :is(.topbar, .statusbar) {
-  background: var(--wallpaper-surface);
+  background: var(--wallpaper-navigation);
 }
 
 .image-service-chip.tone-good .dot {

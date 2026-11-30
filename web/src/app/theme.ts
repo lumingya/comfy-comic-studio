@@ -5,6 +5,7 @@ export type ThemeChoice = string;
 
 export const SYSTEM = 'system';
 const FALLBACK = { dark: 'ink', light: 'paper' } as const;
+export type ThemeMode = 'dark' | 'light';
 
 /** Old builds stored 'dark' / 'light'; map them onto the built-in ink / paper themes. */
 export function migrateChoice(value: unknown): ThemeChoice {
@@ -23,12 +24,37 @@ export function resolveTheme(
   choice: ThemeChoice,
   themes: ThemeInfo[],
   prefersDark: boolean,
-): { id: string; mode: 'dark' | 'light'; theme?: ThemeInfo } {
+  preferredModes: Partial<Record<string, ThemeMode>> = {},
+): { id: string; mode: ThemeMode; theme?: ThemeInfo } {
   const direct = choice !== SYSTEM ? themes.find((t) => t.id === choice) : undefined;
-  if (direct) return { id: direct.id, mode: direct.mode, theme: direct };
-  const mode = prefersDark ? 'dark' : 'light';
+  if (direct) {
+    const mode =
+      preferredModes[direct.id] && hasThemeMode(direct, preferredModes[direct.id]!)
+        ? preferredModes[direct.id]!
+        : direct.mode;
+    return { id: direct.id, mode, theme: direct };
+  }
+  const mode: ThemeMode = prefersDark ? 'dark' : 'light';
   const id = FALLBACK[mode];
-  return { id, mode, theme: themes.find((t) => t.id === id) };
+  const theme = themes.find((t) => t.id === id);
+  return { id, mode, theme };
+}
+
+export function hasThemeMode(theme: ThemeInfo | undefined, mode: ThemeMode): boolean {
+  return (
+    !!theme &&
+    (Object.prototype.hasOwnProperty.call(theme.variants ?? {}, mode) || theme.mode === mode)
+  );
+}
+
+/** Resolve a palette without changing the identity or private media preferences of a theme. */
+export function resolveThemePalette(
+  theme: ThemeInfo | undefined,
+  mode: ThemeMode,
+): Record<string, string> {
+  if (!theme) return {};
+  const variant = theme.variants?.[mode];
+  return variant ? { ...theme.tokens, ...variant.tokens } : theme.tokens;
 }
 
 export function shouldPauseThemeVideo(
@@ -64,11 +90,12 @@ const SURFACE_OPACITY: Record<string, number> = {
 /** Write the resolved theme onto <html>: data-theme for the CSS fallbacks + token variables. */
 export function applyTheme(
   root: HTMLElement,
-  mode: 'dark' | 'light',
+  mode: ThemeMode,
   theme?: ThemeInfo,
   backgroundEnabled = Boolean(theme?.background?.url),
   dynamicBackground = backgroundEnabled &&
     (theme?.background?.kind === 'video' || !!theme?.background?.animated),
+  paletteTokens: Record<string, string> = resolveThemePalette(theme, mode),
 ): void {
   root.dataset.theme = mode;
   root.dataset.themeBackground = backgroundEnabled ? 'true' : 'false';
@@ -76,7 +103,7 @@ export function applyTheme(
   root.style.colorScheme = mode;
   for (const name of applied) root.style.removeProperty(`--${name}`);
   applied.clear();
-  for (const [name, value] of Object.entries(theme?.tokens ?? {})) {
+  for (const [name, value] of Object.entries(paletteTokens)) {
     const opacity = backgroundEnabled ? SURFACE_OPACITY[name] : undefined;
     root.style.setProperty(
       `--${name}`,
@@ -91,8 +118,33 @@ export function applyTheme(
   }
   if (dynamicBackground) {
     const neutral = mode === 'dark' ? '#17191b' : '#ecefe7';
-    root.style.setProperty('--wallpaper-surface', theme?.tokens['bg-deep'] ?? neutral);
+    const overlay = paletteTokens['wallpaper-overlay'] ?? paletteTokens['bg-deep'] ?? neutral;
+    root.style.setProperty(
+      '--wallpaper-surface',
+      `color-mix(in srgb, ${overlay} 96%, transparent)`,
+    );
     applied.add('wallpaper-surface');
+  }
+  if (backgroundEnabled) {
+    const surfaces: Record<string, [string, number]> = {
+      'wallpaper-navigation': ['--wallpaper-navigation', 68],
+      'wallpaper-toolbar': ['--wallpaper-toolbar', 76],
+      'wallpaper-editor': ['--wallpaper-editor', 88],
+      'wallpaper-overlay': ['--wallpaper-overlay', 96],
+    };
+    const fallbackSurface: Record<string, string | undefined> = {
+      'wallpaper-navigation': paletteTokens['bg-deep'],
+      'wallpaper-toolbar': paletteTokens.panel,
+      'wallpaper-editor': paletteTokens.bg,
+      'wallpaper-overlay': paletteTokens['bg-deep'],
+    };
+    for (const [token, [name, opacity]] of Object.entries(surfaces)) {
+      const value = paletteTokens[token] ?? fallbackSurface[token];
+      if (value) {
+        root.style.setProperty(name, `color-mix(in srgb, ${value} ${opacity}%, transparent)`);
+        applied.add(name.slice(2));
+      }
+    }
   }
 }
 

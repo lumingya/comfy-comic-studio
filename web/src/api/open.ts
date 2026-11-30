@@ -21,6 +21,8 @@ export interface ThemeInfo {
   author: string;
   source: string;
   tokens: Record<string, string>;
+  /** Optional per-mode palettes. A missing mode means this is a single-mode theme. */
+  variants?: Partial<Record<'light' | 'dark', { tokens: Record<string, string> }>>;
   background?: (MediaDescriptor & { opacity: number }) | null;
   style_url?: string | null;
   script_url?: string | null;

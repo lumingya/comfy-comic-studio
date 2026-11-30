@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { migrateChoice, SYSTEM, type ThemeChoice } from './theme';
+import { migrateChoice, SYSTEM, type ThemeChoice, type ThemeMode } from './theme';
 import type { NativeLayout } from '../pages/works/readingStage';
 
 export const LETTERING_OPTS = ['editorial', 'calligraphy', 'classic'] as const;
@@ -17,6 +17,8 @@ interface UIState {
   enabledThemeScripts: string[];
   /** Last explicit theme id per mode, for the quick toggle (see theme.toggled). */
   recentThemes: Partial<Record<'dark' | 'light', string>>;
+  /** Selected palette per theme id; media preferences remain keyed by the theme id. */
+  themeVariants: Partial<Record<string, ThemeMode>>;
   setTheme: (theme: ThemeChoice, mode?: 'dark' | 'light') => void;
   setThemeOpacity: (id: string, opacity: number) => void;
   setThemeBackgroundPaused: (paused: boolean) => void;
@@ -94,11 +96,14 @@ export const useUI = create<UIState>()(
       allowThemeVideoWithReducedMotion: false,
       enabledThemeScripts: [],
       recentThemes: {},
+      themeVariants: {},
       setTheme: (theme, mode) =>
         set((s) => ({
           theme,
           recentThemes:
             mode && theme !== SYSTEM ? { ...s.recentThemes, [mode]: theme } : s.recentThemes,
+          themeVariants:
+            mode && theme !== SYSTEM ? { ...s.themeVariants, [theme]: mode } : s.themeVariants,
         })),
       setThemeOpacity: (id, opacity) =>
         set((state) => ({
@@ -163,6 +168,7 @@ export const useUI = create<UIState>()(
         allowThemeVideoWithReducedMotion: s.allowThemeVideoWithReducedMotion,
         enabledThemeScripts: s.enabledThemeScripts,
         recentThemes: s.recentThemes,
+        themeVariants: s.themeVariants,
         candidates: s.candidates,
         navCollapsed: s.navCollapsed,
         inspectorOpen: s.inspectorOpen,
@@ -207,6 +213,12 @@ export const useUI = create<UIState>()(
               )
             : [],
           recentThemes: state.recentThemes ?? {},
+          themeVariants: Object.fromEntries(
+            Object.entries(state.themeVariants ?? {}).filter(
+              ([id, mode]) =>
+                /^[a-z0-9][a-z0-9_-]{1,47}$/.test(id) && (mode === 'dark' || mode === 'light'),
+            ),
+          ) as Partial<Record<string, ThemeMode>>,
           worksView: state.worksView === 'grid' ? 'grid' : 'showcase',
           starred: Array.isArray(state.starred) ? state.starred : [],
           shelfSort: (SHELF_SORTS as readonly string[]).includes(state.shelfSort ?? '')

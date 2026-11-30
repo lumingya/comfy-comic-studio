@@ -113,6 +113,45 @@ class ThemeTokenTests(unittest.TestCase):
                 with self.subTest(token=name, value=value), self.assertRaises(ThemeError):
                     theme({name: value})
 
+    def test_declared_light_and_dark_palettes_resolve_against_their_own_base(self):
+        value = parse_theme(
+            {
+                "id": "dual-ui",
+                "name": "Dual UI",
+                "mode": "dark",
+                "tokens": {"accent": "#101010", "text": "#303030"},
+                "variants": {
+                    "light": {"tokens": {"accent": "#f0f0f0"}},
+                    "dark": {"tokens": {"accent": "#202020"}},
+                },
+            }
+        )
+        self.assertEqual(resolved(value, "light")["bg"], PAPER.tokens["bg"])
+        self.assertEqual(resolved(value, "light")["accent"], "#f0f0f0")
+        self.assertEqual(resolved(value, "light")["text"], "#303030")
+        self.assertEqual(resolved(value, "dark")["bg"], BUILTIN[0].tokens["bg"])
+        self.assertEqual(resolved(value, "dark")["accent"], "#202020")
+
+    def test_variant_keys_and_tokens_are_validated(self):
+        with self.assertRaises(ThemeError):
+            parse_theme(
+                {
+                    "id": "bad-variant",
+                    "name": "Bad",
+                    "mode": "dark",
+                    "variants": {"sepia": {"tokens": {"accent": "#fff"}}},
+                }
+            )
+        with self.assertRaises(ThemeError):
+            parse_theme(
+                {
+                    "id": "bad-variant",
+                    "name": "Bad",
+                    "mode": "dark",
+                    "variants": {"light": {"tokens": {"position": "fixed"}}},
+                }
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

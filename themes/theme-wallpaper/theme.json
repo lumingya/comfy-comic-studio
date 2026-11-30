@@ -19,7 +19,59 @@
     "accent-strong": "#a4cff5",
     "on-accent": "#101722",
     "tint": "#24364b",
-    "shadow-sm": "0 2px 8px rgb(0 0 0 / 0.18)"
+    "shadow-sm": "0 2px 8px rgb(0 0 0 / 0.18)",
+    "wallpaper-navigation": "#17191b",
+    "wallpaper-toolbar": "#222a36",
+    "wallpaper-editor": "#191e28",
+    "wallpaper-overlay": "#0b0e14"
+  },
+  "variants": {
+    "dark": {
+      "tokens": {
+        "bg": "#10131a",
+        "bg-deep": "#0b0e14",
+        "panel": "#191e28",
+        "panel-2": "#222a36",
+        "hover": "#2b3544",
+        "line": "#303b4b",
+        "line-strong": "#49586c",
+        "text": "#edf3fb",
+        "soft": "#c0cad8",
+        "muted": "#9ba9bc",
+        "accent": "#82b7e9",
+        "accent-strong": "#a4cff5",
+        "on-accent": "#101722",
+        "tint": "#24364b",
+        "shadow-sm": "0 2px 8px rgb(0 0 0 / 0.18)",
+        "wallpaper-navigation": "#17191b",
+        "wallpaper-toolbar": "#222a36",
+        "wallpaper-editor": "#191e28",
+        "wallpaper-overlay": "#0b0e14"
+      }
+    },
+    "light": {
+      "tokens": {
+        "bg": "#f4f1ea",
+        "bg-deep": "#e9e5dc",
+        "panel": "#fffdf8",
+        "panel-2": "#f1ede4",
+        "hover": "#e5dfd2",
+        "line": "#d8d0c2",
+        "line-strong": "#bcb09f",
+        "text": "#2c302d",
+        "soft": "#59615a",
+        "muted": "#737b73",
+        "accent": "#567a62",
+        "accent-strong": "#3f654d",
+        "on-accent": "#f7fbf4",
+        "tint": "#dfeade",
+        "shadow-sm": "0 2px 8px rgb(80 64 42 / 0.14)",
+        "wallpaper-navigation": "#e9e5dc",
+        "wallpaper-toolbar": "#f1ede4",
+        "wallpaper-editor": "#fffdf8",
+        "wallpaper-overlay": "#e9e5dc"
+      }
+    }
   },
   "settings_schema": [
     {

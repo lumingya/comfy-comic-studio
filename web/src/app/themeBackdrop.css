@@ -38,6 +38,23 @@
   background: var(--wallpaper-surface);
 }
 
+/* The moving image is one backdrop. Navigation and editing surfaces share four semantic
+   layers so the same intensity means the same visual weight across every theme. */
+:root[data-theme-dynamic-background='true']
+  :is(.sidebar, .topbar, .statusbar, .side-search, .side-section, .side-bottom) {
+  background: var(--wallpaper-navigation);
+}
+
+:root[data-theme-dynamic-background='true']
+  :is(.page-head, .page-actions, .workspace-head, .workspace-nav, .toolbar, .tool-row) {
+  background: var(--wallpaper-toolbar);
+}
+
+:root[data-theme-dynamic-background='true']
+  :is(.prompt-surface, .panel-editor, .editor-main, .settings-layout, .workspace-body) {
+  background-color: var(--wallpaper-editor);
+}
+
 /* Preserve contrast without re-blurring the moving wallpaper beneath these surfaces. */
 :root[data-theme-dynamic-background='true'] .command-dialog::backdrop {
   background: rgb(var(--shadow-rgb) / 0.62);
@@ -45,7 +62,7 @@
 }
 
 :root[data-theme-dynamic-background='true'] .reader-tools {
-  background: color-mix(in srgb, var(--wallpaper-surface) 96%, transparent);
+  background: var(--wallpaper-surface);
   backdrop-filter: none;
 }
 

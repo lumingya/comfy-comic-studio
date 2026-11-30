@@ -52,6 +52,10 @@ COLOR_TOKENS = (
     "control-focus",
     "surface-panel",
     "surface-raised",
+    "wallpaper-navigation",
+    "wallpaper-toolbar",
+    "wallpaper-editor",
+    "wallpaper-overlay",
 )
 SHADOW_TOKENS = ("shadow", "shadow-sm")
 LENGTH_TOKENS = (
@@ -323,11 +327,46 @@ ThemeSetting = Annotated[
 ]
 
 
+class ThemePalette(StrictModel):
+    """A complete or partial palette for one appearance mode.
+
+    Palette values are resolved against the matching built-in base when exposed to the UI. Keeping
+    the source values here makes imported themes portable while allowing new semantic tokens to be
+    added without rewriting every package.
+    """
+
+    tokens: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("tokens")
+    @classmethod
+    def check_tokens(cls, tokens: dict[str, str]) -> dict[str, str]:
+        return _validate_tokens(tokens)
+
+
+def _validate_tokens(tokens: dict[str, str]) -> dict[str, str]:
+    for key, value in tokens.items():
+        if key not in TOKENS:
+            raise ValueError(f"未知的主题令牌：{key}")
+        value = value.strip()
+        if key in COLOR_TOKENS:
+            ok = _color(value)
+        elif key in SHADOW_TOKENS:
+            ok = _shadow(value)
+        else:
+            px = _length_px(value)
+            low, high = LENGTH_LIMITS_PX[key]
+            ok = px is not None and low <= px <= high
+        if not ok:
+            raise ValueError(f"{key} 的取值不合法：{value[:40]}")
+    return {k: v.strip() for k, v in tokens.items()}
+
+
 class Theme(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,47}$")
     name: str = Field(min_length=1, max_length=60)
     mode: Literal["light", "dark"]
     tokens: dict[str, str] = Field(default_factory=dict)
+    variants: dict[str, ThemePalette] = Field(default_factory=dict)
     background: ThemeBackground | None = None
     style_file: Literal["theme.css"] | None = None
     script_file: Literal["theme.js"] | None = None
@@ -349,24 +388,17 @@ class Theme(StrictModel):
                 raise ValueError("主题设置字段 ID 必须唯一")
         return self
 
+    @field_validator("variants")
+    @classmethod
+    def validate_variants(cls, variants: dict[str, ThemePalette]) -> dict[str, ThemePalette]:
+        if any(mode not in {"light", "dark"} for mode in variants):
+            raise ValueError("主题配色只能声明 light 或 dark")
+        return variants
+
     @field_validator("tokens")
     @classmethod
     def check_tokens(cls, tokens: dict[str, str]) -> dict[str, str]:
-        for key, value in tokens.items():
-            if key not in TOKENS:
-                raise ValueError(f"未知的主题令牌：{key}")
-            value = value.strip()
-            if key in COLOR_TOKENS:
-                ok = _color(value)
-            elif key in SHADOW_TOKENS:
-                ok = _shadow(value)
-            else:
-                px = _length_px(value)
-                low, high = LENGTH_LIMITS_PX[key]
-                ok = px is not None and low <= px <= high
-            if not ok:
-                raise ValueError(f"{key} 的取值不合法：{value[:40]}")
-        return {k: v.strip() for k, v in tokens.items()}
+        return _validate_tokens(tokens)
 
 
 INK = Theme(
@@ -475,13 +507,16 @@ def parse_theme(data: dict) -> Theme:
         raise ThemeError(f"主题不合法（{where}）：{first['msg']}") from None
 
 
-def resolved(theme: Theme) -> dict[str, str]:
+def resolved(theme: Theme, mode: Literal["light", "dark"] | None = None) -> dict[str, str]:
     """Complete the base palette and retain explicitly supplied semantic overrides.
 
     Semantic defaults stay in CSS, where they can follow the theme's palette instead of becoming
     copies of the base theme's colours.  This keeps existing accent-only theme files effective.
     """
-    return {**BASE[theme.mode].tokens, **theme.tokens}
+    target = mode or theme.mode
+    overrides = theme.variants.get(target)
+    values = {**theme.tokens, **(overrides.tokens if overrides is not None else {})}
+    return {**BASE[target].tokens, **values}
 
 
 def to_json(theme: Theme, source: str) -> dict:
@@ -492,6 +527,7 @@ def to_json(theme: Theme, source: str) -> dict:
         "author": theme.author,
         "source": source,
         "tokens": resolved(theme),
+        "variants": {mode: {"tokens": resolved(theme, mode)} for mode in theme.variants},
         "background": theme.background.model_dump() if theme.background else None,
         "settings_schema": (
             [field.model_dump(mode="json") for field in theme.settings_schema]
