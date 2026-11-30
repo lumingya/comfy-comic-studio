@@ -1,8 +1,95 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ThemeInfo } from '../api/open';
+import { onExtensionCatalogSettled } from '../api/extensionLifecycle';
+import { raw } from '../api/client';
 import { useWallpaperOccluded } from './wallpaperOcclusion';
 import './themeBackdrop.css';
+
+function recoverMediaAfterCatalogChange(
+  media: HTMLImageElement | HTMLVideoElement,
+  url: string,
+  reload: () => void,
+) {
+  const controller = new AbortController();
+  let failed = false;
+  let retryAllowed = false;
+  let recovering = false;
+  const hasError = () =>
+    failed ||
+    (media instanceof HTMLVideoElement
+      ? !!media.error
+      : !!media.getAttribute('src') && media.complete && !media.naturalWidth);
+  // Native media bypass fetch. Probe through the coordinated client before reloading,
+  // including errors delivered after the activation response or an aborted POST.
+  const recover = async () => {
+    if (!hasError() || !retryAllowed || recovering) return;
+    retryAllowed = false;
+    recovering = true;
+    try {
+      const response = await raw(url, {
+        signal: controller.signal,
+        headers: { Range: 'bytes=0-0' },
+      });
+      await response.body?.cancel();
+      if (!controller.signal.aborted && hasError()) {
+        failed = false;
+        reload();
+      }
+    } catch {
+      // A missing/invalid file remains an error; retry at most once per catalog change.
+    } finally {
+      recovering = false;
+    }
+  };
+  const onError = () => {
+    failed = true;
+    void recover();
+  };
+  const onLoad = () => {
+    failed = false;
+  };
+  media.addEventListener('error', onError);
+  media.addEventListener('load', onLoad);
+  media.addEventListener('loadeddata', onLoad);
+  const unsubscribe = onExtensionCatalogSettled(() => {
+    retryAllowed = true;
+    void recover();
+  });
+  return () => {
+    unsubscribe();
+    controller.abort();
+    media.removeEventListener('error', onError);
+    media.removeEventListener('load', onLoad);
+    media.removeEventListener('loadeddata', onLoad);
+  };
+}
+
+function BackgroundImage({
+  url,
+  onLoad,
+}: {
+  url: string;
+  onLoad?: (image: HTMLImageElement) => void;
+}) {
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const image = ref.current;
+    if (!image) return;
+    return recoverMediaAfterCatalogChange(image, url, () => {
+      image.src = url;
+    });
+  }, [url]);
+  return (
+    <img
+      ref={ref}
+      src={url}
+      alt=""
+      decoding="async"
+      onLoad={(event) => onLoad?.(event.currentTarget)}
+    />
+  );
+}
 
 function BackgroundVideo({
   url,
@@ -22,7 +109,9 @@ function BackgroundVideo({
     const video = ref.current;
     if (!video) return;
     video.src = url;
+    const stopRecovery = recoverMediaAfterCatalogChange(video, url, () => video.load());
     return () => {
+      stopRecovery();
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -109,7 +198,11 @@ function AnimatedBackground({
     const image = new Image();
     image.onload = () => setPosterReady(drawPoster(canvas.current, image));
     image.src = url;
+    const stopRecovery = recoverMediaAfterCatalogChange(image, url, () => {
+      image.src = url;
+    });
     return () => {
+      stopRecovery();
       image.onload = null;
       image.removeAttribute('src');
     };
@@ -119,12 +212,10 @@ function AnimatedBackground({
     <>
       <canvas ref={canvas} hidden={!paused || !posterReady} />
       {!paused ? (
-        <img
-          src={url}
-          alt=""
-          decoding="async"
-          onLoad={(event) => {
-            if (!posterReady) setPosterReady(drawPoster(canvas.current, event.currentTarget));
+        <BackgroundImage
+          url={url}
+          onLoad={(image) => {
+            if (!posterReady) setPosterReady(drawPoster(canvas.current, image));
           }}
         />
       ) : null}
@@ -266,7 +357,7 @@ export function ThemeBackdrop({
           loop={loop}
         />
       ) : (
-        <img src={background.url} alt="" decoding="async" />
+        <BackgroundImage url={background.url} />
       )}
     </div>,
     document.body,

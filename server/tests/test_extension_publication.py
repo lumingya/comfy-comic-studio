@@ -6,11 +6,22 @@ from unittest.mock import patch
 
 from starlette.concurrency import run_in_threadpool
 
+from mio_server.jobs import JobConflict
+
 from .api_harness import ApiCase
 from .test_extensions import write_ext
 
 
 class ExtensionPublicationTests(ApiCase):
+    def api_targets(self):
+        token = self.ok(
+            self.client.post(
+                "/api/tokens", json={"name": "publication", "scopes": ["read", "write", "admin"]}
+            ),
+            201,
+        )["token"]
+        return (("/api", {}), ("/api/v2", {"Authorization": f"Bearer {token}"}))
+
     def install(self):
         write_ext(
             self.ctx.extensions.root,
@@ -25,6 +36,8 @@ class ExtensionPublicationTests(ApiCase):
     def transition(self, *, fail, replacement=False):
         manager = self.ctx.extensions
         digest = self.install()
+        targets = self.api_targets()
+        read_paths = ("/settings", "/instances", "/extension-market")
         calls = []
         if replacement:
 
@@ -66,9 +79,20 @@ class ExtensionPublicationTests(ApiCase):
             thread.start()
             try:
                 self.assertTrue(registered.wait(2))
-                response = self.client.post("/api/series", json={"title": "During"})
-                self.assertEqual(response.status_code, 409, response.text)
-                self.assertEqual(response.json()["kind"], "conflict")
+                for prefix, headers in targets:
+                    with self.subTest(prefix=prefix, path="/series"):
+                        response = self.client.post(
+                            f"{prefix}/series", json={"title": "During"}, headers=headers
+                        )
+                        self.assertEqual(response.status_code, 409, response.text)
+                        self.assertEqual(response.json()["kind"], "conflict")
+                        self.assertEqual(response.headers.get("Retry-After"), "1")
+                    for path in read_paths:
+                        with self.subTest(prefix=prefix, path=path):
+                            response = self.client.get(f"{prefix}{path}", headers=headers)
+                            self.assertEqual(response.status_code, 409, response.text)
+                            self.assertEqual(response.json()["kind"], "conflict")
+                            self.assertEqual(response.headers.get("Retry-After"), "1")
                 self.assertEqual(calls, [])
                 self.assertEqual(len(self.ctx.store.list_series()), 0)
             finally:
@@ -84,6 +108,21 @@ class ExtensionPublicationTests(ApiCase):
             self.assertEqual((after["title"], calls), ("Old", ["old"]))
         else:
             self.assertEqual((after["title"], calls), ("After", []))
+        with (
+            patch("mio_server.extensions.manager.BUILTIN_ROOT", manager.root),
+            patch(
+                "mio_server.extensions.marketplace._download",
+                side_effect=AssertionError("unexpected remote catalog request"),
+            ),
+        ):
+            for prefix, headers in targets:
+                for path in read_paths:
+                    with self.subTest(recovered_prefix=prefix, path=path):
+                        response = self.client.get(f"{prefix}{path}", headers=headers)
+                        self.ok(response)
+                        self.assertNotIn("Retry-After", response.headers)
+                        if path == "/extension-market":
+                            self.assertEqual(response.json()["source"]["url"], "")
         self.assertEqual(manager._catalog_transitions, 0)
 
     def test_failed_activation_never_executes_its_unpublished_wrapper(self):
@@ -94,6 +133,20 @@ class ExtensionPublicationTests(ApiCase):
 
     def test_failed_reactivation_preserves_old_policy_without_temporary_core_fallback(self):
         self.transition(fail=True, replacement=True)
+
+    def test_ordinary_job_conflict_has_no_retry_hint(self):
+        async def conflict(next, ctx, payload):
+            raise JobConflict("ordinary job conflict")
+
+        self.ctx.registry.register("operation", "POST /series", conflict, source="test:conflict")
+        for prefix, headers in self.api_targets():
+            with self.subTest(prefix=prefix):
+                response = self.client.post(
+                    f"{prefix}/series", json={"title": "Conflict"}, headers=headers
+                )
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertEqual(response.json()["kind"], "conflict")
+                self.assertNotIn("Retry-After", response.headers)
 
     def test_activation_can_call_local_http_without_waiting_on_itself(self):
         digest = self.install()

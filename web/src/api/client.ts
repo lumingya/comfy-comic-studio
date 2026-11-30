@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import type { paths } from './schema';
+import { fetchWithExtensionLifecycle } from './extensionLifecycle';
 
 /** Error thrown for every non-2xx response; `kind` mirrors the server's error envelope. */
 export class ApiError extends Error {
@@ -18,7 +19,7 @@ const origin = typeof window !== 'undefined' && window.location ? window.locatio
 // Resolve fetch per request (not at import time) so tests and polyfills can replace it.
 export const api = createClient<paths>({
   baseUrl: origin,
-  fetch: (request) => globalThis.fetch(request),
+  fetch: (request) => fetchWithExtensionLifecycle(request),
 });
 
 async function toError(response: Response): Promise<ApiError> {
@@ -52,7 +53,7 @@ export function data<T>(result: { data?: T }): T {
 
 /** For endpoints outside the typed surface (binary uploads / downloads). */
 export async function raw(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(`${origin}${path}`, init);
+  const response = await fetchWithExtensionLifecycle(`${origin}${path}`, init);
   if (!response.ok) throw await toError(response);
   return response;
 }

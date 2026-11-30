@@ -17,6 +17,7 @@ from .. import llm as L
 from ..bundle import BundleError
 from ..comfy.bindings import BindingError
 from ..context import AppContext
+from ..extensions.manager import ExtensionCatalogBusy
 from ..jobs import JobConflict, JobError, JobNotFound
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
@@ -98,6 +99,8 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
 
     for exc_type, code, kind in ERRORS:
         app.add_exception_handler(exc_type, _handler(code, kind))
+    catalog_busy_handler = _handler(409, "conflict", headers={"Retry-After": "1"})
+    app.add_exception_handler(ExtensionCatalogBusy, catalog_busy_handler)
     app.add_exception_handler(RequestValidationError, request_validation_error)
 
     @app.get("/healthz")
@@ -135,7 +138,9 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
     app.include_router(access.tokens, prefix="/api")
     app.include_router(access.hooks, prefix="/api")
     app.include_router(update.router, prefix="/api")
-    app.mount("/api/v2", build_v2(app.state.ctx, ERRORS))
+    api_v2 = build_v2(app.state.ctx, ERRORS)
+    api_v2.add_exception_handler(ExtensionCatalogBusy, catalog_busy_handler)
+    app.mount("/api/v2", api_v2)
     _mount_extensions(app)
     app.state.ctx.host_app = app
     app.include_router(manual.router)  # the bundled current handbook, before the SPA fallback
@@ -145,12 +150,12 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
     return app
 
 
-def _handler(code: int, kind: str):
+def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
     async def handle(request: Request, exc: Exception) -> JSONResponse:
         content = {"detail": str(exc), "kind": kind}
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code
-        return JSONResponse(status_code=code, content=content)
+        return JSONResponse(status_code=code, content=content, headers=headers)
 
     return handle
 

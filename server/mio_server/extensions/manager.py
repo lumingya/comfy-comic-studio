@@ -77,6 +77,10 @@ class ExtensionError(ValueError):
     pass
 
 
+class ExtensionCatalogBusy(JobConflict):
+    """The operation catalog is being published, so a later request may retry safely."""
+
+
 def catalog_transition(fn):
     """Publish a whole lifecycle change, without holding a lock while extension code runs.
 
@@ -204,7 +208,9 @@ class ExtensionManager:
         """Capture only committed wrappers, or fail fast while activation is incomplete."""
         with self.ctx.registry._lock:
             if self._catalog_transitions:
-                raise JobConflict("extension catalog is changing; retry after activation finishes")
+                raise ExtensionCatalogBusy(
+                    "extension catalog is changing; retry after activation finishes"
+                )
             return self.ctx.registry.layers("operation", operation)
 
     # ------------------------------------------------------------ discovery
