@@ -138,7 +138,7 @@ export function TagInput(props: {
       .map((s) => s.trim())
       .filter(Boolean)
       .filter((s) => !props.value.includes(s));
-    if (parts.length) props.onChange([...props.value, ...parts]);
+    if (parts.length) props.onChange([...props.value, ...new Set(parts)]);
     setDraft('');
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {

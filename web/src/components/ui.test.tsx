@@ -2,7 +2,21 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import { confirm, ConfirmHost } from './confirm';
 import { toast, Toaster } from './toast';
-import { InlineTitle } from './ui';
+import { InlineTitle, TagInput } from './ui';
+
+describe('TagInput', () => {
+  it('adds each pasted tag once, including repeats within the same paste', () => {
+    const onChange = vi.fn();
+    render(<TagInput value={['existing']} onChange={onChange} />);
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'existing, rain, rain, night, night' },
+    });
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(['existing', 'rain', 'night']);
+    expect(screen.getByRole('textbox')).toHaveValue('');
+  });
+});
 
 describe('InlineTitle', () => {
   it('saves trimmed text, reverts on Escape and on an emptied field', () => {
