@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
@@ -147,8 +147,14 @@ export function ConcurrencyInput({
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(value?.toString() ?? '');
+  const cancel = useRef(false);
   useEffect(() => setText(value?.toString() ?? ''), [value]);
   const commit = () => {
+    if (cancel.current) {
+      cancel.current = false;
+      setText(value?.toString() ?? '');
+      return;
+    }
     const raw = text.trim();
     const next = raw === '' ? null : Number(raw);
     if (next !== null && (!Number.isInteger(next) || next < 1 || next > MAX_CONCURRENCY)) {
@@ -176,7 +182,7 @@ export function ConcurrencyInput({
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') {
-            setText(value?.toString() ?? '');
+            cancel.current = true;
             e.currentTarget.blur();
           }
         }}
