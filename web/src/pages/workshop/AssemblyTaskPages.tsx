@@ -28,6 +28,7 @@ export function AssemblyTaskPages({
   const { album, episode, adopted } = task;
   const [preview, setPreview] = useState<{ asset: string; n: number } | null>(null);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
+  const isBusy = (id: string) => ['running', 'queued', 'paused'].includes(pageOf(id).state);
   return (
     <>
       <details className="production-pages" open={openOnFailure ? true : undefined}>
@@ -37,10 +38,12 @@ export function AssemblyTaskPages({
             const page = pageOf(p.id!);
             const st = page.state;
             // Legacy canRerun: a scene the engine still owns (running, queued or held) is not rerun.
-            const busy = st === 'running' || st === 'queued' || st === 'paused';
+            const busy = isBusy(p.id!);
             const tries = episode?.takes.filter((x) => x.panel_id === p.id).length ?? 0;
             const again = !!page.asset;
-            const tailAgain = panels.slice(i).some((x) => adopted.has(x.id!));
+            const tail = panels.slice(i);
+            const tailAgain = tail.some((x) => adopted.has(x.id!));
+            const tailBusy = tail.some((x) => isBusy(x.id!));
             return (
               <div className="production-page" key={p.id}>
                 <div className="production-page-number">{String(i + 1).padStart(2, '0')}</div>
@@ -100,9 +103,9 @@ export function AssemblyTaskPages({
                   <button
                     type="button"
                     className="btn small ghost"
-                    disabled={rerunning || busy}
+                    disabled={rerunning || tailBusy}
                     title={tailAgain ? t('ws.queue.rerunHint') : undefined}
-                    onClick={() => onRerun(panels.slice(i).map((x) => x.id!))}
+                    onClick={() => onRerun(tail.map((x) => x.id!))}
                   >
                     <Icon name="list" sm />
                     {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
