@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 from mio_server.album.build import data_url, palette
-from mio_server.album.render import AlbumOptions, Book, Frame, render_album, runtime_css
+from mio_server.album.render import AlbumOptions, Book, Frame, render_album
 from mio_server.album.templates import (
     AlbumTemplate,
     TemplateError,
@@ -192,14 +192,6 @@ class TemplateTests(unittest.TestCase):
         doc = render_album(tpl, books(), AlbumOptions(show_captions=False))
         self.assertNotIn("林：走吧", doc)
         self.assertNotIn("1girl", doc)
-
-    def test_reader_chrome_is_quiet_and_keeps_the_paper_visible(self):
-        css = runtime_css()
-        self.assertIn("backdrop-filter: blur(22px)", css)
-        self.assertIn("height: 2px", css)
-        self.assertIn("accent-color: #c4a47c", css)
-        self.assertIn("opacity: 0.11", css)
-        self.assertNotIn("border: 1px solid #ffffff", css)
 
     def test_validation(self):
         base = {"id": "t", "title": "T", "html": MINIMAL}

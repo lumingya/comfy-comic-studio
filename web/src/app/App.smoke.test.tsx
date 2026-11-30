@@ -451,11 +451,6 @@ describe('every route mounts with API data', () => {
     expect(await screen.findByText('第一话')).toBeInTheDocument();
   });
 
-  it('series → bible', async () => {
-    mount('/series/ser_1/bible');
-    expect((await screen.findAllByText('林夏')).length).toBeGreaterThan(0);
-  });
-
   it('series tabs offer no batch variants', async () => {
     mount('/series/ser_1/bible');
     expect((await screen.findAllByText('林夏')).length).toBeGreaterThan(0);

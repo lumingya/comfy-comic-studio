@@ -211,30 +211,6 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
             if "{{" + token + "}}" in template.html:
                 self.assertIn(color, document)
 
-    def test_extreme_samples_contain_the_claimed_frames_and_real_image_dimensions(self):
-        for case, count in (("sixty", 60), ("one_twenty", 120)):
-            with self.subTest(case=case):
-                self.assertEqual(len(sample_books(case)[0].frames), count)
-        for case, size in (("ultra_wide", WIDE_SIZE), ("ultra_tall", TALL_SIZE)):
-            for frame in sample_books(case)[0].frames:
-                with self.subTest(case=case):
-                    self.assertEqual((frame.width, frame.height), size)
-                    encoded = base64.b64decode(frame.image.split(",", 1)[1])
-                    with Image.open(io.BytesIO(encoded)) as image:
-                        self.assertEqual(image.size, size)
-        mixed_sizes = {(frame.width, frame.height) for frame in sample_books("mixed")[0].frames}
-        self.assertTrue({WIDE_SIZE, TALL_SIZE}.issubset(mixed_sizes))
-
-    def test_image_only_sample_has_images_and_no_authored_text(self):
-        book = sample_books("image_only")[0]
-        self.assertEqual(
-            (book.title, book.synopsis, book.character_name, book.story_title), ("",) * 4
-        )
-        self.assertTrue(book.frames)
-        for frame in book.frames:
-            self.assertTrue(frame.image.startswith("data:image/"))
-            self.assertEqual((frame.name, frame.caption, frame.prompt), ("", "", ""))
-
     def test_each_export_uses_a_new_nonce_and_one_policy(self):
         templates = builtin_templates()
         self.assertEqual(

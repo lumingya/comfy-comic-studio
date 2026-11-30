@@ -189,22 +189,46 @@ describe('theme ownership', () => {
     { kind: 'image', mime_type: 'image/webp', animated: true },
     { kind: 'video', mime_type: 'video/mp4', animated: false },
   ] as const;
-  const motionCases = [false, true].flatMap((manual) =>
-    [false, true].flatMap((application) =>
-      [false, true].flatMap((system) =>
-        [false, true].map((override) => ({ manual, application, system, override })),
-      ),
-    ),
-  );
+  const [still, gif, apng, webp, video] = media;
+  // Cover each policy boundary without multiplying equivalent flag combinations and MIME types.
+  const motionCases: [
+    descriptor: (typeof media)[number],
+    manual: boolean,
+    application: boolean,
+    system: boolean,
+    override: boolean,
+    paused: boolean,
+  ][] = [
+    [still, false, false, false, false, false],
+    [gif, false, false, false, false, false],
+    [apng, false, false, false, false, false],
+    [webp, false, false, false, false, false],
+    [video, false, false, false, false, false],
+    [still, true, true, true, true, true],
+    [gif, true, false, false, false, true],
+    [gif, false, true, false, false, true],
+    [gif, false, false, true, false, true],
+    [gif, false, false, true, true, true],
+    [video, false, false, true, false, true],
+    [video, false, false, true, true, false],
+    [video, true, false, true, true, true],
+    [video, false, true, true, true, true],
+  ];
   const cases = ['package', 'private'].flatMap((source) =>
-    media.flatMap((descriptor) =>
-      motionCases.map((motion) => ({ source, ...descriptor, ...motion })),
-    ),
+    motionCases.map(([descriptor, manual, application, system, override, paused]) => ({
+      source,
+      ...descriptor,
+      manual,
+      application,
+      system,
+      override,
+      paused,
+    })),
   );
 
   it.each(cases)(
     'applies motion policy to $source $mime_type animated=$animated with manual=$manual Mio=$application system=$system override=$override',
-    ({ source, kind, mime_type, animated, manual, application, system, override }) => {
+    ({ source, kind, mime_type, animated, manual, application, system, override, paused }) => {
       const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
       vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
       vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
@@ -227,7 +251,6 @@ describe('theme ownership', () => {
         allowThemeVideoWithReducedMotion: override,
       });
       const view = render(<ThemeProvider>Workspace</ThemeProvider>);
-      const paused = manual || application || (system && !(kind === 'video' && override));
       const image = document.querySelector('.theme-backdrop img');
       if (kind === 'image') {
         if (animated && paused) expect(image).not.toBeInTheDocument();
