@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -14,11 +15,25 @@ RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases"
 MAX_METADATA = 4 * 1024 * 1024
 
 
+class UpdateRateLimitError(UpdateError):
+    def __init__(self, retry_after: float):
+        super().__init__("版本服务暂时限流，请稍后重试")
+        self.retry_after = retry_after
+
+
 def read_json(http: httpx.Client, url: str, limit: int = MAX_METADATA) -> tuple[object, bool]:
     with http.stream("GET", url) as response:
         if response.status_code >= 400:
             if response.status_code in {403, 429}:
-                raise UpdateError("版本检查暂时受限，请稍后重试")
+                retry_after = response.headers.get("retry-after", "")
+                reset = response.headers.get("x-ratelimit-reset", "")
+                if retry_after.isdecimal():
+                    delay = int(retry_after)
+                elif response.headers.get("x-ratelimit-remaining") == "0" and reset.isdecimal():
+                    delay = max(0, int(reset) - time.time())
+                else:
+                    delay = 60
+                raise UpdateRateLimitError(delay)
             raise UpdateError(f"获取版本信息失败：HTTP {response.status_code}")
         body = bytearray()
         for chunk in response.iter_bytes():

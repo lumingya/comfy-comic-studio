@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import httpx
 
-from mio_server.update import UpdateError, Updater
+from mio_server.update import UpdateError, Updater, UpdateRateLimitError
 from mio_server.update.updater import UpdateRecoveryError
 
 from . import test_update as fixture
@@ -224,17 +224,60 @@ class ReleaseCatalogTests(unittest.TestCase):
             up.apply_pending(fail)
 
     def test_rate_limit_is_actionable_and_does_not_clear_last_result(self):
-        up = self.updater_for_catalog()
-        up.check()
-        original = up.last_check
-        up.transport = httpx.MockTransport(lambda request: httpx.Response(403))
-        up.start_check()
-        self.wait(up)
-        self.assertIn("稍后重试", up.activity["error"])
-        self.assertEqual(up.last_check, original)
+        for headers, delay in (
+            ({"retry-after": "90", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1500"}, 90),
+            ({"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1120"}, 120),
+            ({"x-ratelimit-remaining": "1", "x-ratelimit-reset": "1500"}, 60),
+            ({}, 60),
+        ):
+            with self.subTest(headers=headers):
+                up = self.updater_for_catalog()
+                up.check()
+                original = up.last_check
+                requests = []
+
+                def respond(request):
+                    requests.append(request.url)
+                    return (
+                        httpx.Response(403, headers=headers)
+                        if len(requests) == 1
+                        else httpx.Response(200, json=[])
+                    )
+
+                up.transport = httpx.MockTransport(respond)
+                with (
+                    patch("mio_server.update.catalog.time.time", return_value=1000),
+                    patch("mio_server.update.updater.time.monotonic", return_value=100) as clock,
+                ):
+                    up.start_check()
+                    self.wait(up)
+                    self.assertIn("稍后重试", up.activity["error"])
+                    self.assertEqual(up.last_check, original)
+                    for page, per_page, refresh in ((1, 12, False), (2, 20, True)):
+                        with self.assertRaises(UpdateRateLimitError):
+                            up.releases(page, per_page, refresh=refresh)
+                    self.assertEqual(len(requests), 1)
+                    clock.return_value += delay - 1
+                    with self.assertRaises(UpdateRateLimitError):
+                        up.releases(1, 12)
+                    clock.return_value += 1
+                    self.assertEqual(up.releases(1, 12)["items"], [])
+                    self.assertEqual(len(requests), 2)
+                    self.assertEqual(up.last_check, original)
 
 
 class CatalogApiTests(ApiCase):
+    def test_github_rate_limit_is_not_reported_as_an_invalid_request(self):
+        self.ctx.updater.transport = httpx.MockTransport(
+            lambda request: httpx.Response(403, headers={"retry-after": "60"})
+        )
+        result = self.ok(self.client.get("/api/update/releases?page=1&per_page=12"), 429)
+        self.assertEqual(result["kind"], "rate_limited")
+        self.assertIn("限流", result["detail"])
+        self.assertIn("稍后重试", result["detail"])
+        invalid = self.ok(self.client.post("/api/update/install", json={"tag": " "}), 400)
+        self.assertEqual(invalid["kind"], "invalid")
+
     def test_catalog_preferences_and_invalid_install_inputs(self):
         self.ctx.updater.transport = httpx.MockTransport(
             lambda request: httpx.Response(200, json=[])

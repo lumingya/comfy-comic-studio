@@ -111,6 +111,7 @@ class Updater:
         self._startup_enabled = startup_enabled
         self._closed = False
         self._catalog_cache: dict[tuple[int, int], tuple[float, dict]] = {}
+        self._catalog_retry_at = 0.0
 
     def _read_state(self) -> dict:
         try:
@@ -164,9 +165,17 @@ class Updater:
         if cached and not refresh and time.monotonic() - cached[0] < 300:
             result = cached[1]
         else:
+            with self._lock:
+                retry_after = self._catalog_retry_at - time.monotonic()
+                if retry_after > 0:
+                    raise catalog.UpdateRateLimitError(retry_after)
             try:
                 with self._http(20) as http:
                     result = catalog.page(http, page, per_page)
+            except catalog.UpdateRateLimitError as error:
+                with self._lock:
+                    self._catalog_retry_at = time.monotonic() + error.retry_after
+                raise
             except httpx.HTTPError:
                 raise UpdateError("无法连接版本服务器，请检查网络后重试") from None
             self._catalog_cache[key] = (time.monotonic(), result)

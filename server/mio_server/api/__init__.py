@@ -22,7 +22,7 @@ from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
 from ..registry import RegistryError
 from ..storage import Conflict, NotFound
-from ..update import UpdateError
+from ..update import UpdateError, UpdateRateLimitError
 from . import (
     access,
     album,
@@ -73,6 +73,7 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (BundleError, 400, "invalid"),
     (BindingError, 400, "invalid"),
     (JobError, 400, "invalid"),
+    (UpdateRateLimitError, 429, "rate_limited"),
     (UpdateError, 400, "invalid"),
     (ValueError, 400, "invalid"),
 ]
