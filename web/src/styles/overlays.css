@@ -29,7 +29,7 @@
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow: auto;
-  background: var(--surface-panel);
+  background: var(--modal-surface, var(--surface-panel));
   border: 1px solid var(--control-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -110,7 +110,7 @@
   z-index: 60;
   min-width: 170px;
   padding: 5px;
-  background: var(--surface-panel);
+  background: var(--panel-solid, var(--surface-panel));
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -197,7 +197,7 @@
   padding: 11px 12px 11px 13px;
   font-size: 13px;
   line-height: 1.55;
-  background: var(--surface-panel);
+  background: var(--panel-solid, var(--surface-panel));
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -408,7 +408,7 @@
   width: min(440px, 100vw);
   overflow: auto;
   padding: 24px 26px 32px;
-  background: var(--surface-panel);
+  background: var(--modal-surface, var(--surface-panel));
   border-left: 1px solid var(--control-border);
   box-shadow: var(--shadow);
 }
@@ -498,7 +498,7 @@
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--panel, var(--panel2));
+  background: var(--panel-solid, var(--panel, var(--panel2)));
   box-shadow: var(--shadow);
   color: var(--text);
   font-size: 0.75rem;

@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -249,19 +250,34 @@ export interface MenuAction {
   disabled?: boolean;
 }
 
-export function ActionMenu(props: { actions: MenuAction[]; label?: string }) {
+export function ActionMenu(props: {
+  actions: MenuAction[];
+  label?: string;
+  triggerRef?: Ref<HTMLButtonElement>;
+  onCloseAutoFocus?: ComponentProps<typeof Menu.Content>['onCloseAutoFocus'];
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const host = useTopDialog(open);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger asChild>
-        <button className="btn ghost icon sm" aria-label={props.label ?? t('common.more')}>
+        <button
+          ref={props.triggerRef}
+          type="button"
+          className="btn ghost icon sm"
+          aria-label={props.label ?? t('common.more')}
+        >
           <MoreHorizontal size={16} />
         </button>
       </Menu.Trigger>
       <Menu.Portal container={host}>
-        <Menu.Content className="menu" align="end" sideOffset={4}>
+        <Menu.Content
+          className="menu"
+          align="end"
+          sideOffset={4}
+          onCloseAutoFocus={props.onCloseAutoFocus}
+        >
           {props.actions.map((a, i) => (
             <Menu.Item
               key={i}

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Series } from '../../api/types';
@@ -96,19 +97,24 @@ describe('preset editing across library and variable controls', () => {
     expect(screen.queryByRole('toolbar', { name: '已选变量操作' })).toBeNull();
     expect(localStorage.getItem('mio.workshop.preset.ws')).toBe('second');
 
-    const rename = screen.getByRole('button', { name: '重命名' });
-    fireEvent.click(rename);
-    fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: 'discard name' } });
-    fireEvent.keyDown(screen.getByLabelText('预设名称'), { key: 'Escape' });
+    const more = screen.getByRole('button', { name: '预设更多操作' });
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole('menuitem', { name: '重命名' }));
+    const nameInput = await screen.findByLabelText('预设名称');
+    await waitFor(() => expect(nameInput).toHaveFocus());
+    fireEvent.change(nameInput, { target: { value: 'discard name' } });
+    fireEvent.keyDown(nameInput, { key: 'Escape' });
     expect(screen.getByLabelText('当前预设')).toHaveValue('second');
-    expect(rename).toHaveFocus();
+    expect(more).toHaveFocus();
     expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: '重命名' }));
-    fireEvent.change(screen.getByLabelText('预设名称'), { target: { value: 'Saved name' } });
-    fireEvent.keyDown(screen.getByLabelText('预设名称'), { key: 'Enter' });
+    await userEvent.click(more);
+    await userEvent.click(screen.getByRole('menuitem', { name: '重命名' }));
+    const nameInput2 = await screen.findByLabelText('预设名称');
+    fireEvent.change(nameInput2, { target: { value: 'Saved name' } });
+    fireEvent.keyDown(nameInput2, { key: 'Enter' });
     await waitFor(() => expect(workshop.presets[1].title).toBe('Saved name'));
-    expect(rename).toHaveFocus();
+    expect(more).toHaveFocus();
     expect(workshop.presets[0].title).toBe('first preset');
   });
 });

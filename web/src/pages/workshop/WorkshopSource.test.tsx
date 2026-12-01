@@ -271,7 +271,7 @@ describe('workshop creation-kit sources', () => {
     expect(router.state.location.search).toBe('?kit=kit');
     fireEvent.click(screen.getByRole('button', { name: '分镜工坊' }));
     await screen.findByDisplayValue('kit synopsis');
-    fireEvent.click(screen.getByRole('button', { name: '去装配此分镜' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建生成任务' }));
     await screen.findByText('Assembly');
     expect(new URLSearchParams(router.state.location.search).get('kit')).toBe('kit');
     expect(new URLSearchParams(router.state.location.search).get('story')).toBe('kit_board');

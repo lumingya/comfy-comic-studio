@@ -226,6 +226,7 @@ export default function AssembleDialog({
       id="modal"
       ref={ref}
       className="modal-wide assembly-designer"
+      data-mode={mode}
       aria-labelledby="modal-title"
       onCancel={(e) => {
         if (!ownCancel(e)) return;

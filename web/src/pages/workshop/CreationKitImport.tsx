@@ -26,6 +26,7 @@ export function CreationKitImport({
   legacyAccept,
   onLegacy,
   onLegacyFile,
+  extraItems,
   disabled,
 }: {
   label: string;
@@ -33,6 +34,7 @@ export function CreationKitImport({
   legacyAccept?: string;
   onLegacy?: () => void;
   onLegacyFile?: (file: File) => void;
+  extraItems?: { label: string; onSelect: () => void }[];
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -57,6 +59,11 @@ export function CreationKitImport({
             >
               {legacyLabel}
             </Menu.Item>
+            {extraItems?.map((item, index) => (
+              <Menu.Item key={index} className="menu-item" onSelect={item.onSelect}>
+                {item.label}
+              </Menu.Item>
+            ))}
             <Menu.Item className="menu-item" onSelect={() => kitInput.current?.click()}>
               {t('kits.import')}
             </Menu.Item>

@@ -689,7 +689,7 @@ describe('every route mounts with API data', () => {
         .nextElementSibling,
     ).not.toHaveClass('prompt-editor-foot');
     expect(screen.getByText('此幕画面参数')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '去装配此分镜' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建生成任务' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/workshop/assembly'));
     expect(await screen.findByRole('dialog', { name: '新建生成任务' })).toBeInTheDocument();
   });

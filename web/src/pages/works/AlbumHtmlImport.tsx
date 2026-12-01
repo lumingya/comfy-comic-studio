@@ -11,13 +11,24 @@ import { Icon } from '../../app/icons';
 import { Modal } from '../../components/ui';
 
 /** Reading albums are separate from template HTML and editable .mio.zip source bundles. */
-export function AlbumHtmlImport({ onDialogChange }: { onDialogChange?: (open: boolean) => void }) {
+export function AlbumHtmlImport({
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger,
+  onDialogChange,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
+  onDialogChange?: (open: boolean) => void;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +50,8 @@ export function AlbumHtmlImport({ onDialogChange }: { onDialogChange?: (open: bo
     setFile(null);
     setResult(null);
     setError('');
-    setOpen(value);
+    if (controlledOpen === undefined) setUncontrolledOpen(value);
+    onOpenChange?.(value);
     onDialogChange?.(value);
   };
   const choose = (value: File) => {
@@ -78,10 +90,12 @@ export function AlbumHtmlImport({ onDialogChange }: { onDialogChange?: (open: bo
   };
   return (
     <>
-      <button type="button" className="btn" onClick={() => changeOpen(true)}>
-        <Icon name="upload" />
-        {t('albumImport.action')}
-      </button>
+      {hideTrigger ? null : (
+        <button type="button" className="btn" onClick={() => changeOpen(true)}>
+          <Icon name="upload" />
+          {t('albumImport.action')}
+        </button>
+      )}
       <Modal
         open={open}
         onOpenChange={changeOpen}

@@ -2,6 +2,12 @@
 #modal.assembly-designer {
   width: min(1080px, calc(100vw - 32px));
   max-width: 1080px;
+  overflow: visible;
+}
+
+#modal.assembly-designer[data-mode='wizard'] {
+  width: min(660px, calc(100vw - 32px));
+  max-width: 660px;
 }
 
 #modal.assembly-designer[open] {
@@ -14,6 +20,7 @@
 
 #modal.assembly-designer > .modal-body {
   padding: 0 24px 20px;
+  background: transparent;
   scrollbar-gutter: stable;
 }
 
@@ -103,14 +110,15 @@
 
 #modal.assembly-designer .designer-story-settings {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 18px;
+  gap: 14px;
 }
 
 #modal.assembly-designer .designer-card {
   min-width: 0;
   padding: 16px;
+  background: color-mix(in srgb, var(--panel-solid, var(--panel)) 94%, var(--bg-deep));
 }
 
 #modal.assembly-designer .designer-card-head {
@@ -156,9 +164,17 @@
   padding: 10px;
 }
 
+#modal.assembly-designer[data-mode='wizard'] .designer-presets {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 #modal.assembly-designer .designer-preset {
-  min-height: 96px;
+  min-height: 84px;
   padding: 14px;
+}
+
+#modal.assembly-designer .designer-preset:not(.selected) {
+  background: color-mix(in srgb, var(--panel-solid, var(--panel)) 94%, var(--bg-deep));
 }
 
 #modal.assembly-designer .canvas-environment {

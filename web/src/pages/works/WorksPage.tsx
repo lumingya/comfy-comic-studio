@@ -297,13 +297,21 @@ export default function WorksPage() {
             />
           </div>
           <div className="resource-actions">
-            <AlbumHtmlImport onDialogChange={setAlbumImportOpen} />
             <CreationKitImport
-              label={t('works.importBundle')}
-              legacyLabel={t('works.importBundle')}
+              label={t('works.importMenu')}
+              legacyLabel={t('works.importAlbumZip')}
               legacyAccept=".zip"
               onLegacyFile={onBundle}
+              extraItems={[
+                { label: t('works.importHtmlMenu'), onSelect: () => setAlbumImportOpen(true) },
+              ]}
               disabled={importBundle.isPending}
+            />
+            <AlbumHtmlImport
+              hideTrigger
+              open={albumImportOpen}
+              onOpenChange={setAlbumImportOpen}
+              onDialogChange={setAlbumImportOpen}
             />
             <button className="btn primary" onClick={create}>
               <Icon name="plus" />
@@ -333,10 +341,13 @@ export default function WorksPage() {
             onCreate={create}
             importAction={
               <CreationKitImport
-                label={t('works.importBundle')}
-                legacyLabel={t('works.importBundle')}
+                label={t('works.importMenu')}
+                legacyLabel={t('works.importAlbumZip')}
                 legacyAccept=".zip"
                 onLegacyFile={onBundle}
+                extraItems={[
+                  { label: t('works.importHtmlMenu'), onSelect: () => setAlbumImportOpen(true) },
+                ]}
                 disabled={importBundle.isPending}
               />
             }

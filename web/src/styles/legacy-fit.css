@@ -179,6 +179,9 @@ a.workspace-profile-button {
 }
 
 /* Collection popover: inline rename. */
+.project-popover {
+  background: var(--panel-solid, var(--panel));
+}
 .project-rename {
   padding: 4px 6px 8px;
 }
@@ -196,7 +199,7 @@ a.workspace-profile-button {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--panel-solid, var(--panel));
   color: var(--text);
   box-shadow: 0 24px 70px rgb(var(--shadow-rgb) / 0.45);
 }
@@ -270,7 +273,7 @@ a.workspace-profile-button {
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--panel);
+  background: var(--modal-surface, var(--panel));
   color: var(--soft);
 }
 .collection-toolbar .search-field input {
@@ -353,7 +356,7 @@ a.workspace-profile-button {
 /* Legacy `dialog` element defaults (styles.css), for the wizard and the reader. */
 :where(dialog#modal, dialog#reader, dialog#guide-dialog) {
   color: var(--text);
-  background: var(--panel);
+  background: var(--modal-surface, var(--panel));
   border: 1px solid var(--line);
   border-radius: 10px;
   box-shadow: 0 24px 90px rgb(var(--shadow-rgb) / 0.53);
@@ -675,7 +678,7 @@ dialog.template-dialog {
   padding: 0;
   overflow: hidden;
   color: var(--text);
-  background: var(--panel);
+  background: var(--modal-surface, var(--panel));
   border: 1px solid var(--line);
   border-radius: 14px;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localId, type Preset, type PresetEntry, type PresetGroup } from '../../api/workshop';
 import { Icon } from '../../app/icons';
+import { ActionMenu } from '../../components/ui';
 import { DropArea, EntryCard, Group, type DropZone } from './PresetVariables';
 import type { PresetLibrary } from './presetsState';
 
@@ -108,34 +109,42 @@ export function PresetVariableEditor({
             <Icon name="plus" />
             {t('ws.presets.addVar')}
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() =>
-              update(
-                (p) => ({
-                  ...p,
-                  groups: [
-                    ...p.groups,
-                    { id: localId('group'), title: t('ws.presets.newGroupName') },
-                  ],
-                }),
-                true,
-              )
-            }
-          >
-            <Icon name="plus" />
-            {t('ws.presets.newGroup')}
-          </button>
-          <button
-            type="button"
-            className={`btn${editGroups ? ' active' : ''}`}
-            aria-pressed={editGroups}
-            onClick={() => setEditGroups(!editGroups)}
-          >
-            <Icon name="edit" />
-            {editGroups ? t('ws.done') : t('ws.presets.editGroups')}
-          </button>
+          {editGroups ? (
+            <button
+              type="button"
+              className="btn active"
+              aria-pressed={true}
+              onClick={() => setEditGroups(false)}
+            >
+              <Icon name="check" />
+              {t('ws.done')}
+            </button>
+          ) : null}
+          <ActionMenu
+            label={t('ws.presets.groupActions')}
+            actions={[
+              {
+                label: t('ws.presets.newGroup'),
+                icon: <Icon name="plus" sm />,
+                onSelect: () =>
+                  update(
+                    (p) => ({
+                      ...p,
+                      groups: [
+                        ...p.groups,
+                        { id: localId('group'), title: t('ws.presets.newGroupName') },
+                      ],
+                    }),
+                    true,
+                  ),
+              },
+              {
+                label: editGroups ? t('ws.done') : t('ws.presets.editGroups'),
+                icon: <Icon name={editGroups ? 'check' : 'edit'} sm />,
+                onSelect: () => setEditGroups(!editGroups),
+              },
+            ]}
+          />
         </div>
       </div>
       <div className={`settings-groups${pickedHere.length ? ' has-picked' : ''}`}>

@@ -4,6 +4,8 @@
   --bg: #131517;
   --bg-deep: #17191b;
   --panel: #1c1f21;
+  --panel-solid: #1c1f21;
+  --modal-surface: #1c1f21;
   --panel-2: #24282a;
   --hover: #2b302e;
   --line: #2c3031;
@@ -52,6 +54,8 @@
   --bg: #f3f5f0;
   --bg-deep: #ecefe7;
   --panel: #ffffff;
+  --panel-solid: #ffffff;
+  --modal-surface: #ffffff;
   --panel-2: #e4e9df;
   --hover: #dce4d7;
   --line: #d6ddcf;

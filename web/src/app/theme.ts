@@ -111,10 +111,19 @@ export function applyTheme(
     );
     applied.add(name);
   }
+  const solidPanel = paletteTokens.panel ?? (mode === 'dark' ? '#1c1f21' : '#ffffff');
+  root.style.setProperty('--panel-solid', solidPanel);
+  applied.add('panel-solid');
   if (backgroundEnabled) {
     const side = mode === 'dark' ? '#17191b' : '#ecefe7';
     root.style.setProperty('--side', `color-mix(in srgb, ${side} 68%, transparent)`);
     applied.add('side');
+    const modalBase = paletteTokens['wallpaper-overlay'] ?? paletteTokens['bg-deep'] ?? solidPanel;
+    root.style.setProperty('--modal-surface', `color-mix(in srgb, ${modalBase} 96%, transparent)`);
+    applied.add('modal-surface');
+  } else {
+    root.style.setProperty('--modal-surface', solidPanel);
+    applied.add('modal-surface');
   }
   if (dynamicBackground) {
     const neutral = mode === 'dark' ? '#17191b' : '#ecefe7';

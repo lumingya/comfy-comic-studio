@@ -134,14 +134,20 @@ function PresetPeek({
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const enterTimer = useRef<number>(undefined);
   const leaveTimer = useRef<number>(undefined);
   const restoreFocus = useRef(false);
+  const clearEnter = () => window.clearTimeout(enterTimer.current);
   const clearLeave = () => window.clearTimeout(leaveTimer.current);
-  const leave = () => {
+  const clearTimers = () => {
+    clearEnter();
     clearLeave();
+  };
+  const leave = () => {
+    clearTimers();
     if (mode === 'hover') leaveTimer.current = window.setTimeout(() => onMode(null), 180);
   };
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  useEffect(() => () => clearTimers(), []);
   useEffect(() => {
     if (mode !== 'pinned') return;
     // Floating UI hides a new portal while measuring it; focus after placement.
@@ -156,13 +162,15 @@ function PresetPeek({
         className={iconOnly ? 'ibtn assembly-preset-peek' : 'btn ghost assembly-merge-peek'}
         aria-label={label}
         onPointerEnter={(event) => {
-          clearLeave();
-          if (event.pointerType === 'mouse' && !event.buttons && !mode) onMode('hover');
+          clearTimers();
+          if (event.pointerType === 'mouse' && !event.buttons && !mode) {
+            enterTimer.current = window.setTimeout(() => onMode('hover'), 300);
+          }
         }}
         onPointerLeave={leave}
         onClick={(event) => {
           event.preventDefault();
-          clearLeave();
+          clearTimers();
           onMode(mode === 'pinned' ? null : 'pinned');
         }}
       >
@@ -175,9 +183,9 @@ function PresetPeek({
           className="assembly-preset-popover"
           aria-labelledby={titleId}
           align="end"
-          sideOffset={5}
-          collisionPadding={12}
-          collisionBoundary={host ?? undefined}
+          side="bottom"
+          sideOffset={6}
+          collisionPadding={16}
           hideWhenDetached
           onPointerEnter={clearLeave}
           onPointerLeave={leave}
