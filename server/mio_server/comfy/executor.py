@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import base64
 import copy
+import inspect
 import time
+from types import MethodType
 
 from ..jobs import ExecError, ItemContext, JobConflict
 from . import bindings as B
@@ -57,13 +59,28 @@ class ComfyRenderExecutor:
         client.adapter_registry = self.registry
 
     @property
-    def replay_safe(self) -> bool:
-        # The built-in callback commits a receipt with the work. Arbitrary extension
-        # callbacks must not accidentally inherit that guarantee.
+    def on_result(self):
+        return self._on_result
+
+    @on_result.setter
+    def on_result(self, callback):
+        self._on_result = callback
+        # Subclasses may explicitly declare their own recovery contract. Otherwise
+        # publish a static bool for ExecutorBinding, refreshing it on callback changes.
+        try:
+            inspect.getattr_static(type(self), "replay_safe")
+        except AttributeError:
+            pass
+        else:
+            return
+        # Only the built-in callback commits a receipt with the work. Inspect actual
+        # bound methods without executing a callback's arbitrary attribute descriptors.
         from ..pipeline.render import RenderService
 
-        return self.on_result is None or (
-            getattr(self.on_result, "__func__", None) is RenderService.apply_result
+        self.replay_safe = callback is None or (
+            type(callback) is MethodType
+            and callback.__func__ is RenderService.apply_result
+            and isinstance(callback.__self__, RenderService)
         )
 
     # ---------------------------------------------------------------- execute

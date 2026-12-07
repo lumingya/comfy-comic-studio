@@ -199,6 +199,26 @@ class ExecutorTests(unittest.TestCase):
             engine.replay_result(job["id"], 0)
         self.assertEqual(engine.recover_deliveries(), 0)
 
+    def test_replay_capability_is_static_and_never_runs_executor_descriptors(self):
+        class DescriptorRecorder(Recorder):
+            @property
+            def replay_safe(self):
+                raise AssertionError("executor descriptor executed")
+
+        engine = self.make()
+        self.register(engine, DescriptorRecorder())
+        self.assertFalse(engine.current_executor("demo").replay_safe)
+        self.assertFalse(engine.executor_catalog()[0].replay_safe)
+        job = self.submit(engine)
+        self.assertFalse(job["executor"]["replay_safe"])
+        ctx = claim(engine, job)
+        engine._record_delivery(engine._item_row(job["id"], 0), {"marker": "saved"})
+        engine.running.clear()
+        self.assertEqual(engine.recover_deliveries(), 0)
+        with self.assertRaisesRegex(JobConflict, "replay-safe"):
+            engine.replay_result(job["id"], 0)
+        self.assertEqual(engine.get(job["id"])["items"][0]["epoch"], ctx.epoch)
+
     def test_reconcile_uses_original_loaded_layer_and_blocks_its_removal(self):
         engine = self.make()
         old = self.register(engine, Recorder(fail=True), source="builtin")

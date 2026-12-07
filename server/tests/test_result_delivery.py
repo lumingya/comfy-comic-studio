@@ -95,6 +95,65 @@ class DeliveryCase(unittest.TestCase):
 
 
 class DeliveryTests(DeliveryCase):
+    def test_comfy_callback_changes_refresh_the_static_replay_contract(self):
+        engine = self.ctx.engine
+        binding = engine.current_executor("comfy.render")
+        executor = binding.executor
+        self.assertTrue(binding.replay_safe)
+        info = next(item for item in engine.executor_catalog() if item.kind == "comfy.render")
+        self.assertTrue(info.replay_safe)
+
+        callback = mock.Mock()
+        executor.on_result = callback
+        self.assertFalse(binding.replay_safe)
+        job = self.render_job()
+        self.finish(job)
+        engine.running.clear()
+        self.assertEqual(engine.recover_deliveries(), 0)
+        with self.assertRaisesRegex(JobConflict, "replay-safe"):
+            engine.replay_result(job["id"], 0)
+        callback.assert_not_called()
+
+        executor.on_result = self.ctx.render.apply_result
+        self.assertTrue(binding.replay_safe)
+        self.assertEqual(engine.recover_deliveries(), 1)
+        self.assertEqual(len(self.ctx.store.get_episode(self.episode.id).takes), 1)
+        self.assertEqual(engine.get(job["id"])["state"], "completed")
+        self.assertEqual(len(FakeClient.graphs), 1)
+        executor.on_result = None
+        self.assertTrue(binding.replay_safe)
+
+    def test_callback_descriptors_cannot_claim_the_builtin_receipt_guarantee(self):
+        class Callback:
+            @property
+            def __func__(self):
+                raise AssertionError("callback descriptor executed")
+
+            def __call__(self, *args):
+                pass
+
+        callback = Callback()
+        executor = ComfyRenderExecutor(self.ctx.assets, on_result=callback)
+        self.assertFalse(executor.replay_safe)
+        executor.on_result = self.ctx.render.apply_result
+        self.assertTrue(executor.replay_safe)
+        executor.on_result = callback
+        self.assertFalse(executor.replay_safe)
+
+    def test_subclasses_keep_their_explicit_replay_contract_after_callback_changes(self):
+        class Safe(ComfyRenderExecutor):
+            replay_safe = True
+
+        class Unsafe(ComfyRenderExecutor):
+            replay_safe = False
+
+        for cls, expected in ((Safe, True), (Unsafe, False)):
+            with self.subTest(contract=expected):
+                executor = cls(self.ctx.assets, on_result=mock.Mock())
+                self.assertIs(executor.replay_safe, expected)
+                executor.on_result = self.ctx.render.apply_result
+                self.assertIs(executor.replay_safe, expected)
+
     def test_crash_before_apply_recovers_saved_result_without_comfy_submission(self):
         job = self.render_job()
         self.finish(job)
