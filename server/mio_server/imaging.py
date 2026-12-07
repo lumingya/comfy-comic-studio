@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 
 def open_image(data: bytes) -> Image.Image:
@@ -40,9 +40,12 @@ def fit(data: bytes, size: tuple[int, int], top_bias: float = 0.3) -> bytes:
 
 
 def thumbnail(data: bytes, max_side: int = 512, quality: int = 80) -> bytes:
-    im = open_image(data)
-    im.thumbnail((max_side, max_side))
-    return to_bytes(im, "JPEG", quality)
+    """Honor display orientation in the preview without changing source asset geometry."""
+    with Image.open(io.BytesIO(data)) as source:
+        ImageOps.exif_transpose(source, in_place=True)
+        im = source.convert("RGB")
+        im.thumbnail((max_side, max_side))
+        return to_bytes(im, "JPEG", quality)
 
 
 def lineup(images: list[bytes], height: int = 1024, gap: int = 48) -> bytes:
