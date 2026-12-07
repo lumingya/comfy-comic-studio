@@ -165,15 +165,25 @@ describe('saved reading composition', () => {
       );
       fireEvent(root, new Event('scrollend'));
     }
+    const position = document.querySelector('#page-position')!;
+    const previousFromScroll = new Promise<void>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (position.textContent !== '11 / 120') return;
+        observer.disconnect();
+        // Press immediately after the scroll commits, before passive effects can update listeners.
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+        );
+        resolve();
+      });
+      observer.observe(position, { childList: true, characterData: true, subtree: true });
+    });
     fireEvent.wheel(root, { deltaY: 600 });
     root.scrollTop = 225 * 10 + 1;
     fireEvent.scroll(root);
     fireEvent(root, new Event('scrollend'));
-    await waitFor(() =>
-      expect(document.querySelector('#page-position')).toHaveTextContent('11 / 120'),
-    );
-    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
-    expect(document.querySelector('#page-position')).toHaveTextContent('10 / 120');
+    await previousFromScroll;
+    await waitFor(() => expect(position).toHaveTextContent('10 / 120'));
     await act(async () => {
       metadata = { ...metadata, revision: 'mobile-updated' };
       client.setQueryData(keys.episode('ep_1'), { ...currentEpisode, revision: 2 });

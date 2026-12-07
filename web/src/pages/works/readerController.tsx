@@ -255,7 +255,7 @@ export function useReaderController() {
   const togglePanel = (to: 'export' | 'layout') =>
     navigate(panel === to ? `${base}${keep}` : `${base}/${to}${keep}`);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (templateStage && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         // Legacy installPresentationStudio: a template turns its own spreads (交互画册).
