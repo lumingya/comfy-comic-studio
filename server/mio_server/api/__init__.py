@@ -160,6 +160,21 @@ def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
     return handle
 
 
+WEB_MEDIA_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".woff2": "font/woff2",
+}
+
+
 def _mount_web(app: FastAPI) -> None:
     """Serve the built React app (``web/dist``) with SPA fallback."""
 
@@ -171,9 +186,10 @@ def _mount_web(app: FastAPI) -> None:
             # Vite emits content-hashed names under assets/, safe to cache forever.
             immutable = path.startswith("assets/")
             headers = {"Cache-Control": "public, max-age=31536000, immutable"} if immutable else {}
-            if target.suffix.lower() == ".html":
+            suffix = target.suffix.lower()
+            if suffix == ".html":
                 headers["Content-Security-Policy"] = WEB_FRAME_CSP
-            return FileResponse(target, headers=headers)
+            return FileResponse(target, media_type=WEB_MEDIA_TYPES.get(suffix), headers=headers)
         # Unknown API routes and missing files must not masquerade as the SPA shell.
         if path == "api" or path.startswith("api/") or PurePosixPath(path).suffix:
             return JSONResponse(
@@ -181,5 +197,6 @@ def _mount_web(app: FastAPI) -> None:
             )
         return FileResponse(
             root / "index.html",
+            media_type="text/html; charset=utf-8",
             headers={"Cache-Control": "no-cache", "Content-Security-Policy": WEB_FRAME_CSP},
         )

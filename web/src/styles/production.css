@@ -1,6 +1,81 @@
 /* 装配与队列: the legacy production styles the first port left out (legacy/styles.css), mapped
    onto the scene / task states derived in pages/workshop/taskProgress.ts. */
 
+.production-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+}
+.production-controls-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.production-controls-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.production-controls-summary small {
+  margin-top: 0;
+}
+.production-controls-title .setup-remaining {
+  margin-top: 0;
+  padding: 2px 9px;
+  line-height: 1.5;
+}
+.production-controls .production-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.production-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.production-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  flex: none;
+}
+.workshop-asset-head > div {
+  align-items: center;
+}
+.first-run header {
+  margin-bottom: 20px;
+}
+.first-run-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* Consistent 34x34 overflow trigger size across Storyboard, Presets, and Generation Tasks. */
+.workshop-heading-actions .btn.icon,
+.workshop-asset-head > div .btn.icon,
+.settings-toolbar-actions .btn.icon,
+.production-toolbar .btn.icon {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+@media (max-width: 760px) {
+  .production-toolbar-divider {
+    display: none;
+  }
+}
+
 .production-strip.dense {
   gap: 0;
 }

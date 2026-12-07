@@ -407,11 +407,6 @@ function StoryTabContent() {
         </label>
         <Autosave saving={patch.isPending} error={patch.isError} />
         <div>
-          <EpisodeOrganizeMenu
-            episode={ep}
-            onCopied={(copy) => navigate(workshopHref(`/workshop/story/${copy.id}`, ws.kitId))}
-            actions={[{ label: t('recovery.title'), onSelect: () => setCheckpointsOpen(true) }]}
-          />
           <button
             ref={renameButton}
             type="button"
@@ -432,6 +427,11 @@ function StoryTabContent() {
             <Icon name="arrow" />
             {t('ws.story.toAssembly')}
           </button>
+          <EpisodeOrganizeMenu
+            episode={ep}
+            onCopied={(copy) => navigate(workshopHref(`/workshop/story/${copy.id}`, ws.kitId))}
+            actions={[{ label: t('recovery.title'), onSelect: () => setCheckpointsOpen(true) }]}
+          />
         </div>
       </div>
       <Synopsis

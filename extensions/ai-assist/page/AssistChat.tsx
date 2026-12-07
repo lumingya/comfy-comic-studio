@@ -82,6 +82,21 @@ function saveDraft(id: string | null, value: ComposerDraft) {
     /* Storage may be full or disabled. */
   }
 }
+function readSavedConversation(): string | null {
+  try {
+    return localStorage.getItem('mio.assist.conversation');
+  } catch {
+    return null;
+  }
+}
+function writeSavedConversation(id: string | null) {
+  try {
+    if (id) localStorage.setItem('mio.assist.conversation', id);
+    else localStorage.removeItem('mio.assist.conversation');
+  } catch {
+    /* Storage may be disabled in sandboxed or private contexts. */
+  }
+}
 
 const Message = memo(function Message({ message }: { message: AssistMessage }) {
   const text = useAssistText();
@@ -159,9 +174,7 @@ export function AssistChat({
   const navigate = useNavigate();
   const settings = useAssistSettings();
   const conversations = useAssistConversations();
-  const [selected, select] = useState<string | null>(() =>
-    localStorage.getItem('mio.assist.conversation'),
-  );
+  const [selected, select] = useState<string | null>(readSavedConversation);
   const conversation = useAssistConversation(selected);
   const action = useAssistAction();
   const resetAction = action.reset;
@@ -208,8 +221,7 @@ export function AssistChat({
       setSendError('');
       setHistory(false);
       follow.current = true;
-      if (id) localStorage.setItem('mio.assist.conversation', id);
-      else localStorage.removeItem('mio.assist.conversation');
+      writeSavedConversation(id);
     },
     [resetAction],
   );
@@ -299,8 +311,12 @@ export function AssistChat({
         if (composerEpoch.current !== epoch) return;
         id = created.id;
         select(id);
-        localStorage.setItem('mio.assist.conversation', id);
-        sessionStorage.removeItem(draftKey(null));
+        writeSavedConversation(id);
+        try {
+          sessionStorage.removeItem(draftKey(null));
+        } catch {
+          /* Storage may be disabled. */
+        }
       }
       const key = crypto.randomUUID();
       const pending = { id, key, payload };

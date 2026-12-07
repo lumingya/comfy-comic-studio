@@ -31,23 +31,25 @@ function FirstRun() {
         <div>
           <h2 id="first-run-title">{t('legacy.home.firstTitle')}</h2>
         </div>
-        <button
-          type="button"
-          className="btn ghost small"
-          onClick={() => {
-            setHidden(true);
-            setDismissed(true);
-            setQuickStartDismissed(true);
-          }}
-        >
-          <Icon name="close" />
-          {t('legacy.home.hide')}
-        </button>
+        <div className="first-run-actions">
+          <button type="button" className="btn small" onClick={() => openQuickStart(true)}>
+            <Icon name="play" />
+            {t('guide.quickstart')}
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => {
+              setHidden(true);
+              setDismissed(true);
+              setQuickStartDismissed(true);
+            }}
+          >
+            <Icon name="close" />
+            {t('legacy.home.hide')}
+          </button>
+        </div>
       </header>
-      <button type="button" className="btn small" onClick={() => openQuickStart(true)}>
-        <Icon name="play" />
-        {t('guide.quickstart')}
-      </button>
       <div className="first-run-paths">
         {PATHS.map((p) => (
           <button key={p.id} className="first-run-path" onClick={() => navigate(p.to)}>

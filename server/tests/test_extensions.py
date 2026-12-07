@@ -273,6 +273,12 @@ class ExtensionApiTests(ApiCase):
             "object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
         )
 
+        with mock.patch("starlette.responses.guess_type", return_value=("text/plain", None)):
+            script = self.client.get("/api/extensions/demo/workspace/ui/app.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertEqual(script.headers["content-type"].split(";")[0], "text/javascript")
+        self.assertEqual(script.headers["x-content-type-options"], "nosniff")
+
         bridge = self.client.get("/api/extensions/demo/workspace-bridge.js")
         self.assertEqual(bridge.status_code, 200)
         for protocol in (
@@ -390,6 +396,25 @@ class ExtensionApiTests(ApiCase):
         self.assertEqual(self.ctx.extensions.info("demo").status, "changed")
         self.assertEqual(self.enable()["status"], "active")
 
+    def test_unreadable_package_is_invalid_and_cannot_serve_active_content(self):
+        write_ext(self.root())
+        self.enable()
+
+        with mock.patch(
+            "mio_server.extensions.manager.digest", side_effect=OSError("unreadable package")
+        ):
+            info = self.ctx.extensions.info("demo")
+            self.assertEqual(info.status, "invalid")
+            self.assertEqual(info.digest, "")
+            self.assertIn("unreadable package", info.error)
+            listing = self.ok(self.client.get("/api/extensions"))
+            item = next(item for item in listing["items"] if item["id"] == "demo")
+            self.assertEqual(item["status"], "invalid")
+            self.assertEqual(self.client.get("/api/extensions/demo/files/main.py").status_code, 404)
+            self.assertEqual(
+                self.client.get("/api/extensions/demo/workspace-bridge.js").status_code, 404
+            )
+
     def test_all_package_files_including_dot_directories_are_digest_covered(self):
         folder = write_ext(self.root())
         hidden = folder / ".git" / "unreviewed.py"
@@ -474,6 +499,35 @@ class ExtensionApiTests(ApiCase):
         entry.write_text("<!doctype html><script>unreviewed()</script>", encoding="utf-8")
         self.assertEqual(self.ctx.extensions.info("demo").status, "changed")
         self.assertEqual(self.client.get("/api/extensions/demo/files/panel.html").status_code, 404)
+
+    def test_panel_file_types_ignore_system_mime_overrides(self):
+        folder = write_ext(
+            self.root(),
+            panels=[
+                {"id": "demo-panel", "slot": "episode", "title": "Demo", "entry": "panel.html"}
+            ],
+        )
+        files = {
+            "panel.html": ("<!doctype html><title>reviewed</title>", "text/html"),
+            "panel.js": ("window.reviewed = true;", "text/javascript"),
+            "panel.css": ("body { color: black; }", "text/css"),
+        }
+        for name, (content, _) in files.items():
+            (folder / name).write_text(content, encoding="utf-8")
+        self.enable()
+
+        with (
+            mock.patch("mimetypes.guess_type", return_value=("text/plain", None)),
+            mock.patch("starlette.responses.guess_type", return_value=("text/plain", None)),
+        ):
+            for name, (_, expected) in files.items():
+                with self.subTest(file=name):
+                    response = self.client.get(f"/api/extensions/demo/files/{name}")
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"].split(";")[0], expected)
+                    self.assertIn(
+                        "sandbox allow-scripts", response.headers["content-security-policy"]
+                    )
 
     def test_failing_activate_rolls_back_contributions(self):
         write_ext(self.root(), main="def activate(mio):\n    raise RuntimeError('boom')\n")

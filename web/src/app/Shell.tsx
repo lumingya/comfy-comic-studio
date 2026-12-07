@@ -16,6 +16,17 @@ import { isMac, shortcutBlocked } from './shortcuts';
 import { ThemeProvider, useThemeToggle } from './useTheme';
 import { useUI } from './ui-store';
 import { useWorkspaceSurfaces, WorkspaceExtensionOverlays } from '../extensions/host';
+import { compareSurfaces, type WorkspaceSurface } from '../extensions/hostSurfaces';
+
+function selectedSurface(items: WorkspaceSurface[], path: string) {
+  return items
+    .filter(
+      (item) =>
+        path === `/extensions/${item.extension_id}` ||
+        path === `/extensions/${item.extension_id}/${item.id}`,
+    )
+    .sort(compareSurfaces)[0];
+}
 
 /** The legacy Mio mark: four tilted comic panels. */
 export function BrandMark() {
@@ -39,9 +50,7 @@ function useSection(): string {
   const { t } = useTranslation();
   const path = useLocation().pathname;
   const surfaces = useWorkspaceSurfaces();
-  const surface = surfaces.data?.items.find((item) =>
-    path.startsWith(`/extensions/${item.extension_id}`),
-  );
+  const surface = selectedSurface(surfaces.data?.items ?? [], path);
   if (surface) return surface.title;
   if (path.startsWith('/workshop')) {
     const tab = path.split('/')[2] || 'story';
@@ -66,6 +75,7 @@ function Sidebar() {
   const version = useVersion();
   const studio = useSettings().data?.studio_name?.trim() || t('legacy.studio');
   const surfaces = useWorkspaceSurfaces();
+  const currentSurface = selectedSurface(surfaces.data?.items ?? [], path);
   return (
     <aside className="sidebar" id="sidebar" aria-label={t('nav.main')}>
       <Link className="brand" to="/" aria-label={t('app.name')}>
@@ -93,7 +103,10 @@ function Sidebar() {
             <NavLink
               key={n.to}
               to={n.to}
-              className={`nav-item ${active ? 'active' : ''} ${n.key === ',' ? 'nav-settings' : ''}`}
+              end={n.to === '/' || n.to === '/extensions'}
+              className={() =>
+                `nav-item ${active ? 'active' : ''} ${n.key === ',' ? 'nav-settings' : ''}`
+              }
               aria-current={active ? 'page' : undefined}
               title={t(n.label)}
             >
@@ -111,17 +124,21 @@ function Sidebar() {
             <Fragment key={n.to}>
               {surfaces.data?.items
                 .filter((surface) => surface.mode === 'page' || surface.global === false)
-                .map((surface) => (
-                  <NavLink
-                    key={`${surface.extension_id}:${surface.id}`}
-                    to={`/extensions/${surface.extension_id}/${surface.id}`}
-                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                    title={surface.title}
-                  >
-                    <Puzzle size={20} />
-                    <span>{surface.title}</span>
-                  </NavLink>
-                ))}
+                .map((surface) => {
+                  const active = currentSurface === surface;
+                  return (
+                    <Link
+                      key={`${surface.extension_id}:${surface.id}`}
+                      to={`/extensions/${surface.extension_id}/${surface.id}`}
+                      className={`nav-item ${active ? 'active' : ''}`}
+                      aria-current={active ? 'page' : undefined}
+                      title={surface.title}
+                    >
+                      <Puzzle size={20} />
+                      <span>{surface.title}</span>
+                    </Link>
+                  );
+                })}
               {item}
             </Fragment>
           ) : (

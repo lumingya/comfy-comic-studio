@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   BRIDGE,
   type WorkspaceToFrame,
@@ -37,6 +38,9 @@ export function WorkspaceFrame({
 } & WorkspaceEventCallbacks) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [session] = useState(() => crypto.randomUUID());
+  const { t } = useTranslation();
+  const source = `${surface.url}#mio-session=${session}&floating=${floating ? '1' : '0'}`;
+  const [loadedSource, setLoadedSource] = useState<string | null>(null);
   const subscriptions = useRef(new Set<'keydown'>());
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -92,7 +96,12 @@ export function WorkspaceFrame({
       )
         return;
       const message = value as WorkspaceFromFrame;
-      if (message.type === BRIDGE.workspace.types.ready) send();
+      if (message.type === BRIDGE.workspace.types.ready) {
+        setLoadedSource(
+          `${latest.current.surface.url}#mio-session=${session}&floating=${latest.current.floating ? '1' : '0'}`,
+        );
+        send();
+      }
       if (message.type === BRIDGE.workspace.types.changed) void qc.invalidateQueries();
       if (
         message.type === BRIDGE.workspace.types.resize &&
@@ -201,28 +210,37 @@ export function WorkspaceFrame({
     postWorkspace(frame.current, { type: BRIDGE.workspace.types.moved, session, position });
   }, [position, session]);
   return (
-    <iframe
-      ref={frame}
-      className="workspace-extension-frame"
-      title={surface.title}
-      sandbox="allow-scripts allow-same-origin allow-downloads"
-      referrerPolicy="no-referrer"
-      src={`${surface.url}#mio-session=${session}&floating=${floating ? '1' : '0'}`}
-      style={{ pointerEvents: clickThrough ? 'none' : undefined }}
-      onLoad={() => {
-        const currentFrame = frame.current;
-        if (currentFrame)
-          for (const event of subscriptions.current)
-            latest.current.onSubscribe?.(
-              { surface: latest.current.surface, frame: currentFrame, session, event },
-              false,
-            );
-        subscriptions.current.clear();
-        visibility.current = undefined;
-        focus.current = false;
-        postWorkspace(currentFrame, context());
-        notifyLifecycle();
-      }}
-    />
+    <>
+      {!floating && loadedSource !== source ? (
+        <div className="workspace-extension-loading" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <span className="sr-only">{t('common.loading')}</span>
+        </div>
+      ) : null}
+      <iframe
+        ref={frame}
+        className="workspace-extension-frame"
+        title={surface.title}
+        sandbox="allow-scripts allow-same-origin allow-downloads"
+        referrerPolicy="no-referrer"
+        src={source}
+        style={{ pointerEvents: clickThrough ? 'none' : undefined }}
+        onLoad={() => {
+          setLoadedSource(source);
+          const currentFrame = frame.current;
+          if (currentFrame)
+            for (const event of subscriptions.current)
+              latest.current.onSubscribe?.(
+                { surface: latest.current.surface, frame: currentFrame, session, event },
+                false,
+              );
+          subscriptions.current.clear();
+          visibility.current = undefined;
+          focus.current = false;
+          postWorkspace(currentFrame, context());
+          notifyLifecycle();
+        }}
+      />
+    </>
   );
 }

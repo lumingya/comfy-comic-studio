@@ -45,6 +45,22 @@ class WebMountTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("immutable", r.headers["cache-control"])
 
+    def test_scripts_styles_and_shell_ignore_system_mime_overrides(self):
+        (api_module.WEB_DIST / "assets" / "index-abc123.css").write_text(
+            "body { color: black; }", encoding="utf-8"
+        )
+        with mock.patch("starlette.responses.guess_type", return_value=("text/plain", None)):
+            for path, expected in (
+                ("/assets/index-abc123.js", "text/javascript"),
+                ("/assets/index-abc123.css", "text/css"),
+                ("/index.html", "text/html"),
+                ("/settings", "text/html"),
+            ):
+                with self.subTest(path=path):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"].split(";")[0], expected)
+
     def test_shell_limits_frame_destinations_without_allowing_data_host_or_data_urls(self):
         for path in ("/", "/settings", "/index.html"):
             response = self.client.get(path)

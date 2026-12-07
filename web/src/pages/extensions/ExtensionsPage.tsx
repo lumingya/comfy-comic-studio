@@ -1,5 +1,14 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Download, ExternalLink, Power, Puzzle, RefreshCw, Search, Settings2 } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  Power,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Settings2,
+  X,
+} from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useExtensionMarket, useMarketAction, type MarketItem } from '../../api/extension-market';
 import { useExtensionAction, useExtensions, type ExtensionInfo } from '../../api/open';
@@ -141,6 +150,20 @@ export default function ExtensionsPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {query && (
+            <button
+              type="button"
+              className="extension-search-clear"
+              aria-label={text.clearInput}
+              title={text.clearInput}
+              onClick={() => {
+                setQuery('');
+                searchRef.current?.focus();
+              }}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
         {!installed && (
           <>
@@ -253,7 +276,15 @@ export default function ExtensionsPage() {
         tabIndex={0}
         hidden={!installed}
       >
-        {installed && <ExtensionsSection query={query} />}
+        {installed && (
+          <ExtensionsSection
+            query={query}
+            onClearQuery={() => {
+              setQuery('');
+              searchRef.current?.focus();
+            }}
+          />
+        )}
       </div>
       <Modal
         open={sourceOpen}

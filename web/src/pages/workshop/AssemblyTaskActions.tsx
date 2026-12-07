@@ -81,6 +81,17 @@ export function AssemblyTaskActions({
           <Icon name="close" />
           {t('ws.queue.dequeue')}
         </button>
+      ) : state === 'done' ? (
+        <button
+          key="read-primary"
+          type="button"
+          className="btn"
+          disabled={!adopted.size}
+          onClick={() => navigate(`/gallery/${album.id}`)}
+        >
+          <Icon name="book" />
+          {t('ws.queue.read')}
+        </button>
       ) : (
         <button
           key="start"
@@ -103,15 +114,17 @@ export function AssemblyTaskActions({
         <Icon name="image" sm />
         {t('ws.queue.candidates')}
       </button>
-      <button
-        type="button"
-        className="btn ghost small"
-        disabled={!adopted.size}
-        onClick={() => navigate(`/gallery/${album.id}`)}
-      >
-        <Icon name="book" sm />
-        {t('ws.queue.read')}
-      </button>
+      {state !== 'done' || a.busy || a.queued ? (
+        <button
+          type="button"
+          className="btn ghost small"
+          disabled={!adopted.size}
+          onClick={() => navigate(`/gallery/${album.id}`)}
+        >
+          <Icon name="book" sm />
+          {t('ws.queue.read')}
+        </button>
+      ) : null}
       <CloneButton album={album} disabled={!episode} />
       <ConcurrencyInput
         caption={t('ws.queue.concurrency')}

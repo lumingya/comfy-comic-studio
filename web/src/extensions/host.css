@@ -1,6 +1,16 @@
 .workspace-extension-page {
+  position: relative;
   height: calc(100dvh - 150px);
   min-height: 0;
+}
+.workspace-extension-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 .workspace-extension-floating[hidden] {
   display: none;

@@ -235,7 +235,7 @@ class ManifestError(ValueError):
     pass
 
 
-def read_manifest(folder: Path) -> Manifest:
+def read_manifest(folder: Path, *, _check_symlinks: bool = True) -> Manifest:
     path = folder / MANIFEST
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -264,10 +264,11 @@ def read_manifest(folder: Path) -> Manifest:
     for surface in manifest.contributes.floating_surfaces:
         if not inside(folder, surface.entry).is_file():
             raise ManifestError(f"floating surface entry is not an HTML file: {surface.entry}")
-    try:
-        _reject_symlinked_directories(folder)
-    except OSError as exc:
-        raise ManifestError(str(exc)) from None
+    if _check_symlinks:
+        try:
+            _reject_symlinked_directories(folder)
+        except OSError as exc:
+            raise ManifestError(str(exc)) from None
     return manifest
 
 
@@ -286,10 +287,19 @@ def inside(folder: Path, rel: str) -> Path:
 
 
 def _reject_symlinked_directories(folder: Path) -> None:
-    for current, directories, names in os.walk(folder):
-        directories[:] = [name for name in directories if name not in SKIP_DIRS]
-        for name in directories:
-            _reject_symlinked_directory(folder, Path(current) / name)
+    stack = [folder]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as entries:
+            for entry in entries:
+                if entry.name in SKIP_DIRS:
+                    continue
+                is_dir = entry.is_dir(follow_symlinks=False)
+                if is_dir or entry.is_symlink():
+                    path = Path(entry.path)
+                    if is_dir or path.is_dir():
+                        _reject_symlinked_directory(folder, path)
+                        stack.append(path)
 
 
 def _reject_symlinked_directory(folder: Path, path: Path) -> None:
@@ -301,25 +311,44 @@ def _reject_symlinked_directory(folder: Path, path: Path) -> None:
         raise OSError(f"extension package contains a symlinked directory or junction: {rel}")
 
 
+def _file_entries(folder: Path) -> list[tuple[Path, int]]:
+    out: list[tuple[Path, int]] = []
+    stack = [folder]
+    while stack:
+        current = stack.pop()
+        with os.scandir(current) as entries:
+            for entry in entries:
+                is_dir = entry.is_dir(follow_symlinks=False)
+                if is_dir:
+                    if entry.name in SKIP_DIRS:
+                        continue
+                    path = Path(entry.path)
+                    _reject_symlinked_directory(folder, path)
+                    stack.append(path)
+                elif entry.is_symlink():
+                    path = Path(entry.path)
+                    if path.is_dir():
+                        if entry.name in SKIP_DIRS:
+                            continue
+                        _reject_symlinked_directory(folder, path)
+                        stack.append(path)
+                    elif entry.is_file(follow_symlinks=True):
+                        out.append((path, entry.stat(follow_symlinks=True).st_size))
+                elif entry.is_file(follow_symlinks=False):
+                    out.append((Path(entry.path), entry.stat(follow_symlinks=False).st_size))
+    out.sort(key=lambda item: item[0])
+    return out
+
+
 def files(folder: Path) -> list[Path]:
-    out = []
-    for current, directories, names in os.walk(folder):
-        directories[:] = [name for name in directories if name not in SKIP_DIRS]
-        for name in directories:
-            _reject_symlinked_directory(folder, Path(current) / name)
-        for name in names:
-            path = Path(current) / name
-            if path.is_file():
-                out.append(path)
-    return sorted(out)
+    return [path for path, _ in _file_entries(folder)]
 
 
 def digest(folder: Path) -> str:
     """sha256 over every file's relative path and bytes (order-independent of the filesystem)."""
     h = hashlib.sha256()
-    for path in files(folder):
+    for path, size in _file_entries(folder):
         rel = path.relative_to(folder).as_posix().encode("utf-8")
-        size = path.stat().st_size
         h.update(len(rel).to_bytes(4, "big") + rel + size.to_bytes(8, "big"))
         total = 0
         with path.open("rb") as source:

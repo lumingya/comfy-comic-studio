@@ -44,6 +44,7 @@ export function useCollectionsIndex() {
   return useQuery({
     queryKey: collectionsKey,
     queryFn: async (): Promise<CollectionsIndex> => (await raw('/api/collections')).json(),
+    staleTime: 30_000,
   });
 }
 

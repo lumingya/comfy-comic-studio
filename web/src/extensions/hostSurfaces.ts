@@ -42,6 +42,7 @@ export type WorkspaceEventCallbacks = {
 export function useWorkspaceSurfaces() {
   return useQuery({
     queryKey: ['extension-surfaces'],
+    staleTime: 30_000,
     queryFn: async () =>
       (await raw('/api/extension-surfaces')).json() as Promise<{ items: WorkspaceSurface[] }>,
     retry: false,

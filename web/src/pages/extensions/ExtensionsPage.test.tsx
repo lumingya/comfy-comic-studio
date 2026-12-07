@@ -155,3 +155,47 @@ it.each(['error', 'active'] as const)(
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   },
 );
+
+it('clears search inline and shows no-match state on the installed tab', async () => {
+  mockFetch({
+    ...routes,
+    'GET /api/extensions': {
+      items: [
+        {
+          id: 'ai-assist',
+          name: 'AI 辅助',
+          version: '1.0.0',
+          builtin: true,
+          has_data: false,
+          runs_code: false,
+          has_python: false,
+          has_requirements: false,
+          panels: [],
+          digest: 'sha',
+          status: 'active',
+          error: '',
+          restart_required: false,
+          contributions: [],
+        },
+      ],
+      safe_mode: false,
+    },
+    'GET /api/extension-surfaces': {
+      items: [{ extension_id: 'ai-assist', id: 'workspace', title: 'AI 辅助', icon: 'sparkles' }],
+    },
+  });
+  renderWithProviders(<ExtensionsPage />, '/extensions?tab=installed');
+  await screen.findByRole('link', { name: 'AI 辅助' });
+  expect(screen.getByRole('link', { name: 'AI 辅助' })).toHaveAttribute(
+    'href',
+    '/extensions/ai-assist/workspace',
+  );
+  const input = screen.getByRole('textbox', { name: '搜索扩展' });
+  fireEvent.change(input, { target: { value: '不存在' } });
+  expect(screen.getByText('没有匹配搜索的扩展。')).toBeInTheDocument();
+  expect(screen.queryByText('还没有安装扩展。')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '清空搜索框' }));
+  expect(input).toHaveValue('');
+  expect(input).toHaveFocus();
+  await screen.findByRole('link', { name: 'AI 辅助' });
+});
