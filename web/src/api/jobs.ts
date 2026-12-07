@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryFilters,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { api, data } from './client';
@@ -113,6 +119,7 @@ const REFRESH = new Set([
 /** Item outcomes (`_finish` in jobs/runtime.py emits the item's new state as the event type). */
 const ITEM_DONE = new Set(['complete', 'failed', 'uncertain', 'canceled', 'skipped']);
 const SYNC_KEYS = new Set(['jobs', 'job', 'episode', 'episodes', 'series', keys.queue[0]]);
+const EVENT_REFRESH_DELAY = 75;
 
 function clearLive(jobId?: string, idx?: number) {
   const live = useLive.getState();
@@ -132,20 +139,67 @@ export function useJobEvents() {
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let refreshPromise: Promise<void> | undefined;
+    let dirty = false;
+    let fullRefresh = false;
+    const pendingJobIds = new Set<string>();
     let closed = false;
     let connected = false;
     let polling = false;
     let delay = 1000;
 
-    const refresh = (cancelRefetch = false, jobId?: string) =>
-      qc.invalidateQueries(
-        {
-          predicate: ({ queryKey }) =>
-            SYNC_KEYS.has(String(queryKey[0])) &&
-            (queryKey[0] !== 'job' || !jobId || queryKey[1] === jobId),
-        },
-        { cancelRefetch },
-      );
+    const flush = (): Promise<void> => {
+      clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+      if (refreshPromise) return refreshPromise;
+      if (closed || document.hidden || !dirty) return Promise.resolve();
+      refreshPromise = (async () => {
+        const followedQueries = new Set<string>();
+        while (!closed && !document.hidden && dirty) {
+          const allJobs = fullRefresh;
+          const jobIds = new Set(pendingJobIds);
+          dirty = fullRefresh = false;
+          pendingJobIds.clear();
+          const filters: QueryFilters = {
+            predicate: ({ queryKey }) =>
+              SYNC_KEYS.has(String(queryKey[0])) &&
+              (queryKey[0] !== 'job' || allJobs || jobIds.has(String(queryKey[1]))),
+          };
+          for (const query of qc.getQueryCache().findAll({ ...filters, fetchStatus: 'fetching' })) {
+            if (followedQueries.has(query.queryHash)) continue;
+            followedQueries.add(query.queryHash);
+            // Another consumer may have started this snapshot before the event. Reusing it
+            // requires one later batch; bound this to once per query in this drain.
+            dirty = true;
+            fullRefresh ||= allJobs;
+            for (const jobId of jobIds) pendingJobIds.add(jobId);
+          }
+          try {
+            await qc.invalidateQueries(filters, { cancelRefetch: false });
+          } catch {
+            // A failed refresh must release the scheduler for the next event or snapshot.
+          }
+          // Events received during the request need a fresh snapshot after it settles:
+          // cancelRefetch:false alone would otherwise reuse an older in-flight response.
+        }
+      })().finally(() => {
+        refreshPromise = undefined;
+        if (!closed && !document.hidden && dirty) return flush();
+      });
+      return refreshPromise;
+    };
+    const refresh = (allJobs = false, jobId?: string, immediate = false) => {
+      if (closed) return Promise.resolve();
+      dirty = true;
+      fullRefresh ||= allJobs;
+      if (jobId) pendingJobIds.add(jobId);
+      if (document.hidden) return Promise.resolve();
+      if (immediate) return flush();
+      if (!refreshPromise && refreshTimer === undefined)
+        refreshTimer = setTimeout(() => void flush(), EVENT_REFRESH_DELAY);
+      return refreshPromise ?? Promise.resolve();
+    };
 
     // One fallback for every visible consumer, including newly submitted jobs and adopted takes.
     // Await each round: slow/offline HTTP requests must not accumulate overlapping polls.
@@ -154,7 +208,7 @@ export function useJobEvents() {
       if (closed || connected || document.hidden || polling) return;
       polling = true;
       try {
-        await refresh();
+        await refresh(true, undefined, true);
       } finally {
         polling = false;
         if (!closed && !connected && !document.hidden) pollTimer = setTimeout(poll, 3000);
@@ -163,11 +217,14 @@ export function useJobEvents() {
     const onVisible = () => {
       clearTimeout(pollTimer);
       clearTimeout(timer);
+      clearTimeout(refreshTimer);
+      refreshTimer = undefined;
       if (document.hidden || closed) return;
-      if (connected) void refresh(true);
+      if (connected) void refresh(true, undefined, true);
       else {
         if (!socket) connect();
-        void poll();
+        if (polling) void refresh(true, undefined, true);
+        else void poll();
       }
     };
 
@@ -184,7 +241,7 @@ export function useJobEvents() {
         clearLive();
         useLive.getState().set({ connected: true });
         // Events are not replayed. This also closes the first-fetch/first-connection gap.
-        if (!document.hidden) void refresh(true);
+        void refresh(true, undefined, true);
       };
       current.onmessage = (msg) => {
         if (closed || socket !== current || !connected) return;
@@ -231,7 +288,7 @@ export function useJobEvents() {
         // A finished item has already written (and with adopt_first adopted) its take: the
         // reader, its template preview, candidates and the queue card show it right away instead
         // of when the whole job ends.
-        void refresh(true, event.job_id);
+        void refresh(false, event.job_id);
       }
     };
 
@@ -241,6 +298,7 @@ export function useJobEvents() {
       closed = true;
       clearTimeout(timer);
       clearTimeout(pollTimer);
+      clearTimeout(refreshTimer);
       document.removeEventListener('visibilitychange', onVisible);
       if (socket) socket.onopen = socket.onmessage = socket.onclose = null;
       socket?.close();
