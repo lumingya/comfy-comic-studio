@@ -91,19 +91,39 @@ CREATE TABLE IF NOT EXISTS delivery_receipts (
 SNAPSHOT_LIMIT = 60
 
 
-# Card data straight from the stored JSON (no payload round trip through Python).  ``e`` is the
-# episodes row; only base-variant takes count, and only for panels that still exist.
-_BASE_TAKES = """FROM json_each(e.payload_json, '$.takes') AS t
-    JOIN json_each(e.payload_json, '$.panels') AS p
-      ON json_extract(p.value, '$.id') = json_extract(t.value, '$.panel_id')
-    WHERE json_extract(t.value, '$.variant_id') IS NULL"""
-_ADOPTED_TAKES = f"{_BASE_TAKES} AND json_extract(t.value, '$.status') = 'adopted'"
-# The cover: the first adopted panel's image, else the first image drawn (rejected ones never).
-EPISODE_COVER = f"""(SELECT json_extract(t.value, '$.asset_id') {_BASE_TAKES}
-      AND json_extract(t.value, '$.status') != 'rejected'
-    ORDER BY json_extract(t.value, '$.status') = 'adopted' DESC,
-             json_extract(p.value, '$.order'), json_extract(t.value, '$.created_at') LIMIT 1)"""
-EPISODE_ADOPTED = f"(SELECT COUNT(DISTINCT json_extract(t.value, '$.panel_id')) {_ADOPTED_TAKES})"
+def _episode_summary(payload_json: str) -> dict:
+    """Read card fields in O(panels + takes), without validating the full episode model."""
+    payload = json.loads(payload_json)
+    panel_orders = {panel["id"]: panel["order"] for panel in payload.get("panels", [])}
+    adopted_panels: set[str] = set()
+    cover = adopted_cover = None
+    cover_key: tuple[bool, int, str] | None = None
+    adopted_order: int | None = None
+    for take in payload.get("takes", []):
+        panel_id = take["panel_id"]
+        if take.get("variant_id") is not None or panel_id not in panel_orders:
+            continue
+        status = take.get("status")
+        order = panel_orders[panel_id]
+        if status == "adopted":
+            adopted_panels.add(panel_id)
+            # The shelf historically uses take order to break ties, without created_at.
+            if adopted_order is None or order < adopted_order:
+                adopted_cover = take["asset_id"]
+                adopted_order = order
+        if status is None or status == "rejected":
+            continue
+        key = (status != "adopted", order, take["created_at"])
+        if cover_key is None or key < cover_key:
+            cover = take["asset_id"]
+            cover_key = key
+    return {
+        "adopted_count": len(adopted_panels),
+        "cover": cover,
+        "adopted_cover": adopted_cover,
+        "revision": payload.get("revision"),
+        "synopsis": payload.get("synopsis"),
+    }
 
 
 class SQLiteStore:
@@ -274,34 +294,33 @@ class SQLiteStore:
         """``series_id → {episodes, panels, adopted, cover, synopsis}`` over live episodes; the
         cover is the first adopted panel of the earliest episode that has one, else the first
         image; the synopsis is the first episode's that has one (the shelf's 简介)."""
-        rows = self._rows(
-            f"""SELECT e.series_id AS sid, e.panel_count AS panels, {EPISODE_ADOPTED} AS adopted,
-                   {EPISODE_COVER} AS cover,
-                   (SELECT json_extract(t.value, '$.asset_id') {_ADOPTED_TAKES}
-                    ORDER BY json_extract(p.value, '$.order') LIMIT 1) AS adopted_cover,
-                   json_extract(e.payload_json, '$.synopsis') AS synopsis
-               FROM episodes e
-               WHERE e.deleted_at IS NULL ORDER BY e.series_id, e.episode_order, e.id"""
-        )
         stats: dict[str, dict] = {}
-        for r in rows:
-            s = stats.setdefault(
-                r["sid"],
-                {
-                    "episodes": 0,
-                    "panels": 0,
-                    "adopted": 0,
-                    "cover": None,
-                    "any": None,
-                    "synopsis": "",
-                },
+        # Keep one read snapshot without retaining every episode's full payload in memory.
+        with self.lock:
+            rows = self._conn.execute(
+                """SELECT e.series_id AS sid, e.panel_count AS panels, e.payload_json
+                   FROM episodes e
+                   WHERE e.deleted_at IS NULL ORDER BY e.series_id, e.episode_order, e.id"""
             )
-            s["episodes"] += 1
-            s["panels"] += r["panels"] or 0
-            s["adopted"] += r["adopted"] or 0
-            s["cover"] = s["cover"] or r["adopted_cover"]
-            s["any"] = s["any"] or r["cover"]
-            s["synopsis"] = s["synopsis"] or (r["synopsis"] or "").strip()
+            for r in rows:
+                summary = _episode_summary(r["payload_json"])
+                s = stats.setdefault(
+                    r["sid"],
+                    {
+                        "episodes": 0,
+                        "panels": 0,
+                        "adopted": 0,
+                        "cover": None,
+                        "any": None,
+                        "synopsis": "",
+                    },
+                )
+                s["episodes"] += 1
+                s["panels"] += r["panels"] or 0
+                s["adopted"] += summary["adopted_count"]
+                s["cover"] = s["cover"] or summary["adopted_cover"]
+                s["any"] = s["any"] or summary["cover"]
+                s["synopsis"] = s["synopsis"] or (summary["synopsis"] or "").strip()
         for s in stats.values():
             s["cover"] = s["cover"] or s.pop("any")
             s.pop("any", None)
@@ -410,28 +429,29 @@ class SQLiteStore:
             (series_id,),
         )[0]["n"]
         rows = self._rows(
-            f"""SELECT e.id, e.series_id, e.title, e.episode_order, e.panel_count, e.created_at,
-                   e.updated_at, json_extract(e.payload_json, '$.revision') AS revision,
-                   {EPISODE_ADOPTED} AS adopted, {EPISODE_COVER} AS cover
+            """SELECT e.id, e.series_id, e.title, e.episode_order, e.panel_count, e.created_at,
+                   e.updated_at, e.payload_json
                FROM episodes e WHERE e.series_id = ? AND e.deleted_at IS NULL
                ORDER BY e.episode_order, e.id LIMIT ? OFFSET ?""",
             (series_id, limit, offset),
         )
-        items = [
-            {
-                "id": r["id"],
-                "series_id": r["series_id"],
-                "title": r["title"],
-                "order": r["episode_order"],
-                "panel_count": r["panel_count"],
-                "revision": r["revision"],
-                "adopted_count": r["adopted"],
-                "cover_asset_id": r["cover"],
-                "created_at": r["created_at"],
-                "updated_at": r["updated_at"],
-            }
-            for r in rows
-        ]
+        items = []
+        for r in rows:
+            summary = _episode_summary(r["payload_json"])
+            items.append(
+                {
+                    "id": r["id"],
+                    "series_id": r["series_id"],
+                    "title": r["title"],
+                    "order": r["episode_order"],
+                    "panel_count": r["panel_count"],
+                    "revision": summary["revision"],
+                    "adopted_count": summary["adopted_count"],
+                    "cover_asset_id": summary["cover"],
+                    "created_at": r["created_at"],
+                    "updated_at": r["updated_at"],
+                }
+            )
         return items, total
 
     def save_episode(self, episode: Episode, expected_revision: int | None = None) -> Episode:
