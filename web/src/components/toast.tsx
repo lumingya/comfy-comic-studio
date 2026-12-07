@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
@@ -21,7 +22,7 @@ interface Toast {
 export interface ToastOptions {
   /** A button in the toast, e.g. "Undo" after a destructive action. */
   action?: ToastAction;
-  /** Milliseconds before it hides (hovering pauses the timer). */
+  /** Milliseconds before it hides (hovering or keyboard focus pauses the timer). */
   duration?: number;
 }
 
@@ -78,6 +79,7 @@ export function toastError(error: unknown): void {
 export function Toaster() {
   const { t } = useTranslation();
   const { items, dismiss, hold, release } = useToasts();
+  const hovered = useRef<number | null>(null);
   // Shown inside the topmost modal <dialog> when one is open, or it would render behind it.
   const host = useTopDialog(items.length > 0);
   const list = (
@@ -87,8 +89,22 @@ export function Toaster() {
           key={item.id}
           className={`toast ${item.kind}`}
           role={item.kind === 'error' ? 'alert' : undefined}
-          onMouseEnter={() => hold(item.id)}
-          onMouseLeave={() => release(item.id)}
+          onMouseEnter={() => {
+            hovered.current = item.id;
+            hold(item.id);
+          }}
+          onMouseLeave={(event) => {
+            if (hovered.current === item.id) hovered.current = null;
+            if (!event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement)) {
+              release(item.id);
+            }
+          }}
+          onFocus={() => hold(item.id)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget) && hovered.current !== item.id) {
+              release(item.id);
+            }
+          }}
         >
           <span className="toast-icon" aria-hidden>
             {item.kind === 'error' ? <CircleAlert size={16} /> : <CircleCheck size={16} />}
