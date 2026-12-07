@@ -1,13 +1,11 @@
 """Independent API-level LoRA acceptance across plugin-name-agnostic graph shapes."""
 
 import json
+import shutil
 from copy import deepcopy
 from pathlib import Path
 
-from mio_server.extensions.sdk import ExtensionAPI
-
 from .api_harness import ApiCase
-from .test_comfy_adapter_contracts import example
 
 
 def node(kind="ModelOperation", **inputs):
@@ -123,8 +121,14 @@ def has_disabled_item(graph, group, name):
 class SlotTopologyMatrixTests(ApiCase):
     def setUp(self):
         super().setUp()
-        api = ExtensionAPI("matrix-slot", Path(self.tmp), self.ctx, digest="matrix-reviewed")
-        example("comfy-slot-codec").activate(api)
+        source = Path(__file__).resolve().parents[2] / "examples/extensions/comfy-slot-codec"
+        shutil.copytree(
+            source,
+            self.ctx.extensions.root / "comfy-slot-codec",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        info = self.ctx.extensions.info("comfy-slot-codec")
+        self.assertEqual(self.ctx.extensions.enable(info.id, info.digest).status, "active")
 
     def imported(self, name, graph):
         return self.ok(self.client.post("/api/workflows", json={"name": name, "graph": graph}), 201)

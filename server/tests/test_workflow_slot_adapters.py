@@ -1,19 +1,24 @@
 import json
+import shutil
 from copy import deepcopy
 from pathlib import Path
 
-from mio_server.extensions.sdk import ExtensionAPI
-
 from .api_harness import ApiCase
-from .test_comfy_adapter_contracts import example
 
 
 class WorkflowSlotAdapterTests(ApiCase):
     def test_extension_controls_are_discoverable_and_compile_without_mutating_source(self):
-        api = ExtensionAPI("slot-example", Path(self.tmp), self.ctx, digest="reviewed")
+        source = Path(__file__).resolve().parents[2] / "examples/extensions/comfy-slot-codec"
+        shutil.copytree(
+            source,
+            self.ctx.extensions.root / "comfy-slot-codec",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        info = self.ctx.extensions.info("comfy-slot-codec")
+        self.assertEqual(self.ctx.extensions.enable(info.id, info.digest).status, "active")
+        api = self.ctx.extensions.loaded[info.id].api
         with self.assertRaisesRegex(ValueError, "contract"):
             api.contribute("workflow_slot_adapter", "invalid", object())
-        example("comfy-slot-codec").activate(api)
         packed = [
             {"name": "ink.safetensors", "strength": 0.5},
             {"name": "ink.safetensors", "strength": 0.8, "clip": 0.2},
@@ -57,6 +62,6 @@ class WorkflowSlotAdapterTests(ApiCase):
             self.client.post("/api/workflows/inspect", json={"workflow": original})
         )
         self.assertEqual(inspection["lora_controls"]["groups"][0]["key"], group["key"])
-        self.ctx.registry.unregister_source(api.source)
+        self.ctx.extensions.disable(info.id)
         self.assertEqual(self.ok(self.client.get(f"{base}/loras"))["groups"], [])
         self.assertEqual(self.client.post(f"{base}/compile", json=payload).status_code, 400)

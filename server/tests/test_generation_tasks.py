@@ -3,7 +3,6 @@
 import base64
 from pathlib import Path
 
-from mio_server import llm as L
 from mio_server.auth import required_scope
 from mio_server.creation_kits import assemble_kit, import_kit
 from mio_server.creation_kits.archive import unpack
@@ -12,7 +11,7 @@ from mio_server.models import GenerationDefaults, Panel, PanelOverrides, Preset,
 from mio_server.render_models import RenderProfile, RenderStage
 
 from .api_harness import ApiCase
-from .test_providers import png
+from .test_extensions import write_ext
 
 
 class GenerationTaskTests(ApiCase):
@@ -602,17 +601,33 @@ class GenerationTaskTests(ApiCase):
         self.assertEqual(request["options"]["size"], "1536x1024")
 
     def test_assembled_extension_channel_uses_frozen_options_and_current_credentials(self):
-        seen = []
+        write_ext(
+            self.ctx.extensions.root,
+            "freeze-demo",
+            """
+from mio_server.llm import Reply
+from tests.test_providers import png
 
-        class Adapter:
-            def __init__(self, config, transport):
-                self.config = config
+seen = []
 
-            def generate_image(self, prompt, refs, models, timeout, retries):
-                seen.append(self.config.extra_options)
-                return png(), L.Reply("", "demo", 0.1)
+class Adapter:
+    def __init__(self, config, transport):
+        self.config = config
 
-        self.ctx.registry.register("cloud_adapter", "freeze-demo", Adapter, source="ext:demo")
+    def generate_image(self, prompt, refs, models, timeout, retries):
+        seen.append(self.config.extra_options)
+        return png(), Reply("", "demo", 0.1)
+
+def activate(mio):
+    mio.contribute("cloud_adapter", "freeze-demo", Adapter)
+""",
+            themes=[],
+            sfx_presets={},
+            slice_presets=[],
+        )
+        info = self.ctx.extensions.info("freeze-demo")
+        self.assertEqual(self.ctx.extensions.enable(info.id, info.digest).status, "active")
+        seen = self.ctx.extensions.loaded[info.id].module.seen
         channel = {
             "id": "demo",
             "kind": "freeze-demo",

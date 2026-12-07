@@ -201,6 +201,18 @@ def loopback(
             server.server_close()
             resources.close()
             raise
+    else:
+        # These peers use plain HTTP. Loading the host CA bundle is unrelated to
+        # socket deadlines and can consume the entire short test budget on Windows.
+        # Keep real sockets and the production watchdog, with a private TLS context
+        # that is never used by this HTTP-only fixture.
+        resources.enter_context(
+            mock.patch.object(
+                TRANSPORT,
+                "create_ssl_context",
+                side_effect=lambda **kwargs: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+            )
+        )
     worker = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01))
     worker.start()
     config = SimpleNamespace(

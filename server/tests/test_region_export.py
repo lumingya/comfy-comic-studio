@@ -157,7 +157,7 @@ class RegionExportTests(ApiCase):
             return SP.layout(*args, **kwargs)
 
         self.ctx.registry.register(
-            "layout", "strip.default", custom, replace=True, source="ext:test"
+            "layout", "strip.default", custom, replace=True, source="test:custom-layout"
         )
         with R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot:
             self.assertFalse(snapshot.bounded)

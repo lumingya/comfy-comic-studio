@@ -12,6 +12,7 @@ from mio_server.render_models import RenderProfile, RenderStage, WorkflowConfig,
 
 from .api_harness import ApiCase
 from .test_bindings import multi_stage_workflow, plain_sdxl
+from .test_extensions import write_ext
 
 
 class InspectionTests(unittest.TestCase):
@@ -211,14 +212,25 @@ class InspectionApiTests(ApiCase):
         graph = plain_sdxl()
         graph["9"]["class_type"] = "CustomOutput"
 
-        def rule(g):
-            return (
-                [B.Binding("output", "9")]
-                if g.get("9", {}).get("class_type") == "CustomOutput"
-                else []
-            )
+        write_ext(
+            self.ctx.extensions.root,
+            "custom-output",
+            """
+from mio_server.comfy.bindings import Binding
 
-        self.ctx.registry.register("workflow_binding", "custom-output", rule, source="ext:demo")
+def activate(mio):
+    def rule(graph):
+        if graph.get("9", {}).get("class_type") == "CustomOutput":
+            return [Binding("output", "9")]
+        return []
+    mio.contribute("workflow_binding", "custom-output", rule)
+""",
+            themes=[],
+            sfx_presets={},
+            slice_presets=[],
+        )
+        info = self.ctx.extensions.info("custom-output")
+        self.assertEqual(self.ctx.extensions.enable(info.id, info.digest).status, "active")
         report = self.ok(self.client.post("/api/workflows/inspect", json={"workflow": graph}))
         self.assertTrue(report["compilable"])
         wf = self.ok(
@@ -243,7 +255,8 @@ class InspectionApiTests(ApiCase):
             )
         )
         self.assertEqual(job["items"][0]["input"]["stages"][0]["outputs"], ["9"])
-        self.ctx.registry.unregister_source("ext:demo")
+        self.ctx.engine.cancel(job["id"])
+        self.ctx.extensions.disable(info.id)
         report = self.ok(self.client.post("/api/workflows/inspect", json={"workflow": graph}))
         self.assertFalse(report["compilable"])
         self.assertIn("output", report["missing"])
