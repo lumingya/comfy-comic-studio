@@ -81,6 +81,7 @@ class JobEngine(
         self.catalog_loading = False
         self.artifact_store = None
         self.lock = threading.RLock()
+        self._schedule_cursor: tuple | None = None
         self._dependency_cache = ReferenceCache()
         self._operation_lock = threading.RLock()
         self._job_guards: dict[str, tuple[threading.RLock, int]] = {}

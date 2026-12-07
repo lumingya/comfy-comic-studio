@@ -27,6 +27,10 @@ from .types import (  # noqa: F401
 
 log = logging.getLogger("mio.jobs")
 
+# Revisit the queue head for new priority work while continuing a bounded scan past
+# resource-blocked items. Neither the candidate list nor decoded inputs grow with the queue.
+SCHEDULE_PAGE_SIZE = 250
+
 
 class EngineRuntime:
     @contextmanager
@@ -79,22 +83,30 @@ class EngineRuntime:
     @operation_serialized
     def _schedule(self) -> tuple[int, bool]:
         with self.lock:
-            rows = self.db.execute(
-                """SELECT i.job_id, i.idx, i.resource, i.group_key, i.instances, i.input_json,
-                   j.priority, j.created, j.window,
-                   (SELECT COUNT(*) FROM job_items r WHERE r.job_id = i.job_id AND r.state = 'running') AS active
-                   FROM job_items i JOIN jobs j ON j.id = i.job_id
-                   WHERE i.state = 'pending' AND j.paused = 0 AND j.blocked = 0 AND j.canceled = 0
-                   ORDER BY j.priority DESC, j.created, i.idx LIMIT 500"""
-            ).fetchall()
+            rows = self._schedule_page()
+            if not rows:
+                self._schedule_cursor = None
+                return 0, False
+            # Always keep the highest-ranked head in view. The other half of the
+            # budget advances by value, so removals cannot shift unseen items away.
+            after = self._schedule_order(rows[-1])
+            if self._schedule_cursor is not None:
+                after = max(after, self._schedule_cursor)
+            following = self._schedule_page(after)
+            self._schedule_cursor = (
+                self._schedule_order(following[-1])
+                if len(following) == SCHEDULE_PAGE_SIZE
+                else None
+            )
+            rows.extend(following)
             budget: dict[str, int] = {}
             candidates = []
+            resources = self.executors_resources()
             for r in rows:
                 if r["job_id"] not in budget:
                     budget[r["job_id"]] = r["window"] - r["active"]
-                if budget[r["job_id"]] <= 0 or (r["resource"] not in self.executors_resources()):
+                if budget[r["job_id"]] <= 0 or r["resource"] not in resources:
                     continue
-                budget[r["job_id"]] -= 1
                 candidates.append(
                     Candidate(
                         r["job_id"],
@@ -102,11 +114,11 @@ class EngineRuntime:
                         r["resource"],
                         r["group_key"],
                         tuple(json.loads(r["instances"])),
-                        (-r["priority"], r["created"], r["idx"]),
+                        self._schedule_order(r),
                         self._needs_state_lease(json.loads(r["input_json"])),
                     )
                 )
-            plan = self.pool.plan(candidates)
+            plan = self.pool.plan(candidates, windows=budget)
             started = 0
             for cand, instance_id in plan:
                 ctx = self._claim(cand, instance_id)
@@ -114,6 +126,26 @@ class EngineRuntime:
                     self.workers.submit(self._run, ctx, cand.resource, instance_id)
                     started += 1
             return started, bool(rows)
+
+    @staticmethod
+    def _schedule_order(row) -> tuple:
+        return (-row["priority"], row["created"], row["idx"], row["job_id"])
+
+    def _schedule_page(self, after: tuple | None = None):
+        continuation = (
+            "AND (-j.priority, j.created, i.idx, i.job_id) > (?, ?, ?, ?)" if after else ""
+        )
+        return self.db.execute(
+            f"""SELECT i.job_id, i.idx, i.resource, i.group_key, i.instances, i.input_json,
+                j.priority, j.created, j.window,
+                (SELECT COUNT(*) FROM job_items r
+                 WHERE r.job_id = i.job_id AND r.state = 'running') AS active
+                FROM job_items i JOIN jobs j ON j.id = i.job_id
+                WHERE i.state = 'pending' AND j.paused = 0 AND j.blocked = 0 AND j.canceled = 0
+                {continuation}
+                ORDER BY j.priority DESC, j.created, i.idx, i.job_id LIMIT ?""",
+            (*after, SCHEDULE_PAGE_SIZE) if after else (SCHEDULE_PAGE_SIZE,),
+        ).fetchall()
 
     def executors_resources(self) -> set[str]:
         return {LOCAL, COMFY}

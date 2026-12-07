@@ -323,8 +323,8 @@ class StateLeaseTests(unittest.TestCase):
                 self.submit(engine, iid="b")
                 original = engine.pool.plan
 
-                def configure_after_plan(candidates):
-                    planned = original(candidates)
+                def configure_after_plan(candidates, **kwargs):
+                    planned = original(candidates, **kwargs)
                     fresh = [instance("a", "http://one")]
                     if change == "repoint":
                         fresh.append(instance("b", "http://one/"))

@@ -71,7 +71,7 @@ class Candidate:
     resource: str
     group: str = ""
     instances: tuple[str, ...] = ()  # allowed instance ids; empty = any
-    order: tuple = ()  # sort key: (-priority, created, idx)
+    order: tuple = ()  # sort key: (-priority, created, idx, job_id)
     exclusive: bool = False
 
 
@@ -158,9 +158,13 @@ class ResourcePool:
             }
 
     # --------------------------------------------------------------- scheduling
-    def plan(self, candidates: list[Candidate]) -> list[tuple[Candidate, str | None]]:
+    def plan(
+        self, candidates: list[Candidate], *, windows: dict[str, int] | None = None
+    ) -> list[tuple[Candidate, str | None]]:
         """Pick as many candidates as free capacity allows.  Does not acquire."""
         with self.lock:
+            if windows is not None:
+                return self._plan_windowed(candidates, windows)
             chosen: list[tuple[Candidate, str | None]] = []
             ordered = sorted(candidates, key=lambda c: c.order)
             taken: set[tuple[str, int]] = set()
@@ -218,6 +222,99 @@ class ResourcePool:
                     progress = True
                 free = {k: v for k, v in free.items() if v > 0}
             return chosen
+
+    def _plan_windowed(
+        self, candidates: list[Candidate], windows: dict[str, int]
+    ) -> list[tuple[Candidate, str | None]]:
+        """Arbitrate shared windows between currently executable resource proposals.
+
+        Admit the earliest executable items within each job's remaining window before
+        applying GPU model affinity, then choose the earliest proposal across resources.
+        Unavailable work never reserves a window; every allocation recomputes eligibility.
+        Called only under ``self.lock``; all counters here are planning copies.
+        """
+        ordered = sorted(candidates, key=lambda c: c.order)
+        remaining = dict(windows)
+        taken: set[tuple[str, int]] = set()
+        chosen: list[tuple[Candidate, str | None]] = []
+        local_free = self.local_capacity - self.local_busy
+        free = {
+            s.id: s.capacity - s.busy
+            for s in self.instances.values()
+            if s.healthy and s.capacity > s.busy
+        }
+        warm = {s.last_group for s in self.instances.values() if s.last_group}
+        active = dict(self.endpoint_active)
+        blocked = set(self.state_blocks)
+        endpoints = {iid: normalize_endpoint(self.instances[iid].base_url) for iid in free}
+
+        def runnable(candidate):
+            if candidate.resource == LOCAL:
+                return local_free > 0
+            return candidate.resource == COMFY and any(
+                endpoints[iid] not in blocked
+                and (not candidate.instances or iid in candidate.instances)
+                and (not candidate.exclusive or active.get(endpoints[iid], 0) == 0)
+                for iid in free
+            )
+
+        while True:
+            ready = []
+            admitted: dict[str, int] = {}
+            for candidate in ordered:
+                count = admitted.get(candidate.job_id, 0)
+                if (
+                    (candidate.job_id, candidate.idx) not in taken
+                    and count < remaining.get(candidate.job_id, 0)
+                    and runnable(candidate)
+                ):
+                    ready.append(candidate)
+                    admitted[candidate.job_id] = count + 1
+            proposals: list[tuple[Candidate, str | None]] = []
+            if local_free > 0:
+                local = next((c for c in ready if c.resource == LOCAL), None)
+                if local is not None:
+                    proposals.append((local, None))
+            for iid in sorted(free, key=lambda i: (-free[i], i)):
+                slot = self.instances[iid]
+                endpoint = normalize_endpoint(slot.base_url)
+                if endpoint in blocked:
+                    continue
+                eligible = [
+                    c
+                    for c in ready
+                    if c.resource == COMFY
+                    and (not c.instances or iid in c.instances)
+                    and (not c.exclusive or active.get(endpoint, 0) == 0)
+                ]
+                if not eligible:
+                    continue
+                pick = (
+                    next(
+                        (c for c in eligible if slot.last_group and c.group == slot.last_group),
+                        None,
+                    )
+                    or next((c for c in eligible if c.group not in warm), None)
+                    or eligible[0]
+                )
+                proposals.append((pick, iid))
+            if not proposals:
+                return chosen
+            pick, iid = min(proposals, key=lambda proposal: proposal[0].order)
+            chosen.append((pick, iid))
+            taken.add((pick.job_id, pick.idx))
+            remaining[pick.job_id] -= 1
+            if iid is None:
+                local_free -= 1
+            else:
+                free[iid] -= 1
+                if not free[iid]:
+                    del free[iid]
+                endpoint = normalize_endpoint(self.instances[iid].base_url)
+                active[endpoint] = active.get(endpoint, 0) + 1
+                if pick.exclusive:
+                    blocked.add(endpoint)
+                warm.add(pick.group)
 
     def available(self, resource: str, instance_id: str | None, exclusive: bool = False) -> bool:
         with self.lock:
