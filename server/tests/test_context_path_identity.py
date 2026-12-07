@@ -13,7 +13,8 @@ from mio_server.private_store import PrivateStore
 class ContextPathIdentityTests(TestCase):
     def test_workspace_identity_matches_private_sources_through_a_real_windows_short_alias(self):
         with tempfile.TemporaryDirectory(prefix="mio-context-long-directory-") as temporary:
-            canonical = Path(temporary).resolve()
+            canonical = Path(temporary).resolve() / "workspace"
+            canonical.mkdir()
             supplied = canonical
             if os.name == "nt":
                 import ctypes

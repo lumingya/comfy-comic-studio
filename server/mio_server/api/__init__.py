@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -55,6 +55,7 @@ from . import (
 from .extension_contracts import install_contract_schemas
 from .extension_routes import mount_extensions as _mount_extensions
 from .guard import LocalGuard, env_hosts
+from .route_templates import app_routes, cached_routes
 from .v2 import build_v2
 from .validation import request_validation_error
 
@@ -78,6 +79,52 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (UpdateError, 400, "invalid"),
     (ValueError, 400, "invalid"),
 ]
+
+
+def _api_route_templates():
+    def build():
+        router = APIRouter()
+        for module in (
+            series,
+            production,
+            canvas,
+            checkpoints,
+            collections,
+            library,
+            longform,
+            jobs,
+            system,
+            extension_market,
+            extensions,
+            theme_preferences,
+            theme_packages,
+            album,
+            album_import,
+            export_jobs,
+            deliverables,
+            backups,
+            motion,
+            workshop,
+            workshop_tasks,
+            kits,
+            operations,
+        ):
+            router.include_router(module.router, prefix="/api")
+        router.include_router(access.tokens, prefix="/api")
+        router.include_router(access.hooks, prefix="/api")
+        router.include_router(update.router, prefix="/api")
+        return router.routes
+
+    return cached_routes("api-v1", build)
+
+
+def _manual_route_templates():
+    def build():
+        router = APIRouter()
+        router.include_router(manual.router)
+        return router.routes
+
+    return cached_routes("manual", build)
 
 
 def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> FastAPI:
@@ -109,41 +156,14 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
 
         return {"ok": True, "schema": SCHEMA_VERSION, "api": API_VERSION}
 
-    for module in (
-        series,
-        production,
-        canvas,
-        checkpoints,
-        collections,
-        library,
-        longform,
-        jobs,
-        system,
-        extension_market,
-        extensions,
-        theme_preferences,
-        theme_packages,
-        album,
-        album_import,
-        export_jobs,
-        deliverables,
-        backups,
-        motion,
-        workshop,
-        workshop_tasks,
-        kits,
-        operations,
-    ):
-        app.include_router(module.router, prefix="/api")
-    app.include_router(access.tokens, prefix="/api")
-    app.include_router(access.hooks, prefix="/api")
-    app.include_router(update.router, prefix="/api")
+    app.router.routes.extend(app_routes(_api_route_templates(), app))
     api_v2 = build_v2(app.state.ctx, ERRORS)
     api_v2.add_exception_handler(ExtensionCatalogBusy, catalog_busy_handler)
     app.mount("/api/v2", api_v2)
     _mount_extensions(app)
     app.state.ctx.host_app = app
-    app.include_router(manual.router)  # the bundled current handbook, before the SPA fallback
+    # The bundled current handbook, before the SPA fallback.
+    app.router.routes.extend(app_routes(_manual_route_templates(), app))
 
     if serve_web and (WEB_DIST / "index.html").exists():
         _mount_web(app)

@@ -2,14 +2,12 @@
 
 import json
 
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from mio_server.api import create_app
 from mio_server.extensions.manifest import PanelSpec
 from mio_server.models import Episode, Series
 
-from .api_harness import LOCAL, ApiCase
+from .api_harness import ApiCase
 from .test_extensions import write_ext
 
 MAIN = """
@@ -75,7 +73,6 @@ class PanelBridgeTests(ApiCase):
         )
         (self.folder / "panel.html").write_text("<!doctype html><p>Review</p>", encoding="utf-8")
         self.ctx.extensions.enable("demo", self.ctx.extensions.info("demo").digest)
-        self.client = TestClient(create_app(self.ctx, serve_web=False), base_url=LOCAL)
         self.panel = self.ok(self.client.get("/api/extension-panels"))[0]
         self.series = self.ctx.store.create_series(Series(title="A work"))
         self.episode = self.ctx.store.create_episode(

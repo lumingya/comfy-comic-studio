@@ -41,7 +41,7 @@ class WebSocketTokenTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="mio-ws-token-test-")
         self.addCleanup(temporary.cleanup)
         self.ctx = AppContext.create(
-            temporary.name, autostart=False, seed_instance=False, memory=True
+            Path(temporary.name) / "workspace", autostart=False, seed_instance=False, memory=True
         )
         self.addCleanup(self.ctx.close)
         self.ctx.legacy_root = Path(temporary.name) / "empty-legacy"

@@ -16,10 +16,12 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import venv
 from pathlib import Path
@@ -43,6 +45,73 @@ def bat_text() -> str:
 
 def bat_code_lines() -> list[str]:
     return [line for line in bat_text().split("\r\n") if not line.lower().startswith("rem ")]
+
+
+def run_captured(command, *, cwd: Path, env: dict[str, str], timeout: float) -> tuple[int, bytes]:
+    options = {}
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        **options,
+    )
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        terminate_process_tree(process)
+        output, _ = process.communicate()
+        raise subprocess.TimeoutExpired(command, timeout, output=output or exc.output) from exc
+    except BaseException:
+        terminate_process_tree(process)
+        process.communicate()
+        raise
+    return process.returncode, output or b""
+
+
+def terminate_process_tree(process: subprocess.Popen) -> None:
+    if os.name == "nt":
+        result = subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=15,
+        )
+        if result.returncode != 0:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            raise RuntimeError(f"taskkill failed for launcher process tree {process.pid}")
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def process_is_running(pid: int) -> bool:
+    if os.name == "posix":
+        status = Path(f"/proc/{pid}/stat")
+        if status.exists() and status.read_text(encoding="ascii").split()[2] == "Z":
+            return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
 
 
 class BatchFileTests(unittest.TestCase):
@@ -281,7 +350,7 @@ class LauncherExecutionTests(unittest.TestCase):
     """Copy the launcher and server into an awkward folder and run ``<launcher> --check``."""
 
     def fixture(self) -> Path:
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         # CJK and an emoji: outside cp1252 and GBK alike
         folder = Path(tmp.name) / "Mio 空格 & (test)! 🎨"
@@ -310,16 +379,60 @@ class LauncherExecutionTests(unittest.TestCase):
         env = {**os.environ, "MIO_NO_PAUSE": "1", "PYTHONDONTWRITEBYTECODE": "1", **extra_env}
         env.pop("MIO_V3_DATA", None)
         env.pop("PYTHONPATH", None)
-        result = subprocess.run(
+        returncode, output = run_captured(
             [*command, *args],
             cwd=folder,
             env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
             timeout=900 if FULL else 300,
         )
-        return result.returncode, result.stdout.decode("utf-8", "replace")
+        return returncode, output.decode("utf-8", "replace")
+
+    def test_timeout_terminates_the_child_tree_before_temp_cleanup(self):
+        with tempfile.TemporaryDirectory(prefix="mio-launch-timeout-") as temporary:
+            root = Path(temporary)
+            child_script = root / "child.py"
+            parent_script = root / "parent.py"
+            held_file = root / "held.bin"
+            pid_file = root / "child.pid"
+            child_script.write_text(
+                "import sys, time\n"
+                "held = open(sys.argv[1], 'wb')\n"
+                "held.write(b'ready')\n"
+                "held.flush()\n"
+                "time.sleep(60)\n",
+                encoding="utf-8",
+            )
+            parent_script.write_text(
+                "import subprocess, sys, time\n"
+                "from pathlib import Path\n"
+                "child = subprocess.Popen([sys.executable, sys.argv[1], sys.argv[2]])\n"
+                "Path(sys.argv[3]).write_text(str(child.pid), encoding='ascii')\n"
+                "time.sleep(60)\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run_captured(
+                    [
+                        sys.executable,
+                        str(parent_script),
+                        str(child_script),
+                        str(held_file),
+                        str(pid_file),
+                    ],
+                    cwd=root,
+                    env=os.environ.copy(),
+                    timeout=1.5,
+                )
+
+            self.assertTrue(held_file.exists(), "child did not start before the timeout")
+            child_pid = int(pid_file.read_text(encoding="ascii"))
+            deadline = time.monotonic() + 3
+            while True:
+                if not process_is_running(child_pid):
+                    break
+                if time.monotonic() >= deadline:
+                    self.fail("the launcher timeout left its child process running")
+                time.sleep(0.05)
 
     def usable_base_packages(self) -> bool:
         """The quick fixture needs pip and the deps in the base site-packages (not --user)."""

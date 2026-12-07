@@ -68,7 +68,7 @@ class BundleAssetTests(ApiCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         target = AppContext.create(
-            Path(tmp.name),
+            Path(tmp.name) / "workspace",
             autostart=False,
             seed_instance=False,
             llm_factory=FakeLLM,

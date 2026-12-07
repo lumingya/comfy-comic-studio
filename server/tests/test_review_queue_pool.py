@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -34,7 +35,7 @@ class QueueRecoveryTests(unittest.TestCase):
 
     def open_context(self):
         return AppContext.create(
-            self.tmp.name,
+            Path(self.tmp.name) / "workspace",
             autostart=False,
             seed_instance=False,
             llm_factory=FakeLLM,
@@ -295,7 +296,7 @@ class InstanceIsolationTests(unittest.TestCase):
     def test_live_api_rejects_bad_save_and_lists_historical_bad_instance(self):
         with tempfile.TemporaryDirectory() as root:
             ctx = AppContext.create(
-                root,
+                Path(root) / "workspace",
                 autostart=False,
                 seed_instance=False,
                 llm_factory=FakeLLM,

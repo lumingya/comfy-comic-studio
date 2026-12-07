@@ -30,7 +30,7 @@ class CheckpointTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name) / "workspace"
         self.ctx = AppContext.create(self.root, autostart=False, seed_instance=False)
         self.addCleanup(lambda: self.ctx.close())
         self.service = Checkpoints(self.ctx)

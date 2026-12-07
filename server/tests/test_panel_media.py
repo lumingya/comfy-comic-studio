@@ -3,14 +3,12 @@
 from unittest.mock import patch
 from urllib.parse import quote, unquote
 
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from mio_server.api import create_app
 from mio_server.extensions.manifest import PanelRequestSpec
 from mio_server.extensions.panel_media import safe_filename
 
-from .api_harness import LOCAL, ApiCase
+from .api_harness import ApiCase
 from .test_extensions import write_ext
 
 MAIN = """
@@ -119,7 +117,6 @@ class PanelMediaTests(ApiCase):
         )
         (self.folder / "panel.html").write_text("<p>Media</p>", encoding="utf-8")
         self.ctx.extensions.enable("demo", self.ctx.extensions.info("demo").digest)
-        self.client = TestClient(create_app(self.ctx, serve_web=False), base_url=LOCAL)
         self.panel = self.ok(self.client.get("/api/extension-panels"))[0]
 
     def call(self, name="image", *, token=None, v2=False, **extra):

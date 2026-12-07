@@ -12,7 +12,7 @@ the UI has is reachable.  The differences:
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, Request, WebSocketException
+from fastapi import APIRouter, Depends, FastAPI, Request, WebSocketException
 from fastapi.exceptions import RequestValidationError
 from fastapi.requests import HTTPConnection
 from fastapi.responses import JSONResponse
@@ -48,6 +48,7 @@ from . import (
 )
 from .extension_contracts import install_contract_schemas
 from .extension_routes import mount_extensions
+from .route_templates import app_routes, cached_routes
 from .validation import request_validation_error
 
 V2_VERSION = "2.0"
@@ -101,6 +102,15 @@ RENAMES = {
 }
 
 
+def _unique_id(route) -> str:
+    return RENAMES.get(route.name, route.name)
+
+
+def meta() -> dict:
+    """Unauthenticated: API and server version (connectivity check)."""
+    return {"api": V2_VERSION, "server": __version__, "scopes": list(SCOPES)}
+
+
 def token_of(conn: HTTPConnection) -> ApiToken:
     header = conn.headers.get("authorization", "")
     raw = header[7:].strip() if header.lower().startswith("bearer ") else ""
@@ -128,11 +138,30 @@ def token_of(conn: HTTPConnection) -> ApiToken:
         raise
 
 
+def whoami(token: ApiToken = Depends(token_of)) -> dict:
+    return {"id": token.id, "name": token.name, "scopes": token.scopes}
+
+
+def _route_templates():
+    def build():
+        router = APIRouter(generate_unique_id_function=_unique_id)
+        router.add_api_route("/meta", meta, tags=["meta"])
+        router.add_api_route("/whoami", whoami, tags=["meta"])
+        guard = [Depends(token_of)]
+        for module in ROUTERS:
+            router.include_router(module.router, dependencies=guard)
+        router.include_router(access.hooks, dependencies=guard)
+        router.include_router(access.tokens, dependencies=guard)
+        return router.routes
+
+    return cached_routes("api-v2", build)
+
+
 def build_v2(ctx, errors) -> FastAPI:
     app = FastAPI(
         title="Mio API",
         version=V2_VERSION,
-        generate_unique_id_function=lambda route: RENAMES.get(route.name, route.name),
+        generate_unique_id_function=_unique_id,
         description=(
             "Open API of Mio Comic Studio. Authenticate with `Authorization: Bearer mio_…` "
             "(create tokens in Settings → API). Scopes: read, write, render, admin."
@@ -144,20 +173,7 @@ def build_v2(ctx, errors) -> FastAPI:
     app.add_exception_handler(AuthError, _auth_handler)
     app.add_exception_handler(RequestValidationError, request_validation_error)
 
-    @app.get("/meta", tags=["meta"])
-    def meta() -> dict:
-        """Unauthenticated: API and server version (connectivity check)."""
-        return {"api": V2_VERSION, "server": __version__, "scopes": list(SCOPES)}
-
-    @app.get("/whoami", tags=["meta"])
-    def whoami(token: ApiToken = Depends(token_of)) -> dict:
-        return {"id": token.id, "name": token.name, "scopes": token.scopes}
-
-    guard = [Depends(token_of)]
-    for module in ROUTERS:
-        app.include_router(module.router, dependencies=guard)
-    app.include_router(access.hooks, dependencies=guard)
-    app.include_router(access.tokens, dependencies=guard)
+    app.router.routes.extend(app_routes(_route_templates(), app))
     mount_extensions(app, prefix="/ext", authenticate=token_of)
     app.openapi = lambda: _openapi(app)
     install_contract_schemas(app)

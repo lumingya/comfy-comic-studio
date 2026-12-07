@@ -28,7 +28,7 @@ class DeliveryCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name) / "workspace"
         self.ctx = None
         self.addCleanup(lambda: self.ctx.close() if self.ctx else None)
         self.open()

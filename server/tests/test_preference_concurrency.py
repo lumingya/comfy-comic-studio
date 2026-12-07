@@ -291,7 +291,8 @@ class PreferenceConcurrencyTests(ApiCase):
 class PreferenceRestartTests(unittest.TestCase):
     def test_patch_revision_and_values_survive_a_real_context_restart(self):
         with tempfile.TemporaryDirectory() as temporary:
-            workspace = Path(temporary).resolve()
+            workspace = Path(temporary).resolve() / "workspace"
+            workspace.mkdir()
             ctx = AppContext.create(workspace, autostart=False, seed_instance=False)
             try:
                 write_ext(ctx.extensions.root, "demo", "raise AssertionError('must not activate')")
