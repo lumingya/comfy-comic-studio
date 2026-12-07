@@ -21,6 +21,10 @@ router = APIRouter(tags=["extensions"])
 def list_themes(ctx: Ctx) -> list[dict]:
     result = []
     for contribution in ctx.registry.all("theme"):
+        if contribution.source.startswith("ext:") and (
+            ctx.extensions is None or not ctx.extensions.is_live_activation(contribution)
+        ):
+            continue
         theme = contribution.value
         item = TH.to_json(theme, contribution.source)
         if theme.background:

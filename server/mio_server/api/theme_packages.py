@@ -51,11 +51,18 @@ SETTINGS_PAGE_CSP = (
 )
 
 
-def _theme(ctx, theme_id: str) -> Theme:
+def _theme_contribution(ctx, theme_id: str):
     contribution = next((item for item in ctx.registry.all("theme") if item.id == theme_id), None)
-    if contribution is None:
+    if contribution is None or (
+        contribution.source.startswith("ext:")
+        and (ctx.extensions is None or not ctx.extensions.is_live_activation(contribution))
+    ):
         raise NotFound(f"主题不存在：{theme_id}")
-    return contribution.value
+    return contribution
+
+
+def _theme(ctx, theme_id: str) -> Theme:
+    return _theme_contribution(ctx, theme_id).value
 
 
 @router.get("/themes/{theme_id}", response_model=Theme)
@@ -73,9 +80,7 @@ def get_theme(ctx: Ctx, theme_id: str) -> Theme:
 )
 def export_theme_package(ctx: Ctx, theme_id: str) -> Response:
     """Download an inert theme folder as a ZIP, ready to import on another installation."""
-    contribution = next((item for item in ctx.registry.all("theme") if item.id == theme_id), None)
-    if contribution is None:
-        raise NotFound(f"主题不存在：{theme_id}")
+    contribution = _theme_contribution(ctx, theme_id)
     theme = contribution.value
     resources: dict[str, Path] = {}
     if (
@@ -218,7 +223,8 @@ async def import_theme_folder(ctx: Ctx, request: Request) -> dict:
 
 
 def _theme_file(ctx, theme_id: str, name: str, *, allow_settings_page: bool = False) -> Path:
-    theme = _theme(ctx, theme_id)
+    contribution = _theme_contribution(ctx, theme_id)
+    theme = contribution.value
     declared = {
         value
         for value in (
@@ -231,7 +237,6 @@ def _theme_file(ctx, theme_id: str, name: str, *, allow_settings_page: bool = Fa
     }
     if name not in declared and asset_parts(name) is None:
         raise NotFound("主题资源不存在")
-    contribution = next(item for item in ctx.registry.all("theme") if item.id == theme_id)
     if contribution.source == "builtin":
         folder = ctx.theme_packages.bundled_root / theme_id
     elif contribution.source == "theme-package":

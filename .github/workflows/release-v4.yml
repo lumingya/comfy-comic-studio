@@ -33,12 +33,11 @@ jobs:
           npm ci --prefix web --no-audit --no-fund
           npm --prefix web run build
       - name: Verify standalone extension assets
-        working-directory: extensions/ai-assist/page
         run: |
           npm ci --no-audit --no-fund
-          npm test
-          npm run build
-          git diff --exit-code -- dist
+          npm --workspace extensions/ai-assist/page test
+          npm --workspace extensions/ai-assist/page run build
+          git diff --exit-code -- extensions/ai-assist/page/dist
       - name: Build release zip and signed manifest
         id: build
         env:

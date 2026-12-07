@@ -1,0 +1,7 @@
+{
+  "name": "mio-dev-workspace",
+  "private": true,
+  "workspaces": [
+    "extensions/ai-assist/page"
+  ]
+}

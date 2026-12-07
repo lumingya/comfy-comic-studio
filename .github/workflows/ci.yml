@@ -58,13 +58,12 @@ jobs:
           python tools/check_distribution.py
           python tools/build_distribution.py --check
       - name: Standalone assistant extension
-        working-directory: extensions/ai-assist/page
         run: |
           npm ci --no-audit --no-fund
-          npx prettier --check .
-          npm test
-          npm run build
-          git diff --exit-code -- dist
+          npm --workspace extensions/ai-assist/page run format:check
+          npm --workspace extensions/ai-assist/page test
+          npm --workspace extensions/ai-assist/page run build
+          git diff --exit-code -- extensions/ai-assist/page/dist
       - name: v4 release package smoke test
         run: python tools/build_release.py --out "$RUNNER_TEMP/mio-release-smoke"
 

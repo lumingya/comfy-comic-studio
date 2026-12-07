@@ -101,7 +101,10 @@ export async function fetchWithExtensionLifecycle(
 
   const deadline = Date.now() + MAX_CATALOG_WAIT_MS;
   for (let retries = 0; ; retries++) {
-    await waitForCatalog(deadline, signal);
+    // Catalog listings need the finished lifecycle state. Ordinary reads can keep the
+    // application responsive; only a real publication conflict makes them wait.
+    if (path === '/extensions' || path === '/extension-market' || retries > 0)
+      await waitForCatalog(deadline, signal);
     const response = await globalThis.fetch(input, init);
     const hint = response.headers.get('Retry-After');
     const seconds = Number(hint);

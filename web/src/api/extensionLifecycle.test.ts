@@ -35,7 +35,7 @@ describe('extension lifecycle reads', () => {
     ['POST', '/api/extensions'],
     ['POST', '/api/extensions/folder'],
     ['POST', '/api/extension-market/demo/install'],
-  ])('waits for %s %s before reading the catalog or settings', async (method, path) => {
+  ])('queues catalog reads during %s %s while ordinary reads continue', async (method, path) => {
     const activation = deferred<Response>();
     let changing = true;
     const read = () => (changing ? busy() : { items: [] });
@@ -43,8 +43,8 @@ describe('extension lifecycle reads', () => {
       [`${method} ${path}`]: () => activation.promise,
       'GET /api/extension-market': read,
       'GET /api/extensions': read,
-      'GET /api/settings': read,
-      'GET /api/instances': read,
+      'GET /api/settings': {},
+      'GET /api/instances': {},
     });
     const action = raw(path, { method });
     const reads = Promise.allSettled([
@@ -59,7 +59,7 @@ describe('extension lifecycle reads', () => {
     activation.resolve(new Response('{}'));
     await action;
     const results = await reads;
-    expect(prematureReads).toEqual([]);
+    expect(prematureReads).toHaveLength(2);
     expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
     expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(1);
     expect(calls.filter((call) => call.method === 'GET')).toHaveLength(4);
@@ -69,10 +69,10 @@ describe('extension lifecycle reads', () => {
     const activation = deferred<Response>();
     const calls = mockFetch({
       'POST /api/extensions/demo/enable': () => activation.promise,
-      'GET /api/settings': {},
+      'GET /api/extensions': {},
     });
     const action = raw('/api/extensions/demo/enable', { method: 'POST' }).catch((e) => e);
-    const read = raw('/api/settings');
+    const read = raw('/api/extensions');
     await new Promise((resolve) => setTimeout(resolve, 0));
     const prematureReads = calls.filter((call) => call.method === 'GET');
     activation.reject(new TypeError('connection lost'));
@@ -87,11 +87,11 @@ describe('extension lifecycle reads', () => {
     const calls = mockFetch({
       'POST /api/extensions/first/enable': () => first.promise,
       'POST /api/extensions/second/enable': () => second.promise,
-      'GET /api/settings': {},
+      'GET /api/extensions': {},
     });
     const a = raw('/api/extensions/first/enable', { method: 'POST' });
     const b = raw('/api/extensions/second/enable', { method: 'POST' });
-    const read = raw('/api/settings');
+    const read = raw('/api/extensions');
     first.resolve(new Response('{}'));
     await a;
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -106,11 +106,11 @@ describe('extension lifecycle reads', () => {
     const activation = deferred<Response>();
     const calls = mockFetch({
       'POST /api/extensions/demo/enable': () => activation.promise,
-      'GET /api/settings': {},
+      'GET /api/extensions': {},
     });
     const action = raw('/api/extensions/demo/enable', { method: 'POST' });
     const controller = new AbortController();
-    const read = raw('/api/settings', { signal: controller.signal }).catch((e) => e);
+    const read = raw('/api/extensions', { signal: controller.signal }).catch((e) => e);
     controller.abort();
     const error = await read;
     activation.resolve(new Response('{}'));
@@ -165,10 +165,10 @@ describe('extension lifecycle reads', () => {
     const activation = deferred<Response>();
     const calls = mockFetch({
       'POST /api/extensions/demo/enable': () => activation.promise,
-      'GET /api/settings': () => busy(),
+      'GET /api/extensions': () => busy(),
     });
     const action = raw('/api/extensions/demo/enable', { method: 'POST' });
-    const result = raw('/api/settings').catch((e) => e);
+    const result = raw('/api/extensions').catch((e) => e);
     await vi.runAllTimersAsync();
     const error = await result;
     activation.resolve(new Response('{}'));

@@ -13,6 +13,47 @@ from .test_extensions import write_ext
 
 
 class ExtensionPublicationTests(ApiCase):
+    def test_core_reads_remain_available_while_reviewed_package_is_retained(self):
+        digest = self.install()
+        retaining, release = threading.Event(), threading.Event()
+        failures = []
+
+        def retain(*args):
+            retaining.set()
+            if not release.wait(5):
+                raise AssertionError("test did not release package retention")
+
+        def enable():
+            try:
+                self.ctx.extensions.enable("publication", digest)
+            except Exception as exc:
+                failures.append(exc)
+
+        with patch("mio_server.extensions.trust.remember_package", side_effect=retain):
+            thread = threading.Thread(target=enable)
+            thread.start()
+            try:
+                self.assertTrue(retaining.wait(2))
+                response = self.client.post("/api/series", json={"title": "During retention"})
+                self.assertEqual(response.status_code, 409, response.text)
+                responses = {
+                    path: self.client.get(f"/api{path}").status_code
+                    for path in (
+                        "/update",
+                        "/settings",
+                        "/extension-surfaces",
+                        "/series?deleted=false",
+                        "/jobs?active=true&limit=100",
+                        "/themes",
+                    )
+                }
+            finally:
+                release.set()
+                thread.join(6)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(failures, [])
+        self.assertEqual(responses, dict.fromkeys(responses, 200))
+
     def api_targets(self):
         token = self.ok(
             self.client.post(
@@ -37,7 +78,7 @@ class ExtensionPublicationTests(ApiCase):
         manager = self.ctx.extensions
         digest = self.install()
         targets = self.api_targets()
-        read_paths = ("/settings", "/instances", "/extension-market")
+        read_paths = ("/settings", "/instances")
         calls = []
         if replacement:
 
@@ -90,9 +131,8 @@ class ExtensionPublicationTests(ApiCase):
                     for path in read_paths:
                         with self.subTest(prefix=prefix, path=path):
                             response = self.client.get(f"{prefix}{path}", headers=headers)
-                            self.assertEqual(response.status_code, 409, response.text)
-                            self.assertEqual(response.json()["kind"], "conflict")
-                            self.assertEqual(response.headers.get("Retry-After"), "1")
+                            self.ok(response)
+                            self.assertNotIn("Retry-After", response.headers)
                 self.assertEqual(calls, [])
                 self.assertEqual(len(self.ctx.store.list_series()), 0)
             finally:
@@ -116,7 +156,7 @@ class ExtensionPublicationTests(ApiCase):
             ),
         ):
             for prefix, headers in targets:
-                for path in read_paths:
+                for path in (*read_paths, "/extension-market"):
                     with self.subTest(recovered_prefix=prefix, path=path):
                         response = self.client.get(f"{prefix}{path}", headers=headers)
                         self.ok(response)
@@ -124,6 +164,76 @@ class ExtensionPublicationTests(ApiCase):
                         if path == "/extension-market":
                             self.assertEqual(response.json()["source"]["url"], "")
         self.assertEqual(manager._catalog_transitions, 0)
+        self.assertEqual(manager._catalog_operations, set())
+
+    def read_wrapper_transition(self, *, replace_existing):
+        manager = self.ctx.extensions
+        digest = self.install()
+        targets = self.api_targets()
+        calls = []
+
+        def register(api, name):
+            @api.operation("GET /series")
+            async def wrapped(next, ctx, **arguments):
+                calls.append(name)
+                return await next(**arguments)
+
+        if replace_existing:
+            with patch.object(
+                manager, "_run_main", side_effect=lambda api, _: register(api, "old")
+            ):
+                self.assertEqual(manager.enable("publication", digest).status, "active")
+
+        changing, release = threading.Event(), threading.Event()
+        failures, statuses = [], []
+
+        def activate(api, manifest):
+            if not replace_existing:
+                register(api, "new")
+            changing.set()
+            if not release.wait(5):
+                raise AssertionError("test did not release wrapped read activation")
+            if replace_existing:
+                raise RuntimeError("restore the previously published wrapper")
+
+        def enable():
+            try:
+                statuses.append(manager.enable("publication", digest).status)
+            except Exception as exc:
+                failures.append(exc)
+
+        with patch.object(manager, "_run_main", side_effect=activate):
+            thread = threading.Thread(target=enable)
+            thread.start()
+            try:
+                self.assertTrue(changing.wait(2))
+                self.assertEqual(
+                    bool(self.ctx.registry.layers("operation", "GET /series")), not replace_existing
+                )
+                for prefix, headers in targets:
+                    with self.subTest(prefix=prefix):
+                        response = self.client.get(f"{prefix}/series", headers=headers)
+                        self.assertEqual(response.status_code, 409, response.text)
+                        self.assertEqual(response.headers.get("Retry-After"), "1")
+                        self.ok(self.client.get(f"{prefix}/settings", headers=headers))
+                self.assertEqual(calls, [])
+            finally:
+                release.set()
+                thread.join(6)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(failures, [])
+        self.assertEqual(statuses, ["active"])
+        for prefix, headers in targets:
+            self.ok(self.client.get(f"{prefix}/series", headers=headers))
+        self.assertEqual(calls, ["old" if replace_existing else "new"] * len(targets))
+        self.assertEqual(manager._catalog_transitions, 0)
+        self.assertEqual(manager._catalog_operations, set())
+
+    def test_new_read_wrapper_is_not_executed_before_publication(self):
+        self.read_wrapper_transition(replace_existing=False)
+
+    def test_removed_read_wrapper_does_not_fall_back_during_failed_reactivation(self):
+        self.read_wrapper_transition(replace_existing=True)
 
     def test_failed_activation_never_executes_its_unpublished_wrapper(self):
         self.transition(fail=True)
@@ -158,7 +268,7 @@ class ExtensionPublicationTests(ApiCase):
 
         with patch.object(self.ctx.extensions, "_run_main", side_effect=activate):
             self.assertEqual(self.ctx.extensions.enable("publication", digest).status, "active")
-        self.assertEqual(responses, [409])
+        self.assertEqual(responses, [200])
         self.assertEqual(self.client.get("/api/series").status_code, 200)
 
     def test_ordinary_operation_lock_does_not_block_http_reads(self):

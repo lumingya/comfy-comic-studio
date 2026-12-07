@@ -85,18 +85,23 @@ def catalog_transition(fn):
     """Publish a whole lifecycle change, without holding a lock while extension code runs.
 
     Lifecycle callers already hold the engine operation lock. The registry lock only makes
-    this marker atomic with HTTP wrapper snapshots; requests reject an incomplete catalog.
+    this marker atomic with HTTP wrapper snapshots. Writes and wrapped reads reject an
+    incomplete catalog; unrelated reads remain available during slow lifecycle work.
     """
 
     @wraps(fn)
     def changing(self, *args, **kwargs):
         with self.ctx.registry._lock:
+            if not self._catalog_transitions:
+                self._catalog_operations = {item.id for item in self.ctx.registry.all("operation")}
             self._catalog_transitions += 1
         try:
             return fn(self, *args, **kwargs)
         finally:
             with self.ctx.registry._lock:
                 self._catalog_transitions -= 1
+                if not self._catalog_transitions:
+                    self._catalog_operations.clear()
 
     return changing
 
@@ -160,6 +165,7 @@ class ExtensionManager:
         self.mounted: set[str] = set()  # extensions whose router is part of the running app
         self._bytecode_policy = False
         self._catalog_transitions = 0
+        self._catalog_operations: set[str] = set()
         self.apps = []
         self.ctx.registry.activation_check = self.is_live_activation
         self.ctx.registry.hooks.activation_check = self.is_live_activation
@@ -207,11 +213,16 @@ class ExtensionManager:
     def operation_layers(self, operation: str):
         """Capture only committed wrappers, or fail fast while activation is incomplete."""
         with self.ctx.registry._lock:
-            if self._catalog_transitions:
+            layers = self.ctx.registry.layers("operation", operation)
+            if self._catalog_transitions and (
+                not operation.startswith(("GET ", "HEAD "))
+                or operation in self._catalog_operations
+                or layers
+            ):
                 raise ExtensionCatalogBusy(
                     "extension catalog is changing; retry after activation finishes"
                 )
-            return self.ctx.registry.layers("operation", operation)
+            return layers
 
     # ------------------------------------------------------------ discovery
     def _state(self, ext_id: str):
