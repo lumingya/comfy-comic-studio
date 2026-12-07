@@ -198,21 +198,25 @@ export function Modal(props: {
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
           id={props.id}
-          className={`dialog ${props.size === 'lg' ? 'lg' : ''}`}
+          className={`dialog dialog-frame ${props.size === 'lg' ? 'lg' : ''}`}
           onCloseAutoFocus={props.onCloseAutoFocus}
         >
-          <Dialog.Close asChild>
-            <button className="btn ghost icon sm dialog-close" aria-label={t('common.close')}>
-              <X size={16} />
-            </button>
-          </Dialog.Close>
-          <Dialog.Title>{props.title}</Dialog.Title>
-          {props.description ? (
-            <Dialog.Description className="dialog-desc">{props.description}</Dialog.Description>
-          ) : (
-            <Dialog.Description className="sr-only" />
-          )}
-          {props.children}
+          <header className="dialog-head">
+            <Dialog.Close asChild>
+              <button className="btn ghost icon sm dialog-close" aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
+            </Dialog.Close>
+            <Dialog.Title>{props.title}</Dialog.Title>
+          </header>
+          <div className="dialog-body" tabIndex={0}>
+            {props.description ? (
+              <Dialog.Description className="dialog-desc">{props.description}</Dialog.Description>
+            ) : (
+              <Dialog.Description className="sr-only" />
+            )}
+            {props.children}
+          </div>
           {props.footer ? <div className="dialog-foot">{props.footer}</div> : null}
         </Dialog.Content>
       </Dialog.Portal>

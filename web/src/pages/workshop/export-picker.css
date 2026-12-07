@@ -5,26 +5,18 @@
 
 #workshop-export-dialog {
   z-index: 82;
-  display: flex;
-  flex-direction: column;
   max-height: calc(100dvh - 32px);
-  overflow: hidden;
-  padding: 0;
 }
 
-#workshop-export-dialog > h2 {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 20px 52px 16px 22px;
+#workshop-export-dialog > .dialog-head {
+  padding: 20px 22px 16px;
 }
 
-#workshop-export-dialog > .workshop-export-sheet {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+#workshop-export-dialog > .dialog-body {
   padding: 0 22px 20px;
+}
+
+#workshop-export-dialog .workshop-export-sheet {
   align-content: start;
 }
 
@@ -34,10 +26,7 @@
 }
 
 #workshop-export-dialog > .dialog-foot {
-  flex: 0 0 auto;
-  margin: 0;
   padding: 16px 22px;
-  border-top: 1px solid var(--line);
   background: var(--panel);
 }
 
@@ -47,11 +36,11 @@
     max-height: calc(100dvh - 20px);
   }
 
-  #workshop-export-dialog > h2 {
-    padding: 18px 48px 14px 16px;
+  #workshop-export-dialog > .dialog-head {
+    padding: 18px 16px 14px;
   }
 
-  #workshop-export-dialog > .workshop-export-sheet {
+  #workshop-export-dialog > .dialog-body {
     padding: 0 16px 16px;
   }
 
