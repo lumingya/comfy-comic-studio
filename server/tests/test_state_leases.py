@@ -108,7 +108,8 @@ class StateLeaseTests(unittest.TestCase):
     def test_worker_and_durable_blocks_are_separate(self):
         engine = self.make([instance("a", "http://host"), instance("b", "http://host/")])
         worker = self.worker(engine, fail=True)
-        exclusive = self.submit(engine, exclusive=True)
+        # Equal creation timestamps break ties by random ID; this test needs the lease first.
+        exclusive = engine.submit("test", [spec(exclusive=True)], priority=1)["id"]
         normal = self.submit(engine, iid="b")
         self.assertEqual(engine.tick(), 1)
         self.assertTrue(worker.started.wait(2))
