@@ -1,7 +1,7 @@
 import { downloadFile, raw } from './client';
 import type { Job } from './types';
 
-export type ExportKind = 'album' | 'portable' | 'strip';
+export type ExportKind = 'album' | 'portable' | 'strip' | 'source';
 
 function pollDelay(signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {

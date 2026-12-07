@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import quote
 
-from fastapi import Request, Response, status
+from fastapi import Request, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import bundle as B
@@ -122,18 +122,11 @@ def expire(ctx: Ctx) -> dict:
 # ----------------------------------------------------------------- bundles
 @router.get(
     "/series/{series_id}/bundle",
-    response_class=Response,
+    response_class=FileResponse,
     responses=binary_responses("application/zip"),
 )
-def export_bundle(ctx: Ctx, series_id: str) -> Response:
-    series = ctx.store.get_series(series_id)
-    data = B.export_series(ctx.store, ctx.assets, series_id)
-    name = quote(f"{series.title or series.id}.mio.zip")
-    return Response(
-        data,
-        media_type="application/zip",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
-    )
+def export_bundle(ctx: Ctx, series_id: str) -> FileResponse:
+    return ctx.exports.response("source", {"series_id": series_id})
 
 
 @router.post("/bundles", status_code=status.HTTP_201_CREATED, openapi_extra=BINARY_BODY)

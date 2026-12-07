@@ -32,6 +32,19 @@ class PortableExportJob(PortableExport):
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=160)
 
 
+class SourceExportJob(StrictModel):
+    series_id: str
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=160)
+
+
+@router.post("/export/jobs/source", status_code=202)
+def submit_source_export(ctx: Ctx, body: SourceExportJob) -> dict:
+    """Freeze the whole editable work and write its source archive in the background."""
+    return ctx.exports.submit(
+        "source", body.model_dump(exclude={"idempotency_key"}), body.idempotency_key
+    )
+
+
 @router.post("/export/jobs/strip", status_code=202)
 def submit_strip_export(ctx: Ctx, body: StripExportJob) -> dict:
     return ctx.exports.submit(

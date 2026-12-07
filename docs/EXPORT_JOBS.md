@@ -7,6 +7,7 @@
 | 导出条漫切片、长图、PDF、HTML | `POST /export/jobs/strip` |
 | 导出带模板的画册 | `POST /export/jobs/album` |
 | 导出每格一页的 PDF 或图片 ZIP | `POST /export/jobs/portable` |
+| 导出整本可编辑源文件 `.mio.zip` | `POST /export/jobs/source`，请求体 `{"series_id":"…","idempotency_key":"…"}` |
 | 查询状态 | `GET /jobs/{id}` |
 | 实时进度 | `/ws/jobs?job_id={id}`，`progress` 事件的 `value/max` |
 | 取消 | `POST /jobs/{id}/cancel` |
@@ -31,6 +32,8 @@ if done["state"] == "completed":
 ```
 
 下载不会重新渲染。浏览器使用原生下载，不把整个文件转换成 JavaScript Blob。Python 客户端普通下载方法仍读取完整响应；大文件可使用令牌和标准 HTTP 流式下载保存。
+
+源文件任务冻结整本作品、所有未删除的话、关联出图配置与非内置工作流，以及素材身份清单；无需采用图片或已有分话。素材分块写入 ZIP，并核对大小和 SHA-256。取消、失败或重启后重试仍使用原快照；删除任务才释放其素材保留权。进度按文档与素材文件数计算，单个大素材内部也检查取消。源包沿用最多 20,000 项、解压后 4 GiB 的容量边界。原 `GET /series/{id}/bundle` 保留直接下载语义，改用临时文件并在下载结束或中断后清理；大作品建议后台任务。
 
 ## 文件导出扩展
 

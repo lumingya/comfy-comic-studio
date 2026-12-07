@@ -2459,6 +2459,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/export/jobs/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Source Export
+         * @description Freeze the whole editable work and write its source archive in the background.
+         */
+        post: operations["submit_source_export_api_export_jobs_source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export/jobs/strip": {
         parameters: {
             query?: never;
@@ -7555,6 +7575,13 @@ export interface components {
          * @enum {string}
          */
         SeriesStatus: "draft" | "active" | "archived";
+        /** SourceExportJob */
+        SourceExportJob: {
+            /** Series Id */
+            series_id: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
         /** StageOutput */
         "StageOutput-Input": {
             /** Node Id */
@@ -14673,6 +14700,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlbumImportResult"];
+                };
+            };
+        };
+    };
+    submit_source_export_api_export_jobs_source_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceExportJob"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, unknown>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

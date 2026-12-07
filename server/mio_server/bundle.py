@@ -20,8 +20,10 @@ import json
 import lzma
 import zipfile
 import zlib
+from pathlib import Path
 
 from .asset_refs import referenced_assets
+from .fs_paths import regular_path_metadata
 from .models import Episode, Series, new_id
 from .render_models import RenderProfile, WorkflowDoc
 from .storage import NotFound
@@ -43,7 +45,8 @@ def _profile_ids(series: Series, episodes: list[Episode]) -> set[str]:
     return {i for i in ids if i}
 
 
-def export_series(store, assets, series_id: str) -> bytes:
+def freeze_series(store, assets, series_id: str) -> dict:
+    """Capture editable documents and immutable asset identities under the store lock."""
     series = store.get_series(series_id)
     episodes = store.list_episodes(series_id)
     profiles: list[RenderProfile] = []
@@ -61,39 +64,115 @@ def export_series(store, assets, series_id: str) -> bytes:
             continue
         if doc.source != "builtin":
             workflows.append(doc)
-    buf = io.BytesIO()
-    asset_count = 0
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("series.json", series.model_dump_json(indent=1))
-        for ep in episodes:
-            z.writestr(f"episodes/{ep.id}.json", ep.model_dump_json(indent=1))
-        for doc in workflows:
-            z.writestr(f"workflows/{doc.id}.json", doc.model_dump_json(indent=1))
-        for prof in profiles:
-            z.writestr(f"profiles/{prof.id}.json", prof.model_dump_json(indent=1))
-        for aid in sorted(referenced_assets(series, episodes, [*profiles, *workflows])):
-            try:
-                path = assets.path(aid)
-                if not path.is_file():
-                    raise NotFound(f"asset file missing: {aid}")
-                z.write(path, f"assets/{path.name}", compress_type=zipfile.ZIP_STORED)
-            except (NotFound, OSError):
-                raise BundleError(f"作品包缺少或无法读取素材：{aid}") from None
-            asset_count += 1
-        manifest = {
-            "format": FORMAT,
-            "version": VERSION,
-            "series_id": series.id,
-            "title": series.title,
-            "counts": {
-                "episodes": len(episodes),
-                "assets": asset_count,
-                "workflows": len(workflows),
-                "profiles": len(profiles),
+    frozen_assets = []
+    for aid in sorted(referenced_assets(series, episodes, [*profiles, *workflows])):
+        try:
+            asset = store.get_asset(aid)
+            path = assets.path(asset)
+            regular_path_metadata(path, directory=False)
+            if not path.is_file():
+                raise NotFound(f"asset file missing: {aid}")
+        except (NotFound, OSError, ValueError):
+            raise BundleError(f"作品包缺少或无法读取素材：{aid}") from None
+        frozen_assets.append({"asset_id": aid, "size": asset.size, "name": path.name})
+    return {
+        "series": [series.model_dump(mode="json")],
+        "episodes": [ep.model_dump(mode="json") for ep in episodes],
+        "profiles": [doc.model_dump(mode="json") for doc in profiles],
+        "workflows": [doc.model_dump(mode="json") for doc in workflows],
+        "source_assets": frozen_assets,
+        "episode_counts": {series.id: len(episodes)},
+        "dependencies": [],
+    }
+
+
+def write_series(snapshot, assets, path, *, checkpoint=lambda: None, progress=lambda *_: None):
+    """Write a frozen bundle with bounded asset reads and cancellable copy loops."""
+    series = snapshot["series"][0]
+
+    def documents():
+        yield "series.json", series
+        for group in ("episodes", "workflows", "profiles"):
+            for document in snapshot[group]:
+                yield f"{group}/{document['id']}.json", document
+        yield (
+            "manifest.json",
+            {
+                "format": FORMAT,
+                "version": VERSION,
+                "series_id": series["id"],
+                "title": series["title"],
+                "counts": {
+                    "episodes": len(snapshot["episodes"]),
+                    "assets": len(snapshot["source_assets"]),
+                    "workflows": len(snapshot["workflows"]),
+                    "profiles": len(snapshot["profiles"]),
+                },
             },
-        }
-        z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-    return buf.getvalue()
+        )
+
+    total = 2 + sum(len(snapshot[group]) for group in ("episodes", "workflows", "profiles"))
+    total += len(snapshot["source_assets"])
+    unpacked = sum(asset["size"] for asset in snapshot["source_assets"])
+    if total > MAX_ENTRIES or unpacked > MAX_UNPACKED:
+        raise BundleError("作品包文件过多或解压后超过 4 GB")
+    output = Path(path)
+    done = 0
+    try:
+        checkpoint()
+        progress(0, total)
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, document in documents():
+                checkpoint()
+                data = json.dumps(document, ensure_ascii=False, indent=1).encode("utf-8")
+                unpacked += len(data)
+                if unpacked > MAX_UNPACKED:
+                    raise BundleError("作品包解压后超过 4 GB")
+                archive.writestr(name, data)
+                done += 1
+                progress(done, total)
+            for asset in snapshot["source_assets"]:
+                checkpoint()
+                aid = asset["asset_id"]
+                try:
+                    source = assets.path(aid)
+                    regular_path_metadata(source, directory=False)
+                    digest, size = hashlib.sha256(), 0
+                    with (
+                        source.open("rb") as stream,
+                        archive.open(
+                            zipfile.ZipInfo(f"assets/{asset['name']}"), "w", force_zip64=True
+                        ) as target,
+                    ):
+                        while chunk := stream.read(1024 * 1024):
+                            checkpoint()
+                            size += len(chunk)
+                            if size > asset["size"]:
+                                raise BundleError(f"作品包素材大小已变更：{aid}")
+                            digest.update(chunk)
+                            target.write(chunk)
+                    if size != asset["size"] or digest.hexdigest() != aid:
+                        raise BundleError(f"作品包素材内容已变更：{aid}")
+                except (NotFound, OSError, ValueError):
+                    raise BundleError(f"作品包缺少或无法读取素材：{aid}") from None
+                done += 1
+                progress(done, total)
+        checkpoint()
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+
+
+def export_series(store, assets, series_id: str) -> bytes:
+    """Byte-returning helper for in-process consumers; HTTP downloads use the file writer."""
+    import tempfile
+
+    with store.lock:
+        snapshot = freeze_series(store, assets, series_id)
+    with tempfile.TemporaryDirectory(prefix="mio-bundle-") as folder:
+        path = Path(folder) / "source.mio.zip"
+        write_series(snapshot, assets, path)
+        return path.read_bytes()
 
 
 def import_series(store, assets, data: bytes) -> dict:

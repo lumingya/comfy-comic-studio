@@ -12269,6 +12269,33 @@
     "title": "SeriesStatus",
     "type": "string"
    },
+   "SourceExportJob": {
+    "additionalProperties": false,
+    "properties": {
+     "idempotency_key": {
+      "anyOf": [
+       {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Idempotency Key"
+     },
+     "series_id": {
+      "title": "Series Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "series_id"
+    ],
+    "title": "SourceExportJob",
+    "type": "object"
+   },
    "StageOutput-Input": {
     "additionalProperties": false,
     "properties": {
@@ -19890,6 +19917,59 @@
      "body"
     ],
     "x-mio-operation": "POST /export/jobs/portable"
+   }
+  },
+  "/export/jobs/source": {
+   "post": {
+    "description": "Freeze the whole editable work and write its source archive in the background.",
+    "operationId": "submit_source_export",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SourceExportJob"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Submit Source Export",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Submit Source Export",
+    "tags": [
+     "exports"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "body"
+    ],
+    "x-mio-operation": "POST /export/jobs/source"
    }
   },
   "/export/jobs/strip": {

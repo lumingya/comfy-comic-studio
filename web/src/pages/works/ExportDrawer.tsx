@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { download, raw } from '../../api/client';
+import { raw } from '../../api/client';
 import {
   continueExport,
   submitExport,
@@ -146,8 +146,9 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       const title = props.title.slice(0, 120);
       let result: Response;
       if (format === 'source')
-        result = await download(
-          `/api/series/${props.seriesId}/bundle`,
+        result = await background(
+          'source',
+          { series_id: props.seriesId },
           `${name}.mio.zip`,
           controller.signal,
         );
@@ -205,10 +206,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         ticket.current = null;
         setExportJob(null);
         setStatus(
-          [
-            t(format === 'source' || format === 'kit' ? 'exportUi.done' : 'exportUi.started'),
-            report(result),
-          ]
+          [t(format === 'kit' ? 'exportUi.done' : 'exportUi.started'), report(result)]
             .filter(Boolean)
             .join(' '),
         );

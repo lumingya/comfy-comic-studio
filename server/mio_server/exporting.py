@@ -10,6 +10,7 @@ import re
 import shutil
 import stat
 import tempfile
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -157,6 +158,12 @@ class ExportService:
             shutil.rmtree(folder, ignore_errors=True)
 
     def freeze(self, kind, options, *, require_complete=False):
+        if kind == "source":
+            from .bundle import freeze_series
+
+            with self.ctx.store.lock:
+                snapshot = freeze_series(self.ctx.store, self.ctx.assets, options["series_id"])
+            return {**snapshot, "kind": kind, "options": dict(options)}
         ids = options.get("episode_ids") or [options["episode_id"]]
         with self.ctx.store.lock:
             episodes = [self.ctx.store.get_episode(eid) for eid in ids]
@@ -226,7 +233,10 @@ class ExportService:
 
     def submit(self, kind, options, idempotency_key=None, *, require_complete=False):
         engine = self.ctx.engine
-        with engine.hold_operation():
+        # GC takes this same lock before checking journal ownership. Keep freezing and
+        # publishing a source job atomic with that check; retries keep the same assets.
+        assets_guard = self.ctx.assets._lock if kind == "source" else nullcontext()
+        with engine.hold_operation(), assets_guard:
             if idempotency_key:
                 with engine.lock:
                     previous = engine.db.execute(
@@ -247,14 +257,15 @@ class ExportService:
                 if require_complete
                 else self.freeze(kind, options)
             )
-            title = options.get("title") or snapshot["episodes"][0]["title"]
+            owner = snapshot["series"][0] if kind == "source" else snapshot["episodes"][0]
+            title = options.get("title") or owner["title"]
             return engine.submit(
                 "export.render",
                 [ItemSpec({}, label=title)],
                 snapshot,
                 title=f"导出 · {title}",
                 idempotency_key=idempotency_key,
-                owner=snapshot["episodes"][0]["id"],
+                owner=owner["id"],
             )
 
     def _owned_directory(self, folder):
@@ -358,7 +369,18 @@ class ExportService:
         kind, opts = snapshot["kind"], snapshot["options"]
         checkpoint()
         try:
-            if kind == "strip":
+            if kind == "source":
+                from .bundle import write_series
+
+                write_series(
+                    snapshot, self.ctx.assets, path, checkpoint=checkpoint, progress=progress
+                )
+                mime, filename, headers = (
+                    "application/zip",
+                    f"{snapshot['series'][0]['title'] or snapshot['series'][0]['id']}.mio.zip",
+                    {},
+                )
+            elif kind == "strip":
                 mime, filename = self._strip(ctx, snapshot, path, checkpoint, progress)
                 headers = {}
             elif kind == "portable":
@@ -371,7 +393,9 @@ class ExportService:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     checkpoint()
                     digest.update(chunk)
-            for episode in snapshot["episodes"]:
+            # Source archives preserve the bundle route's semantics: they do not
+            # render episodes or invoke hooks while holding the source asset lock.
+            for episode in snapshot["episodes"] if kind != "source" else []:
                 self.ctx.hooks.action(
                     "episode.exported",
                     {
@@ -646,14 +670,26 @@ class ExportService:
 
     def response(self, kind, options):
         from fastapi.responses import FileResponse
-        from starlette.background import BackgroundTask
+
+        remove_download = self._remove_download
+
+        class DownloadResponse(FileResponse):
+            async def __call__(self, scope, receive, send):
+                try:
+                    await super().__call__(scope, receive, send)
+                finally:
+                    # BackgroundTask runs only after a successful send. A disconnect or
+                    # send failure must release this one-shot file as well.
+                    remove_download(folder)
 
         self._regular_path(self.root, directory=True)
         folder = Path(tempfile.mkdtemp(prefix="download-", dir=self.root))
         try:
             path = folder / "export.bin"
-            info = self.write(self.freeze(kind, options), path)
-            return FileResponse(
+            assets_guard = self.ctx.assets._lock if kind == "source" else nullcontext()
+            with assets_guard:
+                info = self.write(self.freeze(kind, options), path)
+            return DownloadResponse(
                 path,
                 media_type=info["mime"],
                 filename=info["filename"],
@@ -661,7 +697,6 @@ class ExportService:
                     **info["headers"],
                     "Content-Disposition": f"attachment; filename*=UTF-8''{quote(info['filename'])}",
                 },
-                background=BackgroundTask(self._remove_download, folder),
             )
         except BaseException:
             self._remove_download(folder)

@@ -1089,6 +1089,13 @@ class MioClient(_Base):
         """
         return self._request("POST", "/imports/album-html", content=body)
 
+    def submit_source_export(self, body: dict | list | None = None) -> Any:
+        """POST /export/jobs/source — Submit Source Export.
+
+        Freeze the whole editable work and write its source archive in the background.
+        """
+        return self._request("POST", "/export/jobs/source", json=body)
+
     def submit_strip_export(self, body: dict | list | None = None) -> Any:
         """POST /export/jobs/strip — Submit Strip Export."""
         return self._request("POST", "/export/jobs/strip", json=body)

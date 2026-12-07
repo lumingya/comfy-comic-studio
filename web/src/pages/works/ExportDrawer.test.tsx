@@ -22,6 +22,7 @@ const routes = () => ({
   'POST /api/export/jobs/album': completed,
   'POST /api/export/jobs/portable': completed,
   'POST /api/export/jobs/strip': completed,
+  'POST /api/export/jobs/source': completed,
   'GET /api/jobs/job_export': completed,
   'GET /api/export/jobs/job_export/file': {},
   'GET /api/export/presets': [
@@ -202,7 +203,8 @@ it.each([
 );
 
 it('downloads the entire editable source without requiring a selected episode', async () => {
-  const calls = mockFetch({ ...routes(), 'GET /api/series/ser_1/bundle': {} });
+  const calls = mockFetch(routes());
+  const blob = vi.spyOn(Response.prototype, 'blob');
   mount({ episodeId: undefined, episodes: [] });
   expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
   choose('source');
@@ -212,21 +214,29 @@ it('downloads the entire editable source without requiring a selected episode', 
   expect(screen.queryByLabelText('套装名称')).toBeNull();
   expect(screen.getByText('导出整本作品')).toBeInTheDocument();
   run();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('文件已下载'));
-  expect(calls.filter((call) => call.url.includes('/bundle'))).toEqual([
-    { method: 'GET', url: '/api/series/ser_1/bundle', body: undefined },
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  expect(calls.filter((call) => call.method === 'POST')).toEqual([
+    {
+      method: 'POST',
+      url: '/api/export/jobs/source',
+      body: { series_id: 'ser_1', idempotency_key: expect.any(String) },
+    },
   ]);
-  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  expect(calls.some((call) => call.url.includes('/bundle'))).toBe(false);
+  expect(blob).not.toHaveBeenCalled();
 });
 
-it('aborts an editable source download when the drawer unmounts', async () => {
+it('aborts waiting for editable source when the drawer unmounts without canceling its job', async () => {
   let bundleSignal: AbortSignal | null | undefined;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).includes('/bundle')) {
+    if (String(input).endsWith('/api/jobs/job_export')) {
       bundleSignal = init?.signal;
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
       });
+    }
+    if (String(input).endsWith('/api/export/jobs/source')) {
+      return Promise.resolve(new Response(JSON.stringify({ ...completed, state: 'running' })));
     }
     return Promise.resolve(
       new Response(JSON.stringify([]), { headers: { 'content-type': 'application/json' } }),
@@ -239,6 +249,7 @@ it('aborts an editable source download when the drawer unmounts', async () => {
   await waitFor(() => expect(bundleSignal).toBeDefined());
   view.unmount();
   expect(bundleSignal?.aborted).toBe(true);
+  expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/cancel'))).toBe(false);
 });
 
 it('includes only selected storyboards and presets in a creation kit, including later pages', async () => {
@@ -306,33 +317,38 @@ it('keeps the selected format after an export error and retries the same endpoin
   expect(posts[0].body).toEqual(posts[1].body);
 });
 
-it('cancels the active export and retries that frozen job without a second submission', async () => {
-  let state = 'running';
-  const calls = mockFetch({
-    ...routes(),
-    'POST /api/export/jobs/album': { ...completed, state },
-    'GET /api/jobs/job_export': () => ({ ...completed, state }),
-    'POST /api/jobs/job_export/cancel': () => {
-      state = 'canceled';
-      return { ...completed, state };
-    },
-    'POST /api/jobs/job_export/retry': () => {
-      state = 'completed';
-      return completed;
-    },
-  });
-  mount();
-  run();
-  fireEvent.click(await screen.findByRole('button', { name: '取消' }));
-  await screen.findByRole('alert');
-  run();
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
-  expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
-    '/api/export/jobs/album',
-    '/api/jobs/job_export/cancel',
-    '/api/jobs/job_export/retry',
-  ]);
-});
+it.each(['html', 'source'])(
+  'cancels the active %s export and retries that frozen job without a second submission',
+  async (format) => {
+    let state = 'running';
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/jobs/album': { ...completed, state },
+      'POST /api/export/jobs/source': { ...completed, state },
+      'GET /api/jobs/job_export': () => ({ ...completed, state }),
+      'POST /api/jobs/job_export/cancel': () => {
+        state = 'canceled';
+        return { ...completed, state };
+      },
+      'POST /api/jobs/job_export/retry': () => {
+        state = 'completed';
+        return completed;
+      },
+    });
+    mount();
+    choose(format);
+    run();
+    fireEvent.click(await screen.findByRole('button', { name: '取消' }));
+    await screen.findByRole('alert');
+    run();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
+      `/api/export/jobs/${format === 'source' ? 'source' : 'album'}`,
+      '/api/jobs/job_export/cancel',
+      '/api/jobs/job_export/retry',
+    ]);
+  },
+);
 
 it('retries a failed task and downloads its result instead of rendering a new snapshot', async () => {
   let failed = true;

@@ -339,7 +339,18 @@ class PublicationRuntime:
         """Keep journal-owned artifacts through GC, including staged and canceled results."""
         with self.lock:
             rows = self.db.execute("SELECT result_json FROM job_deliveries").fetchall()
+            sources = self.db.execute(
+                "SELECT json_extract(snapshot_json, '$.source_assets') AS assets_json "
+                "FROM jobs WHERE kind = 'export.render' "
+                "AND json_extract(snapshot_json, '$.kind') = 'source'"
+            ).fetchall()
         result = set()
+        # A frozen editable export owns its original assets through failure/cancel and
+        # restart, until its job is explicitly deleted. Live work may change meanwhile.
+        for row in sources:
+            for asset in json.loads(row["assets_json"] or "[]"):
+                if isinstance(asset, dict) and isinstance(asset.get("asset_id"), str):
+                    result.add(asset["asset_id"])
 
         def collect(value):
             if isinstance(value, dict):
