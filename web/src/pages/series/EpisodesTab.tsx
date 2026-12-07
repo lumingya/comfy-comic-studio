@@ -1,5 +1,5 @@
 import { ImageOff, ListOrdered, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -155,6 +155,12 @@ export default function EpisodesTab() {
   const limit = page.data?.limit ?? 50;
   const defaultTitle = t('series.episodeNo', { n: total + 1 });
 
+  useEffect(() => {
+    if (!page.isSuccess || page.isFetching) return;
+    const lastOffset = Math.floor(Math.max(0, total - 1) / limit) * limit;
+    if (offset > lastOffset) setOffset(lastOffset);
+  }, [offset, total, limit, page.isSuccess, page.isFetching]);
+
   const add = () => {
     if (create.isPending) return;
     create.mutate(
@@ -183,7 +189,7 @@ export default function EpisodesTab() {
       </div>
       {page.isLoading ? <Loading /> : null}
       {page.error ? <QueryError error={page.error} onRetry={page.refetch} /> : null}
-      {page.data && !page.data.items.length ? (
+      {page.data && total === 0 ? (
         <Empty
           icon={<ListOrdered size={24} />}
           title={t('series.emptyTitle')}
