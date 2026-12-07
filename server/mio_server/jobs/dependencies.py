@@ -1,6 +1,50 @@
 """Frozen registry dependencies shared by built-in and extension jobs."""
 
+import copy
 import json
+from collections import OrderedDict
+
+
+class ReferenceCache:
+    """Bound frozen references by job count and serialized bytes; use under engine.lock."""
+
+    def __init__(self, max_jobs=128, max_bytes=1024 * 1024):
+        self.max_jobs = max_jobs
+        self.max_bytes = max_bytes
+        self._entries = OrderedDict()
+        self._bytes = 0
+
+    def get(self, job_id):
+        entry = self._entries.get(job_id)
+        if entry is None:
+            return None
+        self._entries.move_to_end(job_id)
+        return entry[0]
+
+    def put(self, job_id, refs):
+        size = 0
+        for ref in refs:
+            size += len(json.dumps(ref, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            if size > self.max_bytes:
+                return
+        if self.max_jobs < 1:
+            return
+        self.discard(job_id)
+        while self._entries and (
+            len(self._entries) >= self.max_jobs or self._bytes + size > self.max_bytes
+        ):
+            self.discard(next(iter(self._entries)))
+        self._entries[job_id] = (refs, size)
+        self._bytes += size
+
+    def discard(self, job_id):
+        entry = self._entries.pop(job_id, None)
+        if entry is not None:
+            self._bytes -= entry[1]
+
+    def clear(self):
+        self._entries.clear()
+        self._bytes = 0
 
 
 def references(value):
@@ -22,18 +66,27 @@ def references(value):
 
 
 def job_references(engine, job_id):
-    # Materialize the connection's rows before yielding to arbitrary consumers. A job
-    # guard does not serialize this connection, and a suspended generator must not keep
-    # either its cursor or the database lock live across caller work.
+    # Submit is the only writer of snapshot/input JSON. Cache only their references,
+    # preserving duplicate entries and extra fields, never the surrounding payloads.
+    # Build under the database lock so simultaneous checks scan a job just once. No
+    # cursor or lock survives yielding to arbitrary consumers.
     with engine.lock:
-        row = engine.db.execute("SELECT snapshot_json FROM jobs WHERE id = ?", (job_id,)).fetchone()
-        items = engine.db.execute(
-            "SELECT input_json FROM job_items WHERE job_id = ?", (job_id,)
-        ).fetchall()
-    if row:
-        yield from references(json.loads(row[0]))
-    for row in items:
-        yield from references(json.loads(row[0]))
+        refs = engine._dependency_cache.get(job_id)
+        if refs is None:
+            row = engine.db.execute(
+                "SELECT snapshot_json FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            if row is None:
+                return
+            collected = list(references(json.loads(row[0])))
+            for item in engine.db.execute(
+                "SELECT input_json FROM job_items WHERE job_id = ?", (job_id,)
+            ):
+                collected.extend(references(json.loads(item[0])))
+            refs = tuple(collected)
+            engine._dependency_cache.put(job_id, refs)
+    for ref in refs:
+        yield copy.deepcopy(ref)
 
 
 def available(registry, ref):

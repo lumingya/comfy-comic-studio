@@ -37,6 +37,7 @@ from typing import Callable
 
 from ..registry import Registry
 from .delivery import DeliveryRuntime
+from .dependencies import ReferenceCache
 from .executors import ExecutorRuntime, ExecutorView
 from .lease import FileLease
 from .operations import OperationRuntime, operation_serialized
@@ -80,6 +81,7 @@ class JobEngine(
         self.catalog_loading = False
         self.artifact_store = None
         self.lock = threading.RLock()
+        self._dependency_cache = ReferenceCache()
         self._operation_lock = threading.RLock()
         self._job_guards: dict[str, tuple[threading.RLock, int]] = {}
         self._applying_jobs: set[str] = set()
@@ -136,6 +138,7 @@ class JobEngine(
             self.thread.join(timeout=5)
         self.workers.shutdown(wait=wait, cancel_futures=True)
         with self.lock:
+            self._dependency_cache.clear()
             self.db.close()
         if self.lease:
             self.lease.release()
@@ -646,6 +649,7 @@ class JobEngine(
                 raise JobConflict("stop the job before deleting it")
             self.db.execute("DELETE FROM job_events WHERE job_id = ?", (job_id,))
             self.db.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+            self._dependency_cache.discard(job_id)
 
     def subscribe(self, fn: Callable[[dict], None]) -> Callable[[], None]:
         with self.lock:
