@@ -74,22 +74,7 @@ function SettingField(props: {
             }}
           />
         </label>
-        {props.wallpapers.length ? (
-          <ul className="theme-wallpaper-list">
-            {props.wallpapers.map((wallpaper) => (
-              <li key={wallpaper.id}>
-                <span className="grow" title={wallpaper.filename}>
-                  {wallpaper.filename}
-                </span>
-                {props.value === wallpaper.id ? (
-                  <Check size={14} aria-label={t('settings.themes.selectedWallpaper')} />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <small>{t('settings.themes.noWallpapers')}</small>
-        )}
+        {!props.wallpapers.length ? <small>{t('settings.themes.noWallpapers')}</small> : null}
       </div>
     );
   }

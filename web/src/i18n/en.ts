@@ -871,8 +871,6 @@ const en: Widen<Dict> = {
       deleteWallpaper: 'Delete {{name}}',
       noSettings: 'This theme has no additional settings.',
       playWithReducedMotion: 'Play video when system prefers reduced motion',
-      playWithReducedMotionHint:
-        'Overrides the system preference only. Mio’s Reduce motion and power saving still apply.',
       enableScript: 'Enable isolated script',
       resetShortcut:
         'If the appearance breaks, press Ctrl/Cmd + Shift + 0 to restore the system theme',

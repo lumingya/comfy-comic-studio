@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgb(0 0 0 / 0.35);
+  background: var(--overlay-background);
 }
 
 .theme-settings-dialog {
@@ -15,7 +15,7 @@
   max-height: min(720px, calc(100dvh - 32px));
   transform: translate(-50%, -50%);
   overflow: hidden;
-  background: var(--panel);
+  background: var(--modal-surface, var(--panel-solid, var(--surface-panel)));
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
@@ -112,7 +112,6 @@
   opacity: 0;
 }
 
-.theme-wallpaper-list,
 .theme-wallpaper-manage-list {
   display: flex;
   flex-direction: column;
@@ -122,7 +121,6 @@
   list-style: none;
 }
 
-.theme-wallpaper-list li,
 .theme-wallpaper-manage-list li {
   display: flex;
   align-items: center;

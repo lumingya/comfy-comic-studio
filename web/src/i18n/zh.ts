@@ -827,7 +827,6 @@ const zh = {
       deleteWallpaper: '删除 {{name}}',
       noSettings: '此主题没有其他设置。',
       playWithReducedMotion: '系统减少动态效果时仍播放视频背景',
-      playWithReducedMotionHint: '只覆盖系统偏好；Mio 的减少动态效果与省电静帧仍生效。',
       enableScript: '启用隔离脚本',
       resetShortcut: '外观异常时按 Ctrl/Cmd + Shift + 0 恢复系统主题',
       system: '跟随系统',

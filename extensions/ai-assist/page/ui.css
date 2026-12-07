@@ -186,7 +186,7 @@ select:focus-visible {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.25);
+  background: var(--overlay-background, rgb(0 0 0 / 0.55));
   z-index: 100;
 }
 .dialog {
@@ -200,7 +200,7 @@ select:focus-visible {
   flex-direction: column;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  background: var(--surface-panel);
+  background: var(--modal-surface, var(--panel-solid, var(--surface-panel)));
   z-index: 101;
   overflow: hidden;
 }

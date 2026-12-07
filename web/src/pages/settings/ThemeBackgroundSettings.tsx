@@ -42,12 +42,7 @@ export function ThemeBackgroundSettings({
             checked={allowVideoWithReducedMotion}
             onChange={(event) => setAllowVideoWithReducedMotion(event.currentTarget.checked)}
           />
-          <span className="theme-setting-field">
-            <span className="theme-setting-label">
-              {t('settings.themes.playWithReducedMotion')}
-            </span>
-            <small>{t('settings.themes.playWithReducedMotionHint')}</small>
-          </span>
+          <span className="theme-setting-label">{t('settings.themes.playWithReducedMotion')}</span>
         </label>
       ) : null}
     </>
