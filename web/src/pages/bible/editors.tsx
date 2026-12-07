@@ -148,6 +148,7 @@ export function CharacterEditor({
       </Field>
       <Field label={t('bible.references')} hint={t('bible.referencesHint')}>
         <References
+          key={value.id}
           value={value.references ?? []}
           onChange={(references) => onChange({ references })}
           outfits={Object.keys(outfits)}
@@ -194,6 +195,7 @@ export function LocationEditor({
       </Field>
       <Field label={t('bible.references')}>
         <References
+          key={value.id}
           value={value.references ?? []}
           onChange={(references) => onChange({ references })}
           defaultRole="reference"
@@ -228,6 +230,7 @@ export function StyleEditor({ value, onChange }: { value: Style; onChange: Patch
       </Field>
       <Field label={t('bible.references')}>
         <References
+          key={value.id}
           value={value.references ?? []}
           onChange={(references) => onChange({ references })}
           defaultRole="style"

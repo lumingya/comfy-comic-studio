@@ -1,12 +1,12 @@
 import { ImagePlus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl, uploadAsset } from '../../api/client';
 import { REF_ROLES, type AssetRef, type RefRole } from '../../api/types';
 import { toastError } from '../../components/toast';
 import { FilePick } from '../../components/ui';
 
-/** Reference image strip: upload, pick the role (front / side / outfit …), remove. */
+/** Reference images. Callers key this component by the edited entry's id. */
 export function References(props: {
   value: AssetRef[];
   onChange: (refs: AssetRef[]) => void;
@@ -16,25 +16,44 @@ export function References(props: {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const refs = props.value ?? [];
+  const latest = useRef(props);
+  const activeUpload = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
+  useEffect(
+    () => () => {
+      activeUpload.current = null;
+    },
+    [],
+  );
 
   const add = async (file: File) => {
+    if (activeUpload.current) return;
+    const upload = {};
+    activeUpload.current = upload;
     setBusy(true);
     try {
       const asset = await uploadAsset(file, file.name);
-      props.onChange([
-        ...refs,
+      if (activeUpload.current !== upload) return;
+      const current = latest.current;
+      current.onChange([
+        ...(current.value ?? []),
         {
           asset_id: asset.id,
-          role: props.defaultRole ?? 'front',
+          role: current.defaultRole ?? 'front',
           label: '',
           outfit: null,
           expression: null,
         },
       ]);
     } catch (error) {
-      toastError(error);
+      if (activeUpload.current === upload) toastError(error);
     } finally {
-      setBusy(false);
+      if (activeUpload.current === upload) {
+        activeUpload.current = null;
+        setBusy(false);
+      }
     }
   };
 
