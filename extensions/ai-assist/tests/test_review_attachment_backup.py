@@ -15,10 +15,12 @@ from mio_server.context import AppContext
 from PIL import Image
 
 from ..core.backup import MAX_AI_ATTACHMENT, copy_assistant_data
+from .test_portable import released_extensions
 
 
 class AttachmentBackupReviewTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(released_extensions())
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()

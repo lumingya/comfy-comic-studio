@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -83,13 +83,32 @@ it('saves settings with Enter, then leaves only transient success feedback', asy
   expect(await screen.findByText('正在保存…')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
   await waitFor(() => expect(finish).toBeTypeOf('function'));
-  finish({ ...configSettings, llm: { ...configSettings.llm, base_url: 'https://edited.test/v1' } });
-  expect(await screen.findByText('已保存')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
-  expect(screen.queryByText('有未保存的修改')).toBeNull();
-  expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
-  await waitFor(() => expect(screen.queryByText('已保存')).toBeNull(), { timeout: 4500 });
-}, 8000);
+  // Keep the real keyboard/request path, then advance only the feedback lifetime.
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      finish({
+        ...configSettings,
+        llm: { ...configSettings.llm, base_url: 'https://edited.test/v1' },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText('已保存')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
+    expect(screen.queryByText('有未保存的修改')).toBeNull();
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3499);
+    });
+    expect(screen.getByText('已保存')).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(screen.queryByText('已保存')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('channel IDs are generated without collisions; no internal ID rename is needed', () => {
   expect(newChannel(['ch1', 'ch3']).id).toBe('ch2');

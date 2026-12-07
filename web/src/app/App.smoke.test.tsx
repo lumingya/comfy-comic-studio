@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -699,7 +699,17 @@ describe('every route mounts with API data', () => {
     const toggle = await screen.findByRole('button', { name: '展开「主角与服装」' });
     fireEvent.click(toggle);
     const value = screen.getByRole('textbox', { name: '服装' });
-    fireEvent.change(value, { target: { value: 'white dress' } });
+    // Exercise the actual autosave debounce without spending its 700ms in wall time.
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(value, { target: { value: 'white dress' } });
+      expect(calls.some((c) => c.method === 'PATCH' && c.url === '/api/series/ws_1')).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(700);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
     await waitFor(
       () =>
         expect(calls.some((c) => c.method === 'PATCH' && c.url === '/api/series/ws_1')).toBe(true),

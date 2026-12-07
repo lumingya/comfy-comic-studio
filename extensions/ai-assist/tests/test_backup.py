@@ -18,10 +18,12 @@ from mio_server.storage import Conflict
 from ..core.backup import allowed_ai_path, copy_assistant_data
 from ..core.models import AssistSettings, Channel
 from ..core.storage import write_json
+from .test_portable import released_extensions
 
 
 class AssistantBackupTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(released_extensions())
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
