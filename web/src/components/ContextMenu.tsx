@@ -137,7 +137,17 @@ export function ContextMenu(props: {
               : e.key === 'ArrowDown'
                 ? (i + 1) % items.length
                 : (i - 1 + items.length) % items.length;
-        items[next].focus({ preventScroll: true });
+        const target = items[next];
+        target.focus({ preventScroll: true });
+        if (menu) {
+          // The fixed menu is the options' offset parent. Scroll it alone: letting
+          // focus or scrollIntoView scroll ancestors could move and dismiss the page.
+          const top = target.offsetTop;
+          const bottom = top + target.offsetHeight;
+          if (top < menu.scrollTop) menu.scrollTop = top;
+          else if (bottom > menu.scrollTop + menu.clientHeight)
+            menu.scrollTop = bottom - menu.clientHeight;
+        }
       }
     };
     const scroll = (e: Event) => {

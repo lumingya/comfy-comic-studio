@@ -339,10 +339,19 @@ export function FilePick(props: {
   className?: string;
   disabled?: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <label className={props.className ?? 'btn'} aria-disabled={props.disabled}>
-      {props.children}
+    <>
+      <button
+        type="button"
+        className={props.className ?? 'btn'}
+        disabled={props.disabled}
+        onClick={() => input.current?.click()}
+      >
+        {props.children}
+      </button>
       <input
+        ref={input}
         type="file"
         hidden
         accept={props.accept}
@@ -353,7 +362,7 @@ export function FilePick(props: {
           e.target.value = '';
         }}
       />
-    </label>
+    </>
   );
 }
 

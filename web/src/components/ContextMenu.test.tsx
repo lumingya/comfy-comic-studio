@@ -104,6 +104,54 @@ describe('context menu keyboard and focus', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('reveals keyboard targets in a scrolling menu without scrolling the underlying page', () => {
+    vi.useFakeTimers();
+    render(<Fixture />);
+    open();
+    vi.advanceTimersByTime(300);
+    const menu = screen.getByRole('menu');
+    const first = screen.getByRole('menuitem', { name: '第一项' });
+    const last = screen.getByRole('menuitem', { name: '末项' });
+    Object.defineProperties(menu, {
+      clientHeight: { value: 100 },
+      scrollHeight: { value: 600 },
+    });
+    Object.defineProperties(first, {
+      offsetTop: { value: 0 },
+      offsetHeight: { value: 32 },
+    });
+    Object.defineProperties(last, {
+      offsetTop: { value: 560 },
+      offsetHeight: { value: 32 },
+    });
+    const focus = vi.spyOn(last, 'focus');
+    document.documentElement.scrollTop = 180;
+    try {
+      fireEvent.keyDown(first, { key: 'End' });
+      expect(last).toHaveFocus();
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+      expect(menu.scrollTop).toBe(492);
+      expect(last.offsetTop + last.offsetHeight).toBeLessThanOrEqual(
+        menu.scrollTop + menu.clientHeight,
+      );
+
+      fireEvent.keyDown(last, { key: 'Home' });
+      expect(first).toHaveFocus();
+      expect(menu.scrollTop).toBe(0);
+      fireEvent.keyDown(first, { key: 'ArrowUp' });
+      expect(last).toHaveFocus();
+      expect(menu.scrollTop).toBe(492);
+      fireEvent.keyDown(last, { key: 'ArrowDown' });
+      expect(first).toHaveFocus();
+      expect(menu.scrollTop).toBe(0);
+      expect(document.documentElement.scrollTop).toBe(180);
+      fireEvent.scroll(menu);
+      expect(screen.getByRole('menu')).toBe(menu);
+    } finally {
+      document.documentElement.scrollTop = 0;
+    }
+  });
+
   it('scrolls inside the menu and contains boundary wheel gestures without dismissing it', () => {
     vi.useFakeTimers();
     render(<Fixture />);

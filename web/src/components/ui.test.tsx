@@ -1,8 +1,64 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { confirm, ConfirmHost } from './confirm';
 import { toast, Toaster } from './toast';
-import { InlineTitle, TagInput } from './ui';
+import { FilePick, InlineTitle, TagInput } from './ui';
+
+describe('FilePick', () => {
+  it('is reachable by Tab and opens the picker with Enter or Space without submitting a form', async () => {
+    const onSubmit = vi.fn((event) => event.preventDefault());
+    const { container } = render(
+      <form onSubmit={onSubmit}>
+        <button type="button">Before</button>
+        <FilePick onFile={() => {}}>Upload</FilePick>
+        <button type="button">After</button>
+      </form>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const open = vi.spyOn(input, 'click');
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Before' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Upload' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await user.keyboard(' ');
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+  });
+
+  it('keeps disabled uploads inactive and allows choosing the same file again', async () => {
+    const onFile = vi.fn();
+    const { container, rerender } = render(
+      <FilePick accept="image/*" onFile={onFile} disabled>
+        Upload
+      </FilePick>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const open = vi.spyOn(input, 'click');
+    const user = userEvent.setup();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled();
+    expect(input).toBeDisabled();
+    expect(input).toHaveAttribute('accept', 'image/*');
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    expect(open).not.toHaveBeenCalled();
+
+    rerender(
+      <FilePick accept="image/*" onFile={onFile}>
+        Upload
+      </FilePick>,
+    );
+    const file = new File(['image'], 'cover.png', { type: 'image/png' });
+    await user.upload(input, file);
+    expect(input).toHaveValue('');
+    await user.upload(input, file);
+    expect(onFile).toHaveBeenCalledTimes(2);
+    expect(onFile).toHaveBeenNthCalledWith(1, file);
+    expect(onFile).toHaveBeenNthCalledWith(2, file);
+  });
+});
 
 describe('TagInput', () => {
   it('adds each pasted tag once, including repeats within the same paste', () => {
