@@ -183,37 +183,57 @@ export function useStoryboardFrames(episode: Episode) {
     }
   };
   const importPanels = useImportPanels(episode.id!);
+  const addLock = useRef(false);
+  const [addBusy, setAddBusy] = useState(false);
 
   /** Legacy workshop-add-frame: a blank 「第 N 幕」 at the end (or right after `anchor`), opened. */
   const addFrame = (anchor: string | null = null) => {
     const run = async () => {
-      if (panels.length >= MAX_FRAMES) throw new Error(t('ws.story.batch.full'));
-      await flush();
-      const ep = await add.mutateAsync({
-        panel: {
-          description: t('ws.story.frameN', { n: panels.length + 1 }),
-          overrides: { raw_prompt: '' } as PanelOverrides,
-        },
-        after: anchor,
-      });
-      const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
-      const idx = anchor ? sorted.findIndex((p) => p.id === anchor) + 1 : sorted.length - 1;
-      setActiveId(sorted[idx]?.id);
-      selection.clear();
+      if (addLock.current) return;
+      addLock.current = true;
+      setAddBusy(true);
+      try {
+        if (panels.length >= MAX_FRAMES) throw new Error(t('ws.story.batch.full'));
+        await flush();
+        const ep = await add.mutateAsync({
+          panel: {
+            description: t('ws.story.frameN', { n: panels.length + 1 }),
+            overrides: { raw_prompt: '' } as PanelOverrides,
+          },
+          after: anchor,
+        });
+        const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
+        const idx = anchor ? sorted.findIndex((p) => p.id === anchor) + 1 : sorted.length - 1;
+        setActiveId(sorted[idx]?.id);
+        selection.clear();
+      } finally {
+        addLock.current = false;
+        setAddBusy(false);
+      }
     };
     run().catch(toastError);
   };
   const openBatch = () => {
+    if (addLock.current) return;
     if (panels.length >= MAX_FRAMES) toastError(new Error(t('ws.story.batch.full')));
     else setBatch(true);
   };
   /** Legacy workshop-add-frames-confirm: append the batch, optionally remember the template. */
   const addBatch = async ({ frames, remember }: BatchFramesResult) => {
+    if (addLock.current) return;
+    addLock.current = true;
+    setAddBusy(true);
     try {
       await flush();
       const ep = await importPanels.mutateAsync({ panels: frames, after: null });
-      if (remember !== null && remember !== (ep.base_prompt ?? ''))
-        await patchBoard.mutateAsync({ base_prompt: remember });
+      // The template response replaces the whole episode; keep the editor covered until it settles.
+      if (remember !== null && remember !== (ep.base_prompt ?? '')) {
+        try {
+          await patchBoard.mutateAsync({ base_prompt: remember });
+        } catch {
+          toastError(new Error(t('ws.story.batch.templateSaveFailed')));
+        }
+      }
       const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
       setActiveId(sorted[sorted.length - frames.length]?.id);
       selection.clear();
@@ -221,6 +241,9 @@ export function useStoryboardFrames(episode: Episode) {
       toast(t('ws.story.batch.done', { n: frames.length }));
     } catch (error) {
       toastError(error);
+    } finally {
+      addLock.current = false;
+      setAddBusy(false);
     }
   };
 
@@ -241,11 +264,13 @@ export function useStoryboardFrames(episode: Episode) {
     openTransfer,
     addFrame,
     batch,
-    setBatch,
+    setBatch: (open: boolean) => {
+      if (!addLock.current) setBatch(open);
+    },
     openBatch,
     addBatch,
-    adding: add.isPending,
-    importing: importPanels.isPending,
+    adding: addBusy || add.isPending,
+    importing: addBusy || importPanels.isPending,
     remembering: patchBoard.isPending,
     duplicating: duplicate.isPending,
     removing: removeMany.isPending,

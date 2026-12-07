@@ -343,6 +343,14 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     },
   });
 
+  async function additionButton(kind: 'single' | 'batch') {
+    if (kind === 'single') return screen.getByRole('button', { name: '新增分幕' });
+    fireEvent.click(screen.getByRole('button', { name: '批量新增…' }));
+    const dialog = await screen.findByRole('dialog', { name: '批量新增分幕' });
+    fireEvent.change(document.getElementById('batch-frames-count')!, { target: { value: '2' } });
+    return within(dialog).getByRole('button', { name: '新增分幕' });
+  }
+
   it('「新增分幕」 appends a blank 「第 N 幕」 at the end, even with an earlier frame open', async () => {
     const calls = mockFetch(routes());
     renderWithProviders(<StoryboardEditor />);
@@ -384,6 +392,153 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     await waitFor(() => expect(toasts()).toContain('已新增 2 个分幕'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('keeps an imported batch complete when saving its starter template fails', async () => {
+    const calls = mockFetch({
+      ...routes(),
+      'PATCH /api/episodes/sb_test': () =>
+        new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }),
+    });
+    renderWithProviders(<StoryboardEditor />);
+    const submit = await additionButton('batch');
+    fireEvent.change(document.getElementById('batch-frames-base')!, {
+      target: { value: 'new starter template' },
+    });
+    fireEvent.click(document.getElementById('batch-frames-remember')!);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(toasts()).toContain('分幕已新增，但起手模板未保存。'));
+    expect(toasts()).toContain('已新增 2 个分幕');
+    expect(ep.panels).toHaveLength(4);
+    expect(ep.base_prompt ?? '').toBe('');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p_b0');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.url.endsWith('/panels/import'))).toHaveLength(1);
+  });
+
+  it.each(['success', 'failure'] as const)(
+    'keeps the batch modal locked until a delayed starter template save settles with %s',
+    async (outcome) => {
+      let finish!: (value: Episode | Response) => void;
+      let saved!: Episode;
+      const calls = mockFetch({
+        ...routes(),
+        'PATCH /api/episodes/sb_test': (body: unknown) =>
+          new Promise<Episode | Response>((resolve) => {
+            saved = { ...structuredClone(ep), ...(body as object) };
+            finish = resolve;
+          }),
+      });
+      renderWithProviders(<StoryboardEditor />);
+      const submit = await additionButton('batch');
+      const dialog = screen.getByRole('dialog', { name: '批量新增分幕' });
+      fireEvent.change(document.getElementById('batch-frames-base')!, {
+        target: { value: 'new starter template' },
+      });
+      fireEvent.click(document.getElementById('batch-frames-remember')!);
+      fireEvent.click(submit);
+
+      await waitFor(() => expect(finish).toBeDefined());
+      expect(ep.panels).toHaveLength(4);
+      expect(submit).toBeDisabled();
+      expect(dialog).toBeInTheDocument();
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
+      fireEvent.submit(document.getElementById('batch-frames-form')!);
+      fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+      fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+      expect(dialog).toBeInTheDocument();
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
+      expect(toasts()).not.toContain('已新增 2 个分幕');
+
+      await act(async () => {
+        if (outcome === 'success') {
+          ep = saved;
+          finish(saved);
+        } else {
+          finish(new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }));
+        }
+      });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute(
+        'data-editor-key',
+        'p_b0',
+      );
+      expect(ep.panels).toHaveLength(4);
+      expect(calls.filter((call) => call.url.endsWith('/panels/import'))).toHaveLength(1);
+      expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+      expect(toasts()).toContain('已新增 2 个分幕');
+      if (outcome === 'failure') expect(toasts()).toContain('分幕已新增，但起手模板未保存。');
+    },
+  );
+
+  it.each(['single', 'batch'] as const)(
+    'blocks repeated %s additions while the current draft is still saving',
+    async (kind) => {
+      let finish!: (value: Episode) => void;
+      let changes!: Partial<Episode['panels'][number]>;
+      const calls = start(false, {
+        ...routes(),
+        'PATCH /api/episodes/sb_test/panels/p0': (body: unknown) =>
+          new Promise<Episode>((resolve) => {
+            changes = (body as { changes: typeof changes }).changes;
+            finish = resolve;
+          }),
+      });
+      fireEvent.change(prompt(), { target: { value: 'save before adding' } });
+      const submit = await additionButton(kind);
+      fireEvent.click(submit);
+      fireEvent.click(submit);
+      await waitFor(() => expect(finish).toBeDefined());
+      expect(submit).toBeDisabled();
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+
+      await act(async () => {
+        ep = {
+          ...ep,
+          panels: ep.panels.map((panel) => (panel.id === 'p0' ? { ...panel, ...changes } : panel)),
+        };
+        finish(ep);
+      });
+      await waitFor(() => expect(ep.panels).toHaveLength(kind === 'single' ? 3 : 4));
+      if (kind === 'single') await waitFor(() => expect(submit).toBeEnabled());
+      else await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+      expect(ep.panels[0].overrides.raw_prompt).toBe('save before adding');
+    },
+  );
+
+  it.each(['single', 'batch'] as const)(
+    'allows a %s addition to be retried after the current draft fails to save',
+    async (kind) => {
+      let fail = true;
+      const calls = start(false, {
+        ...routes(),
+        'PATCH /api/episodes/sb_test/panels/p0': (body: unknown) => {
+          if (fail) return new Response(JSON.stringify({ detail: 'offline' }), { status: 503 });
+          const changes = (body as { changes: object }).changes;
+          ep = {
+            ...ep,
+            panels: ep.panels.map((panel) =>
+              panel.id === 'p0' ? { ...panel, ...changes } : panel,
+            ),
+          };
+          return ep;
+        },
+      });
+      fireEvent.change(prompt(), { target: { value: 'keep until saved' } });
+      const submit = await additionButton(kind);
+      fireEvent.click(submit);
+      await waitFor(() => expect(toasts()).toContain('offline'));
+      expect(submit).toBeEnabled();
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+
+      fail = false;
+      fireEvent.click(submit);
+      await waitFor(() => expect(ep.panels).toHaveLength(kind === 'single' ? 3 : 4));
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+      expect(ep.panels[0].overrides.raw_prompt).toBe('keep until saved');
+    },
+  );
 
   it('refuses a count beyond the frames left', async () => {
     mockFetch(routes());
