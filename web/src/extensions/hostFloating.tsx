@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Maximize2, Minimize2, MousePointer2, Puzzle } from 'lucide-react';
+import { Maximize2, Minimize2, Puzzle } from 'lucide-react';
 import { useExtensionPreferences, useSaveExtensionPreferences } from '../api/open';
 import { toastError } from '../components/toast';
 import { isRecord, type WorkspaceSurface, type WorkspaceEventCallbacks } from './hostSurfaces';
@@ -31,8 +31,6 @@ export function FloatingSurface({
   const sizeRef = useRef(size);
   sizeRef.current = size;
   const [clickThrough, setClickThrough] = useState(false);
-  const clickThroughRef = useRef(clickThrough);
-  clickThroughRef.current = clickThrough;
   const initialized = useRef(false);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -67,17 +65,13 @@ export function FloatingSurface({
     }),
     [anchor.x, anchor.y, anchor.offset],
   );
-  const persist = (
-    nextPosition = positionRef.current,
-    nextSize = sizeRef.current,
-    nextClickThrough = clickThroughRef.current,
-  ) => {
+  const persist = (nextPosition = positionRef.current, nextSize = sizeRef.current) => {
     initialized.current = true;
     const sequence = ++writeSequence.current;
     savePreferences.mutate(
       {
         path: ['floating_surfaces', surface.id],
-        value: { position: nextPosition, size: nextSize, clickThrough: nextClickThrough },
+        value: { position: nextPosition, size: nextSize },
       },
       {
         onError: (error) => {
@@ -107,18 +101,12 @@ export function FloatingSurface({
     setSize(next);
     persist(positionRef.current, next);
   };
-  const setPassThrough = (enabled: boolean) => {
-    clickThroughRef.current = enabled;
-    setClickThrough(enabled);
-    persist(positionRef.current, sizeRef.current, enabled);
-  };
   const restore = (value: Record<string, unknown>) => {
     const all = isRecord(value.floating_surfaces) ? value.floating_surfaces : {};
     const rawSaved = all[surface.id];
     const saved = isRecord(rawSaved) ? rawSaved : {};
     positionRef.current = { x: 0, y: 0 };
     sizeRef.current = boundedSize(480, 560);
-    clickThroughRef.current = false;
     const savedPosition = saved.position;
     if (isRecord(savedPosition)) {
       const x = savedPosition.x;
@@ -145,12 +133,8 @@ export function FloatingSurface({
         sizeRef.current = boundedSize(width, height);
       }
     }
-    if (typeof saved.clickThrough === 'boolean') {
-      clickThroughRef.current = saved.clickThrough;
-    }
     setPosition(positionRef.current);
     setSize(sizeRef.current);
-    setClickThrough(clickThroughRef.current);
   };
   useEffect(() => {
     if (!preferences.isSuccess || initialized.current) return;
@@ -274,16 +258,6 @@ export function FloatingSurface({
         >
           <span>{surface.title}</span>
           <span className="spacer" />
-          <button
-            className={`btn ghost icon sm ${clickThrough ? 'active' : ''}`}
-            aria-label={t(
-              clickThrough ? 'settings.ext.clickThroughOff' : 'settings.ext.clickThroughOn',
-            )}
-            aria-pressed={clickThrough}
-            onClick={() => setPassThrough(!clickThrough)}
-          >
-            <MousePointer2 size={14} />
-          </button>
           <Link
             className="btn ghost icon sm"
             to={`/extensions/${surface.extension_id}/${surface.id}`}
@@ -307,7 +281,7 @@ export function FloatingSurface({
           clickThrough={clickThrough}
           position={position}
           onResize={resize}
-          onClickThrough={setPassThrough}
+          onClickThrough={setClickThrough}
           onSubscribe={onSubscribe}
           onEventResult={onEventResult}
         />

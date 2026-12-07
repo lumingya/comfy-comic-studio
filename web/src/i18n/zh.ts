@@ -843,8 +843,6 @@ const zh = {
       open: '打开扩展',
       expand: '展开',
       minimize: '收起',
-      clickThroughOn: '开启鼠标穿透',
-      clickThroughOff: '关闭鼠标穿透',
       installed: '已安装，确认后启用',
       replace: '覆盖同名',
       none: '还没有安装扩展',

@@ -42,7 +42,10 @@ export function SecretInput({
       <input
         className="input"
         type="password"
-        autoComplete="new-password"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
         value={value === '••••••' ? '' : value}
         placeholder={value === '••••••' ? text('savedKey') : ''}
         onChange={(event) => onChange(event.target.value)}

@@ -888,8 +888,6 @@ const en: Widen<Dict> = {
       open: 'Open extension',
       expand: 'Expand',
       minimize: 'Minimize',
-      clickThroughOn: 'Enable click-through',
-      clickThroughOff: 'Disable click-through',
       installed: 'Installed; confirm to enable',
       replace: 'Replace existing',
       none: 'No extensions installed',

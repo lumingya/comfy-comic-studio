@@ -42,6 +42,15 @@ afterEach(async () => {
 });
 
 describe('AI assistant configuration', () => {
+  it('does not ask the browser to autofill or generate a password for the API key', () => {
+    renderSettings();
+    const input = document.querySelector('input[type="password"]');
+    expect(input).toHaveAttribute('autocomplete', 'off');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('spellcheck', 'false');
+  });
+
   it('fetches models from the draft provider, filters and selects one, preserves masked key', async () => {
     const calls = mockFetch({
       'POST /api/ext/ai-assist/models': {

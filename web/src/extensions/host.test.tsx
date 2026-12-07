@@ -86,10 +86,16 @@ describe('generic workspace extensions', () => {
     expect(frame.closest('[hidden]')).toBeNull();
   });
 
-  it('orders floating surfaces by priority and restores position, size, and click-through', async () => {
+  it('restores floating geometry without the removed click-through toggle or saved state', async () => {
     const calls = mockFetch({
       ...preferenceRoutes('low-widget', {
-        floating_surfaces: { pet: { position: { x: 7, y: 9 }, size: { width: 390, height: 310 } } },
+        floating_surfaces: {
+          pet: {
+            position: { x: 7, y: 9 },
+            size: { width: 390, height: 310 },
+            clickThrough: true,
+          },
+        },
       }),
       ...preferenceRoutes('high-widget'),
       'GET /api/extension-surfaces': {
@@ -121,7 +127,7 @@ describe('generic workspace extensions', () => {
     });
     renderWithProviders(<WorkspaceExtensionOverlays path="/" />);
     const highFrame = (await screen.findByTitle('高优先级气泡')) as HTMLIFrameElement;
-    await screen.findByTitle('低优先级桌宠');
+    const lowFrame = (await screen.findByTitle('低优先级桌宠')) as HTMLIFrameElement;
     await waitFor(() => {
       const panels = [...document.querySelectorAll<HTMLElement>('.workspace-extension-floating')];
       expect(panels[0].dataset.transparent).toBe('true');
@@ -134,16 +140,38 @@ describe('generic workspace extensions', () => {
       expect(panels[1].style.height).toBe('310px');
       expect(panels[1].style.transform).toBe('translate(7px, 9px)');
     });
-    fireEvent.click(screen.getAllByRole('button', { name: '开启鼠标穿透' })[0]);
+    expect(screen.queryByRole('button', { name: /鼠标穿透/ })).not.toBeInTheDocument();
+    expect(lowFrame.style.pointerEvents).toBe('');
+    const session = new URLSearchParams(new URL(highFrame.src).hash.slice(1)).get('mio-session');
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: location.origin,
+          source: highFrame.contentWindow,
+          data: { type: 'mio:workspace:click-through', session, enabled: true },
+        }),
+      );
+    });
     expect(highFrame.style.pointerEvents).toBe('none');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: location.origin,
+          source: highFrame.contentWindow,
+          data: { type: 'mio:workspace:resize', session, width: 600, height: 450 },
+        }),
+      );
+    });
     await waitFor(() => {
       const save = calls.find(
         (call) => call.method === 'PATCH' && call.url === '/api/ext/high-widget/preferences',
       );
       expect(save?.body).toMatchObject({
         path: ['floating_surfaces', 'bubble'],
-        value: { clickThrough: true },
+        value: { position: { x: 0, y: 0 }, size: { width: 600, height: 450 } },
       });
+      expect((save?.body as { value: unknown }).value).not.toHaveProperty('clickThrough');
     });
   });
 
@@ -200,7 +228,7 @@ describe('generic workspace extensions', () => {
 
     send({ type: 'mio:workspace:listen', event: 'keydown', enabled: true });
     await press(1);
-    fireEvent.click(screen.getByRole('button', { name: '开启鼠标穿透' }));
+    send({ type: 'mio:workspace:click-through', enabled: true });
     await press(2);
     send({ type: 'mio:workspace:resize', width: 720, height: 460 });
     expect(frame.closest<HTMLElement>('.workspace-extension-floating')?.style.width).toBe('720px');
@@ -251,6 +279,7 @@ describe('generic workspace extensions', () => {
     renderWithProviders(<WorkspaceExtensionOverlays path="/" />);
     const frame = (await screen.findByTitle('Pet')) as HTMLIFrameElement;
     const states: string[] = [];
+    const session = new URLSearchParams(new URL(frame.src).hash.slice(1)).get('mio-session');
     vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation((message) => {
       if (message.type === 'mio:workspace:lifecycle') states.push(message.state);
     });
@@ -259,7 +288,15 @@ describe('generic workspace extensions', () => {
     fireEvent.click(screen.getByRole('button', { name: '收起' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pet' }));
     expect(states).toEqual(['shown', 'focused', 'blurred', 'hidden', 'shown']);
-    fireEvent.click(screen.getByRole('button', { name: '开启鼠标穿透' }));
+    act(() =>
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: location.origin,
+          source: frame.contentWindow,
+          data: { type: 'mio:workspace:click-through', session, enabled: true },
+        }),
+      ),
+    );
     const panel = frame.closest<HTMLElement>('.workspace-extension-floating')!;
     expect(getComputedStyle(panel).pointerEvents).toBe('none');
     expect(getComputedStyle(panel.querySelector('header')!).pointerEvents).toBe('auto');
@@ -340,23 +377,35 @@ describe('generic workspace extensions', () => {
       },
     });
     renderWithProviders(<WorkspaceExtensionOverlays path="/" />);
-    await screen.findByTitle('One');
-    await screen.findByTitle('Two');
-    fireEvent.click(screen.getAllByRole('button', { name: '开启鼠标穿透' })[0]);
-    fireEvent.click(screen.getAllByRole('button', { name: '开启鼠标穿透' })[0]);
+    const one = (await screen.findByTitle('One')) as HTMLIFrameElement;
+    const two = (await screen.findByTitle('Two')) as HTMLIFrameElement;
+    const resizeFrame = (frame: HTMLIFrameElement, width: number) => {
+      const session = new URLSearchParams(new URL(frame.src).hash.slice(1)).get('mio-session');
+      act(() =>
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            origin: location.origin,
+            source: frame.contentWindow,
+            data: { type: 'mio:workspace:resize', session, width, height: 420 },
+          }),
+        ),
+      );
+    };
+    resizeFrame(one, 600);
+    resizeFrame(two, 700);
     await waitFor(() => expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2));
     const writes = calls.filter((call) => call.method === 'PATCH');
     expect(writes.map((call) => (call.body as { path: string[] }).path)).toEqual([
       ['floating_surfaces', 'one'],
       ['floating_surfaces', 'two'],
     ]);
-    await waitFor(() =>
-      expect(screen.getAllByRole('button', { name: '关闭鼠标穿透' })).toHaveLength(2),
-    );
+    expect(one.closest<HTMLElement>('.workspace-extension-floating')?.style.width).toBe('600px');
+    expect(two.closest<HTMLElement>('.workspace-extension-floating')?.style.width).toBe('700px');
     failed = true;
-    fireEvent.click(screen.getAllByRole('button', { name: '关闭鼠标穿透' })[0]);
+    resizeFrame(one, 800);
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-    expect(screen.getAllByRole('button', { name: '关闭鼠标穿透' })).toHaveLength(2);
+    expect(one.closest<HTMLElement>('.workspace-extension-floating')?.style.width).toBe('600px');
+    expect(two.closest<HTMLElement>('.workspace-extension-floating')?.style.width).toBe('700px');
   });
 
   it('replaces activation sessions and rejects old subscriptions after refetch or removal', async () => {
