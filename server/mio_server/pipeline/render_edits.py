@@ -13,7 +13,9 @@ from .. import imaging
 from ..comfy.compile import asset_value
 from ..jobs import COMFY, LOCAL, ItemSpec
 from ..models import Episode, Take, parse_ratio
+from ..queue import default_window
 from . import cloud_request as CR
+from . import panel_refs as PR
 from .cloud import CloudRenderer
 from .compiler import compile_panel
 from .node_overrides import node_overrides
@@ -249,18 +251,29 @@ class EditsMixin:
         candidates=None,
         adopt_first=False,
         adopt_replace=False,
+        references=None,
+        dependencies=None,
+        required=None,
     ) -> dict:
         from .story import apply_variant, to_story
 
         specs = []
+        dependencies = dependencies or {}
+        required = required or set()
+        dag = any(dependencies.values())
         for _, entries in groupby(selected, key=lambda entry: entry[0].id if entry[0] else None):
             entries = list(entries)
             variant = entries[0][0]
             bible = apply_variant(series.bible, variant)
             story = to_story(series, episode, variant)
             for _, panel, prof in entries:
-                refs = select_references(
-                    bible, panel, style_id=variant.style_id if variant else None
+                key = (variant.id if variant else None, panel.id)
+                refs = (
+                    references[key]
+                    if references is not None
+                    else select_references(
+                        bible, panel, style_id=variant.style_id if variant else None
+                    )
                 )
                 pv = next(p for p in story["panels"] if p["id"] == panel.id)
                 refine = prof.cloud_refine
@@ -298,8 +311,12 @@ class EditsMixin:
                         "refs": [r.to_json() for r in refs],
                         # Queue progress counts adopted images: only mark the final output,
                         # not an intermediate cloud shape that is still waiting for ComfyUI.
-                        "adopt_first": (adopt_first or adopt_replace) and k == 0 and not refine,
-                        "refine_adopt_first": (adopt_first or adopt_replace) and k == 0 and refine,
+                        "adopt_first": (adopt_first or adopt_replace or key in required)
+                        and k == 0
+                        and not refine,
+                        "refine_adopt_first": (adopt_first or adopt_replace or key in required)
+                        and k == 0
+                        and refine,
                         "adopt_replace": adopt_replace and k == 0 and not refine,
                         "refine_adopt_replace": adopt_replace and k == 0 and refine,
                     }
@@ -337,25 +354,49 @@ class EditsMixin:
                                 "prompt": pp.positive,
                                 "channel": prof.cloud_channel,
                                 "meta": meta,
-                                "refinement": refinement,
+                                "refinement": refinement if not dag else None,
+                                **({"refinement_item": True} if dag and refine else {}),
                             },
                             resource=LOCAL,
                             label=f"第 {panel.order + 1} 格 · 云端出图 · 候选 {k + 1}",
                         )
                     )
+                    if dag and refine:
+                        shape_index = len(specs) - 1
+                        specs.append(
+                            ItemSpec(
+                                input={
+                                    "mode": "refine",
+                                    "shape_item": shape_index,
+                                    "stages": refinement["stages"],
+                                    "feeds": refinement["feeds"],
+                                    "meta": refinement["meta"],
+                                },
+                                resource=COMFY,
+                                group=refinement["group"],
+                                instances=tuple(refinement["instances"]),
+                                label=f"第 {panel.order + 1} 格 · 本地统一画风 · 候选 {k + 1}",
+                                depends_on=(shape_index,),
+                            )
+                        )
         if not specs:
             raise RenderError("没有要出图的格")
+        PR.connect_items(specs, dependencies)
         return self.engine.submit(
             "cloud.render",
             specs,
             {
                 "episode_id": episode.id,
                 "profile_id": profile.id,
-                "purpose": "hybrid" if any(s.input["refinement"] for s in specs) else "cloud",
+                "purpose": "hybrid"
+                if any(s.input.get("refinement") or s.input.get("refinement_item") for s in specs)
+                else "cloud",
                 "qa": qa,
+                "render_request": getattr(self._local, "render_request", None),
             },
             title=f"{episode.title} · 云端出图",
             idempotency_key=idempotency_key,
             priority=priority,
             owner=episode.id,
+            window=default_window(self.store, series) or self.auto_window(),
         )

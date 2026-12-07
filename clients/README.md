@@ -8,6 +8,10 @@
 
 本机网页用的 `/api` 不需要令牌，只应该在本机或可信的局域网里访问。
 
+伴随对话记录和群聊成片使用独立的 [AstrBot 漫记插件](astrbot_plugin_mio_diary/README.md)。
+它与下文的普通机器人流程示例分别分发；同话 `refer_image(N)`、任务依赖和恢复规则见
+[跨幕连续出图说明](../docs/MIO_DIARY.md)。
+
 `GET /api/v2/operations` 可发现所有核心 HTTP 操作及扩展包装来源，详细请求与响应类型在 OpenAPI。
 扩展自定义路由同时挂在 `/api/v2/ext/<id>`，默认需要 `admin`；扩展可明确声明 read / write / render 权限。
 无论从本机还是 v2 调用，都使用相同的类型校验、业务规则和已启用扩展；扩展 SDK 见

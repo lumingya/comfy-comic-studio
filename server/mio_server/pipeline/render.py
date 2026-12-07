@@ -16,6 +16,7 @@ overwrites concurrent edits).
 
 from __future__ import annotations
 
+import inspect
 import random
 import threading
 from contextlib import contextmanager
@@ -23,7 +24,7 @@ from contextlib import contextmanager
 from ..comfy.compile import asset_value, builtin_workflows
 from ..generation import profile_for
 from ..hooks import HookBus
-from ..jobs import COMFY, ItemSpec
+from ..jobs import COMFY, ItemSpec, JobConflict
 from ..models import Series, TakeStatus
 from ..render_models import RenderProfile, RenderStage, WorkflowDoc
 from ..storage import NotFound
@@ -145,12 +146,30 @@ class RenderService(
         return max(1, len(self.engine.pool.instances) or 1) * 2
 
     def render(self, episode_id: str, *args, idempotency_key: str | None = None, **kw) -> dict:
-        with (
-            self.engine.hold_operation(),
-            self.seeded(idempotency_key),
-            self.task_snapshot(episode_id),
-        ):
-            return self._render(episode_id, *args, idempotency_key=idempotency_key, **kw)
+        request = inspect.signature(self._render).bind(
+            episode_id, *args, idempotency_key=idempotency_key, **kw
+        )
+        request.apply_defaults()
+        intent = {
+            key: value for key, value in request.arguments.items() if key != "idempotency_key"
+        }
+        with self.engine.hold_operation():
+            previous = self.engine.find_submission(idempotency_key) if idempotency_key else None
+            if previous and "render_request" in previous["snapshot"]:
+                if previous["snapshot"]["render_request"] != intent:
+                    raise JobConflict("idempotency key reused with a different render request")
+                return previous
+            self._local.render_request = intent
+            try:
+                with self.seeded(idempotency_key), self.task_snapshot(episode_id):
+                    return self._render(episode_id, *args, idempotency_key=idempotency_key, **kw)
+            finally:
+                self._local.render_request = None
+
+    def bind_references(self, ctx):
+        from .panel_refs import bind_sources
+
+        return bind_sources(self.store, ctx)
 
     def finalize(self, episode_id: str, *args, idempotency_key: str | None = None, **kw) -> dict:
         with (

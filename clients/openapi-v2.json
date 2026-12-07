@@ -335,6 +335,19 @@
    },
    "AssembleRequest": {
     "properties": {
+     "concurrency": {
+      "anyOf": [
+       {
+        "maximum": 128.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Concurrency"
+     },
      "generation": {
       "anyOf": [
        {
@@ -691,6 +704,7 @@
     "additionalProperties": false,
     "properties": {
      "asset_id": {
+      "default": "",
       "title": "Asset Id",
       "type": "string"
      },
@@ -720,6 +734,17 @@
        }
       ],
       "title": "Outfit"
+     },
+     "panel_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Panel Id"
      },
      "role": {
       "default": "reference",
@@ -737,9 +762,6 @@
       "type": "string"
      }
     },
-    "required": [
-     "asset_id"
-    ],
     "title": "AssetRef",
     "type": "object"
    },
@@ -747,6 +769,7 @@
     "additionalProperties": false,
     "properties": {
      "asset_id": {
+      "default": "",
       "title": "Asset Id",
       "type": "string"
      },
@@ -776,6 +799,17 @@
        }
       ],
       "title": "Outfit"
+     },
+     "panel_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Panel Id"
      },
      "role": {
       "default": "reference",
@@ -795,6 +829,7 @@
     },
     "required": [
      "asset_id",
+     "panel_id",
      "role",
      "label",
      "outfit",
@@ -964,7 +999,7 @@
       "type": "boolean"
      },
      "jobs_schema_version": {
-      "const": 2,
+      "const": 3,
       "title": "Jobs Schema Version",
       "type": "integer"
      },

@@ -70,6 +70,7 @@ class CloudRefinementMixin:
                         "dialect",
                         "raw",
                         "candidate",
+                        "refs",
                     )
                 },
                 "stage": "draft",

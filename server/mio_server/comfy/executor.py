@@ -85,6 +85,11 @@ class ComfyRenderExecutor:
 
     # ---------------------------------------------------------------- execute
     def execute(self, ctx: ItemContext) -> dict:
+        from ..pipeline.render import RenderService
+
+        callback_owner = getattr(self.on_result, "__self__", None)
+        if isinstance(callback_owner, RenderService):
+            ctx.input = callback_owner.bind_references(ctx)
         if ctx.instance is None:
             raise ExecError("没有可用的 ComfyUI 实例", kind="no_instance", sent=False)
         client = self.client_factory(ctx.instance.base_url)

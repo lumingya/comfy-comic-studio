@@ -1,0 +1,6 @@
+name: astrbot_plugin_mio_diary
+display_name: Mio 漫记
+desc: 全人设伴随式剧场漫画记录、连续参考生图与离线画册交付
+version: v1.0.0
+author: Mio
+astrbot_version: ">=4.27.0"

@@ -14,20 +14,22 @@ if TYPE_CHECKING:
 
 ITEM_STATES = ("pending", "running", "complete", "failed", "uncertain", "canceled", "skipped")
 TERMINAL = {"complete", "failed", "canceled", "skipped"}
-JOB_SCHEMA_VERSION = 2
+JOB_SCHEMA_VERSION = 3
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', state TEXT NOT NULL,
     idempotency_key TEXT UNIQUE, snapshot_json TEXT NOT NULL, snapshot_sha TEXT NOT NULL,
     window INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 0, failure_limit INTEGER NOT NULL DEFAULT 3,
     paused INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0, canceled INTEGER NOT NULL DEFAULT 0,
-    owner TEXT NOT NULL DEFAULT '', error TEXT, created REAL NOT NULL, updated REAL NOT NULL);
+    owner TEXT NOT NULL DEFAULT '', error TEXT, created REAL NOT NULL, updated REAL NOT NULL,
+    has_dependencies INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS job_items (
     job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, idx INTEGER NOT NULL, state TEXT NOT NULL,
     epoch INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, resource TEXT NOT NULL,
     group_key TEXT NOT NULL DEFAULT '', instances TEXT NOT NULL DEFAULT '[]', label TEXT NOT NULL DEFAULT '',
     input_json TEXT NOT NULL, result_json TEXT, error_json TEXT, upstream TEXT, sent INTEGER NOT NULL DEFAULT 0,
-    instance_id TEXT, started REAL, finished REAL, updated REAL NOT NULL, PRIMARY KEY(job_id, idx));
+    instance_id TEXT, started REAL, finished REAL, updated REAL NOT NULL,
+    depends_on TEXT NOT NULL DEFAULT '[]', bound_input_json TEXT, PRIMARY KEY(job_id, idx));
 CREATE INDEX IF NOT EXISTS idx_items_dispatch ON job_items(state, job_id, idx);
 CREATE TABLE IF NOT EXISTS job_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, idx INTEGER, type TEXT NOT NULL,
@@ -83,6 +85,7 @@ class ItemSpec:
     group: str = ""
     label: str = ""
     instances: tuple[str, ...] = ()
+    depends_on: tuple[int, ...] = ()
 
 
 @dataclass
@@ -101,6 +104,11 @@ class ItemContext:
     abort_hooks: list[Callable[[], None]] = field(default_factory=list)
     state_lease: dict | None = None
     executor_binding: Any = None
+
+    def bind_input(self, value: dict) -> dict:
+        """Freeze resolved placeholders once, separately from the submitted snapshot."""
+        self.input = self.engine.bind_input(self, value)
+        return self.input
 
     def publish_result(self, result, artifacts, *, stage=0, terminal=True):
         """Persist ownership before publishing output files; never calls an upstream."""

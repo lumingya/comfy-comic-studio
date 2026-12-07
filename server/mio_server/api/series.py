@@ -8,6 +8,12 @@ from typing import Any
 from fastapi import Query, status
 from pydantic import BaseModel, Field, field_validator
 
+from ..longform.common import (
+    check_reference_variables,
+    panel_reference_ids,
+    preserve_resequenced_references,
+    remap_panel_references,
+)
 from ..models import (
     Episode,
     EpisodeCreate,
@@ -20,10 +26,12 @@ from ..models import (
     StrictModel,
     TakeStatus,
     VariantSet,
+    new_id,
 )
 from ..pipeline import assistant as A
 from ..pipeline import variables as V
 from ..pipeline.compiler import preview as prompt_preview
+from ..pipeline.panel_refs import DIRECTIVE
 from ..pipeline.refs import select_references
 from ..pipeline.story import apply_variant
 from ..storage import Conflict, NotFound
@@ -282,9 +290,11 @@ def _sequence(ep: Episode, ids: list[str]) -> None:
     ep.panels = [by_id[pid] for pid in ids]
 
 
-def _remove_panels(ep: Episode, panel_ids: set[str]) -> None:
+def _remove_panels(ep: Episode, panel_ids: set[str], series: Series) -> None:
     """Remove current canvas references with the panels, keeping artwork and manual spacing."""
-    _sequence(ep, [p.id for p in ep.ordered_panels() if p.id not in panel_ids])
+    order = [p.id for p in ep.ordered_panels() if p.id not in panel_ids]
+    preserve_resequenced_references(series, ep, order)
+    _sequence(ep, order)
     strip = ep.strip
     strip.panel_boxes = {pid: box for pid, box in strip.panel_boxes.items() if pid not in panel_ids}
     strip.crops = {pid: crop for pid, crop in strip.crops.items() if pid not in panel_ids}
@@ -303,8 +313,10 @@ def add_panel(ctx: Ctx, episode_id: str, payload: PanelCreate) -> Episode:
         if panel.id in ids:
             raise ValueError(f"panel id already exists: {panel.id}")
         pos = ids.index(payload.after) + 1 if payload.after in ids else len(ids)
+        order = ids[:pos] + [panel.id] + ids[pos:]
+        preserve_resequenced_references(ctx.store.get_series(ep.series_id), ep, order)
         ep.panels.append(panel)
-        _sequence(ep, ids[:pos] + [panel.id] + ids[pos:])
+        _sequence(ep, order)
 
     return ctx.store.update_episode(episode_id, apply)
 
@@ -361,7 +373,7 @@ def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
 @router.post("/episodes/{episode_id}/panels/batch-delete", response_model=Episode)
 def delete_panels(ctx: Ctx, episode_id: str, payload: PanelIds) -> Episode:
     def apply(ep: Episode) -> None:
-        _remove_panels(ep, set(payload.panel_ids))
+        _remove_panels(ep, set(payload.panel_ids), ctx.store.get_series(ep.series_id))
 
     return ctx.store.update_episode(episode_id, apply)
 
@@ -371,12 +383,43 @@ def import_panels(ctx: Ctx, episode_id: str, payload: PanelImport) -> Episode:
     def apply(ep: Episode) -> None:
         ids = [p.id for p in ep.ordered_panels()]
         pos = ids.index(payload.after) + 1 if payload.after in ids else len(ids)
-        fresh = [
-            Panel.model_validate({**{k: v for k, v in raw.items() if k != "id"}, "order": 0})
-            for raw in payload.panels
-        ]
+        source = Episode(
+            series_id=ep.series_id,
+            title=ep.title,
+            order=ep.order,
+            panels=[
+                Panel.model_validate({"order": index, **raw})
+                for index, raw in enumerate(payload.panels)
+            ],
+        )
+        series = ctx.store.get_series(ep.series_id)
+        fresh = []
+        panel_map = {panel.id: new_id("panel") for panel in source.panels}
+        if len(panel_map) != len(source.panels):
+            raise ValueError("imported panel IDs must be unique")
+        for panel in source.panels:
+            check_reference_variables(series, source, panel)
+            if panel_reference_ids(source, panel) - panel_map.keys():
+                raise Conflict("imported panel reference is outside the imported selection")
+            if any(
+                match[1].strip().strip("\"'").isascii()
+                and match[1].strip().strip("\"'").isdecimal()
+                for text in (
+                    panel.description,
+                    panel.overrides.raw_prompt,
+                    panel.overrides.append_prompt,
+                )
+                for match in DIRECTIVE.finditer(text or "")
+            ) and sorted(p.order for p in source.panels) != list(range(len(source.panels))):
+                raise Conflict("imported ordinal references require the complete original order")
+            clone = panel.model_copy(deep=True)
+            remap_panel_references(source, clone, panel_map)
+            clone.id = panel_map[panel.id]
+            fresh.append(clone)
+        order = ids[:pos] + [p.id for p in fresh] + ids[pos:]
+        preserve_resequenced_references(series, ep, order)
         ep.panels.extend(fresh)
-        _sequence(ep, ids[:pos] + [p.id for p in fresh] + ids[pos:])
+        _sequence(ep, order)
 
     return ctx.store.update_episode(episode_id, apply)
 
@@ -424,7 +467,14 @@ def restore_panel(ctx: Ctx, episode_id: str, panel_id: str, payload: PanelRestor
         panel = ep.panel(panel_id)
         if panel is None:
             raise NotFound(f"panel not found: {panel_id}")
-        ep.panels[ep.panels.index(panel)] = _merged(panel, then.model_dump(exclude={"id", "order"}))
+        restored = then.model_copy(deep=True)
+        check_reference_variables(ctx.store.get_series(ep.series_id), older, restored)
+        if panel_reference_ids(older, restored) - {p.id for p in ep.panels}:
+            raise Conflict("historical panel references a panel that no longer exists")
+        remap_panel_references(older, restored, {p.id: p.id for p in older.panels})
+        ep.panels[ep.panels.index(panel)] = _merged(
+            panel, restored.model_dump(exclude={"id", "order"})
+        )
 
     return ctx.store.update_episode(episode_id, apply)
 
@@ -436,7 +486,7 @@ def delete_panel(ctx: Ctx, episode_id: str, panel_id: str) -> Episode:
     def apply(ep: Episode) -> None:
         if ep.panel(panel_id) is None:
             raise NotFound(f"panel not found: {panel_id}")
-        _remove_panels(ep, {panel_id})
+        _remove_panels(ep, {panel_id}, ctx.store.get_series(ep.series_id))
 
     return ctx.store.update_episode(episode_id, apply)
 
@@ -446,6 +496,7 @@ def reorder_panels(ctx: Ctx, episode_id: str, payload: Reorder) -> Episode:
     def apply(ep: Episode) -> None:
         if sorted(payload.order) != sorted(p.id for p in ep.panels):
             raise ValueError("order must list every panel exactly once")
+        preserve_resequenced_references(ctx.store.get_series(ep.series_id), ep, payload.order)
         _sequence(ep, payload.order)
 
     return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
@@ -459,9 +510,14 @@ def duplicate_panel(ctx: Ctx, episode_id: str, panel_id: str) -> Episode:
             raise NotFound(f"panel not found: {panel_id}")
         copy = Panel.model_validate({**src.model_dump(exclude={"id"}), "locked": False})
         ids = [p.id for p in ep.ordered_panels()]
-        ep.panels.append(copy)
         pos = ids.index(panel_id) + 1
-        _sequence(ep, ids[:pos] + [copy.id] + ids[pos:])
+        order = ids[:pos] + [copy.id] + ids[pos:]
+        preserve_resequenced_references(ctx.store.get_series(ep.series_id), ep, order)
+        # The source may just have gained stable IDs; the duplicate inherits those
+        # same intended targets rather than the old ordinals at its new position.
+        copy = Panel.model_validate({**src.model_dump(), "id": copy.id, "locked": False})
+        ep.panels.append(copy)
+        _sequence(ep, order)
 
     return ctx.store.update_episode(episode_id, apply)
 

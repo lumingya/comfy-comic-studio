@@ -1,0 +1,240 @@
+"""Freeze same-episode image references and bind their image inputs once, before sending."""
+
+from __future__ import annotations
+
+import copy
+import re
+
+from ..comfy.compile import asset_value
+from ..jobs import ExecError
+from ..models import Episode
+from ..storage import NotFound
+from . import variables as V
+from .refs import RefChoice, select_references
+from .story import apply_variant
+
+PREFIX = "__panel_ref:"
+DIRECTIVE = re.compile(r"refer_image\s*\(([^()]*)\)")
+DIRECTIVE_START = re.compile(r"refer_image\s*\\?\(")
+
+
+def panel_placeholder(panel_id: str) -> str:
+    return f"{PREFIX}{panel_id}__"
+
+
+def target_id(episode: Episode, token: str) -> str:
+    token = token.strip()
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
+        token = token[1:-1]
+    if re.fullmatch(r"[0-9]+", token):
+        number = int(token)
+        panels = episode.ordered_panels()
+        if 1 <= number <= len(panels):
+            return panels[number - 1].id
+    elif episode.panel(token) is not None:
+        return token
+    raise ValueError(f"跨幕参考不存在：refer_image({token})，请使用本话幕序或分幕 ID")
+
+
+def references_in(text: str, episode: Episode) -> list[str]:
+    found = [target_id(episode, match[1]) for match in DIRECTIVE.finditer(text)]
+    if re.search(r"refer_image\s*\(", DIRECTIVE.sub("", text)):
+        raise ValueError("跨幕参考格式不完整，请使用 refer_image(幕序或分幕ID)")
+    return list(dict.fromkeys(found))
+
+
+def authored_texts(series, episode, panel, variant):
+    bible = apply_variant(series.bible, variant)
+    table = V.table(series, panel, bible, variant.style_id if variant else None, variant)
+    return [
+        V.expand(value, table) if value else value
+        for value in (panel.description, panel.overrides.raw_prompt, panel.overrides.append_prompt)
+    ]
+
+
+def choices(series, episode, panel, variant=None, *, selected=None):
+    """Preserve manual/automatic reference order; append directive references in text order."""
+    refs = select_references(
+        apply_variant(series.bible, variant), panel, style_id=variant.style_id if variant else None
+    )
+    sources = []
+    for ref in refs:
+        if ref.owner.startswith("panel:"):
+            sources.append(ref.owner[6:])
+    for text in authored_texts(series, episode, panel, variant):
+        for source in references_in(text or "", episode):
+            if source not in sources:
+                refs.append(
+                    RefChoice(
+                        len(refs) + 1,
+                        panel_placeholder(source),
+                        "reference",
+                        f"panel:{source}",
+                        "前幕参考",
+                    )
+                )
+                sources.append(source)
+    # reference_mode=off does not turn a written function into a literal image-model prompt.
+    # An explicit directive still carries the same dependency and reference semantics.
+    dependencies = []
+    for ref in refs:
+        if not ref.owner.startswith("panel:"):
+            continue
+        source = ref.owner[6:]
+        if source == panel.id:
+            raise ValueError(f"第 {panel.order + 1} 幕不能引用自身")
+        if episode.panel(source) is None:
+            raise ValueError(f"跨幕参考分幕不存在：{source}")
+        adopted = episode.adopted(source, variant.id if variant else None)
+        if adopted is not None:
+            ref.asset_id = adopted.asset_id
+            ref.reason = "提交时已采用的前幕图片（冻结）"
+        else:
+            if selected is not None and source not in selected:
+                raise ValueError(
+                    f"参考幕 {source} 不在本次出图范围且尚无已采用图片，请先生成并采用该幕"
+                )
+            ref.asset_id = panel_placeholder(source)
+            dependencies.append(source)
+    return refs, tuple(dict.fromkeys(dependencies))
+
+
+def validate_graph(edges: dict[str, tuple[str, ...]]) -> None:
+    # Iterative Kahn traversal supports long episodes without hitting Python's recursion limit.
+    waiting = {key: set(value) & edges.keys() for key, value in edges.items()}
+    children = {key: [] for key in edges}
+    for child, parents in waiting.items():
+        for parent in parents:
+            children[parent].append(child)
+    ready = [key for key, parents in waiting.items() if not parents]
+    visited = 0
+    while ready:
+        parent = ready.pop()
+        visited += 1
+        for child in children[parent]:
+            waiting[child].remove(parent)
+            if not waiting[child]:
+                ready.append(child)
+    if visited != len(waiting):
+        raise ValueError("跨幕参考存在循环依赖，请删除成环的 refer_image 或 panel_id 引用")
+
+
+def rewrite_prompt(text, episode, refs):
+    slots = {ref.owner[6:]: ref.slot for ref in refs if ref.owner.startswith("panel:")}
+
+    def replace(match):
+        source = target_id(episode, match[1])
+        if source not in slots:
+            raise ValueError(f"跨幕参考 {source} 未分配参考图槽位，请检查分幕参考配置后重新提交")
+        return f"参考图{slots[source]}"
+
+    return DIRECTIVE.sub(replace, text)
+
+
+def connect_items(specs, dependencies):
+    """Connect candidate zero's final output; other candidates never delay a dependent panel."""
+    outputs = {}
+    for idx, spec in enumerate(specs):
+        meta = spec.input.get("meta", {})
+        if meta.get("candidate") == 0 and not spec.input.get("refinement_item"):
+            outputs[(meta.get("variant_id"), meta.get("panel_id"))] = idx
+    for spec in specs:
+        meta = spec.input.get("meta", {})
+        key = (meta.get("variant_id"), meta.get("panel_id"))
+        if spec.input.get("mode") != "refine":
+            spec.depends_on = tuple(
+                outputs[(key[0], source)] for source in dependencies.get(key, ())
+            )
+
+
+def bind_sources(store, ctx):
+    """Read only adopted assets/parent identities, never mutable panel text or workflows."""
+    frozen = copy.deepcopy(ctx.input)
+    if frozen.get("_panel_refs_bound"):
+        return frozen
+    meta = frozen.get("meta") or {}
+    refs = meta.get("refs") or []
+    deferred = [ref for ref in refs if ref.get("asset_id", "").startswith(PREFIX)]
+    shape = frozen.get("shape_item")
+    if not deferred and shape is None:
+        return frozen
+    try:
+        episode = store.get_episode(meta["episode_id"])
+    except (LookupError, FileNotFoundError, NotFound) as exc:
+        raise ExecError(
+            "引用话已删除，请恢复画册后重试", kind="panel_reference_missing", sent=False
+        ) from exc
+    replacements = {}
+    if shape is not None:
+        predecessor = ctx.engine.get(ctx.job_id)["items"][shape]
+        shape_result = predecessor.get("result") or {}
+        images = shape_result.get("images") or []
+        if predecessor["state"] != "complete" or not images:
+            raise ExecError(
+                "云端定形结果尚未保存，无法执行本地精修", kind="panel_reference_missing", sent=False
+            )
+        asset_id = images[0]["asset_id"]
+        replacements["__cloud_source__"] = asset_id
+        # The shape's concrete references are provenance for refinement. A manual
+        # selection made since shape submission must not rewrite that history.
+        shape_refs = {
+            ref["owner"]: ref["asset_id"]
+            for ref in (shape_result.get("meta") or {}).get("refs", [])
+        }
+        for ref in deferred:
+            if ref["owner"] in shape_refs:
+                replacements[ref["asset_id"]] = shape_refs[ref["owner"]]
+        parent = next(
+            (
+                t
+                for t in episode.takes
+                if t.job_id == ctx.job_id
+                and t.asset_id == asset_id
+                and t.panel_id == meta["panel_id"]
+                and t.variant_id == meta.get("variant_id")
+                and t.parameter_snapshot.get("candidate") == meta.get("candidate")
+            ),
+            None,
+        )
+        if parent is None:
+            raise ExecError(
+                "云端定形候选已删除，请恢复候选后重试精修",
+                kind="panel_reference_missing",
+                sent=False,
+            )
+        meta["parent_take_id"] = parent.id
+
+    for ref in deferred:
+        if ref["asset_id"] in replacements:
+            continue
+        source = ref["owner"][6:]
+        take = episode.adopted(source, meta.get("variant_id"))
+        if episode.panel(source) is None or take is None:
+            raise ExecError(
+                f"参考幕 {source} 已删除或尚无已采用图片；恢复分幕或修复前置项后重试",
+                kind="panel_reference_missing",
+                sent=False,
+            )
+        replacements[ref["asset_id"]] = take.asset_id
+
+    # Replace only documented asset pointer/metadata positions, not arbitrary user strings.
+    for stage in frozen.get("stages", []):
+        stage["uploads"] = {
+            key: replacements.get(value, value) for key, value in stage["uploads"].items()
+        }
+        for node in stage["graph"].values():
+            for key, value in node["inputs"].items():
+                if isinstance(value, dict) and set(value) == {"$asset"}:
+                    node["inputs"][key] = asset_value(
+                        replacements.get(value["$asset"], value["$asset"])
+                    )
+    for ref in refs:
+        ref["asset_id"] = replacements.get(ref["asset_id"], ref["asset_id"])
+    request = frozen.get("request")
+    if request:
+        for envelope in (request.get("requested"), request.get("effective")):
+            if envelope:
+                for ref in envelope.get("refs", []):
+                    ref["asset_id"] = replacements.get(ref["asset_id"], ref["asset_id"])
+    frozen["_panel_refs_bound"] = True
+    return ctx.bind_input(frozen)

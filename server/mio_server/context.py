@@ -303,13 +303,16 @@ class AppContext:
             "qa.check": self.qa,
             "export.render": self.exports,
         }
+        executors["cloud.render"].comfy = executors["comfy.render"]
         for kind, executor in executors.items():
             self.engine.register(
                 kind,
                 executor,
                 source="builtin",
                 digest=hashlib.sha256(f"mio-executor-v1:{kind}".encode()).hexdigest(),
-                resources=("comfy",) if kind == "comfy.render" else ("local",),
+                resources=("comfy",)
+                if kind == "comfy.render"
+                else (("local", "comfy") if kind == "cloud.render" else ("local",)),
             )
         for fmt in X.FORMATS:
             reg.register(

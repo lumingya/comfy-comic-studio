@@ -50,7 +50,7 @@ const plan: RestorePlan = {
       format: 'mio.workspace',
       version: 1,
       schema_version: 2,
-      jobs_schema_version: 2,
+      jobs_schema_version: 3,
       created_at: backup.created_at,
       source_head: 'a'.repeat(64),
       includes_credentials: false,

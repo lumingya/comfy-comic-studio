@@ -81,7 +81,7 @@ def _split(text: str | None) -> list[str]:
     return [t.strip() for t in out if t.strip()]
 
 
-def compile_panel(
+def _compile_panel(
     series: Series,
     episode: Episode,
     panel: Panel,
@@ -95,6 +95,8 @@ def compile_panel(
     base_width: int | None = None,
     references: list[RefChoice] | None = None,
 ) -> PanelPrompt:
+    from .panel_refs import rewrite_prompt
+
     ov = panel.overrides
     width, height = canvas_size(panel, base_width=base_width)
     if series.generation:
@@ -124,6 +126,10 @@ def compile_panel(
         V.expand(t, table) if t else t
         for t in (ov.raw_prompt, ov.raw_negative, ov.append_prompt, ov.negative_prompt)
     )
+    # Interpret directives in supported authored fields only. Each field retains its
+    # single variable-expansion budget before image numbers replace function text.
+    raw = rewrite_prompt(raw, episode, references) if raw is not None else None
+    append = rewrite_prompt(append, episode, references)
     if raw is not None:
         neg = raw_neg if raw_neg is not None else _join(", ".join(negative or []), style_negative)
         return PanelPrompt(
@@ -139,6 +145,7 @@ def compile_panel(
         )
     story = to_story(series, episode, variant)
     pv = next(p for p in story["panels"] if p["id"] == panel.id)
+    pv["description"] = rewrite_prompt(V.expand(panel.description, table), episode, references)
     if dialect == "natural":
         selected = (
             references
@@ -191,6 +198,23 @@ def compile_panel(
         sources=[{"tag": t, "source": s} for t, s in pos_parts],
         negative_sources=[{"tag": t, "source": s} for t, s in neg_parts],
     )
+
+
+def compile_panel(series, episode, panel, *, references=None, **options) -> PanelPrompt:
+    from .panel_refs import DIRECTIVE_START, choices
+
+    variant = options.get("variant")
+    if references is None:
+        references, _ = choices(series, episode, panel, variant)
+    compiled = _compile_panel(series, episode, panel, references=references, **options)
+    # Contributions from profiles/Bible data do not declare dependencies. Reject any
+    # function text from them rather than guessing a slot or leaking raw instructions.
+    if DIRECTIVE_START.search(compiled.positive) or DIRECTIVE_START.search(compiled.negative):
+        raise ValueError(
+            "refer_image 跨幕引用仅支持分幕画面描述、raw_prompt 和 append_prompt；"
+            "请将预设、设定集或负向提示词中的引用移至这些分幕字段"
+        )
+    return compiled
 
 
 def preview(

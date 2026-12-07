@@ -72,7 +72,13 @@ def select_references(
         return []
     if panel.reference_mode == "manual":
         return [
-            RefChoice(i + 1, r.asset_id, r.role, "manual", "手动指定")
+            RefChoice(
+                i + 1,
+                f"__panel_ref:{r.panel_id}__" if r.panel_id else r.asset_id,
+                r.role,
+                f"panel:{r.panel_id}" if r.panel_id else "manual",
+                "前幕参考" if r.panel_id else "手动指定",
+            )
             for i, r in enumerate(panel.references)
         ]
     chosen: list[RefChoice] = []
@@ -83,14 +89,20 @@ def select_references(
         pick = pick_character_ref(ch.references, panel, pc.outfit, pc.expression)
         if pick:
             ref, why = pick
+            if ref.panel_id:
+                raise ValueError("设定集角色参考只接受 asset_id；跨幕 panel_id 请写入分幕参考")
             chosen.append(RefChoice(len(chosen) + 1, ref.asset_id, ref.role, ch.id, why))
     loc = bible.location(panel.location_id)
     if include_scene and loc and loc.references and len(chosen) < max_refs:
+        if loc.references[0].panel_id:
+            raise ValueError("设定集场景参考只接受 asset_id；跨幕 panel_id 请写入分幕参考")
         chosen.append(
             RefChoice(len(chosen) + 1, loc.references[0].asset_id, "reference", loc.id, "场景参考")
         )
     style = bible.style(style_id)
     if style and style.references and len(chosen) < max_refs:
+        if style.references[0].panel_id:
+            raise ValueError("设定集画风参考只接受 asset_id；跨幕 panel_id 请写入分幕参考")
         chosen.append(
             RefChoice(len(chosen) + 1, style.references[0].asset_id, "style", style.id, "画风参考")
         )

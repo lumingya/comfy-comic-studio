@@ -24,7 +24,7 @@ class BackupManifest(StrictModel):
     format: Literal["mio.workspace"] = "mio.workspace"
     version: Literal[1] = 1
     schema_version: int
-    jobs_schema_version: Literal[2]
+    jobs_schema_version: Literal[3]
     created_at: str
     source_head: str = Field(pattern=r"^[0-9a-f]{64}$")
     includes_credentials: bool

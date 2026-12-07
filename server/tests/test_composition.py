@@ -144,7 +144,8 @@ class RenderPlanTests(Harness):
         self.assertEqual(stage["graph"]["17"]["inputs"]["strength"], 0.6)
         self.assertIn("挥手", stage["graph"]["9"]["inputs"]["text"])
         self.assertGreater(stage["graph"]["10"]["inputs"]["x"], stage["graph"]["12"]["inputs"]["x"])
-        self.assertEqual(stage["warnings"], [])
+        self.assertEqual(len(stage["warnings"]), 1)
+        self.assertIn("参考图 1 未写入", stage["warnings"][0])
 
     def test_missing_pose_uses_blank_at_zero_strength(self):
         panel = self.episode.panels[1]

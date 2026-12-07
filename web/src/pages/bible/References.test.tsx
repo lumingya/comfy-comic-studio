@@ -21,6 +21,7 @@ const upload = vi.mocked(uploadAsset);
 const t = (key: string) => i18n.t(key);
 const reference = (asset_id: string): AssetRef => ({
   asset_id,
+  panel_id: null,
   role: 'front',
   label: '',
   outfit: null,

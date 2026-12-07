@@ -31,11 +31,15 @@ class RenderCompilationMixin:
         rules = tuple(self.binding_rules())
         info = describe(doc, rules=rules)
         values, composition_warnings = self.resolve_composition(info, values)
+        reference_warnings = []
         for key in [k for k in values if k.startswith("ref:")]:
             if key not in info["image_inputs"] and not (
                 key == "ref:1" and "ref" in info["image_inputs"]
             ):
-                values.pop(key)  # workflow has no reference input: references are simply not used
+                values.pop(key)
+                reference_warnings.append(
+                    f"参考图 {key[4:]} 未写入：工作流没有对应 [mio:ref:N] 槽位，图号保持原顺序"
+                )
         slot = (
             {
                 "loras": [
@@ -57,7 +61,7 @@ class RenderCompilationMixin:
             else None
         )
         slot = slots.merge_overrides(slot, stage.slot_overrides, slot_overrides)
-        warnings = list(composition_warnings)
+        warnings = list(composition_warnings) + reference_warnings
         try:
             compiled = compile_workflow(
                 doc,

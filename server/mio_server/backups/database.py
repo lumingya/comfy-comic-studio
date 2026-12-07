@@ -12,9 +12,10 @@ from ..assets import MIME_EXT, AssetStore
 from ..checkpoints.models import Checkpoint
 from ..checkpoints.service import head_of
 from ..checkpoints.validation import assets_for
+from ..jobs.dag import validate as validate_dag
 from ..jobs.executors import ExecutorRef
 from ..jobs.publication import FORMAT, result_sha
-from ..jobs.types import ITEM_STATES
+from ..jobs.types import ITEM_STATES, ItemSpec, JobError
 from ..jobs.types import SCHEMA as JOB_SCHEMA
 from ..models import Episode, Series
 from ..render_models import Asset
@@ -35,8 +36,8 @@ STORE_COLUMNS = {
 }
 JOB_COLUMNS = {
     "job_executor_bindings": "job_id kind source digest",
-    "jobs": "id kind title state idempotency_key snapshot_json snapshot_sha window priority failure_limit paused blocked canceled owner error created updated",
-    "job_items": "job_id idx state resource group_key instances label input_json updated epoch attempts sent upstream instance_id started finished error_json result_json",
+    "jobs": "id kind title state idempotency_key snapshot_json snapshot_sha window priority failure_limit paused blocked canceled owner error created updated has_dependencies",
+    "job_items": "job_id idx state resource group_key instances label input_json updated epoch attempts sent upstream instance_id started finished error_json result_json depends_on bound_input_json",
     "job_events": "seq job_id idx type data_json at",
     "job_deliveries": "job_id idx attempt state result_sha result_json created updated error",
     "state_leases": "endpoint token job_id idx epoch base_url data_json",
@@ -152,6 +153,27 @@ def validate_databases(store_db, jobs_db) -> tuple[dict, dict[str, Asset]]:
     validate_schema(store_db, STORE_COLUMNS)
     validate_schema(jobs_db, JOB_COLUMNS)
     _validate_job_ids(store_db, jobs_db)
+    for job in jobs_db.execute("SELECT id, has_dependencies FROM jobs"):
+        items = jobs_db.execute(
+            "SELECT idx, depends_on, bound_input_json FROM job_items WHERE job_id = ? ORDER BY idx",
+            (job["id"],),
+        ).fetchall()
+        if [row["idx"] for row in items] != list(range(len(items))):
+            raise ValueError("backup contains non-contiguous job item indexes")
+        try:
+            dependencies = validate_dag(
+                [ItemSpec(input={}, depends_on=json.loads(row["depends_on"])) for row in items]
+            )
+        except JobError as exc:
+            raise ValueError(f"backup contains invalid job dependencies: {exc}") from None
+        if bool(job["has_dependencies"]) != any(dependencies):
+            raise ValueError("backup job dependency flag does not match its items")
+        if any(
+            row["bound_input_json"] is not None
+            and not isinstance(json.loads(row["bound_input_json"]), dict)
+            for row in items
+        ):
+            raise ValueError("backup contains invalid bound job input")
     version = store_db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
     if not version or int(version[0]) != SCHEMA_VERSION:
         raise ValueError("backup was made for a different workspace schema")
@@ -177,8 +199,11 @@ def validate_databases(store_db, jobs_db) -> tuple[dict, dict[str, Asset]]:
                 "asset_ids",
             }
         ):
-            if value not in diagnostic and (
-                key != "$asset" or value not in {"__previous__", "__cloud_source__"}
+            panel_placeholder = value.startswith("__panel_ref:") and value.endswith("__")
+            if (
+                value not in diagnostic
+                and not panel_placeholder
+                and (key != "$asset" or value not in {"__previous__", "__cloud_source__"})
             ):
                 references.add(value)
 

@@ -142,6 +142,10 @@ class EngineRuntime:
                  WHERE r.job_id = i.job_id AND r.state = 'running') AS active
                 FROM job_items i JOIN jobs j ON j.id = i.job_id
                 WHERE i.state = 'pending' AND j.paused = 0 AND j.blocked = 0 AND j.canceled = 0
+                  AND NOT EXISTS (
+                    SELECT 1 FROM json_each(i.depends_on) edge
+                    LEFT JOIN job_items parent ON parent.job_id = i.job_id AND parent.idx = edge.value
+                    WHERE parent.state IS NULL OR parent.state != 'complete')
                 {continuation}
                 ORDER BY j.priority DESC, j.created, i.idx, i.job_id LIMIT ?""",
             (*after, SCHEDULE_PAGE_SIZE) if after else (SCHEDULE_PAGE_SIZE,),
@@ -178,6 +182,13 @@ class EngineRuntime:
             if state is None or state["paused"] or state["blocked"] or state["canceled"]:
                 return None
             item = self._item_row(cand.job_id, cand.idx)
+            if self.db.execute(
+                "SELECT 1 FROM json_each(?) edge LEFT JOIN job_items parent "
+                "ON parent.job_id = ? AND parent.idx = edge.value "
+                "WHERE parent.state IS NULL OR parent.state != 'complete' LIMIT 1",
+                (item["depends_on"], cand.job_id),
+            ).fetchone():
+                return None
             binding = self.job_executor(cand.job_id)
             if (
                 binding is None
@@ -249,7 +260,7 @@ class EngineRuntime:
             row["idx"],
             row["epoch"],
             row["attempts"],
-            json.loads(row["input_json"]),
+            json.loads(row["bound_input_json"] or row["input_json"]),
             job["snapshot"],
             instance,
             row["upstream"],
@@ -491,7 +502,17 @@ class EngineRuntime:
                     "SELECT COUNT(*) FROM job_items WHERE job_id = ? AND state = 'failed'",
                     (job_id,),
                 ).fetchone()[0]
-                if job["failure_limit"] and failures >= job["failure_limit"] and not job["paused"]:
+                dag = self.db.execute(
+                    "SELECT has_dependencies FROM jobs WHERE id = ?", (job_id,)
+                ).fetchone()[0]
+                # A failed DAG branch must not pause unrelated branches. Explicit user
+                # pause still applies; ordinary independent batches keep their limit.
+                if (
+                    not dag
+                    and job["failure_limit"]
+                    and failures >= job["failure_limit"]
+                    and not job["paused"]
+                ):
                     self.db.execute(
                         "UPDATE jobs SET paused = 1, error = ? WHERE id = ?",
                         (f"连续失败 {failures} 项，已暂停。检查后再继续。", job_id),
@@ -500,21 +521,36 @@ class EngineRuntime:
             self._aggregate(job_id)
 
     def _aggregate(self, job_id: str) -> None:
+        from .dag import synchronize
         from .dependencies import missing as missing_dependencies
 
+        job = self.db.execute(
+            "SELECT paused, blocked, canceled, state, has_dependencies FROM jobs WHERE id = ?",
+            (job_id,),
+        ).fetchone()
+        if job["has_dependencies"] and not job["canceled"]:
+            synchronize(self, job_id, time.time())
         counts = {s: 0 for s in ITEM_STATES}
         for r in self.db.execute(
             "SELECT state, COUNT(*) AS n FROM job_items WHERE job_id = ? GROUP BY state", (job_id,)
         ):
             counts[r["state"]] = r["n"]
-        job = self.db.execute(
-            "SELECT paused, blocked, canceled, state FROM jobs WHERE id = ?", (job_id,)
-        ).fetchone()
         missing = bool(
             counts["pending"]
             and (self.job_executor(job_id) is None or missing_dependencies(self, job_id))
         )
-        blocked = 1 if counts["uncertain"] or missing else 0
+        ready = bool(
+            job["has_dependencies"]
+            and counts["pending"]
+            and self.db.execute(
+                "SELECT 1 FROM job_items i WHERE i.job_id = ? AND i.state = 'pending' "
+                "AND NOT EXISTS (SELECT 1 FROM json_each(i.depends_on) edge "
+                "LEFT JOIN job_items parent ON parent.job_id = i.job_id AND parent.idx = edge.value "
+                "WHERE parent.state IS NULL OR parent.state != 'complete') LIMIT 1",
+                (job_id,),
+            ).fetchone()
+        )
+        blocked = int(missing or (counts["uncertain"] > 0 and not ready))
         total = sum(counts.values())
         if counts["running"]:
             state = "running"
@@ -528,7 +564,7 @@ class EngineRuntime:
             state = "queued" if counts["pending"] == total else "running"
         elif counts["failed"]:
             state = "failed"
-        elif counts["canceled"] and not counts["complete"]:
+        elif counts["canceled"] and (job["has_dependencies"] or not counts["complete"]):
             state = "canceled"
         else:
             state = "completed"
@@ -621,7 +657,9 @@ class EngineRuntime:
             "group": row["group_key"],
             "label": row["label"],
             "instances": json.loads(row["instances"]),
+            "depends_on": json.loads(row["depends_on"]),
             "input": json.loads(row["input_json"]),
+            "bound_input": json.loads(row["bound_input_json"]) if row["bound_input_json"] else None,
             "result": json.loads(row["result_json"]) if row["result_json"] else None,
             "error": json.loads(row["error_json"]) if row["error_json"] else None,
             "upstream": row["upstream"],

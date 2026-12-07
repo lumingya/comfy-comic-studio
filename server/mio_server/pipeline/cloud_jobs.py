@@ -17,19 +17,33 @@ from .cloud import CloudRenderer
 class CloudExecutor:
     replay_safe = True
 
-    def __init__(self, assets, llm_factory, render_service, backend=None):
+    def __init__(self, assets, llm_factory, render_service, backend=None, *, comfy=None):
         self.assets = assets
         self.artifact_store = assets
         self.llm_factory = llm_factory
         self.render = render_service
         self.backend = backend  # callable(channel_id) -> image client; None = the LLM client
+        self.comfy = comfy
         self.render.cloud_backend = self._backend
 
     def _backend(self, channel_id):
         return self.backend(channel_id) if self.backend else self.llm_factory()
 
     def execute(self, ctx: ItemContext) -> dict:
+        from .panel_refs import PREFIX
+
+        if ctx.input.get("mode") == "refine" or any(
+            ref.get("asset_id", "").startswith(PREFIX)
+            for ref in (ctx.input.get("meta") or {}).get("refs", [])
+        ):
+            ctx.input = self.render.bind_references(ctx)
         inp = ctx.input
+        if inp.get("mode") == "refine":
+            if self.comfy is None:
+                raise ExecError(
+                    "云端精修执行器未配置，请恢复本地执行器后重试", kind="no_executor", sent=False
+                )
+            return self.comfy.execute(ctx)
         request = inp.get("request")
         try:
             if request is not None:
@@ -105,3 +119,13 @@ class CloudExecutor:
                 created[0],
                 refinement,
             )
+
+    def reconcile(self, ctx):
+        if ctx.input.get("mode") == "refine" and self.comfy is not None:
+            return self.comfy.reconcile(ctx)
+        return None
+
+    def recover_state(self, ctx, record, **options):
+        if ctx.input.get("mode") == "refine" and self.comfy is not None:
+            return self.comfy.recover_state(ctx, record, **options)
+        raise ExecError("此云端步骤没有可恢复的本地状态", kind="bad_input", sent=False)

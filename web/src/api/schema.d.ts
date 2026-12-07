@@ -3720,6 +3720,8 @@ export interface components {
             /** Profile Id */
             profile_id?: string | null;
             generation?: components["schemas"]["GenerationOptions"] | null;
+            /** Concurrency */
+            concurrency?: number | null;
             /** Loras */
             loras?: components["schemas"]["TaskLoRASelection"][];
             slot_overrides?: components["schemas"]["TaskSlotOverrides"] | null;
@@ -3827,8 +3829,13 @@ export interface components {
         };
         /** AssetRef */
         "AssetRef-Input": {
-            /** Asset Id */
-            asset_id: string;
+            /**
+             * Asset Id
+             * @default
+             */
+            asset_id?: string;
+            /** Panel Id */
+            panel_id?: string | null;
             /**
              * Role
              * @default reference
@@ -3847,8 +3854,13 @@ export interface components {
         };
         /** AssetRef */
         "AssetRef-Output": {
-            /** Asset Id */
+            /**
+             * Asset Id
+             * @default
+             */
             asset_id: string;
+            /** Panel Id */
+            panel_id: string | null;
             /**
              * Role
              * @default reference
@@ -3927,7 +3939,7 @@ export interface components {
              * Jobs Schema Version
              * @constant
              */
-            jobs_schema_version: 2;
+            jobs_schema_version: 3;
             /** Created At */
             created_at: string;
             /** Source Head */

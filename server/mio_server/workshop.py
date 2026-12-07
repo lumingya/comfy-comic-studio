@@ -187,6 +187,7 @@ def assemble(
     idempotency_key: str | None = None,
     generation: GenerationOptions | None = None,
     *,
+    concurrency: int | None = None,
     slot_overrides: dict | None = None,
     task_intent: dict[str, bool] | None = None,
     slot_adapters: tuple = (),
@@ -204,6 +205,10 @@ def assemble(
         request["slot_overrides"] = slot_overrides
     if task_intent is not None:
         request["task_intent"] = task_intent
+    if concurrency is not None:
+        if type(concurrency) is not int or not 1 <= concurrency <= 128:
+            raise ValueError("并发数必须是 1 到 128 的整数")
+        request["concurrency"] = concurrency
     request_sha = hashlib.sha256(
         json.dumps(request, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
     ).hexdigest()
@@ -215,6 +220,8 @@ def assemble(
         snapshot = _assembly_snapshot(
             store, storyboard_id, preset_ids, title, profile_id, variables, generation
         )
+        if concurrency is not None:
+            snapshot.series.concurrency = concurrency
         _freeze_task_slots(snapshot.series, slot_overrides, slot_adapters)
         result = store.create_assembly(
             snapshot.series,

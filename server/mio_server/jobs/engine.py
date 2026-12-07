@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..registry import Registry
+from .dag import validate as validate_dag
 from .delivery import DeliveryRuntime
 from .dependencies import ReferenceCache
 from .executors import ExecutorRuntime, ExecutorView
@@ -102,6 +103,24 @@ class JobEngine(
             self.db.execute("PRAGMA foreign_keys = ON")
             with self.db:
                 self.db.executescript(SCHEMA)
+                # Existing workspaces retain frozen inputs and ownership receipts.
+                columns = {r[1] for r in self.db.execute("PRAGMA table_info(job_items)")}
+                if "depends_on" not in columns:
+                    self.db.execute(
+                        "ALTER TABLE job_items ADD COLUMN depends_on TEXT NOT NULL DEFAULT '[]'"
+                    )
+                if "bound_input_json" not in columns:
+                    self.db.execute("ALTER TABLE job_items ADD COLUMN bound_input_json TEXT")
+                if "has_dependencies" not in {
+                    r[1] for r in self.db.execute("PRAGMA table_info(jobs)")
+                }:
+                    self.db.execute(
+                        "ALTER TABLE jobs ADD COLUMN has_dependencies INTEGER NOT NULL DEFAULT 0"
+                    )
+                    self.db.execute(
+                        "UPDATE jobs SET has_dependencies = EXISTS (SELECT 1 FROM job_items i "
+                        "WHERE i.job_id = jobs.id AND i.depends_on != '[]')"
+                    )
             self.running: dict[tuple[str, int], ItemContext] = {}
             self.listeners: list[Callable[[dict], None]] = []
             self.workers = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="mio-job")
@@ -207,6 +226,7 @@ class JobEngine(
             raise JobConflict("tasks cannot be submitted while extension activation is in progress")
         if not items:
             raise JobError("a job needs at least one item")
+        prerequisites = validate_dag(items)
         snapshot = snapshot or {}
         body = {
             "kind": kind,
@@ -217,8 +237,9 @@ class JobEngine(
                     "resource": i.resource,
                     "group": i.group,
                     "instances": list(i.instances),
+                    **({"depends_on": list(prerequisites[idx])} if prerequisites[idx] else {}),
                 }
-                for i in items
+                for idx, i in enumerate(items)
             ],
         }
         sha = hashlib.sha256(canonical(body).encode()).hexdigest()
@@ -239,8 +260,8 @@ class JobEngine(
                 raise JobError("executor does not support the requested resources")
             self.db.execute(
                 """INSERT INTO jobs(id, kind, title, state, idempotency_key, snapshot_json, snapshot_sha, window,
-                   priority, failure_limit, paused, owner, created, updated)
-                   VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   priority, failure_limit, paused, owner, created, updated, has_dependencies)
+                   VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     job_id,
                     kind,
@@ -255,6 +276,7 @@ class JobEngine(
                     owner,
                     now,
                     now,
+                    int(any(prerequisites)),
                 ),
             )
             if binding:
@@ -262,7 +284,7 @@ class JobEngine(
             for idx, item in enumerate(items):
                 self.db.execute(
                     """INSERT INTO job_items(job_id, idx, state, resource, group_key, instances, label, input_json,
-                       updated) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?)""",
+                       updated, depends_on) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         job_id,
                         idx,
@@ -272,12 +294,37 @@ class JobEngine(
                         item.label,
                         canonical(item.input),
                         now,
+                        canonical(prerequisites[idx]),
                     ),
                 )
             self._event(job_id, None, "submitted", {"items": len(items)})
             self._aggregate(job_id)
         self.wake.set()
         return self.get(job_id)
+
+    def bind_input(self, ctx: ItemContext, value: dict) -> dict:
+        """Persist first resolution without modifying the immutable submission hash.
+
+        Bindings survive retry and restart, so an author's later adopted-image change
+        cannot silently change a request being reconciled. New intent needs a new job.
+        """
+        if not isinstance(value, dict):
+            raise JobError("bound input must be an object")
+        payload = canonical(value)
+        with self.lock, self.db:
+            row = self._item_row(ctx.job_id, ctx.idx)
+            if row["epoch"] != ctx.epoch or row["state"] != "running":
+                raise JobConflict("cannot bind the input of an inactive attempt")
+            if row["bound_input_json"] is not None:
+                return json.loads(row["bound_input_json"])
+            if row["sent"] or row["upstream"]:
+                raise JobConflict("input must be bound before sending an upstream request")
+            self.db.execute(
+                "UPDATE job_items SET bound_input_json = ?, updated = ? "
+                "WHERE job_id = ? AND idx = ?",
+                (payload, time.time(), ctx.job_id, ctx.idx),
+            )
+        return json.loads(payload)
 
     def get(self, job_id: str, items: bool = True) -> dict:
         with self.lock:

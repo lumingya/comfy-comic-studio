@@ -10,6 +10,7 @@ from ..assembly import build_snapshot, inspect_snapshot
 from ..asset_refs import referenced_assets
 from ..assets import sniff
 from ..generation import profile_for
+from ..longform.common import check_reference_variables, check_references, remap_panel_references
 from ..models import Episode, GenerationDefaults, Series, new_id, now_iso
 from ..pipeline.cloud_request import _without_secrets
 from ..pipeline.variables import PATTERN
@@ -165,6 +166,9 @@ def _destinations(ctx, payload, bindings):
 
 def _remap(payload, bindings):
     p = payload.model_copy(deep=True)
+    for episode in p.episodes:
+        for panel in episode.panels:
+            check_reference_variables(p.series, episode, panel)
     ids: dict[str, dict[str, str]] = {}
     for kind, items, prefix in (
         ("series", [p.series], "series"),
@@ -237,6 +241,8 @@ def _remap(payload, bindings):
         }
     ids["panels"] = {}
     for ep in p.episodes:
+        check_references(ep)
+        source_episode = ep.model_copy(deep=True)
         old_id = ep.id
         panels = {panel.id: new_id("panel") for panel in ep.panels}
         ids["panels"].update({f"{old_id}/{old}": new for old, new in panels.items()})
@@ -245,6 +251,7 @@ def _remap(payload, bindings):
         ep.revision = 0
         ep.base_prompt, ep.synopsis = tokens(ep.base_prompt), tokens(ep.synopsis)
         for panel in ep.panels:
+            remap_panel_references(source_episode, panel, panels)
             panel.id = panels[panel.id]
             panel.location_id = ids["locations"].get(panel.location_id)
             panel.props = [ids["props"][pid] for pid in panel.props]

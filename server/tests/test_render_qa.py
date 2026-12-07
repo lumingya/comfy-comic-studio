@@ -82,11 +82,14 @@ class Harness(unittest.TestCase):
         self.render = RenderService(self.store, self.assets, self.engine)
         self.render.seed_builtins()
         self.qa = Q.QAService(self.store, self.assets, self.engine, FakeVLM)
+        comfy = ComfyRenderExecutor(self.assets, FakeClient, on_result=self.render.apply_result)
         self.engine.register(
             "comfy.render",
-            ComfyRenderExecutor(self.assets, FakeClient, on_result=self.render.apply_result),
+            comfy,
         )
-        self.engine.register("cloud.render", CloudExecutor(self.assets, FakeVLM, self.render))
+        self.engine.register(
+            "cloud.render", CloudExecutor(self.assets, FakeVLM, self.render, comfy=comfy)
+        )
         self.engine.register("qa.check", self.qa)
         FakeClient.uploads, FakeClient.graphs, FakeClient.mode = [], [], "ok"
         series = Series(title="雨夜便利店")

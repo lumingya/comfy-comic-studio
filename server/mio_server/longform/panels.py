@@ -5,7 +5,16 @@ from math import ceil
 
 from ..models import Episode, new_id
 from ..storage import Conflict, NotFound
-from .common import check_locked, check_references, check_revision, sequence
+from .common import (
+    check_locked,
+    check_reference_variables,
+    check_references,
+    check_revision,
+    panel_reference_ids,
+    preserve_resequenced_references,
+    remap_panel_references,
+    sequence,
+)
 from .models import PanelTransfer, TransferResult
 
 
@@ -36,6 +45,11 @@ def _closure(source, selected, *, moving):
         if moving and take.id not in takes and take.parent_take_id in takes:
             raise Conflict("a remaining take depends on a selected take")
     for panel in source.panels:
+        references = panel_reference_ids(source, panel)
+        if panel.id in selected and references - selected:
+            raise Conflict("selected panel references a panel outside the selected panels")
+        if moving and panel.id not in selected and references & selected:
+            raise Conflict("a remaining panel references a selected panel")
         for control in panel.controls:
             if control.source != "take":
                 continue
@@ -46,9 +60,15 @@ def _closure(source, selected, *, moving):
     return takes
 
 
-def clone_selection(source, selected, *, fresh_ids, break_bridges=False, include_global=False):
+def clone_selection(
+    source, selected, *, fresh_ids, break_bridges=False, include_global=False, series=None
+):
     """Pure clone shared by panel transfer and episode duplication."""
     check_references(source)
+    if series is not None:
+        for panel in source.panels:
+            if panel.id in selected:
+                check_reference_variables(series, source, panel)
     take_set = _closure(source, selected, moving=not fresh_ids)
     outgoing, incoming, split_layers = _bridges(
         source,
@@ -68,6 +88,7 @@ def clone_selection(source, selected, *, fresh_ids, break_bridges=False, include
     take_map = {t.id: new_id("take") if fresh_ids else t.id for t in takes}
     layer_map = {layer.id: new_id("letter") if fresh_ids else layer.id for layer in layers}
     for panel in panels:
+        remap_panel_references(source, panel, panel_map)
         if panel.id in outgoing:
             for dialogue in panel.dialogues:
                 dialogue.bridge = False
@@ -140,7 +161,7 @@ def transfer_panels(ctx, series_id: str, command: PanelTransfer) -> TransferResu
         target = ctx.store.get_episode(command.target_episode_id)
         if source.series_id != series_id or target.series_id != series_id:
             raise ValueError("cross-series transfers are not supported")
-        ctx.store.get_series(series_id)
+        series = ctx.store.get_series(series_id)
         check_revision(source, command.source_revision)
         check_revision(target, command.target_revision)
         missing = selected - {panel.id for panel in source.panels}
@@ -149,7 +170,11 @@ def transfer_panels(ctx, series_id: str, command: PanelTransfer) -> TransferResu
         check_locked(source, selected, command.include_locked)
         check_references(target)
         parts = clone_selection(
-            source, selected, fresh_ids=not moving, break_bridges=command.break_bridges
+            source,
+            selected,
+            fresh_ids=not moving,
+            break_bridges=command.break_bridges,
+            series=series,
         )
         panels, takes, layers, pmap, tmap, lmap, incoming, split_layers = parts
         if set(pmap.values()) & {p.id for p in target.panels}:
@@ -172,6 +197,13 @@ def transfer_panels(ctx, series_id: str, command: PanelTransfer) -> TransferResu
                 layer.locked and layer.id in split_layers for layer in source.strip.lettering
             ):
                 raise Conflict("disconnecting the bridge would change locked lettering")
+            remaining = [p for p in source.ordered_panels() if p.id not in selected]
+            preserve_resequenced_references(
+                series,
+                source,
+                [panel.id for panel in remaining],
+                include_locked=command.include_locked,
+            )
             for panel in source.panels:
                 if panel.id in incoming:
                     for dialogue in panel.dialogues:

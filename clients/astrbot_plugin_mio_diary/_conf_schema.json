@@ -1,0 +1,56 @@
+{
+  "mio": {
+    "description": "Mio v2 连接与出图",
+    "type": "object",
+    "items": {
+      "base_url": {"description": "Mio 服务根地址", "type": "string", "default": "http://127.0.0.1:8788"},
+      "token": {"description": "Mio 令牌（建议使用环境变量）", "type": "string", "default": "", "obvious_hint": true},
+      "token_env": {"description": "令牌环境变量名", "type": "string", "default": "MIO_DIARY_TOKEN"},
+      "profile_id": {"description": "出图配置 ID（三种来源仅选一项）", "type": "string", "default": ""},
+      "workflow_id": {"description": "ComfyUI 工作流 ID", "type": "string", "default": ""},
+      "cloud_channel_id": {"description": "云端图像渠道 ID", "type": "string", "default": ""},
+      "candidates": {"description": "每幕候选数", "type": "int", "default": 1},
+      "concurrency": {"description": "Mio 同话并发窗口", "type": "int", "default": 3},
+      "default_html_template": {"description": "默认 HTML 画册模板 ID（留空用 Mio 默认）", "type": "string", "default": ""},
+      "delivery_mode": {"description": "交付类型", "type": "string", "default": "both", "options": ["both", "html", "forward"]},
+      "forward_batch_size": {"description": "每批合并转发图片数", "type": "int", "default": 6},
+      "forward_max_mb": {"description": "每批图片大小上限 MB", "type": "int", "default": 12}
+    }
+  },
+  "capture": {
+    "description": "伴随记录与成片规则",
+    "type": "object",
+    "items": {
+      "enabled": {"description": "启用伴随记录", "type": "bool", "default": true},
+      "min_interval_seconds": {"description": "最小记录间隔秒数", "type": "int", "default": 120},
+      "min_turns_between_records": {"description": "最小记录间隔轮数", "type": "int", "default": 3},
+      "max_draft_panels": {"description": "单话草稿上限", "type": "int", "default": 12},
+      "auto_generate_threshold": {"description": "自动成片幕数（0 为关闭）", "type": "int", "default": 5},
+      "min_generate_panels": {"description": "最低成片幕数", "type": "int", "default": 1},
+      "min_generate_interval_seconds": {"description": "最小成片触发间隔秒数", "type": "int", "default": 60},
+      "allow_ai_trigger": {"description": "允许 AI 主动生成（仍需用户权限）", "type": "bool", "default": true},
+      "generation_mode": {"description": "生成模式", "type": "string", "default": "batch", "options": ["batch", "realtime"]},
+      "polish_before_render": {"description": "生成前使用主 LLM 总编剧润色", "type": "bool", "default": false},
+      "save_as_storyboard_template": {"description": "将本次分镜保留为工坊模板", "type": "bool", "default": false},
+      "blocked_keywords": {"description": "禁止记录的敏感词", "type": "list", "default": []}
+    }
+  },
+  "persona_profiles": {
+    "description": "人设视觉档案 JSON",
+    "type": "text",
+    "default": "{}",
+    "hint": "格式：人设名 → appearance、default_avatar_qq_or_asset、default_preset_id；见插件 README。"
+  },
+  "permissions": {
+    "description": "权限、并发与配额",
+    "type": "object",
+    "items": {
+      "session_whitelist": {"description": "完整会话来源白名单（留空允许全部）", "type": "list", "default": []},
+      "generation_users": {"description": "允许生成与修稿的用户 ID", "type": "list", "default": []},
+      "generation_admin_only": {"description": "默认仅管理员或群主可生成", "type": "bool", "default": true},
+      "ai_tools_enabled": {"description": "允许四个 AI 工具", "type": "bool", "default": true},
+      "max_concurrent_sessions": {"description": "同时后台处理的会话数", "type": "int", "default": 2},
+      "daily_image_quota": {"description": "插件每日候选图片配额（0 禁止出图）", "type": "int", "default": 30}
+    }
+  }
+}

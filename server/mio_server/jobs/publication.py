@@ -336,9 +336,12 @@ class PublicationRuntime:
             }
 
     def retained_result_assets(self):
-        """Keep journal-owned artifacts through GC, including staged and canceled results."""
+        """Keep frozen inputs and journal-owned artifacts until their task is deleted."""
         with self.lock:
             rows = self.db.execute("SELECT result_json FROM job_deliveries").fetchall()
+            inputs = self.db.execute(
+                "SELECT input_json, bound_input_json FROM job_items"
+            ).fetchall()
             sources = self.db.execute(
                 "SELECT json_extract(snapshot_json, '$.source_assets') AS assets_json "
                 "FROM jobs WHERE kind = 'export.render' "
@@ -355,7 +358,7 @@ class PublicationRuntime:
         def collect(value):
             if isinstance(value, dict):
                 for key, child in value.items():
-                    if key == "asset_id" and isinstance(child, str):
+                    if key in {"asset_id", "$asset"} and isinstance(child, str):
                         result.add(child)
                     else:
                         collect(child)
@@ -363,6 +366,12 @@ class PublicationRuntime:
                 for child in value:
                     collect(child)
 
+        # A reference may outlive its upstream take/job. Retrying a downstream item
+        # still owns the first bound bytes even if it never produced a result.
+        for row in inputs:
+            collect(json.loads(row["input_json"]))
+            if row["bound_input_json"] is not None:
+                collect(json.loads(row["bound_input_json"]))
         for row in rows:
             document = json.loads(row["result_json"])
             if (

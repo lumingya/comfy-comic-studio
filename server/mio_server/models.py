@@ -98,11 +98,20 @@ class TakeStatus(str, Enum):
 
 
 class AssetRef(StrictModel):
-    asset_id: str
+    asset_id: str = ""
+    panel_id: str | None = None
     role: ReferenceRole = "reference"
     label: str = ""
     outfit: str | None = None
     expression: str | None = None
+
+    @model_validator(mode="after")
+    def reference_source(self):
+        if bool(self.asset_id.strip()) == bool((self.panel_id or "").strip()):
+            raise ValueError("reference requires exactly one asset_id or panel_id")
+        if self.panel_id is not None and self.panel_id != self.panel_id.strip():
+            raise ValueError("panel_id must not contain surrounding whitespace")
+        return self
 
 
 class LoraRef(StrictModel):
@@ -181,6 +190,10 @@ class Bible(StrictModel):
             ids = [item.id for item in items]
             if len(ids) != len(set(ids)):
                 raise ValueError(f"duplicate ids in {label}")
+            if any(ref.panel_id for item in items for ref in item.references):
+                raise ValueError(
+                    "Bible references require asset_id; panel_id belongs to Panel.references"
+                )
         return self
 
     def character(self, character_id: str) -> Character | None:

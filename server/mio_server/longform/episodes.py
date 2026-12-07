@@ -15,7 +15,13 @@ def copy_episode(ctx, episode_id: str, command: EpisodeCopy) -> EpisodeCopyResul
         check_locked(source, selected, command.include_locked)
         if not command.include_locked and any(layer.locked for layer in source.strip.lettering):
             raise Conflict("episode contains locked lettering; set include_locked to copy")
-        parts = clone_selection(source, selected, fresh_ids=True, include_global=True)
+        parts = clone_selection(
+            source,
+            selected,
+            fresh_ids=True,
+            include_global=True,
+            series=ctx.store.get_series(source.series_id),
+        )
         panels, takes, layers, pmap, tmap, lmap, _, _ = parts
         result = source.model_copy(deep=True)
         result.id = new_id("episode")

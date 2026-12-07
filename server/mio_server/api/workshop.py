@@ -33,6 +33,7 @@ class AssembleRequest(BaseModel):
     title: str = Field(default="", max_length=120)
     profile_id: str | None = None
     generation: GenerationOptions | None = None
+    concurrency: int | None = Field(default=None, ge=1, le=128, strict=True)
     loras: list[TaskLoRASelection] = Field(default_factory=list, max_length=128)
     slot_overrides: TaskSlotOverrides | None = None
     variables: dict[str, str] = Field(default_factory=dict)
@@ -225,6 +226,7 @@ def assemble(ctx: Ctx, body: AssembleRequest) -> Assembled:
         body.variables,
         body.idempotency_key,
         body.generation,
+        concurrency=body.concurrency,
         slot_overrides=task_slots(body.slot_overrides, body.loras),
         slot_adapters=installed(ctx.registry),
     )

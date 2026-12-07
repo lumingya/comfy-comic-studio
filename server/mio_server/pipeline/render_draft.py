@@ -10,10 +10,11 @@ from ..jobs import COMFY, ItemSpec
 from ..models import Episode, Series, VariantSet
 from ..queue import default_window
 from ..render_models import RenderProfile
+from . import panel_refs as PR
 from . import variables as V
 from .compiler import compile_panel
 from .node_overrides import node_overrides
-from .refs import reference_values, select_references
+from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
 from .story import apply_variant
@@ -50,12 +51,11 @@ class DraftPlanningMixin:
         variant=None,
         adopt_first: bool = False,
         adopt_replace: bool = False,
+        references=None,
     ) -> list[ItemSpec]:
         specs = []
-        refs = select_references(
-            apply_variant(series.bible, variant),
-            panel,
-            style_id=variant.style_id if variant else None,
+        refs = (
+            references if references is not None else PR.choices(series, episode, panel, variant)[0]
         )
         ref_values = reference_values(refs)
         extra = panel_values(series, panel, variant)
@@ -176,6 +176,22 @@ class DraftPlanningMixin:
             for variant in variants
             for panel in panels
         ]
+        references, dependencies = {}, {}
+        try:
+            for variant in variants:
+                edges = {}
+                for panel in panels:
+                    key = (variant.id if variant else None, panel.id)
+                    references[key], dependencies[key] = PR.choices(
+                        series, episode, panel, variant, selected={p.id for p in panels}
+                    )
+                    edges[panel.id] = tuple(
+                        ref.owner[6:] for ref in references[key] if ref.owner.startswith("panel:")
+                    )
+                PR.validate_graph(edges)
+        except ValueError as exc:
+            raise RenderError(str(exc)) from None
+        required = {(key[0], parent) for key, parents in dependencies.items() for parent in parents}
         routes = {prof.cloud_shape for _, _, prof in selected}
         for _, _, prof in selected:
             self.require_bound_profile(prof)
@@ -193,6 +209,9 @@ class DraftPlanningMixin:
                 candidates=candidates,
                 adopt_first=adopt_first,
                 adopt_replace=adopt_replace,
+                references=references,
+                dependencies=dependencies,
+                required=required,
             )
         specs = []
         for variant, panel, prof in selected:
@@ -204,14 +223,22 @@ class DraftPlanningMixin:
                 candidates=candidates
                 or (series.generation.candidates if series.generation else prof.candidates),
                 variant=variant,
-                adopt_first=adopt_first,
+                adopt_first=adopt_first or (variant.id if variant else None, panel.id) in required,
                 adopt_replace=adopt_replace,
+                references=references[(variant.id if variant else None, panel.id)],
             )
+        PR.connect_items(specs, dependencies)
         title = f"{series.title} · {episode.title} · {len(panels)} 格草稿"
         return self.engine.submit(
             "comfy.render",
             specs,
-            {"episode_id": episode.id, "profile_id": profile.id, "qa": qa, "purpose": "draft"},
+            {
+                "episode_id": episode.id,
+                "profile_id": profile.id,
+                "qa": qa,
+                "purpose": "draft",
+                "render_request": getattr(self._local, "render_request", None),
+            },
             title=title,
             idempotency_key=idempotency_key,
             window=default_window(self.store, series) or self.auto_window(),

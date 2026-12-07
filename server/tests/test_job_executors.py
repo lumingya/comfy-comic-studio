@@ -18,6 +18,7 @@ from mio_server.backups.models import BackupOptions
 from mio_server.context import AppContext
 from mio_server.jobs import Candidate, ExecError, ItemSpec, JobConflict, JobEngine, JobError
 from mio_server.jobs.executors import RebindExecutor
+from mio_server.jobs.types import JOB_SCHEMA_VERSION
 
 from .api_harness import LOCAL, ApiCase
 from .test_jobs import drain
@@ -556,7 +557,7 @@ class ExecutorExtensionTests(ApiCase):
         drain(engine, job["id"])
         backup = Backups(self.ctx).export(BackupOptions())
         self.assertEqual(Backups.inspect(Backups(self.ctx).download(backup.id)).job_count, 1)
-        self.assertEqual(backup.inspection.manifest.jobs_schema_version, 2)
+        self.assertEqual(backup.inspection.manifest.jobs_schema_version, JOB_SCHEMA_VERSION)
         before = logical_head(self.ctx.store._conn, engine.db)
         with engine.db:
             engine.db.execute("UPDATE job_executor_bindings SET digest=?", (B,))

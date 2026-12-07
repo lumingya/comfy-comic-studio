@@ -41,6 +41,7 @@ export function References(props: {
         ...(current.value ?? []),
         {
           asset_id: asset.id,
+          panel_id: null,
           role: current.defaultRole ?? 'front',
           label: '',
           outfit: null,

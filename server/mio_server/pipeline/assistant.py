@@ -4,7 +4,8 @@ Flow: :func:`propose` asks the LLM to revise the current script (story JSON in, 
 and turns the answer into a list of small operations.  The UI shows them as a diff; the user
 accepts any subset and :func:`apply` writes exactly those, atomically, against the revision the
 proposal was made from.  Locked panels are never touched (their ops come back ``blocked``), and
-only script fields change — overrides, strip layout, references and takes stay as they are.
+Script fields change directly. Structural edits also stabilize affected ordinal image references;
+strip layout, structured references and historical takes stay as they are.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 
+from ..longform.common import preserve_resequenced_references
 from ..models import Bible, Character, Dialogue, DialogueKind, Episode, Panel, Series
 from ..storage import Conflict
 from . import script as S
@@ -331,7 +333,8 @@ def apply(store, episode_id: str, ops: list[dict], accepted: list[str], base_rev
                             )
 
             store.update_series(episode.series_id, patch_series)
-        bible = store.get_series(episode.series_id).bible
+        current_series = store.get_series(episode.series_id)
+        bible = current_series.bible
         applied = [op["id"] for op in chosen]
 
         def patch_episode(ep: Episode) -> None:
@@ -381,6 +384,11 @@ def apply(store, episode_id: str, ops: list[dict], accepted: list[str], base_rev
                     raise Conflict("不能移动已锁定的分幕")
                 replacement = iter(wanted)
                 sequence = [next(replacement) if pid in wanted else pid for pid in sequence]
+            # Accepted text changes already live on the original panels, while their
+            # pre-edit order and removed source identities are still available. This
+            # lets a proposal remove a reference and its source together, but prevents
+            # surviving ordinals from silently pointing at a different panel.
+            preserve_resequenced_references(current_series, ep, sequence)
             for i, pid in enumerate(sequence):
                 panels[pid].order = i
             ep.panels = [panels[pid] for pid in sequence]
