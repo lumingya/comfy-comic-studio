@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Download, Plus, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import {
   discoverAssistModels,
   useAssistAction,
@@ -11,6 +12,7 @@ import { Field, Modal, Select, Switch, TextInput } from './ui';
 import { SecretInput } from './ui';
 import { toast } from './runtime';
 import { useAssistText } from './strings';
+import { assistOperationLabel } from './operationLabels';
 
 const defaults: Record<AssistChannel['provider'], string> = {
   openai: 'https://api.openai.com/v1',
@@ -30,6 +32,7 @@ export function AssistSettings({
   onModeChange: (mode: Settings['mode']) => void;
 }) {
   const text = useAssistText();
+  const { i18n } = useTranslation();
   const [draft, setDraft] = useState(settings);
   const [savedDraft, setSavedDraft] = useState(settings);
   const latestDraft = useRef(draft);
@@ -329,22 +332,23 @@ export function AssistSettings({
               ) : null}
               <div className="assist-operation-list">
                 {(tools.data?.items || [])
-                  .filter((tool) =>
-                    `${tool.summary} ${tool.path} ${tool.id}`
+                  .map((tool) => ({ tool, label: assistOperationLabel(tool, i18n.language) }))
+                  .filter(({ tool, label }) =>
+                    `${label} ${tool.summary} ${tool.method} ${tool.path} ${tool.id}`
                       .toLowerCase()
                       .includes(search.toLowerCase()),
                   )
-                  .map((tool) => (
+                  .map(({ tool, label }) => (
                     <div className="assist-operation" key={tool.id}>
                       <div>
-                        <strong>{tool.summary || tool.id}</strong>
+                        <strong>{label}</strong>
                         <small>
                           {tool.method} {tool.path}
                         </small>
                         {tool.configurable === false ? <small>{tool.reason}</small> : null}
                       </div>
                       <Select
-                        aria-label={tool.summary || tool.id}
+                        aria-label={label}
                         disabled={tool.configurable === false}
                         value={
                           tool.configurable === false ||

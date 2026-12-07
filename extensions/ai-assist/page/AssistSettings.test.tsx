@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssistSettings as Settings } from './api';
 import { mockFetch, renderWithProviders } from './test/utils';
@@ -34,7 +35,8 @@ const renderSettings = () => {
   );
   return { onClose, onModeChange };
 };
-afterEach(() => {
+afterEach(async () => {
+  await act(() => i18n.changeLanguage('zh-CN'));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -93,7 +95,7 @@ describe('AI assistant configuration', () => {
             id: 'create_storyboard',
             method: 'POST',
             path: '/api/v2/storyboards',
-            summary: '新建分镜',
+            summary: 'Create Storyboard',
             scope: 'write',
             allowed: false,
           },
@@ -119,6 +121,60 @@ describe('AI assistant configuration', () => {
       deny_operations: ['create_storyboard'],
       confirm_mutations: false,
     });
+  });
+
+  it('localizes operation names and search, and updates them when the language changes', async () => {
+    const calls = mockFetch({
+      'GET /api/ext/ai-assist/tools': {
+        items: [
+          {
+            id: 'list_series',
+            method: 'GET',
+            path: '/series',
+            summary: 'List Series',
+            scope: 'read',
+            allowed: true,
+          },
+          {
+            id: 'custom_operation',
+            method: 'POST',
+            path: '/ext/custom/action',
+            summary: 'Custom studio action',
+            scope: 'write',
+            allowed: false,
+          },
+          {
+            id: 'unnamed_operation',
+            method: 'GET',
+            path: '/ext/custom/unnamed',
+            summary: '',
+            scope: 'read',
+            allowed: false,
+          },
+        ],
+      },
+    });
+    renderSettings();
+    await userEvent.click(screen.getByRole('tab', { name: '操作权限' }));
+    await userEvent.click(screen.getByText('具体操作'));
+    expect(await screen.findByRole('combobox', { name: '画册列表' })).toBeInTheDocument();
+    expect(screen.getByText('GET /series')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Custom studio action' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'unnamed_operation' })).toBeInTheDocument();
+
+    const search = screen.getByRole('textbox', { name: '搜索操作' });
+    for (const query of ['画册', 'list series', '/series', 'list_series']) {
+      fireEvent.change(search, { target: { value: query } });
+      expect(screen.getByRole('combobox', { name: '画册列表' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('combobox', { name: 'Custom studio action' }),
+      ).not.toBeInTheDocument();
+    }
+    fireEvent.change(search, { target: { value: '' } });
+    await act(() => i18n.changeLanguage('en'));
+    expect(screen.getByRole('combobox', { name: 'List Series' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '画册列表' })).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.url.endsWith('/tools'))).toHaveLength(1);
   });
 
   it('persists the display mode before requesting navigation', async () => {
