@@ -83,8 +83,9 @@ export function useAssemblyPreview(body: AssembleVars, enabled: boolean, kitId?:
     queryKey: ['workshop', 'assembly-preview', kitId ?? '', body],
     enabled: enabled && !!body.storyboard_id,
     retry: false,
-    queryFn: async ({ signal }) =>
-      kitId
+    queryFn: async ({ signal }) => {
+      await waitForPreviewInput(signal);
+      return kitId
         ? data(
             await api.POST('/api/creation-kits/{series_id}/preview', {
               params: { path: { series_id: kitId } },
@@ -92,8 +93,26 @@ export function useAssemblyPreview(body: AssembleVars, enabled: boolean, kitId?:
               signal,
             }),
           )
-        : data(await api.POST('/api/workshop/assemble/preview', { body, signal })),
+        : data(await api.POST('/api/workshop/assemble/preview', { body, signal }));
+    },
   });
+}
+
+/** A changed query key cancels the wait before compiling an outdated full preview. */
+async function waitForPreviewInput(signal: AbortSignal) {
+  signal.throwIfAborted();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, 250);
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  signal.throwIfAborted();
 }
 
 /** Storyboard + presets → a new album waiting in the queue (no model call). */
