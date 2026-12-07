@@ -161,6 +161,42 @@ A traveler stops beneath the light.
               rules without an AI call or image generation. Check the imported
               scenes before saving and explicitly starting generation.
             </p>
+            <h2 id="canvas-wiring">Canvas wiring for new generation tasks</h2>
+            <p>
+              Switch to Canvas wiring in the New Generation Task builder to link
+              storyboards with optional presets. Each storyboard node creates
+              one task. Choose shared generation settings above the canvas; your
+              original workshop templates stay unchanged.
+            </p>
+            <ol>
+              <li>
+                <strong>Add nodes:</strong> choose a storyboard and click Add
+                storyboard, then add any presets you need. A preset can feed
+                multiple storyboards. Set each storyboard node's output album
+                name separately.
+              </li>
+              <li>
+                <strong>Connect presets:</strong> drag from the port on the right
+                of a storyboard to the port on the left of a preset. Linked
+                presets merge in the order their cards were added to the canvas,
+                with later cards overriding matching variables, regardless of
+                the order in which you drew the wires.
+              </li>
+              <li>
+                <strong>Check connections:</strong> click a wire to disconnect
+                it, or focus it and press Enter, Delete or Backspace. The
+                Connections checklist also lets you link or unlink presets
+                using checkboxes. Use the guided mode to preview expanded
+                variables scene by scene.
+              </li>
+              <li>
+                <strong>Create tasks:</strong> Generate later saves frozen task
+                snapshots for you to start explicitly afterward. Start generation
+                creates the tasks and queues rendering. Before submitting, check
+                the workflow or cloud provider, dimensions and images per scene
+                above the canvas.
+              </li>
+            </ol>
           </section>
         </article>
         <nav class="chapter-nav" aria-label="Previous and next chapter">
@@ -180,6 +216,7 @@ A traveler stops beneath the light.
         <nav>
           <a class="sub" href="#variable-completion">Variable completion</a>
           <a class="sub" href="#local-story-split">Split from text</a>
+          <a class="sub" href="#canvas-wiring">Canvas wiring</a>
         </nav>
         <hr />
         <div class="toc-label">THE HANDBOOK</div>

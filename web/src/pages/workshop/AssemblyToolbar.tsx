@@ -7,6 +7,7 @@ import type { QueueStatus } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { SetupRemaining } from '../../components/HelpDrawer';
 import { toast, toastError } from '../../components/toast';
+import { ActionMenu, type MenuAction } from '../../components/ui';
 import { headlineTitle } from './queueView';
 import { assemblyQueueState, type Task } from './assemblyTasks';
 import type { AssemblyActions } from './assemblyActions';
@@ -23,6 +24,8 @@ export function AssemblyToolbar({
   actions: AssemblyActions;
 }) {
   const { t } = useTranslation();
+  const [clearing, setClearing] = useState(false);
+  const qc = useQueryClient();
   const {
     auto,
     globalConcurrency,
@@ -54,74 +57,131 @@ export function AssemblyToolbar({
   const detail = detailParts.length
     ? detailParts.join(' · ')
     : t('ws.queue.detail.idle', { count: tasks.length, n: globalConcurrency });
+  const hasActiveControls = canPause || canResume || canCancel;
+
+  const clearFinished = async () => {
+    if (!done.length || clearing) return;
+    setClearing(true);
+    try {
+      for (const x of done)
+        await api.PATCH('/api/series/{series_id}', {
+          params: { path: { series_id: x.album.id! } },
+          body: { status: 'active' } as never,
+        });
+      toast(t('ws.queue.cleared', { count: done.length }));
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setClearing(false);
+      qc.invalidateQueries({ queryKey: ['series'] });
+      qc.invalidateQueries({ queryKey: keys.queue });
+    }
+  };
+
+  const overflowActions: MenuAction[] = [
+    {
+      label: done.length ? `${t('ws.queue.clear')} (${done.length})` : t('ws.queue.clear'),
+      icon: <Icon name="brush" sm />,
+      disabled: !done.length || clearing,
+      onSelect: () => void clearFinished(),
+    },
+    ...(hasActiveControls
+      ? []
+      : [
+          {
+            label: t('ws.queue.pauseAll'),
+            icon: <Icon name="pause" sm />,
+            disabled: !canPause,
+            onSelect: pauseAll,
+          },
+          {
+            label: t('ws.queue.resumeAll'),
+            icon: <Icon name="play" sm />,
+            disabled: !canResume,
+            onSelect: resumeAll,
+          },
+          {
+            label: t('ws.queue.cancelAll'),
+            icon: <Icon name="stop" sm />,
+            danger: true,
+            disabled: !canCancel,
+            onSelect: () => void cancelAll(),
+          },
+        ]),
+  ];
 
   return (
-    <div className="production-controls">
-      <div>
-        <strong>{t(`ws.queue.head.${title}`, { count: running.length - held.length })}</strong>
+    <section className="production-controls" aria-label={t('ws.head.assembly')}>
+      <div className="production-controls-summary">
+        <div className="production-controls-title">
+          <strong>{t(`ws.queue.head.${title}`, { count: running.length - held.length })}</strong>
+          <SetupRemaining />
+        </div>
         <small>{detail}</small>
-        <SetupRemaining />
       </div>
       <div className="production-toolbar">
-        <button
-          type="button"
-          className="btn"
-          disabled={!sequenceable.length || act.isPending}
-          title={
-            sequenceable.length
-              ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
-              : t('ws.queue.nothingSequence')
-          }
-          onClick={() => queueRun(sequenceable.map((x) => x.album.id!))}
-        >
-          <Icon name="list" />
-          {t('ws.queue.sequence')}
-        </button>
-        <button
-          type="button"
-          className="btn ghost"
-          disabled={!canPause}
-          title={canPause ? t('ws.queue.menu.pauseAllHint') : t('ws.queue.nothingRunning')}
-          onClick={pauseAll}
-        >
-          <Icon name="pause" />
-          {t('ws.queue.pauseAll')}
-        </button>
-        <button
-          type="button"
-          className="btn ghost"
-          disabled={!canResume}
-          title={canResume ? t('ws.queue.menu.resumeAllHint') : t('ws.queue.nothingPaused')}
-          onClick={resumeAll}
-        >
-          <Icon name="play" />
-          {t('ws.queue.resumeAll')}
-        </button>
-        <button
-          type="button"
-          className="btn danger"
-          disabled={!canCancel}
-          title={canCancel ? undefined : t('ws.queue.nothingActive')}
-          onClick={() => void cancelAll()}
-        >
-          <Icon name="stop" />
-          {t('ws.queue.cancelAll')}
-        </button>
-        <ClearFinished done={done} />
-        <ConcurrencyInput
-          className="production-concurrency-global"
-          caption={t('ws.queue.defaultConcurrency')}
-          label={t('ws.queue.defaultConcurrencyLabel')}
-          hint={t('ws.queue.defaultConcurrencyHint', { n: auto })}
-          value={queue?.concurrency ?? null}
-          placeholder={t('ws.queue.auto', { n: auto })}
-          disabled={!queue}
-          onCommit={(value) =>
-            act.mutate({ action: 'concurrency', value }, { onError: toastError })
-          }
-        />
+        <div className="production-toolbar-group">
+          <button
+            type="button"
+            className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}
+            disabled={!sequenceable.length || act.isPending}
+            title={
+              sequenceable.length
+                ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
+                : t('ws.queue.nothingSequence')
+            }
+            onClick={() => queueRun(sequenceable.map((x) => x.album.id!))}
+          >
+            <Icon name="list" />
+            {t('ws.queue.sequence')}
+          </button>
+          {canPause ? (
+            <button
+              type="button"
+              className="btn ghost"
+              title={t('ws.queue.menu.pauseAllHint')}
+              onClick={pauseAll}
+            >
+              <Icon name="pause" />
+              {t('ws.queue.pauseAll')}
+            </button>
+          ) : null}
+          {canResume ? (
+            <button
+              type="button"
+              className="btn ghost"
+              title={t('ws.queue.menu.resumeAllHint')}
+              onClick={resumeAll}
+            >
+              <Icon name="play" />
+              {t('ws.queue.resumeAll')}
+            </button>
+          ) : null}
+          {canCancel ? (
+            <button type="button" className="btn danger" onClick={() => void cancelAll()}>
+              <Icon name="stop" />
+              {t('ws.queue.cancelAll')}
+            </button>
+          ) : null}
+        </div>
+        <span className="production-toolbar-divider" aria-hidden="true" />
+        <div className="production-toolbar-group">
+          <ConcurrencyInput
+            className="production-concurrency-global"
+            caption={t('ws.queue.defaultConcurrency')}
+            label={t('ws.queue.defaultConcurrencyLabel')}
+            hint={t('ws.queue.defaultConcurrencyHint', { n: auto })}
+            value={queue?.concurrency ?? null}
+            placeholder={t('ws.queue.auto', { n: auto })}
+            disabled={!queue}
+            onCommit={(value) =>
+              act.mutate({ action: 'concurrency', value }, { onError: toastError })
+            }
+          />
+          <ActionMenu label={t('ws.queue.moreActions')} actions={overflowActions} />
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -188,41 +248,5 @@ export function ConcurrencyInput({
         }}
       />
     </label>
-  );
-}
-
-function ClearFinished({ done }: { done: Task[] }) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const qc = useQueryClient();
-  return (
-    <button
-      type="button"
-      className="btn ghost"
-      disabled={!done.length || busy}
-      title={
-        done.length ? t('ws.queue.clearHint', { count: done.length }) : t('ws.queue.nothingDone')
-      }
-      onClick={async () => {
-        setBusy(true);
-        try {
-          for (const x of done)
-            await api.PATCH('/api/series/{series_id}', {
-              params: { path: { series_id: x.album.id! } },
-              body: { status: 'active' } as never,
-            });
-          toast(t('ws.queue.cleared', { count: done.length }));
-        } catch (e) {
-          toastError(e);
-        } finally {
-          setBusy(false);
-          qc.invalidateQueries({ queryKey: ['series'] });
-          qc.invalidateQueries({ queryKey: keys.queue });
-        }
-      }}
-    >
-      <Icon name="brush" />
-      {t('ws.queue.clear')}
-    </button>
   );
 }

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { AssistChat } from './AssistChat';
+import { AssistErrorBoundary } from './AssistErrorBoundary';
 import { ConfirmHost, notifyHost, Toaster } from './runtime';
 import './ui.css';
 import './assist.css';
@@ -44,7 +45,9 @@ function App() {
   }, []);
   return (
     <QueryClientProvider client={queryClient}>
-      <AssistChat floating={hash.get('floating') === '1'} />
+      <AssistErrorBoundary>
+        <AssistChat floating={hash.get('floating') === '1'} />
+      </AssistErrorBoundary>
       <ConfirmHost />
       <Toaster />
     </QueryClientProvider>

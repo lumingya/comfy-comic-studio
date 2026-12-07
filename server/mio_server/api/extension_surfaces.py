@@ -11,7 +11,7 @@ from urllib.parse import quote
 from fastapi import Request, Response
 from fastapi.responses import FileResponse
 
-from ..extensions.manifest import ManifestError, digest, inside, read_manifest
+from ..extensions.manifest import ManifestError, inside, read_manifest
 from ..extensions.panel_bridge import (
     PanelBridgeRequest,
     PanelBridgeResponse,
@@ -28,6 +28,18 @@ from .operations import Router as APIRouter
 router = APIRouter(tags=["extensions"])
 
 PANEL_TYPES = {".html", ".js", ".css", ".json", ".png", ".svg", ".webp", ".jpg", ".woff2"}
+PANEL_MEDIA_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".map": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".woff2": "font/woff2",
+}
 WORKSPACE_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
@@ -201,10 +213,12 @@ def extension_surfaces(ctx: Ctx) -> dict:
 
 def _reviewed_workspace(ctx: Ctx, ext_id: str):
     loaded = ctx.extensions.loaded.get(ext_id)
-    info = ctx.extensions.info(ext_id)
-    if loaded is None or info.manifest is None:
+    if loaded is None:
         raise NotFound("扩展工作区未启用")
-    if digest(info.folder) != loaded.api.digest:
+    info = ctx.extensions.info(ext_id)
+    if info.manifest is None:
+        raise NotFound("扩展工作区未启用")
+    if info.status != "active" or info.digest != loaded.api.digest:
         raise NotFound("扩展内容已改变，请重新启用")
     return info
 
@@ -239,15 +253,17 @@ def extension_workspace(ctx: Ctx, ext_id: str, path: str) -> Response:
     if not any(relative.is_relative_to(root) for root in roots):
         raise NotFound("扩展页面不存在")
     file = inside(info.folder, path)
-    if not file.is_file() or file.suffix.lower() not in PANEL_TYPES | {".html", ".map"}:
+    suffix = file.suffix.lower()
+    if not file.is_file() or suffix not in PANEL_TYPES | {".html", ".map"}:
         raise NotFound("扩展页面不存在")
     headers = {
         "Cache-Control": "no-cache",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": WORKSPACE_CSP,
     }
-    if file.suffix.lower() != ".html":
-        return FileResponse(file, headers=headers)
+    if suffix != ".html":
+        media = PANEL_MEDIA_TYPES.get(suffix) or mimetypes.guess_type(file.name)[0]
+        return FileResponse(file, media_type=media, headers=headers)
 
     bridge_tag = (
         f'<script src="/api/extensions/{quote(ext_id, safe="")}/workspace-bridge.js"></script>'
@@ -275,7 +291,7 @@ def extension_panels(ctx: Ctx) -> list[dict]:
         try:
             # Unreviewed metadata only filters out packages with no panels. Every returned
             # declaration still comes from the reviewed package and active-panel check.
-            if not read_manifest(candidate.api.folder).contributes.panels:
+            if not read_manifest(candidate.api.folder, _check_symlinks=False).contributes.panels:
                 continue
             info = ctx.extensions.reviewed_info(ext_id)
         except (OSError, ValueError):
@@ -334,9 +350,14 @@ def extension_file(ctx: Ctx, ext_id: str, path: str) -> Response:
         target = inside(info.folder, path)
     except ManifestError as exc:
         raise NotFound(str(exc)) from None
-    if not target.is_file() or target.suffix.lower() not in PANEL_TYPES:
+    suffix = target.suffix.lower()
+    if not target.is_file() or suffix not in PANEL_TYPES:
         raise NotFound(f"文件不存在：{path}")
-    mime = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+    mime = (
+        PANEL_MEDIA_TYPES.get(suffix)
+        or mimetypes.guess_type(target.name)[0]
+        or "application/octet-stream"
+    )
     # Keep panel documents opaque even when opened outside the host's sandboxed iframe.
     # Resource restrictions and the reviewed message bridge apply in either browsing context.
     csp = (

@@ -14,6 +14,7 @@ export function useCreationKits() {
   return useQuery({
     queryKey: creationKitsKey,
     queryFn: async () => data(await api.GET('/api/creation-kits')),
+    staleTime: 30_000,
   });
 }
 

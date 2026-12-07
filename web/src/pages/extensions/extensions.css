@@ -52,6 +52,23 @@
   font: inherit;
   width: 190px;
 }
+.extension-search-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex: none;
+}
+.extension-search-clear:hover {
+  background: var(--button-hover);
+  color: var(--text);
+}
 .extension-market-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));

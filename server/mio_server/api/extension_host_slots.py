@@ -27,7 +27,9 @@ def host_slots(ctx: Ctx) -> list[HostSlotEntry]:
     for ext_id, candidate in list(ctx.extensions.loaded.items()):
         try:
             # This first read only selects candidates; it cannot authorize slot metadata.
-            if not read_manifest(candidate.api.folder).contributes.host_slots:
+            if not read_manifest(
+                candidate.api.folder, _check_symlinks=False
+            ).contributes.host_slots:
                 continue
             info = ctx.extensions.reviewed_info(ext_id)
         except (OSError, ValueError):

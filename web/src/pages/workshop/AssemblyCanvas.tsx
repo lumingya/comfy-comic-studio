@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import type { Preset } from '../../api/workshop';
 import { Icon } from '../../app/icons';
+import { manualHref } from '../../components/HelpDrawer';
 
 /** One storyboard on the board: it becomes one standby task named `title`. */
 export interface StoryNode {
@@ -69,13 +70,24 @@ export function AssemblyCanvas({
   boards: readonly { id?: string; title: string; panel_count?: number }[];
   presets: readonly Preset[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const en = i18n.language === 'en';
+  const tutorialHref = manualHref(
+    en ? 'en/variables.html#canvas-wiring' : 'guide/variables.html#canvas-wiring',
+    en,
+  );
   const world = useRef<HTMLDivElement>(null);
   const [storyChoice, setStoryChoice] = useState('');
   const [presetChoice, setPresetChoice] = useState('');
   const [drag, setDrag] = useState<Drag | null>(null);
   const d = design;
-  const height = Math.max(700, Math.max(d.stories.length, d.presets.length) * 180 + 70);
+  const empty = !d.stories.length && !d.presets.length;
+  const selectedPresetId = presetChoice || presets[0]?.id || '';
+  const presetAlreadyAdded =
+    !!selectedPresetId && d.presets.some((p) => p.presetId === selectedPresetId);
+  const height = empty
+    ? 340
+    : Math.max(700, Math.max(d.stories.length, d.presets.length) * 180 + 70);
   const boardTitle = (id: string) => boards.find((b) => b.id === id)?.title ?? t('ws.canvas.story');
   const presetOf = (id: string) => presets.find((p) => p.id === id);
 
@@ -189,24 +201,47 @@ export function AssemblyCanvas({
             ))}
           </select>
         </label>
-        <button type="button" className="btn" disabled={!presets.length} onClick={addPreset}>
-          <Icon name="plus" sm />
-          {t('ws.canvas.addPreset')}
+        <button
+          type="button"
+          className="btn"
+          disabled={!presets.length || presetAlreadyAdded}
+          onClick={addPreset}
+        >
+          <Icon name={presetAlreadyAdded ? 'check' : 'plus'} sm />
+          {t(presetAlreadyAdded ? 'ws.canvas.presetAdded' : 'ws.canvas.addPreset')}
         </button>
       </div>
-      <p className="help">{t('ws.canvas.help')}</p>
+      <div className="canvas-help-row">
+        <p className="help">{t('ws.canvas.help')}</p>
+        <a
+          className="canvas-tutorial-link"
+          href={tutorialHref}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon name="help" sm />
+          <span>{t('ws.canvas.tutorial')}</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
       <div className="link-board">
         <div
-          className="link-world"
+          className={`link-world${empty ? ' is-empty' : ''}`}
           ref={world}
           style={{ height }}
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerLeave={() => drag?.kind === 'move' && setDrag(null)}
         >
+          {empty ? (
+            <div className="canvas-empty-hint">
+              <strong>{t('ws.canvas.emptyTitle')}</strong>
+              <p>{t('ws.canvas.emptyBody')}</p>
+            </div>
+          ) : null}
           <svg
             className="link-lines"
-            width={WORLD_W}
+            width={empty ? '100%' : WORLD_W}
             height={height}
             aria-label={t('ws.canvas.lines')}
           >

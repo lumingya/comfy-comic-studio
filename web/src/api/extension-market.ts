@@ -30,6 +30,7 @@ export const marketKey = ['extension-market'];
 export function useExtensionMarket() {
   return useQuery({
     queryKey: marketKey,
+    staleTime: 60_000,
     queryFn: async () => (await raw('/api/extension-market')).json() as Promise<MarketCatalog>,
     retry: false,
   });

@@ -60,6 +60,11 @@ const messages = {
   enable: ['前往扩展设置', 'Open extensions'],
   storage: ['对话保存位置', 'Conversation folder'],
   failed: ['本次对话未完成', 'The response did not complete'],
+  renderFailed: [
+    'AI 辅助页面无法显示，请重新加载。',
+    'AI assistant could not be displayed. Reload the page.',
+  ],
+  reload: ['重新加载', 'Reload page'],
   interrupted: [
     '上次请求已中断，请先确认操作结果。',
     'The previous request was interrupted. Check its result before continuing.',

@@ -181,6 +181,65 @@
   margin: 16px 0 0;
 }
 
+#modal.assembly-designer .canvas-help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 10px 0 12px;
+}
+
+#modal.assembly-designer .canvas-help-row .help {
+  margin: 0;
+}
+
+#modal.assembly-designer .canvas-tutorial-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#modal.assembly-designer .canvas-tutorial-link:hover,
+#modal.assembly-designer .canvas-tutorial-link:focus-visible {
+  text-decoration: underline;
+}
+
+#modal.assembly-designer .link-world.is-empty {
+  width: 100%;
+}
+
+#modal.assembly-designer .canvas-empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+#modal.assembly-designer .canvas-empty-hint strong {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+#modal.assembly-designer .canvas-empty-hint p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
 #modal.assembly-designer > .designer-footer {
   position: static;
   flex: none;

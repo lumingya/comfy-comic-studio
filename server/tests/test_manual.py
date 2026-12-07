@@ -103,7 +103,7 @@ class ManualTest(ApiCase):
 
         expected = {
             "guide": {
-                "variables": ("拖动排序", "变量预览", "逐幕 LoRA 覆盖"),
+                "variables": ("拖动排序", "变量预览", "逐幕 LoRA 覆盖", "canvas-wiring"),
                 "workflow": ("lora-controls", "workflow_slot_adapter", "冻结快照"),
                 "tasks": ("orchestration", "/api/v2/workshop/tasks", "deliverables/export"),
                 "read-and-share": (
@@ -119,7 +119,12 @@ class ManualTest(ApiCase):
                 "sharing": ("offline-cloud-adapter", "cloud_adapter", "extra_options"),
             },
             "en": {
-                "variables": ("Reorder scenes", "variable preview", "defaults untouched"),
+                "variables": (
+                    "Reorder scenes",
+                    "variable preview",
+                    "defaults untouched",
+                    "canvas-wiring",
+                ),
                 "workflow": ("lora-controls", "workflow_slot_adapter", "frozen task snapshot"),
                 "tasks": ("orchestration", "/api/v2/workshop/tasks", "deliverables/export"),
                 "read-and-share": (

@@ -25,6 +25,18 @@
   color-scheme: light;
 }
 [data-theme='dark'] {
+  --bg: #10131a;
+  --panel: #191e28;
+  --panel-2: #222a36;
+  --text: #edf3fb;
+  --soft: #c0cad8;
+  --muted: #9ba9bc;
+  --accent: #82b7e9;
+  --line: #303b4b;
+  --line-strong: #49586c;
+  --hover: #2b3544;
+  --on-accent: #101722;
+  --red: #e06c6c;
   color-scheme: dark;
 }
 * {

@@ -394,4 +394,27 @@ describe('assembly review and durable retry intent', () => {
     expect(sent[0].idempotency_key).not.toBe(sent[1].idempotency_key);
     expect(sent[2].idempotency_key).toBe(sent[1].idempotency_key);
   });
+
+  it('shows a built-in tutorial hyperlink in canvas wiring mode', async () => {
+    mockFetch(routes());
+    renderWithProviders(<AssembleDialog onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: /Story/ });
+    fireEvent.click(screen.getByRole('button', { name: '画布连线' }));
+    const link = screen.getByRole('link', { name: /查看画布连线教程/ });
+    expect(link).toHaveAttribute('href', '/manual/docs/guide/variables.html#canvas-wiring');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('guides empty canvas mode and disables adding a duplicate preset', async () => {
+    mockFetch(routes());
+    renderWithProviders(<AssembleDialog onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: /Story/ });
+    fireEvent.click(screen.getByRole('button', { name: '画布连线' }));
+    expect(screen.getByText('从这里开始连线')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '调入预设' }));
+    expect(screen.queryByText('从这里开始连线')).toBeNull();
+    expect(screen.getByRole('button', { name: '已在画布中' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('预设'), { target: { value: 'Beta' } });
+    expect(screen.getByRole('button', { name: '调入预设' })).toBeEnabled();
+  });
 });

@@ -25,6 +25,7 @@ from .manager import BUILTIN_ROOT, MAX_ZIP, ExtensionError
 from .manifest import MANIFEST, Manifest, read_manifest
 
 CATALOG_LIMIT = 2 * 1024 * 1024
+CATALOG_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 CACHE_SECONDS = 600
 _locks: dict[str, threading.RLock] = {}
 _locks_guard = threading.Lock()
@@ -88,10 +89,10 @@ class Catalog(BaseModel):
         return value
 
 
-def _download_to(url: str, limit: int, destination: Path) -> str:
+def _download_to(url: str, limit: int, destination: Path, *, timeout=60) -> str:
     digest = hashlib.sha256()
     size = 0
-    with httpx.Client(timeout=60, follow_redirects=True) as client:
+    with httpx.Client(timeout=timeout, follow_redirects=True) as client:
         with client.stream("GET", url) as response:
             web_url(str(response.url))
             response.raise_for_status()
@@ -112,7 +113,7 @@ def _download(url: str, limit: int) -> bytes:
     """Download small catalogs in memory; extension packages use _download_to."""
     with tempfile.TemporaryDirectory(prefix="mio-market-catalog-") as temporary:
         path = Path(temporary) / "catalog.json"
-        _download_to(url, limit, path)
+        _download_to(url, limit, path, timeout=CATALOG_TIMEOUT)
         return path.read_bytes()
 
 
@@ -168,7 +169,7 @@ class Marketplace:
                 )
             return self.catalog(refresh=True)
 
-    def _bundled(self) -> list[dict]:
+    def _bundled(self, installed: dict | None = None) -> list[dict]:
         directory = json.loads((BUILTIN_ROOT / "catalog.json").read_text(encoding="utf-8"))
         items = []
         for entry in directory["items"]:
@@ -178,7 +179,11 @@ class Marketplace:
             folder = BUILTIN_ROOT / ext_id
             if not (folder / MANIFEST).is_file():
                 continue
-            manifest = read_manifest(folder)
+            info = installed.get(ext_id) if installed else None
+            if info and info.builtin and info.manifest is not None:
+                manifest = info.manifest
+            else:
+                manifest = read_manifest(folder)
             items.append(
                 {
                     **{
@@ -207,7 +212,9 @@ class Marketplace:
                 except (httpx.HTTPError, ValueError, OSError):
                     state["error"] = "暂时无法获取扩展目录，可重试或更换目录地址"
                 self._save(state)
-            items = {item["id"]: item for item in self._bundled()}
+            with self.ctx.engine.hold_operation():
+                installed = {info.id: info for info in self.ctx.extensions.list()}
+            items = {item["id"]: item for item in self._bundled(installed)}
             if url:
                 for entry in Catalog(items=state.get("catalog", [])).items:
                     items[entry.id] = {**entry.model_dump(), "source": "remote"}
@@ -216,8 +223,6 @@ class Marketplace:
                 {"url": url, "items": entries}, ensure_ascii=False, sort_keys=True
             ).encode("utf-8")
             digest = hashlib.sha256(encoded).hexdigest()
-            with self.ctx.engine.hold_operation():
-                installed = {info.id: info for info in self.ctx.extensions.list()}
             for item in entries:
                 info = installed.get(item["id"])
                 item["installed"] = (

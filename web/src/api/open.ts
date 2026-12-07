@@ -273,6 +273,7 @@ export function useDeleteThemeWallpaper(themeId: string) {
 export function useExtensions() {
   return useQuery({
     queryKey: k.extensions,
+    staleTime: 30_000,
     queryFn: () =>
       json<{ items: ExtensionInfo[]; hooks: { name: string; kind: string }[]; safe_mode: boolean }>(
         '/api/extensions',

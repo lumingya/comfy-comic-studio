@@ -55,6 +55,35 @@ afterEach(() => {
 });
 
 describe('AI assistant conversations', () => {
+  it('creates and sends a conversation when browser storage is blocked', async () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const)
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('Storage is blocked', 'SecurityError');
+      });
+    let current = makeChat({ messages: [] });
+    const calls = mockFetch({
+      ...baseRoutes(current),
+      'POST /api/ext/ai-assist/conversations': current,
+      'GET /api/ext/ai-assist/conversations/chat_1': () => current,
+      'POST /api/ext/ai-assist/conversations/chat_1/messages': () => {
+        current = makeChat();
+        return current;
+      },
+    });
+    renderWithProviders(<AssistChat />);
+    await screen.findByRole('option', { name: '我的渠道 · text-model' });
+    fireEvent.change(compose(), { target: { value: '一本雨后的画册' } });
+    fireEvent.keyDown(compose(), { key: 'Enter' });
+    await waitFor(() => expect(compose()).toHaveValue(''));
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
+      '/api/ext/ai-assist/conversations',
+      '/api/ext/ai-assist/conversations/chat_1/messages',
+    ]);
+    expect(await screen.findByText('我们从雨后的书店开始。')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '新对话' }));
+    expect(compose()).toHaveValue('');
+  });
+
   it('restores the selected conversation and loads persistent history', async () => {
     localStorage.setItem('mio.assist.conversation', 'chat_1');
     const calls = mockFetch(baseRoutes());

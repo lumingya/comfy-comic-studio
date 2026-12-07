@@ -224,10 +224,11 @@ class ExtensionManager:
         if not (folder / MANIFEST).is_file():
             raise ExtensionError(f"扩展不存在：{ext_id}")
         try:
-            manifest = read_manifest(folder)
+            manifest = read_manifest(folder, _check_symlinks=False)
             if manifest.id != ext_id:
                 raise ManifestError(f"清单 id（{manifest.id}）与目录名（{ext_id}）不一致")
-        except ManifestError as exc:
+            current = digest(folder)
+        except (ManifestError, OSError) as exc:
             return Info(
                 ext_id,
                 folder,
@@ -241,7 +242,6 @@ class ExtensionManager:
                     for path in PrivateStore(self.ctx.data_dir, "extension", ext_id).sources()
                 ),
             )
-        current = digest(folder)
         state = self._state(ext_id)
         loaded = self.loaded.get(ext_id)
         if loaded is not None:

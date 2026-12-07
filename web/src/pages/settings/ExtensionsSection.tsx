@@ -1,11 +1,21 @@
 import { QueryError } from '../../app/errors';
 import { ConceptHint } from '../../components/ConceptHint';
-import { FolderOpen, Package, Power, PowerOff, ShieldAlert, Trash2, Upload } from 'lucide-react';
+import {
+  ArrowUpRight,
+  FolderOpen,
+  Package,
+  Power,
+  PowerOff,
+  ShieldAlert,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useWorkspaceSurfaces } from '../../extensions/host';
 import { extensionFiles, extensionFolderError } from '../../extensions/packageFiles';
+import { useMarketText } from '../extensions/strings';
 import {
   useExtensionAction,
   useExtensions,
@@ -158,8 +168,9 @@ function ExtensionCard({
         ) : null}
         <span className="grow" />
         {surface && ext.status === 'active' ? (
-          <Link className="btn sm" to={`/extensions/${ext.id}`}>
+          <Link className="btn sm" to={`/extensions/${ext.id}/${surface.id}`}>
             {surface.title}
+            <ArrowUpRight size={13} />
           </Link>
         ) : null}
         {!ext.builtin ? (
@@ -219,8 +230,15 @@ function ExtensionCard({
   );
 }
 
-export function ExtensionsSection({ query = '' }: { query?: string }) {
+export function ExtensionsSection({
+  query = '',
+  onClearQuery,
+}: {
+  query?: string;
+  onClearQuery?: () => void;
+}) {
   const { t } = useTranslation();
+  const marketText = useMarketText();
   const list = useExtensions();
   const install = useInstallExtension();
   const [replace, setReplace] = useState(false);
@@ -230,11 +248,11 @@ export function ExtensionsSection({ query = '' }: { query?: string }) {
 
   if (list.isError) return <QueryError error={list.error} onRetry={list.refetch} />;
   if (list.isLoading) return <Loading />;
+  const term = query.trim().toLocaleLowerCase();
   const items = (list.data?.items ?? []).filter((item) =>
-    `${item.id} ${item.name} ${item.description ?? ''}`
-      .toLocaleLowerCase()
-      .includes(query.toLocaleLowerCase()),
+    `${item.id} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase().includes(term),
   );
+  const searching = !!term;
   return (
     <section className="col" style={{ gap: 14 }}>
       {list.data?.safe_mode ? (
@@ -244,7 +262,6 @@ export function ExtensionsSection({ query = '' }: { query?: string }) {
         </div>
       ) : null}
       <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
-        {list.data?.safe_mode === false ? <ConceptHint concept="safeMode" /> : null}
         <Switch checked={replace} onChange={setReplace} label={t('settings.ext.replace')} />
         <input
           ref={(element) => {
@@ -298,7 +315,19 @@ export function ExtensionsSection({ query = '' }: { query?: string }) {
           <Upload size={15} /> {t('settings.ext.install')}
         </FilePick>
       </div>
-      {!items.length ? <Empty>{t('settings.ext.none')}</Empty> : null}
+      {!items.length ? (
+        <Empty
+          action={
+            searching && onClearQuery ? (
+              <button type="button" className="btn" onClick={onClearQuery}>
+                {marketText.clearSearch}
+              </button>
+            ) : undefined
+          }
+        >
+          {searching ? marketText.noMatches : t('settings.ext.none')}
+        </Empty>
+      ) : null}
       <div className="grid-2">
         {items.map((ext) => (
           <ExtensionCard
