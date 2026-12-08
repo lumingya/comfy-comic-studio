@@ -24,9 +24,23 @@ class FakeProxy(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_truncated(self, payload: bytes, sent_bytes: int):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload[:sent_bytes])
+        self.wfile.flush()
+
     def do_GET(self):
         if self.path == "/img.png":
             return self._send(200, PNG, raw=True)
+        if self.path == "/truncated-then-ok.png":
+            self.server.download_attempts = getattr(self.server, "download_attempts", 0) + 1
+            if self.server.download_attempts <= 2:
+                return self._send_truncated(PNG, 10)
+            return self._send(200, PNG, raw=True)
+        if self.path == "/always-truncated.png":
+            return self._send_truncated(PNG, 10)
         self._send(404, {})
 
     def do_POST(self):
@@ -34,6 +48,8 @@ class FakeProxy(BaseHTTPRequestHandler):
         server = self.server
         server.requests.append(payload)
         model = payload["model"]
+        if model == "truncated":
+            return self._send_truncated(b'{"choices": [{"message": {"content": "hello"}}]}', 12)
         if model in ("bad", "max-broken"):
             return self._send(500, {"error": "boom"})
         if model == "flaky":
@@ -211,6 +227,43 @@ class ClientTests(unittest.TestCase):
     def test_no_image_is_an_error(self):
         with self.assertRaises(L.LLMError):
             self.client.generate_image("apple", models=("plain",), retries=0)
+
+    def test_download_retries_on_incomplete_read_and_succeeds(self):
+        url = f"http://127.0.0.1:{self.server.server_address[1]}/truncated-then-ok.png"
+        with patch.object(L.time, "sleep") as sleep:
+            data = self.client.download(url)
+        self.assertEqual(data, PNG)
+        self.assertEqual(self.server.download_attempts, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_download_exhausted_incomplete_read_raises_sent_llm_error(self):
+        url = f"http://127.0.0.1:{self.server.server_address[1]}/always-truncated.png"
+        with patch.object(L.time, "sleep"):
+            with self.assertRaises(L.LLMError) as ctx:
+                self.client.download(url)
+        self.assertTrue(ctx.exception.sent)
+        self.assertIn("下载图片失败", str(ctx.exception))
+
+    def test_post_incomplete_read_raises_retryable_sent_llm_error(self):
+        with self.assertRaises(L.LLMError) as ctx:
+            self.client.chat(
+                [{"role": "user", "content": "hi"}],
+                models=("truncated",),
+                need_image=True,
+                retries=0,
+            )
+        self.assertTrue(ctx.exception.retryable)
+        self.assertTrue(ctx.exception.sent)
+        self.assertIn("连接失败", str(ctx.exception))
+
+        with patch.object(L.time, "sleep"):
+            with self.assertRaises(L.LLMError):
+                self.client.chat(
+                    [{"role": "user", "content": "hi"}],
+                    models=("truncated",),
+                    retries=1,
+                )
+        self.assertEqual(sum(1 for r in self.server.requests if r["model"] == "truncated"), 3)
 
 
 class PaceTests(unittest.TestCase):

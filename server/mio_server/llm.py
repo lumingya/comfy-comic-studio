@@ -8,6 +8,7 @@ bytes are downloaded immediately. Every call tries its model list in order (fall
 from __future__ import annotations
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -229,7 +230,7 @@ class Client:
                 exc.code in RETRYABLE_STATUS,
                 reference_unsupported=reference_rejection(body),
             ) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
             raise LLMError(
                 f"连接失败：{reason}",
@@ -414,11 +415,16 @@ class Client:
             return base64.b64decode(url.split(",", 1)[1])
         req = urllib.request.Request(url, headers={"User-Agent": "mio-next"})
         last = None
-        for _ in range(3):
+        attempts = 4
+        for attempt in range(attempts):
             try:
                 with urllib.request.urlopen(req, timeout=120) as resp:
-                    return resp.read()
-            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    data = resp.read()
+                if data:
+                    return data
+                last = OSError("空图片响应")
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
                 last = exc
+            if attempt < attempts - 1:
                 time.sleep(2)
-        raise LLMError(f"下载图片失败：{last}")
+        raise LLMError(f"下载图片失败：{last}", sent=True)
