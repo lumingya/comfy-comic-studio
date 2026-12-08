@@ -63,8 +63,7 @@
             <h1>分享与可编辑作品包</h1>
             <p>
               给读者用 HTML、图片 ZIP 或 PDF；给另一个 Mio 工作区继续编辑，用
-              <code>.mio.zip</code> 作品包。两种 ZIP
-              不是同一种格式，不要把图片包当成项目导入。
+              <code>.mio.zip</code> 作品包。它们用途不同：图片 ZIP 适合阅读和打印，继续编辑请用 <code>.mio.zip</code>。
             </p>
             <p>
               导出作品包：画册的「⋯」菜单
@@ -78,6 +77,68 @@
               作品包主要搬运作品内容和相关资产，并非完整服务器备份；实例连接、API
               密钥、出图配置和扩展仍应单独核对。分享前检查角色参考图、提示词和图像元数据。
             </p>
+            <h2 id="format-boundaries">先分清要分享的文件</h2>
+            <p>
+              不同文件解决的是不同问题。给读者阅读，优先选择单文件 HTML；给排版或打印流程，选择 PDF 或图片 ZIP；要让另一台 Mio
+              继续修改同一部作品，选择 <code>.mio.zip</code>；要把角色、分镜和预设交给别人创作新故事，选择创作套装。工作区备份包含数据库、素材和设置，留作整机恢复。
+            </p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>文件</th><th>适合谁</th><th>导入后能保留什么</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>HTML 画册</td>
+                    <td>读者、审稿人、需要离线打开的人</td>
+                    <td>导出时的阅读页面和图片；可选附带完整台词与展开后的正向提示词。</td>
+                  </tr>
+                  <tr>
+                    <td>PDF / 图片 ZIP</td>
+                    <td>打印、排版软件或平台上传流程</td>
+                    <td>用于阅读和排版，不包含候选历史、工作流或画布图层。</td>
+                  </tr>
+                  <tr>
+                    <td><code>.mio.zip</code></td>
+                    <td>另一台 Mio 或同伴继续编辑</td>
+                    <td>作品、分话、候选、采用状态、排版和引用素材；本机密钥与服务连接需在目标工作区重新配置。</td>
+                  </tr>
+                  <tr>
+                    <td><code>.mio-workspace.zip</code></td>
+                    <td>自己恢复整套工作区</td>
+                    <td>数据库、已登记素材和设置，默认移除凭据；只应保存在受控位置。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="notice warn">
+              HTML 回导恢复的是导出时的阅读投影；作品包用于继续编辑，工作区备份用于恢复整个工作区。分享时优先 HTML 或作品包，工作区备份留作自己恢复。
+            </p>
+            <h2 id="bundle-roundtrip">可编辑源文件的往返流程</h2>
+            <ol class="steps">
+              <li>
+                导出前先保存当前分话和画布，等待生成、导出与待核对任务结束。作品包会保留提交时的作品快照；之后修改标题或排版时，重新导出即可得到新版 ZIP。
+              </li>
+              <li>
+                在画册菜单选择「导出 → 可编辑源文件」，大作品可等待后台任务完成后再下载。源文件会逐个复制关联素材，并校验文件大小与 SHA-256；素材缺失或在导出过程中改变时，任务会提示失败，不会留下可误用的半包。
+              </li>
+              <li>
+                在目标工作区选择「设置 → 数据与备份 → 导入 .mio.zip」，先查看作品、分话、工作流和素材数量。导入会建立新的作品；确认标题和内容后再开始编辑。
+              </li>
+              <li>
+                导入后重新检查本机服务、模型文件、LoRA、参考图和云端渠道。作品里的任务快照可以继续阅读，但新生成需要目标工作区重新绑定可用配置。
+              </li>
+            </ol>
+            <p>
+              源文件适合交换内容；它不包含全局令牌、Webhook、扩展程序包或 ComfyUI 外部模型。需要在另一台电脑复原完整环境时，请另外保留受控的工作区备份和环境配置说明。
+            </p>
+            <h2 id="share-checklist">发送前的最小检查</h2>
+            <ul>
+              <li>用目标设备打开一次 HTML、PDF 或图片 ZIP，确认文件没有依赖本机路径和正在运行的服务。</li>
+              <li>检查封面、角色参考图、文件名、隐藏台词、提示词和图片元数据，只勾选准备分享的内容。</li>
+              <li>把可编辑源文件和工作区备份放在不同目录，并给备份设置访问限制；令牌请留在设置或凭据管理器中。</li>
+              <li>收件人只需阅读时，发送 HTML；需要继续创作时再发送 <code>.mio.zip</code>，并说明导入后仍需绑定本机服务。</li>
+            </ul>
             <h2 id="automation">外部程序与可选扩展</h2>
             <p>
               自动化使用带令牌的 <code>/api/v2</code>，接口清单见
@@ -94,6 +155,19 @@
               首个令牌在本机创建，后续令牌与扩展管理可通过带 admin 权限的开放
               API 完成。 扩展自定义路由也有 v2
               版本，权限由扩展明确声明；核心操作可由已启用扩展包装或替换。
+            </p>
+            <h3 id="api-export">用后台任务导出大作品</h3>
+            <p>
+              自动化程序导出完整可编辑源文件时，可提交
+              <code>POST /api/v2/export/jobs/source</code>，请求体包含
+              <code>series_id</code> 和唯一的
+              <code>idempotency_key</code>。提交需要 <code>write</code>；用
+              <code>GET /api/v2/jobs/{id}</code> 查询进度，再从
+              <code>GET /api/v2/export/jobs/{id}/file</code> 下载文件需要
+              <code>read</code>。权限彼此独立，令牌要同时拥有这两项。
+            </p>
+            <p>
+              如果提交后网络断开，使用相同的幂等键重试，可以找回同一任务，避免重复冻结另一份内容。任务冻结提交时的作品和素材；想导出后续修改，需要生成新的幂等键。后台任务会在服务重启后保留，失败可从任务页或 API 明确重试。完整请求字段请参阅项目中的「导出任务」说明；日常使用只需记住幂等键、状态查询和文件下载这三个步骤。
             </p>
             <h3 id="token-scopes">给令牌选择最少够用的权限</h3>
             <p>
@@ -219,7 +293,11 @@
       <aside class="toc" aria-label="教程目录">
         <div class="toc-label">本页内容</div>
         <nav>
+          <a class="sub" href="#format-boundaries">按用途选文件</a>
+          <a class="sub" href="#bundle-roundtrip">源文件往返流程</a>
+          <a class="sub" href="#share-checklist">发送前检查</a>
           <a class="sub" href="#automation">外部程序与可选扩展</a
+          ><a class="sub" href="#api-export">后台导出任务</a
           ><a class="sub" href="#professional-tools">六个专业工具</a
           ><a class="sub" href="#adapters-and-cli">适配器与脚本</a>
         </nav>
