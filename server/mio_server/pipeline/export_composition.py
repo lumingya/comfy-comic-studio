@@ -35,7 +35,8 @@ def band_regions(snapshot, limit=BAND_HEIGHT):
             merged[-1] = (merged[-1][0], max(merged[-1][1], b))
         else:
             merged.append((a, b))
-    gutters = sorted({round(b[y]) for b in strip.panel_boxes.values() for y in (1, 3)})
+    panel_boxes = list(strip.panel_boxes.values())
+    gutters = sorted({round(b[y]) for b in panel_boxes for y in (1, 3)})
     top = 0
     while top < strip.height:
         bottom = min(strip.height, top + limit)
@@ -49,8 +50,15 @@ def band_regions(snapshot, limit=BAND_HEIGHT):
             candidates = [
                 y for y in gutters if lower <= y <= bottom and not any(a < y < b for a, b in merged)
             ]
+            if not candidates and any(pb[1] < bottom < pb[3] for pb in panel_boxes):
+                candidates = [
+                    y
+                    for y in gutters
+                    if top < y <= bottom and not any(a < y < b for a, b in merged)
+                ]
             if candidates:
-                bottom = max(candidates)
+                clean = [y for y in candidates if not any(pb[1] < y < pb[3] for pb in panel_boxes)]
+                bottom = max(clean or candidates)
         yield (0, top, strip.width, bottom)
         top = bottom
 

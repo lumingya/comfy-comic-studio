@@ -176,11 +176,37 @@ def _rating(value):
     return value if type(value) is int and 1 <= value <= 5 else None
 
 
-def faces_prompt(story: dict, panel: dict) -> str:
+def _face_cast(story: dict, panel: dict) -> list[dict]:
+    """Candidate characters for face localization, even when ``panel['characters']`` is empty."""
     chars, _ = P.index(story)
-    cast = [chars[c["id"]] for c in panel.get("characters") or [] if c.get("id") in chars]
+    seen: list[str] = []
+    for key in ("expected_characters", "characters"):
+        for c in panel.get(key) or []:
+            cid = c.get("id") if isinstance(c, dict) else None
+            if cid and cid in chars and cid not in seen:
+                seen.append(cid)
+    for line in panel.get("dialogue") or []:
+        speaker = line.get("speaker") if isinstance(line, dict) else None
+        if speaker and speaker in chars and speaker not in seen:
+            seen.append(speaker)
+    if not seen:
+        for ch in story.get("characters") or []:
+            cid = ch.get("id") if isinstance(ch, dict) else None
+            if cid and cid in chars and cid not in seen:
+                seen.append(cid)
+    return [chars[cid] for cid in seen]
+
+
+def faces_prompt(story: dict, panel: dict) -> str:
+    cast = _face_cast(story, panel)
     known = (
-        "; ".join(f"{P.display_name(ch)} ({ch['description']})" for ch in cast) or "none expected"
+        "; ".join(
+            f"{P.display_name(ch)} ({ch['description']})"
+            if ch.get("description")
+            else P.display_name(ch)
+            for ch in cast
+        )
+        or "none expected"
     )
     return (
         f"Locate the face of every person in this image. Known characters: {known}.\n"
@@ -222,14 +248,13 @@ def normalize_faces(result, size: tuple[int, int]) -> list[dict]:
 def locate_faces(llm, story: dict, panel: dict, image: bytes, size: tuple[int, int]) -> list[dict]:
     data, _ = llm.vision_json(faces_prompt(story, panel), [image])
     faces = normalize_faces(data, size)
-    chars, _ = P.index(story)
-    names = {
-        P.display_name(chars[c["id"]]).lower(): c["id"]
-        for c in panel.get("characters") or []
-        if c.get("id") in chars
-    }
+    names: dict[str, str] = {}
+    for ch in _face_cast(story, panel):
+        for candidate in (P.display_name(ch), ch.get("name")):
+            if isinstance(candidate, str) and candidate.strip():
+                names.setdefault(candidate.strip().lower(), ch["id"])
     for face in faces:
-        face["character"] = names.get(face["name"].lower())
+        face["character"] = names.get(face["name"].strip().lower())
     return faces
 
 

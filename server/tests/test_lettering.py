@@ -199,6 +199,23 @@ class PlacementTests(unittest.TestCase):
         self.assertGreater(box[3] - box[1], box[2] - box[0])  # taller than wide
         SP.render(series, episode, strip, scaled)
 
+    def test_speech_and_thought_bubbles_render_antialiased_edges(self):
+        fonts = {
+            "text": LY.load_font(LY.Style().font_path, 24),
+            "caption": LY.load_font(LY.Style().bold_path, 20),
+            "sfx": LY.load_font(LY.Style().bold_path, 40),
+        }
+        for kind in ("speech", "thought"):
+            with self.subTest(kind=kind):
+                im = Image.new("RGB", (320, 220), (120, 140, 180))
+                p = LY.Placement("p", kind, "测试", ["测试"], (40, 30, 220, 120), (160, 175))
+                LY.draw_bubble(ImageDraw.Draw(im), p, fonts, LY.Style(), text=False)
+                border = [im.getpixel((130, y)) for y in range(25, 36)]
+                intermediate = [
+                    px for px in border if px not in ((120, 140, 180), (0, 0, 0), (255, 255, 255))
+                ]
+                self.assertTrue(intermediate, border)
+
 
 if __name__ == "__main__":
     unittest.main()

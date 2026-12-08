@@ -247,6 +247,72 @@ def sfx_box(text: str, font_path, size: int, style: LetterStyle, center, vertica
 
 
 # ----------------------------------------------------------------------------- drawing
+def layer_font(layer: LetteringLayer, fonts: dict, style):
+    """Resolve the effective font for ``layer``, respecting custom ``font_size`` overrides."""
+    font = LY.font_for(layer.kind.value, fonts)
+    if layer.font_size and layer.font_size != font.size:
+        if hasattr(font, "font_variant"):
+            # Pillow's default FreeType font has an exhausted BytesIO path; font_variant
+            # rebuilds it from cached font_bytes while preserving the selected font face.
+            return font.font_variant(size=layer.font_size)
+        path = (
+            style.bold_path or style.font_path
+            if layer.kind == DialogueKind.caption
+            else style.font_path
+        )
+        return LY.load_font(path, layer.font_size)
+    return font
+
+
+def layer_lines(layer: LetteringLayer, font, style) -> tuple[list[str], bool]:
+    """Wrap or columnize ``layer.text`` identically to the canvas renderer."""
+    x0, y0, x1, y1 = layer.box
+    vertical = layer.vertical and layer.kind != DialogueKind.caption
+    if vertical:
+        max_chars = max(2, int((y1 - y0 - 40) / (font.size * 1.05)))
+        return VT.columns(layer.text, max_chars), True
+    pad = 44 if layer.kind in (DialogueKind.speech, DialogueKind.thought) else 24
+    return LY.wrap(layer.text, font, max(40, x1 - x0 - pad)), False
+
+
+def layer_bounds(
+    layer: LetteringLayer, fonts: dict, style, *, pad: float = 4.0
+) -> tuple[tuple[float, float, float, float], tuple[int, int, float, float] | None]:
+    """Tight rendered pixel bounds ``(x0, y0, x1, y1)`` and optional SFX sprite tuple."""
+    x0, y0, x1, y1 = layer.box
+    if layer.kind == DialogueKind.sfx:
+        x0, y0, x1, y1 = sfx_box(
+            layer.text,
+            style.bold_path or style.font_path,
+            layer.font_size or style.font_size + 16,
+            layer.style or preset_style(),
+            ((x0 + x1) / 2, (y0 + y1) / 2),
+            layer.vertical,
+        )
+        sprite = (round(x0), round(y0), x1 - x0, y1 - y0)
+        return (x0 - 8, y0 - 8, x1 + 8, y1 + 8), sprite
+
+    font = layer_font(layer, fonts, style)
+    lines, vertical = layer_lines(layer, font, style)
+    bx0, by0, bx1, by1 = LY.bubble_extent(layer.box, layer.kind.value, layer.tail_to, style.outline)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    if vertical:
+        tw, th = VT.block_size(lines, font.size, style.line_gap)
+        tx0, ty0, tx1, ty1 = cx - tw / 2 - 4, cy - th / 2 - 4, cx + tw / 2 + 4, cy + th / 2 + 4
+    else:
+        tw, th, _ = LY.text_block(lines, font, style.line_gap)
+        tx0 = cx - tw / 2 - 4
+        tx1 = cx + tw / 2 + 4
+        ty0 = cy - th / 2 - font.size * 0.2 - 4
+        ty1 = cy + th / 2 + 6
+    return (
+        min(bx0, tx0) - pad,
+        min(by0, ty0) - pad,
+        max(bx1, tx1) + pad,
+        max(by1, ty1) + pad,
+    ), None
+
+
 def draw_layer(
     canvas: Image.Image,
     draw: ImageDraw.ImageDraw,
@@ -269,27 +335,10 @@ def draw_layer(
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         canvas.paste(im, (round(cx - im.width / 2), round(cy - im.height / 2)), im)
         return
-    font = LY.font_for(layer.kind.value, fonts)
-    if layer.font_size and layer.font_size != font.size:
-        if hasattr(font, "font_variant"):
-            # Pillow's default FreeType font has an exhausted BytesIO path; font_variant
-            # rebuilds it from cached font_bytes while preserving the selected font face.
-            font = font.font_variant(size=layer.font_size)
-        else:
-            path = (
-                style.bold_path or style.font_path
-                if layer.kind == DialogueKind.caption
-                else style.font_path
-            )
-            font = LY.load_font(path, layer.font_size)
+    font = layer_font(layer, fonts, style)
+    if font is not LY.font_for(layer.kind.value, fonts):
         fonts = {**fonts, {"caption": "caption"}.get(layer.kind.value, "text"): font}
-    vertical = layer.vertical and layer.kind != DialogueKind.caption
-    if vertical:
-        max_chars = max(2, int((y1 - y0 - 40) / (font.size * 1.05)))
-        lines = VT.columns(layer.text, max_chars)
-    else:
-        pad = 44 if layer.kind in (DialogueKind.speech, DialogueKind.thought) else 24
-        lines = LY.wrap(layer.text, font, max(40, x1 - x0 - pad))
+    lines, vertical = layer_lines(layer, font, style)
     q = LY.Placement(
         layer.panel_id or "",
         layer.kind.value,

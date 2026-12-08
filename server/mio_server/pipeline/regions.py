@@ -167,28 +167,8 @@ class RenderSnapshot:
         self.layer_bounds = []
         self.layer_sprites = []
         for layer in strip.lettering:
-            sprite = None
-            x0, y0, x1, y1 = layer.box
-            if layer.kind == "sfx":
-                x0, y0, x1, y1 = LT.sfx_box(
-                    layer.text,
-                    self.style.bold_path or self.style.font_path,
-                    layer.font_size or self.style.font_size + 16,
-                    layer.style or LT.preset_style(),
-                    ((x0 + x1) / 2, (y0 + y1) / 2),
-                    layer.vertical,
-                )
-                sprite = (round(x0), round(y0), x1 - x0, y1 - y0)
-            else:
-                # Hand-sized bubbles can overflow. A conservative glyph bound also covers
-                # vertical columns, thought tails and font bearings beyond the saved box.
-                font_size = layer.font_size or max(self.style.font_size, self.style.caption_size)
-                overflow = (len(layer.text) + 2) * (font_size + self.style.line_gap)
-                x0, y0, x1, y1 = x0 - overflow, y0 - overflow, x1 + overflow, y1 + overflow
-            if layer.tail_to:
-                tx, ty = layer.tail_to
-                x0, y0, x1, y1 = min(x0, tx), min(y0, ty), max(x1, tx), max(y1, ty)
-            self.layer_bounds.append((x0 - 8, y0 - 8, x1 + 8, y1 + 8))
+            bounds, sprite = LT.layer_bounds(layer, self.fonts, self.style)
+            self.layer_bounds.append(bounds)
             self.layer_sprites.append(sprite)
 
     def close(self):

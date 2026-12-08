@@ -567,3 +567,75 @@ class ExportIntegrityTests(ApiCase):
                         )
                     ).content
                     self.assert_joined(self.pdf_images(pdf), expected)
+
+    def test_multi_panel_chinese_dialogues_split_at_gutters_without_bisecting_bubbles(self):
+        with Image.new("RGB", (800, 1200), "#e6edf5") as panel_im:
+            buf = io.BytesIO()
+            panel_im.save(buf, "PNG")
+        asset = self.ctx.assets.put(buf.getvalue(), source="test:tall-panel")
+
+        def edit(ep):
+            ep.panels = [Panel(id=f"p{i}", order=i) for i in range(3)]
+            ep.takes = [
+                Take(panel_id=f"p{i}", asset_id=asset.id, status="adopted") for i in range(3)
+            ]
+            ep.strip = Strip(
+                width=800,
+                height=4086,
+                manual=True,
+                panel_boxes={
+                    "p0": (0, 170, 800, 1370),
+                    "p1": (0, 1418, 800, 2618),
+                    "p2": (0, 2666, 800, 3866),
+                },
+                lettering=[
+                    LetteringLayer(
+                        panel_id="p0",
+                        kind="narration",
+                        text="午后的客厅桌面上，突然出现了一盒散发焦糖香气的礼盒。",
+                        box=(14, 209, 405, 300),
+                    ),
+                    LetteringLayer(
+                        panel_id="p1",
+                        kind="speech",
+                        text="嗅嗅……是焦糖布丁和小鱼干的味道喵……",
+                        box=(98, 1539, 382, 1684),
+                        tail_to=(274, 1718),
+                    ),
+                    LetteringLayer(
+                        panel_id="p2",
+                        kind="thought",
+                        text="字迹看着有点眼熟……难道是哪位坏家伙留下的喵？",
+                        box=(269, 2632, 659, 2777),
+                        tail_to=(511, 2811),
+                    ),
+                ],
+            )
+
+        self.ctx.store.update_episode(self.ep.id, edit)
+        ep = self.ctx.store.get_episode(self.ep.id)
+        with prepare_snapshot(self.ctx, self.series, ep) as snapshot:
+            regions = list(band_regions(snapshot))
+            self.assertEqual(
+                regions, [(0, 0, 800, 1418), (0, 1418, 800, 2618), (0, 2618, 800, 4086)]
+            )
+            for region in regions:
+                for pb in ep.strip.panel_boxes.values():
+                    self.assertFalse(pb[1] < region[3] < pb[3])
+                for layer in ep.strip.lettering:
+                    self.assertFalse(layer.box[1] < region[3] < layer.box[3])
+        _, _, pages = episode_pages(self.ctx, self.ep.id, profile="clean")
+        with self.expected() as expected:
+            self.assert_joined((Image.open(io.BytesIO(p.data)) for p in pages), expected)
+
+    def test_short_panel_followed_by_tall_panel_steps_back_to_gutter(self):
+        def edit(ep):
+            ep.strip.height = 2400
+            ep.strip.panel_boxes = {"a": (0, 100, 400, 700), "b": (0, 748, 400, 1948)}
+            ep.strip.lettering = []
+
+        self.ctx.store.update_episode(self.ep.id, edit)
+        ep = self.ctx.store.get_episode(self.ep.id)
+        with prepare_snapshot(self.ctx, self.series, ep) as snapshot:
+            regions = list(band_regions(snapshot))
+        self.assertEqual(regions, [(0, 0, 400, 748), (0, 748, 400, 1948), (0, 1948, 400, 2400)])

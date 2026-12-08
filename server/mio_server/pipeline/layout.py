@@ -354,14 +354,14 @@ def place_bubbles(
                 s = face_hit + busy * inside_frac * 2.5 + (cy - py0) / ph * 0.6
                 if speaker_face:
                     fx, fy = (speaker_face[0] + speaker_face[2]) / 2, speaker_face[1]
-                    s += math.hypot(cx - fx, cy - fy) / pw * 1.2 + (0.8 if cy > fy else 0)
+                    s += math.hypot(cx - fx, cy - fy) / pw * 3.0 + (1.0 if cy > fy else 0)
                 if placed:
                     prev = placed[-1].box
                     pcx, pcy = (prev[0] + prev[2]) / 2, (prev[1] + prev[3]) / 2
                     if cy < pcy - (prev[3] - prev[1]) * 0.25:
                         s += 3
                     elif abs(cy - pcy) < bh * 0.6 and (cx > pcx if rtl else cx < pcx):
-                        s += 2
+                        s += 1.0 if speaker_face else 2.0
                 if s < best_score:
                     best, best_score = box, s
         if best is None:  # no free spot: stack under the last bubble inside the panel
@@ -403,6 +403,94 @@ def place_bubbles(
 
 
 # ----------------------------------------------------------------------------- drawing
+def _bubble_geometry(
+    box: tuple[float, float, float, float],
+    kind: str,
+    tail: tuple[float, float] | None,
+    outline: int,
+) -> tuple[list | None, list | None, list[tuple[float, float, float]]]:
+    """Compute tail polygon, seam cover polygon, and thought dots for speech/thought bubbles."""
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    a, b = (x1 - x0) / 2, (y1 - y0) / 2
+    base, inner, dots = None, None, []
+    if tail and kind == "speech":
+        ang = math.atan2(tail[1] - cy, tail[0] - cx)
+        bx, by = cx + a * 0.8 * math.cos(ang), cy + b * 0.8 * math.sin(ang)
+        nx, ny = -math.sin(ang), math.cos(ang)
+        base = [(bx + nx * 14, by + ny * 14), tail, (bx - nx * 14, by - ny * 14)]
+        inner = [
+            (bx + nx * (14 - outline), by + ny * (14 - outline)),
+            (bx + (tail[0] - bx) * 0.3, by + (tail[1] - by) * 0.3),
+            (bx - nx * (14 - outline), by - ny * (14 - outline)),
+        ]
+    elif tail and kind == "thought":
+        ang = math.atan2(tail[1] - cy, tail[0] - cx)
+        ex, ey = cx + a * math.cos(ang), cy + b * math.sin(ang)
+        for t, r in ((0.35, 9), (0.75, 5)):
+            dots.append((ex + (tail[0] - ex) * t, ey + (tail[1] - ey) * t, float(r)))
+    return base, inner, dots
+
+
+def bubble_extent(
+    box: tuple[float, float, float, float],
+    kind: str,
+    tail: tuple[float, float] | None,
+    outline: int,
+) -> tuple[float, float, float, float]:
+    """Tight outer pixel bounds for one speech/thought/narration/caption bubble and its tail."""
+    x0, y0, x1, y1 = box
+    pad = max(3, outline + 2)
+    xs, ys = [x0 - pad, x1 + pad], [y0 - pad, y1 + pad]
+    if kind in ("speech", "thought") and tail:
+        base, _, dots = _bubble_geometry(box, kind, tail, outline)
+        if base:
+            xs.extend(pt[0] + dx for pt in base for dx in (-pad, pad))
+            ys.extend(pt[1] + dy for pt in base for dy in (-pad, pad))
+        for px_, py_, r in dots:
+            margin = r + pad
+            xs.extend((px_ - margin, px_ + margin))
+            ys.extend((py_ - margin, py_ + margin))
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 4) -> None:
+    """Render an antialiased speech/thought bubble shape via supersampled RGBA stamp."""
+    ex0, ey0, ex1, ey1 = bubble_extent(p.box, p.kind, p.tail, ow)
+    sx0, sy0 = math.floor(ex0), math.floor(ey0)
+    sx1, sy1 = math.ceil(ex1), math.ceil(ey1)
+    sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
+    if sx1 <= 0 or sy1 <= 0 or sx0 >= canvas.width or sy0 >= canvas.height:
+        return
+    base, inner, dots = _bubble_geometry(p.box, p.kind, p.tail, ow)
+    stamp = Image.new("RGBA", (sw * scale, sh * scale), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(stamp)
+
+    def sc(pt):
+        return (pt[0] - sx0) * scale, (pt[1] - sy0) * scale
+
+    white, black = (255, 255, 255, 255), (0, 0, 0, 255)
+    if base:
+        sd.polygon([sc(pt) for pt in base], fill=white, outline=black, width=ow * scale)
+    bx0, by0 = sc(p.box[:2])
+    bx1, by1 = sc(p.box[2:])
+    sd.ellipse((bx0, by0, bx1, by1), fill=white, outline=black, width=ow * scale)
+    if inner:
+        sd.polygon([sc(pt) for pt in inner], fill=white)
+    for px_, py_, r in dots:
+        cx_, cy_ = sc((px_, py_))
+        sr = r * scale
+        sd.ellipse(
+            (cx_ - sr, cy_ - sr, cx_ + sr, cy_ + sr), fill=white, outline=black, width=2 * scale
+        )
+    down = stamp.resize((sw, sh), Image.Resampling.LANCZOS)
+    cx0, cy0 = max(0, sx0), max(0, sy0)
+    cx1, cy1 = min(canvas.width, sx1), min(canvas.height, sy1)
+    if cx1 > cx0 and cy1 > cy0:
+        cropped = down.crop((cx0 - sx0, cy0 - sy0, cx1 - sx0, cy1 - sy0))
+        canvas.paste(cropped.convert("RGB"), (cx0, cy0), cropped)
+
+
 def draw_bubble(
     draw: ImageDraw.ImageDraw, p: Placement, fonts: dict, style: Style, text: bool = True
 ) -> None:
@@ -410,27 +498,17 @@ def draw_bubble(
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     ow = style.outline
     if p.kind in ("speech", "thought"):
-        a, b = (x1 - x0) / 2, (y1 - y0) / 2
-        base = None
-        if p.tail and p.kind == "speech":
-            ang = math.atan2(p.tail[1] - cy, p.tail[0] - cx)
-            bx, by = cx + a * 0.8 * math.cos(ang), cy + b * 0.8 * math.sin(ang)
-            nx, ny = -math.sin(ang), math.cos(ang)
-            base = [(bx + nx * 14, by + ny * 14), p.tail, (bx - nx * 14, by - ny * 14)]
-            draw.polygon(base, fill="white", outline="black", width=ow)
-        draw.ellipse(p.box, fill="white", outline="black", width=ow)
-        if base:  # hide the seam where the tail meets the ellipse
-            inner = [
-                (bx + nx * (14 - ow), by + ny * (14 - ow)),
-                (bx + (p.tail[0] - bx) * 0.3, by + (p.tail[1] - by) * 0.3),
-                (bx - nx * (14 - ow), by - ny * (14 - ow)),
-            ]
-            draw.polygon(inner, fill="white")
-        if p.tail and p.kind == "thought":
-            ang = math.atan2(p.tail[1] - cy, p.tail[0] - cx)
-            ex, ey = cx + a * math.cos(ang), cy + b * math.sin(ang)
-            for t, r in ((0.35, 9), (0.75, 5)):
-                px_, py_ = ex + (p.tail[0] - ex) * t, ey + (p.tail[1] - ey) * t
+        canvas = getattr(draw, "_image", None)
+        if canvas is not None:
+            _draw_bubble_shape(canvas, p, ow)
+        else:
+            base, inner, dots = _bubble_geometry(p.box, p.kind, p.tail, ow)
+            if base:
+                draw.polygon(base, fill="white", outline="black", width=ow)
+            draw.ellipse(p.box, fill="white", outline="black", width=ow)
+            if inner:
+                draw.polygon(inner, fill="white")
+            for px_, py_, r in dots:
                 draw.ellipse(
                     (px_ - r, py_ - r, px_ + r, py_ + r), fill="white", outline="black", width=2
                 )

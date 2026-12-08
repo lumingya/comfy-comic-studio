@@ -206,6 +206,24 @@ class JudgeScoringTests(unittest.TestCase):
         self.assertEqual(faces[2]["box"], [0.6, 0.3, 0.75, 0.6])
         self.assertEqual(J.normalize_faces("junk", (10, 10)), [])
 
+    def test_locate_faces_uses_story_and_dialogue_speakers_when_panel_characters_empty(self):
+        panel = {
+            **self.two,
+            "characters": [],
+            "dialogue": [{"speaker": "zhou", "kind": "speech", "text": "Hi"}],
+        }
+        prompt = J.faces_prompt(self.story, panel)
+        self.assertIn("Zhou", prompt)
+        llm = SimpleNamespace(
+            vision_json=lambda *_: (
+                {"faces": [{"name": "zhou", "box": [600, 150, 800, 350]}]},
+                SimpleNamespace(model="fake", seconds=0),
+            )
+        )
+        faces = J.locate_faces(llm, self.story, panel, b"img", (1000, 1000))
+        self.assertEqual(len(faces), 1)
+        self.assertEqual(faces[0]["character"], "zhou")
+
 
 def panel_image(size, face=None):
     im = Image.new("RGB", size, (200, 220, 240))
@@ -330,6 +348,37 @@ class LayoutTests(unittest.TestCase):
         face_top = 100 + 500 / 1024 * 800
         self.assertLess(box[3], face_top)  # bubble above the face
         self.assertGreater(tail[1], box[3] - 5)  # tail heads down towards it
+
+    def test_right_speaker_first_places_both_bubbles_over_respective_speakers(self):
+        im = Image.new("RGB", (800, 1200), (240, 240, 240))
+        faces = [
+            {"character": "left_char", "box": [0.18, 0.22, 0.42, 0.48]},
+            {"character": "right_char", "box": [0.62, 0.22, 0.86, 0.48]},
+        ]
+        fonts = {
+            "text": LY.load_font(self.style.font_path, 27),
+            "caption": LY.load_font(self.style.font_path, 22),
+            "sfx": LY.load_font(self.style.font_path, 40),
+        }
+        placed = LY.place_bubbles(
+            "p",
+            (0, 100, 800, 1300),
+            [
+                {"kind": "speech", "text": "抓到一只偷闻布丁的小馋猫~", "speaker": "right_char"},
+                {"kind": "speech", "text": "呀喵！！不准抢喵！", "speaker": "left_char"},
+            ],
+            faces,
+            LY.EdgeMap(im),
+            self.style,
+            fonts,
+            [],
+            48,
+            800,
+        )
+        right_cx = (placed[0].box[0] + placed[0].box[2]) / 2
+        left_cx = (placed[1].box[0] + placed[1].box[2]) / 2
+        self.assertGreater(right_cx, left_cx)
+        self.assertGreater(placed[0].tail[0], placed[1].tail[0])
 
 
 if __name__ == "__main__":
