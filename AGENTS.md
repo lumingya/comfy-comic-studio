@@ -21,27 +21,33 @@
 | `next/` | 技术验证（Spike），只用标准库；说明见 [next/README.md](next/README.md) |
 | `tools/` | 发布打包与签名密钥工具；`check_distribution.py` 校验随包示例数据，`build_distribution.py` 更新清单，`protect_local_data.py` 保护本机示例数据修改 |
 
-## 验证命令（提交前必跑，都很轻）
+## 验证命令（按改动范围只跑相关项，不要每次全量验证）
+
+日常开发与提交前**只验证与本次改动直接相关的测试模块和 lint 检查**，不要每次都跑全量测试套件；仅在改动 API 契约、随包示例数据或跨模块公共底层时，按需补跑对应门禁：
 
 ```bash
-python -m unittest discover -s server/tests -t server -q   # 后端单测，约 20 秒
-ruff check server clients tools && ruff format --check server clients tools   # lint（行宽 100）
-python clients/python/generate.py --check                  # 生成的 API v2 客户端与接口一致
-python -m unittest discover -s next/tests -t next -q       # Spike（next/）单测，约 5 秒
-python tools/check_distribution.py                         # 随包示例数据与清单一致
+# 定向后端单测（推荐：只跑受影响的模块）
+python -m unittest tests.<模块名> -v                        # 在 server/ 下执行
+# 定向 lint 与格式检查（行宽 100）
+ruff check <改动文件...> && ruff format --check <改动文件...>
+
+# 按需门禁（仅在相关文件改动时执行）：
+python clients/python/generate.py --check                  # 改动后端 API 接口时
+python -m unittest discover -s next/tests -t next -q       # 改动 next/ 时
+python tools/check_distribution.py                         # 改动 data/ 随包数据时
 ```
 
-前端在 `web/` 下（先 `npm ci --prefix web`）：
+前端仅在改动 `web/` 时按需检查（先 `npm ci --prefix web`）：
 
 ```bash
 npm --prefix web run format:check   # Prettier，行宽 100
 npm --prefix web run typecheck      # tsc strict
-npm --prefix web test               # Vitest + Testing Library（jsdom，不需要浏览器）
-npm --prefix web run build          # 产物在 web/dist（不提交）
-npm --prefix web run gen:api        # 接口变更后重新生成 API 类型（需要能 import fastapi 的 python）
+npm --prefix web test               # 相关改动时运行前端测试（jsdom，不需要浏览器）
+npm --prefix web run build          # 验证构建或发布打包时
+npm --prefix web run gen:api        # 后端接口变更后重新生成 API 类型（需要能 import fastapi 的 python）
 ```
 
-- CI（`.github/workflows/ci.yml`）每次推送都跑上面这些门禁、扩展构建和新版发行包冒烟，**必须保持绿色**。
+- 完整门禁（全量单测、扩展构建与发行包冒烟）由 CI（`.github/workflows/ci.yml`）在推送后统一兜底，本地推送前无需重复跑全量。
 - **沙盒里禁止安装浏览器或跑 E2E**。
 - 开发时：`python -m mio_server`（默认 8788）+ `npm --prefix web run dev`（Vite 把 `/api` 与 WebSocket 代理到 8788）。
 
