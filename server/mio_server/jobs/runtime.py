@@ -176,6 +176,8 @@ class EngineRuntime:
 
         now = time.time()
         with self.lock, self.pool.lock:
+            if (cand.job_id, cand.idx) in self.running:
+                return None
             state = self.db.execute(
                 "SELECT paused, blocked, canceled FROM jobs WHERE id = ?", (cand.job_id,)
             ).fetchone()

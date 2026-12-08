@@ -530,7 +530,7 @@ class JobEngine(
                     raise JobConflict(
                         "a received result is awaiting delivery; replay it before retrying"
                     )
-                if r["state"] == "running":
+                if r["state"] == "running" or (job_id, r["idx"]) in self.running:
                     raise JobConflict(f"item {r['idx']} is still running")
                 if r["state"] == "uncertain" and not confirm_uncertain:
                     raise JobConflict(
