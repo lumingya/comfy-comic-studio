@@ -384,6 +384,7 @@ def apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None:
         }
         journal = root / ".mio-update/journal.json"
         atomic_json(journal, value)
+        dependencies_started = False
         try:
             for index, item in enumerate(items):
                 value["started"] = index + 1
@@ -394,17 +395,27 @@ def apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None:
                     _move(target, transaction / "backup" / rel)
                 _move(source / rel, target)
             if validate:
+                # Invalidate before pip can mutate the shared environment. A killed
+                # installer must not leave an old matching stamp after file rollback.
+                (root / ".venv/.mio-requirements").unlink(missing_ok=True)
+                dependencies_started = True
                 validate()
-        except Exception:
+            value["phase"] = "committed"
+            atomic_json(journal, value)
+        except Exception as failure:
+            record = _journal(root)
+            if record is not None and record[1]["phase"] == "committed":
+                # The commit rename happened, but its durability check failed. Keep
+                # the validated whole new program and journal; never release startup
+                # until a subsequent recovery has completed the committed cleanup.
+                raise RecoveryError("更新提交尚未完成，请重新启动以完成恢复") from failure
             try:
                 recover(root)
-                if value["started"] and validate:
+                if dependencies_started:
                     validate()
             except Exception as exc:
                 raise RecoveryError("已保留安装恢复文件，请重新启动以恢复原程序和依赖") from exc
             raise
-        value["phase"] = "committed"
-        atomic_json(journal, value)
         recover(root)
         return {**pending, "backup": str(transaction / "backup")}
 

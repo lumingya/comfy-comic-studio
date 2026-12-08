@@ -4,7 +4,7 @@ rem Arguments go to the server, e.g.  start.bat --port 8790   or   start.bat --c
 rem Keep this file ASCII with CRLF line endings and keep logic out of it: cmd quoting is fragile
 rem (no "for /f" over quoted commands).  Dependency checks live in server\bootstrap.py.
 rem server\tests\test_launchers.py runs it for real in a path with spaces, CJK and "&".
-setlocal
+setlocal DisableDelayedExpansion
 chcp 65001 >nul
 rem UTF-8 stdio for Python and pip: non-ASCII folder names crash pip on other code pages.
 set "PYTHONUTF8=1"

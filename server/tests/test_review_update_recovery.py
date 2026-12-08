@@ -16,6 +16,7 @@ import zipfile
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
+import bootstrap
 from mio_server.update import UpdateError, Updater, verify_manifest
 from mio_server.update.recovery import host
 
@@ -76,7 +77,10 @@ else:
                 if value.get("phase") == "committed" and cut.endswith("after"):
                     os._exit(71)
             h.atomic_json = killed_atomic
-        h.apply_pending(root, data, lambda raw: verify_manifest(raw, TRUSTED_KEYS))
+        def validate():
+            if cut == "validate:during":
+                os._exit(71)
+        h.apply_pending(root, data, lambda raw: verify_manifest(raw, TRUSTED_KEYS), validate)
 """
 
 
@@ -433,6 +437,127 @@ class UpdateRecoveryTests(unittest.TestCase):
         shutil.rmtree(self.root / ".mio-update", ignore_errors=True)
         self.assertFalse(host.recover(self.root))
         self.assertFalse((self.root / ".mio-update").exists())
+
+    def test_failed_commit_publication_restores_old_version_before_return(self):
+        updater = self.stage()
+        atomic = host.atomic_json
+
+        def fail_commit(path, value):
+            if value.get("phase") == "committed":
+                raise PermissionError("synthetic journal replacement failure")
+            return atomic(path, value)
+
+        with mock.patch.object(host, "atomic_json", side_effect=fail_commit):
+            with self.assertRaises(PermissionError):
+                host.apply_pending(self.root, self.data, lambda raw: verify_manifest(raw, TRUSTED))
+        self.assert_version("4.0.0")
+        self.assertFalse((self.root / ".mio-update/journal.json").exists())
+        self.assertIsNotNone(updater.pending())
+
+    def test_dependency_rollback_reinstalls_despite_matching_old_stamp(self):
+        self.stage()
+        stamp = self.root / ".venv/.mio-requirements"
+        stamp.parent.mkdir()
+        requirements = self.root / "server/requirements.txt"
+        stamp.write_text(bootstrap.requirements_hash(requirements), encoding="utf-8")
+        installed = []
+
+        def install(path):
+            version = path.read_text(encoding="utf-8")
+            installed.append(version)
+            return 1 if version == "4.1.0" else 0
+
+        def validate():
+            if bootstrap.ensure(requirements, stamp, install=install, probe=lambda: []):
+                raise RuntimeError("synthetic partial dependency installation failure")
+
+        with self.assertRaises(RuntimeError):
+            host.apply_pending(
+                self.root, self.data, lambda raw: verify_manifest(raw, TRUSTED), validate
+            )
+        self.assert_version("4.0.0")
+        self.assertEqual(installed, ["4.1.0", "4.0.0"])
+        self.assertEqual(
+            stamp.read_text(encoding="utf-8").strip(), bootstrap.requirements_hash(requirements)
+        )
+
+    def test_commit_sync_failure_stops_launch_and_preserves_committed_recovery(self):
+        updater = self.stage()
+        sync = host._sync
+
+        def fail_committed_sync(path):
+            journal = self.root / ".mio-update/journal.json"
+            if journal.is_file() and json.loads(journal.read_text("utf-8"))["phase"] == "committed":
+                raise OSError("synthetic post-replace fsync failure")
+            return sync(path)
+
+        with mock.patch.object(host, "_sync", side_effect=fail_committed_sync):
+            with self.assertRaises(host.RecoveryError):
+                host.apply_pending(self.root, self.data, lambda raw: verify_manifest(raw, TRUSTED))
+        self.assert_version("4.1.0")
+        self.assertEqual(host._journal(self.root)[1]["phase"], "committed")
+        self.assertIsNotNone(updater.pending())
+        self.assertFalse(host.recover(self.root))
+        self.assertIsNone(updater.pending())
+
+    def test_stamp_invalidation_failure_precedes_any_dependency_install(self):
+        self.stage()
+        stamp = self.root / ".venv/.mio-requirements"
+        stamp.parent.mkdir()
+        stamp.write_text("old stamp", encoding="utf-8")
+        unlink = Path.unlink
+        installed = []
+
+        def fail_stamp(path, *args, **kwargs):
+            if path == stamp:
+                raise PermissionError("synthetic occupied stamp")
+            return unlink(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "unlink", fail_stamp):
+            with self.assertRaises(PermissionError):
+                host.apply_pending(
+                    self.root,
+                    self.data,
+                    lambda raw: verify_manifest(raw, TRUSTED),
+                    lambda: installed.append("mutated dependencies"),
+                )
+        self.assertEqual(installed, [])
+        self.assert_version("4.0.0")
+        self.assertFalse((self.root / ".mio-update/journal.json").exists())
+
+    def test_process_loss_during_dependencies_invalidates_old_stamp_for_next_launch(self):
+        self.stage()
+        stamp = self.root / ".venv/.mio-requirements"
+        stamp.parent.mkdir()
+        requirements = self.root / "server/requirements.txt"
+        stamp.write_text(bootstrap.requirements_hash(requirements), encoding="utf-8")
+        self.run_child("apply", "validate:during", expected=71)
+        self.run_child("recover")
+        self.assert_version("4.0.0")
+        installed = []
+        self.assertEqual(
+            bootstrap.ensure(
+                requirements,
+                stamp,
+                install=lambda path: installed.append(path.read_text("utf-8")) or 0,
+                probe=lambda: [],
+            ),
+            0,
+        )
+        self.assertEqual(installed, ["4.0.0"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows cmd delayed expansion")
+    def test_launcher_disables_inherited_delayed_expansion_in_bang_path(self):
+        venv.EnvBuilder(system_site_packages=True, with_pip=False).create(self.root / ".venv")
+        result = subprocess.run(
+            [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/v:on", "/c", ".\\start.bat", "--check"],
+            cwd=self.root,
+            capture_output=True,
+            env={**os.environ, "MIO_NO_PAUSE": "1", "PYTHONUTF8": "1"},
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / "observed.json").is_file())
 
     def test_workspace_aliases_cannot_hide_program_overlap(self):
         original_root = self.root
