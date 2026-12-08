@@ -34,7 +34,7 @@ class SDKReceiptReviewTests(ApiCase):
         )["token"]
         self.mio = self.sdk.MioClient("http://127.0.0.1", token=token)
         self.requests = []
-        transport = patch.object(self.sdk.urllib.request, "urlopen", side_effect=self.request)
+        transport = patch.object(self.sdk._opener, "open", side_effect=self.request)
         transport.start()
         self.addCleanup(transport.stop)
 

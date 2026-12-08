@@ -24,7 +24,7 @@ class SDKWorkshopFlowTests(ApiCase):
         self.ctx.legacy_root = Path(self.tmp) / "empty"
         self.module = load_client()
         self.requests = []
-        bridge = patch.object(self.module.urllib.request, "urlopen", side_effect=self.request)
+        bridge = patch.object(self.module._opener, "open", side_effect=self.request)
         bridge.start()
         self.addCleanup(bridge.stop)
         self.mio = self.sdk("read", "write", "render")

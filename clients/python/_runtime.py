@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
+import ipaddress
 import json
 import math
 import secrets
@@ -186,6 +188,60 @@ def _multipart(files: list[tuple[str, tuple[str, bytes]]]) -> tuple[bytes, str]:
     return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
+class _OriginConnection(http.client.HTTPConnection):
+    """Parse transport authorities without opening a socket or defaulting the port."""
+
+    default_port = None
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # The superclass parses Location before calling redirect_request. Retain
+        # ownership of the response even when malformed brackets fail that parse.
+        try:
+            urllib.parse.urlparse(headers.get("location", headers.get("uri", "")))
+        except ValueError as exc:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "Invalid redirect URL", headers, fp
+            ) from exc
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        def origin(url):
+            request = urllib.request.Request(url)
+            scheme = request.type.lower()
+            if scheme not in {"http", "https"} or not request.host:
+                raise ValueError("invalid HTTP origin")
+            # Reuse the actual Request -> HTTPConnection authority parsing order:
+            # unquote first, then split brackets and port. No connection is opened.
+            connection = _OriginConnection(request.host)
+            host, port = connection.host, connection.port
+            try:
+                host = ipaddress.ip_address(host).compressed
+            except ValueError:
+                host = host.encode("idna").decode("ascii").lower()
+            if port is None:
+                port = 443 if scheme == "https" else 80
+            if not 0 <= port <= 65535:
+                raise ValueError("invalid HTTP port")
+            return scheme, host, port
+
+        try:
+            same_origin = origin(req.full_url) == origin(newurl)
+        except (ValueError, http.client.HTTPException):
+            same_origin = False
+        if not same_origin:
+            raise urllib.error.HTTPError(
+                req.full_url, code, "Cross-origin redirect refused", headers, fp
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameOriginRedirect())
+
+
 class _Base:
     def __init__(self, base_url: str = "http://127.0.0.1:8788", token: str = "", timeout=120.0):
         self.base = base_url.rstrip("/") + "/api/v2"
@@ -225,9 +281,7 @@ class _Base:
             data, headers["Content-Type"] = _multipart(files)
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(
-                req, timeout=self.timeout if timeout is None else timeout
-            ) as resp:
+            with _opener.open(req, timeout=self.timeout if timeout is None else timeout) as resp:
                 raw, ctype = resp.read(), resp.headers.get("Content-Type", "")
         except urllib.error.HTTPError as exc:
             with exc:

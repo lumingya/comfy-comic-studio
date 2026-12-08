@@ -38,7 +38,7 @@ class ClientRuntimeTests(unittest.TestCase):
                     "http://mio.invalid/api/v2/series", 502, "Bad Gateway", {}, io.BytesIO(body)
                 )
                 with (
-                    mock.patch.object(self.module.urllib.request, "urlopen", side_effect=error),
+                    mock.patch.object(self.module._opener, "open", side_effect=error),
                     self.assertRaises(self.module.MioError) as caught,
                 ):
                     self.module.MioClient().list_series()
@@ -52,7 +52,7 @@ class ClientRuntimeTests(unittest.TestCase):
             "http://mio.invalid/api/v2/series", 409, "Conflict", {}, io.BytesIO(body)
         )
         with (
-            mock.patch.object(self.module.urllib.request, "urlopen", side_effect=error),
+            mock.patch.object(self.module._opener, "open", side_effect=error),
             self.assertRaises(self.module.MioError) as caught,
         ):
             self.module.MioClient().list_series()
@@ -90,7 +90,7 @@ class ClientRuntimeTests(unittest.TestCase):
                 with (
                     mock.patch.object(self.module.time, "monotonic", return_value=0),
                     mock.patch.object(
-                        self.module.urllib.request, "urlopen", return_value=response
+                        self.module._opener, "open", return_value=response
                     ) as urlopen,
                 ):
                     result = self.module.MioClient(timeout=request_timeout).wait_job(
@@ -219,7 +219,7 @@ class GeneratedMultipartClientTests(ApiCase):
         ):
             with (
                 self.subTest(field=field, filename=filename),
-                mock.patch.object(module.urllib.request, "urlopen") as urlopen,
+                mock.patch.object(module._opener, "open") as urlopen,
                 self.assertRaises(ValueError),
             ):
                 mio.import_theme_folder([(field, (filename, b"{}"))])
@@ -228,7 +228,7 @@ class GeneratedMultipartClientTests(ApiCase):
     def test_multipart_content_must_be_bytes_and_body_types_are_exclusive(self):
         module = self.client_module()
         mio = module.MioClient()
-        with mock.patch.object(module.urllib.request, "urlopen") as urlopen:
+        with mock.patch.object(module._opener, "open") as urlopen:
             with self.assertRaises(TypeError):
                 mio.import_theme_folder([("files", ("safe.json", "not bytes"))])
             with self.assertRaises(ValueError):
