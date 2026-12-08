@@ -883,6 +883,20 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.service.delivery.send_html.assert_awaited_once()
         self.assertEqual(len((await self.state())["history"]), 1)
 
+    async def test_uncertain_delivery_ai_feedback_uses_valid_manual_recovery_command(self):
+        await self.record()
+        self.service.delivery.send_frames.side_effect = RuntimeError("platform rejected")
+        await self.service.generate(self.event)
+        await self.finish_task()
+        self.service.config["capture"]["allow_ai_trigger"] = True
+
+        reply = await self.service.generate(self.event, ai=True)
+
+        self.assertIn("/漫记 生成", reply)
+        self.assertNotIn("/漫记 生成 恢复", reply)
+        self.assertEqual((await self.state())["phase"], "uncertain")
+        self.assertEqual(self.client.render_count, 1)
+
     async def test_explicit_delivery_mode_recovery_skips_failed_html_without_new_render(self):
         await self.record()
         self.service.delivery.send_html.side_effect = RuntimeError("file too large")

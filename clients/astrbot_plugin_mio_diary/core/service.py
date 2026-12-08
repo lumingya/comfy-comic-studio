@@ -438,7 +438,7 @@ class DiaryService:
                 and all(p["status"] == "completed" for p in state["panels"])
             ):
                 if ai:
-                    return "交付结果不确定，需用户核对平台后明确执行 /漫记 生成 恢复"
+                    return "交付结果不确定，需用户核对平台后明确执行 /漫记 生成"
                 state["phase"] = "exporting"
                 self._feedback(state, "用户明确要求恢复交付；请留意平台上可能已有部分成品。")
             elif state["phase"] == "uncertain" or any(
