@@ -11,11 +11,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.client import ClientError  # noqa: E402
 from core.config import configuration  # noqa: E402
+from core.delivery import Delivery, DeliveryError  # noqa: E402
 from core.service import DiaryService  # noqa: E402
 from core.store import Store, _Journal  # noqa: E402
 
@@ -202,6 +203,231 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.record()
         self.assertEqual(self.client.calls, [])
         self.assertEqual((await self.state())["panels"][0]["status"], "draft")
+
+    async def _failed_dependency_chain(self):
+        await self.record()
+        await self.record("refer_image(1) 青年回头")
+        await self.record("refer_image(2) 青年上车")
+        original = self.client.request
+
+        async def request(method, path, body=None, params=None):
+            result = await original(method, path, body, params)
+            if method == "GET" and path == "/jobs/job_1":
+                result["state"] = "failed"
+                for index, item in enumerate(result["items"]):
+                    item.update(
+                        state="skipped" if index else "failed",
+                        error={
+                            "kind": "dependency_blocked" if index else "render_error",
+                            "message": "前置任务未完成" if index else "node failed",
+                        },
+                    )
+            return result
+
+        self.client.request = request
+        await self.service.generate(self.event)
+        await self.finish_task()
+        self.assertEqual((await self.state())["panels"][0]["status"], "failed")
+
+    async def test_batch_dependency_blocked_recovers_after_edit_without_retry(self):
+        await self._failed_dependency_chain()
+        await self.service.edit(self.event, 1, prompt="修正后的等车画面", retry=False)
+        self.assertIn("已安排", await self.service.generate(self.event))
+        await self.finish_task()
+        self.assertEqual(len((await self.state())["history"]), 3)
+        self.assertEqual(self.client.render_count, 2)
+        self.service.delivery.send_frames.assert_awaited_once()
+
+    async def test_batch_dependency_blocked_recovers_after_upstream_retry(self):
+        await self._failed_dependency_chain()
+        await self.service.edit(self.event, 1, prompt="修正后的等车画面", retry=True)
+        await self.finish_task()
+        self.assertEqual((await self.state())["panels"][0]["status"], "completed")
+        self.assertIn("已安排", await self.service.generate(self.event))
+        await self.finish_task()
+        self.assertEqual(len((await self.state())["history"]), 3)
+        self.assertEqual(self.client.render_count, 3)
+        self.service.delivery.send_frames.assert_awaited_once()
+
+    async def test_dependency_blocked_keeps_failed_or_uncertain_source_blocked(self):
+        await self._failed_dependency_chain()
+        self.assertIn("失败幕", await self.service.generate(self.event))
+        key, state = await self.service._state(self.event)
+        state["panels"][0]["status"] = "uncertain"
+        await self.service.store.save(key, state)
+        self.assertIn("不确定任务", await self.service.generate(self.event))
+        self.assertEqual(self.client.render_count, 1)
+
+    async def test_dependency_blocked_generate_after_source_already_completed(self):
+        await self._failed_dependency_chain()
+        key, state = await self.service._state(self.event)
+        state["panels"][0].update(status="completed", error="")
+        await self.service.store.save(key, state)
+        self.assertIn("已安排", await self.service.generate(self.event))
+        await self.finish_task()
+        self.assertEqual(len((await self.state())["history"]), 3)
+        self.assertEqual(self.client.render_count, 2)
+
+    async def test_poll_own_cancellation_and_unrelated_skip_remain_failed(self):
+        await self._failed_dependency_chain()
+        original = self.client.request
+
+        async def request(method, path, body=None, params=None):
+            result = await original(method, path, body, params)
+            if path == "/jobs/job_1":
+                result["items"][1].update(state="canceled", error={"kind": "user_canceled"})
+                result["items"][2].update(state="skipped", error={"kind": "other_reason"})
+            return result
+
+        self.client.request = request
+        key, state = await self.service._state(self.event)
+        state["job"] = state["last_job"]
+        await self.service._poll(key, state)
+        self.assertEqual([p["status"] for p in state["panels"]], ["failed"] * 3)
+
+    async def test_frame_recovery_skips_confirmed_ids_across_reload(self):
+        for _ in range(5):
+            await self.record()
+        original_ids = [p["id"] for p in (await self.state())["panels"]]
+        # Non-contiguous acknowledgements must not be interpreted as a prefix.
+        confirmed = [original_ids[0], original_ids[2]]
+        error = DeliveryError("lost acknowledgement", uncertain=True)
+        error.delivered_panel_ids = confirmed
+        error.rejected_panel_ids = [original_ids[1]]
+        self.service.delivery.send_frames.side_effect = error
+        await self.service.generate(self.event)
+        await self.finish_task()
+        state = await self.state()
+        self.assertEqual(state["phase"], "uncertain")
+        self.assertEqual(set(state["delivered_panel_ids"]), set(confirmed))
+        self.assertEqual(state["rejected_panel_ids"], [original_ids[1]])
+        await self.reload_service(concurrency=1)
+        self.service.delivery.send_frames.reset_mock(side_effect=True)
+        await self.service.initialize()
+        self.service.delivery.send_frames.assert_not_awaited()
+        self.assertIn("已安排", await self.service.generate(self.event))
+        await self.finish_task()
+        call = self.service.delivery.send_frames.await_args
+        self.assertEqual(set(call.kwargs["delivered_panel_ids"]), set(confirmed))
+        self.assertEqual([p["id"] for p in call.args[2]], original_ids)
+        self.assertEqual(len((await self.state())["history"]), 5)
+        self.assertEqual(self.client.render_count, 1)
+
+    async def test_polish_missing_fields_is_clear_and_atomic(self):
+        await self.record()
+        self.service.config["capture"]["polish_before_render"] = True
+        for missing in ("prompt", "dialogues"):
+            with self.subTest(missing=missing):
+                proposed = {"number": 1, "prompt": "润色", "dialogues": []}
+                proposed.pop(missing)
+                provider = SimpleNamespace(
+                    text_chat=AsyncMock(
+                        return_value=SimpleNamespace(completion_text=json.dumps([proposed]))
+                    )
+                )
+                self.context.get_using_provider_async = AsyncMock(return_value=provider)
+                state = await self.state()
+                before = copy.deepcopy(state)
+                with self.assertRaisesRegex(ValueError, missing):
+                    await self.service._polish(state)
+                self.assertEqual(state, before)
+        self.assertEqual(self.client.render_count, 0)
+
+    async def test_real_frame_batches_resume_only_unconfirmed_panels(self):
+        await self._frame_batch_resume()
+
+    async def test_frame_checkpoint_write_failure_preserves_confirmed_ids(self):
+        await self._frame_batch_resume(fail_checkpoint=True)
+
+    async def _frame_batch_resume(self, fail_checkpoint=False):
+        for _ in range(5):
+            await self.record()
+        ids = [p["id"] for p in (await self.state())["panels"]]
+        delivery = Delivery(
+            self.context, self.client, Path(self.temp.name), {"forward_batch_size": 2}
+        )
+        delivery._send = AsyncMock(side_effect=[True, DeliveryError("lost ack", uncertain=True)])
+
+        async def download(method, path, destination, params=None):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(b"offline image")
+            return destination
+
+        self.client.download = AsyncMock(side_effect=download)
+        self.service.delivery.send_frames = delivery.send_frames
+        if fail_checkpoint:
+            original_save = self.service.store.save
+            failed = False
+
+            async def save(key, state, *args):
+                nonlocal failed
+                if state.get("delivered_panel_ids") and not failed:
+                    failed = True
+                    raise OSError("temporary write failure")
+                await original_save(key, state, *args)
+
+            self.service.store.save = save
+        components = SimpleNamespace(
+            Image=SimpleNamespace(fromFileSystem=lambda path: SimpleNamespace(file=path)),
+            Plain=lambda text: SimpleNamespace(text=text),
+        )
+        # Plain batches use the same durable receipt path as QQ Nodes; no SDK/network.
+        self.event.get_platform_name = lambda: "telegram"
+        with patch.dict(sys.modules, {"astrbot.api.message_components": components}):
+            await self.service.generate(self.event, mode="forward")
+            await self.finish_task()
+            state = await self.state()
+            self.assertEqual(state["delivered_panel_ids"], ids[:2])
+            self.assertEqual(state["phase"], "uncertain")
+            expected_calls = 1 if fail_checkpoint else 2
+            self.assertEqual(delivery._send.await_count, expected_calls)
+            self.service.config["capture"]["allow_ai_trigger"] = True
+            self.assertIn("需用户核对", await self.service.generate(self.event, ai=True))
+            await self.reload_service(concurrency=1)
+            await self.service.initialize()
+            self.assertEqual(delivery._send.await_count, expected_calls)
+            self.client.download.reset_mock()
+            delivery._send.reset_mock(side_effect=True)
+            delivery._send.return_value = True
+            await self.service.generate(self.event, mode="forward")
+            await self.finish_task()
+        self.assertEqual(len((await self.state())["history"]), 5)
+        self.assertEqual(delivery._send.await_count, 2)
+        self.assertEqual(
+            [call.args[1].split("/")[-2] for call in self.client.download.await_args_list],
+            ids[2:],
+        )
+        self.assertEqual(self.client.render_count, 1)
+
+    async def test_delivery_checkpoint_survives_cancel_before_error_handler(self):
+        await self.record()
+        await self.record()
+        ids = [p["id"] for p in (await self.state())["panels"]]
+        checkpointed = asyncio.Event()
+
+        async def send(*args, on_progress, **kwargs):
+            await on_progress([ids[1]], [ids[0]])
+            checkpointed.set()
+            await asyncio.Event().wait()
+
+        self.service.delivery.send_frames.side_effect = send
+        await self.service.generate(self.event)
+        await asyncio.wait_for(checkpointed.wait(), timeout=2)
+        await self.reload_service(concurrency=1)
+        self.assertEqual((await self.state())["delivered_panel_ids"], [ids[1]])
+        await self.service.initialize()
+        self.assertEqual((await self.state())["phase"], "uncertain")
+        self.assertEqual((await self.state())["rejected_panel_ids"], [ids[0]])
+        self.assertEqual(self.client.render_count, 1)
+
+    async def test_own_skip_or_failure_needs_its_own_edit(self):
+        await self._failed_dependency_chain()
+        key, state = await self.service._state(self.event)
+        state["panels"][1].update(status="failed", error="own failure")
+        await self.service.store.save(key, state)
+        await self.service.edit(self.event, 1, prompt="修正画面")
+        self.assertIn("失败幕", await self.service.generate(self.event))
+        self.assertEqual((await self.state())["panels"][2]["status"], "dependency_blocked")
 
     async def test_same_session_parallel_capture_cannot_bypass_interval(self):
         self.service.config["capture"]["min_interval_seconds"] = 60

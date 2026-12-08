@@ -34,6 +34,7 @@ def visible_values(value):
 
 INSTRUCTIONS = """后台对话记忆归档协议：保留当前角色人设与聊天口吻，不触发即时聊天绘图格式。
 只在对话出现值得留存的真实高光且冷却允许时，在正常回复末尾附加一个后台记录：
+每次回复最多附带 1 个 [[MIO_DIARY]] 块；多余记录不会入库，不得将其计入幕数。
 [[MIO_DIARY]]
 {"worthy":true,"title":"本幕短标题","prompt":"纯视觉画面描述","dialogues":[{"speaker":"角色名","text":"核心台词","kind":"speech"}],"refs":{"use_sender_avatar":false,"use_bot_avatar":false,"referer_qqs":[],"message_image_sources":[],"ref_panels":[],"ref_history_ids":[]},"trigger_generate":false}
 [[/MIO_DIARY]]

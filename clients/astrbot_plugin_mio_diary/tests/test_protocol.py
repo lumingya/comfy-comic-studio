@@ -443,6 +443,57 @@ class HookAndToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.chain[0].text, "晚安。")
         self.service.capture.assert_awaited_once()
 
+    async def test_multiple_records_submit_first_and_report_extras_once_across_hooks(self):
+        self.event.set_extra("_mio_diary_capture", True)
+        records = [
+            protocol.START + json.dumps({"prompt": prompt}) + protocol.END
+            for prompt in ("少女倚窗", "青年撑伞")
+        ]
+        raw = "正文。" + "".join(records)
+        response = SimpleNamespace(completion_text=raw, is_chunk=False)
+        await self.plugin.on_llm_response(self.event, response)
+        self.assertEqual(response.completion_text, "正文。")
+        self.assertEqual(self.service.capture.await_count, 1)
+        self.assertEqual(self.service.capture.await_args.args[1]["prompt"], "少女倚窗")
+        self.service.feedback.assert_awaited_once()
+        self.assertIn("未入库", self.service.feedback.await_args.args[1])
+        self.assertIn("幕数", self.service.feedback.await_args.args[1])
+
+        # A decorator may see the original complete response, including split blocks.
+        result = SimpleNamespace(chain=[self.Plain(raw[:20]), self.Plain(raw[20:])])
+        self.event.get_result = lambda: result
+        await self.plugin.on_decorating_result(self.event)
+        self.assertEqual("".join(component.text for component in result.chain), "正文。")
+        self.service.capture.assert_awaited_once()
+        self.service.feedback.assert_awaited_once()
+
+        result.chain = [self.Plain(records[1])]
+        await self.plugin.on_decorating_result(self.event)
+        self.assertEqual(result.chain, [])
+        self.service.capture.assert_awaited_once()
+        self.service.feedback.assert_awaited_once()
+
+    async def test_decoration_uses_first_valid_record_and_rejects_extra_records(self):
+        self.event.set_extra("_mio_diary_capture", True)
+        invalid = protocol.START + '{"prompt":42}' + protocol.END
+        records = [
+            protocol.START + json.dumps({"prompt": prompt}) + protocol.END
+            for prompt in ("少女倚窗", "青年撑伞")
+        ]
+        raw = "正文。" + invalid + "".join(records)
+        result = SimpleNamespace(chain=[self.Plain(raw)])
+        self.event.get_result = lambda: result
+        await self.plugin.on_decorating_result(self.event)
+        self.assertEqual(result.chain[0].text, "正文。")
+        self.service.capture.assert_awaited_once()
+        self.assertEqual(self.service.capture.await_args.args[1]["prompt"], "少女倚窗")
+        feedback = [call.args[1] for call in self.service.feedback.await_args_list]
+        self.assertEqual(len(feedback), 2)
+        self.assertEqual(sum("其余 1 条记录未入库" in message for message in feedback), 1)
+
+    def test_instructions_limit_each_response_to_one_archive_block(self):
+        self.assertIn("每次回复最多附带 1 个", protocol.INSTRUCTIONS)
+
     async def test_malformed_record_reports_without_chat_failure(self):
         self.event.set_extra("_mio_diary_capture", True)
         response = SimpleNamespace(completion_text="你好" + protocol.START + "{bad" + protocol.END)

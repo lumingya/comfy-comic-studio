@@ -111,19 +111,33 @@ class MioDiary(Star):
         if not event.get_extra("_mio_diary_capture", False) or getattr(resp, "is_chunk", False):
             return
         try:
-            seen = event.get_extra("_mio_diary_seen", set())
-            for payload in payloads:
-                # Deduplicate response/decorating hooks without suppressing future
-                # distinct tool-loop replies in this same event.
-                key = repr(payload)
-                if key not in seen:
-                    seen.add(key)
-                    await self.service.capture(event, payload)
-            event.set_extra("_mio_diary_seen", seen)
-            for error in errors:
-                await self.service.feedback(event, error)
+            await self._capture_blocks(event, payloads, errors)
         except Exception:
             logger.warning("Mio diary response archive failed")
+
+    async def _capture_blocks(self, event, payloads: list[dict], errors: list[str]):
+        """Submit the first valid block and report ignored records once per event."""
+        seen = event.get_extra("_mio_diary_seen", set())
+        if payloads:
+            first = repr(payloads[0])
+            if first not in seen:
+                await self.service.capture(event, payloads[0])
+            # Mark extras too: a decorating hook must not recapture an ignored
+            # block if another plugin has removed the first one from its result.
+            seen.update(repr(payload) for payload in payloads)
+            event.set_extra("_mio_diary_seen", seen)
+        if len(payloads) > 1:
+            errors = [
+                *errors,
+                f"本次回复仅提交首条有效漫记记录，其余 {len(payloads) - 1} 条记录未入库；"
+                "不要将多余记录计入幕数，每次回复最多附带 1 个后台归档块。",
+            ]
+        feedback_seen = event.get_extra("_mio_diary_feedback_seen", set())
+        for error in errors:
+            if error not in feedback_seen:
+                await self.service.feedback(event, error)
+                feedback_seen.add(error)
+                event.set_extra("_mio_diary_feedback_seen", feedback_seen)
 
     @filter.on_decorating_result(priority=100)
     async def on_decorating_result(self, event: AstrMessageEvent):
@@ -156,14 +170,7 @@ class MioDiary(Star):
         result.chain = chain
         if event.get_extra("_mio_diary_capture", False):
             try:
-                seen = event.get_extra("_mio_diary_seen", set())
-                for payload in payloads:
-                    if repr(payload) not in seen:
-                        seen.add(repr(payload))
-                        await self.service.capture(event, payload)
-                event.set_extra("_mio_diary_seen", seen)
-                for error in errors:
-                    await self.service.feedback(event, error)
+                await self._capture_blocks(event, payloads, errors)
             except Exception:
                 logger.warning("Mio diary decorated archive failed")
 

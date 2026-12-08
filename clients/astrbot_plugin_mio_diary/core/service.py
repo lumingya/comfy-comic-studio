@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .client import Client, ClientError
 from .config import configuration
-from .delivery import Delivery
+from .delivery import Delivery, DeliveryError
 from .media import Media
 from .protocol import strip_blocks, visible_values
 from .store import Store
@@ -398,6 +398,24 @@ class DiaryService:
             return
         self.tasks[key] = asyncio.create_task(self._pump(key), name="mio-diary")
 
+    @staticmethod
+    def _restore_dependency_drafts(state: dict) -> bool:
+        """Release skipped descendants only when every reference is recoverable."""
+        by_number = {p["number"]: p for p in state["panels"]}
+        changed = False
+        # References are validated as strictly earlier numbers at capture/edit time.
+        for panel in sorted(state["panels"], key=lambda p: p["number"]):
+            if panel["status"] != "dependency_blocked":
+                continue
+            refs = panel["refs"]["ref_panels"]
+            if refs and all(
+                n in by_number and by_number[n]["status"] in ACTIVE | {"draft", "completed"}
+                for n in refs
+            ):
+                panel.update(status="draft", error="")
+                changed = True
+        return changed
+
     async def generate(self, event, mode: str | None = None, ai: bool = False) -> str:
         key, _ = await self._state(event)
         async with self._lock(key):
@@ -419,14 +437,20 @@ class DiaryService:
                 and state["panels"]
                 and all(p["status"] == "completed" for p in state["panels"])
             ):
+                if ai:
+                    return "交付结果不确定，需用户核对平台后明确执行 /漫记 生成 恢复"
                 state["phase"] = "exporting"
                 self._feedback(state, "用户明确要求恢复交付；请留意平台上可能已有部分成品。")
             elif state["phase"] == "uncertain" or any(
                 p["status"] == "uncertain" for p in state["panels"]
             ):
                 return "存在不确定任务，请先在 Mio 核对；未重新提交算力请求"
+            if self._restore_dependency_drafts(state):
+                await self.store.save(key, state)
             if any(p["status"] == "failed" for p in state["panels"]):
                 return "存在失败幕，请先用修稿工具或 /漫记 改 修正，再生成"
+            if any(p["status"] == "dependency_blocked" for p in state["panels"]):
+                return "存在前置引用仍未恢复的幕，请先修复或核对来源幕，再生成"
             if not state["finalize"]:
                 try:
                     self._finalize(state, mode)
@@ -537,6 +561,7 @@ class DiaryService:
             panel.update(updated)
             panel.update(status="draft", error="", asset_id=None, version=panel["version"] + 1)
             panel["render_requested"] = bool(retry or state["mode"] == "realtime")
+            self._restore_dependency_drafts(state)
             state["phase"] = "idle"
             self._feedback(
                 state, f"第 {number} 幕已修稿；已完成的下游图保持原快照，需要逐幕明确重画才会刷新。"
@@ -668,6 +693,11 @@ class DiaryService:
         for panel, proposed in zip(state["panels"], polished):
             if not isinstance(proposed, dict) or proposed.get("number") != panel["number"]:
                 raise ValueError("总编剧返回的幕号不匹配，未提交出图")
+            missing = {"prompt", "dialogues"} - proposed.keys()
+            if missing:
+                raise ValueError(
+                    f"总编剧返回的第 {panel['number']} 幕缺少 {', '.join(sorted(missing))}，未提交出图"
+                )
             update = self._validate(
                 state,
                 {**panel, "prompt": proposed["prompt"], "dialogues": proposed["dialogues"]},
@@ -804,15 +834,21 @@ class DiaryService:
             states = {item["state"] for item in associated}
             if "uncertain" in states:
                 status = "uncertain"
-            elif states & {"failed", "canceled", "skipped"}:
+            elif states & {"failed", "canceled"} or any(
+                i["state"] == "skipped"
+                and (i.get("error") or {}).get("kind") != "dependency_blocked"
+                for i in associated
+            ):
                 status = "failed"
+            elif "skipped" in states:
+                status = "dependency_blocked"
             elif states and states == {"complete"}:
                 status = "completed"
             elif "running" in states:
                 status = "running"
             else:
                 status = "queued"
-            if status in {"failed", "uncertain"}:
+            if status in {"failed", "uncertain", "dependency_blocked"}:
                 error = next((i.get("error") for i in associated if i.get("error")), {})
                 message = strip_blocks(
                     str(error.get("message", "Mio 任务未完成"))[:500]
@@ -855,7 +891,10 @@ class DiaryService:
                     panel["status"] = "failed"
                     panel["error"] = "生成结束但没有采纳图片，请在 Mio 检查"
             state["last_job"] = state.pop("job")
-            if any(p["status"] in {"failed", "uncertain"} for p in state["panels"]):
+            if any(
+                p["status"] in {"failed", "uncertain", "dependency_blocked"}
+                for p in state["panels"]
+            ):
                 state["finalize"] = False
             state["phase"] = "idle"
         await self.store.save(key, state)
@@ -918,6 +957,12 @@ class DiaryService:
         if mode in {"forward", "both"} and not state.get("frames_sent"):
             state["phase"] = "delivering"
             await self.store.save(key, state)
+
+            async def progress(delivered_panel_ids, rejected_panel_ids):
+                state["delivered_panel_ids"] = list(delivered_panel_ids)
+                state["rejected_panel_ids"] = list(rejected_panel_ids)
+                await self.store.save(key, state)
+
             await self.delivery.send_frames(
                 state["umo"],
                 state["episode_id"],
@@ -925,7 +970,11 @@ class DiaryService:
                 state["platform"],
                 state["self_id"],
                 state["panels"][0]["title"],
+                delivered_panel_ids=state.get("delivered_panel_ids", []),
+                on_progress=progress,
             )
+            state["delivered_panel_ids"] = [p["id"] for p in state["panels"]]
+            state["rejected_panel_ids"] = []
             state["frames_sent"] = True
             await self.store.save(key, state)
         for panel in state["panels"]:
@@ -949,6 +998,8 @@ class DiaryService:
             "export_intent",
             "html_sent",
             "frames_sent",
+            "delivered_panel_ids",
+            "rejected_panel_ids",
             "layout_done",
             "polished",
             "last_job",
@@ -1041,6 +1092,19 @@ class DiaryService:
                     async with self._lock(key):
                         state = await self.store.load(key)
                         if state:
+                            if isinstance(exc, DeliveryError):
+                                confirmed = set(state.get("delivered_panel_ids", []))
+                                confirmed.update(exc.delivered_panel_ids)
+                                rejected = set(state.get("rejected_panel_ids", []))
+                                rejected.update(exc.rejected_panel_ids)
+                                state["delivered_panel_ids"] = [
+                                    p["id"] for p in state["panels"] if p["id"] in confirmed
+                                ]
+                                state["rejected_panel_ids"] = [
+                                    p["id"]
+                                    for p in state["panels"]
+                                    if p["id"] in rejected - confirmed
+                                ]
                             if state["phase"] in {"creating_storyboard", "delivering"}:
                                 state["phase"] = "uncertain"
                             elif (

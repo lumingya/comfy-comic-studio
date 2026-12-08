@@ -16,6 +16,7 @@ DEFAULTS = {
         "concurrency": 3,
         "default_html_template": "",
         "delivery_mode": "both",
+        "max_file_mb": 45,
     },
     "capture": {
         "enabled": True,
@@ -55,7 +56,7 @@ def configuration(raw: dict) -> dict:
         if isinstance(value, dict):
             result[group].update(value)
     for group, keys in {
-        "mio": {"candidates": (1, 16), "concurrency": (1, 128)},
+        "mio": {"candidates": (1, 16), "concurrency": (1, 128), "max_file_mb": (1, 64)},
         "capture": {
             "min_interval_seconds": (0, 86400),
             "min_turns_between_records": (0, 10000),

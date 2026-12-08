@@ -13,6 +13,7 @@
       "concurrency": {"description": "Mio 同话并发窗口", "type": "int", "default": 3},
       "default_html_template": {"description": "默认 HTML 画册模板 ID（留空用 Mio 默认）", "type": "string", "default": ""},
       "delivery_mode": {"description": "交付类型", "type": "string", "default": "both", "options": ["both", "html", "forward"]},
+      "max_file_mb": {"description": "HTML 文件发送上限 MB（1–64）", "type": "int", "default": 45},
       "forward_batch_size": {"description": "每批合并转发图片数", "type": "int", "default": 6},
       "forward_max_mb": {"description": "每批图片大小上限 MB", "type": "int", "default": 12}
     }

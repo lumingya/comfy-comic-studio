@@ -488,6 +488,8 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertTrue(raised.exception.uncertain)
         self.assertEqual(raised.exception.sent_frames, 2)
+        self.assertEqual(raised.exception.delivered_panel_ids, ["p0", "p1"])
+        self.assertEqual(raised.exception.rejected_panel_ids, [])
         self.assertEqual(self.context.send_message.await_count, 2)
         bundles = [call.args[1].chain[0] for call in self.context.send_message.await_args_list]
         paths = [
@@ -499,6 +501,140 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertEqual(len(paths), len(set(paths)))
         self.assertFalse(any("p4.png" in path for path in paths))
+
+        # A manually authorised resume uses IDs, while retaining original numbering.
+        self.context.send_message.reset_mock()
+        self.client.download.reset_mock()
+        self.context.send_message.side_effect = None
+        self.assertEqual(
+            await self.delivery.send_frames(
+                "umo",
+                "e",
+                [{"id": f"p{i}"} for i in range(5)],
+                "aiocqhttp",
+                "987654",
+                delivered_panel_ids=raised.exception.delivered_panel_ids,
+            ),
+            3,
+        )
+        self.assertEqual(self.context.send_message.await_count, 2)
+        self.assertEqual(
+            [call.args[1] for call in self.client.download.await_args_list],
+            [f"/episodes/e/panels/p{i}/image" for i in (2, 3, 4)],
+        )
+        first = self.context.send_message.await_args_list[0].args[1].chain[0]
+        self.assertTrue(first.nodes[1].content[0].text.startswith("第 3 幕"))
+
+    async def test_noncontiguous_fallback_receipts_survive_later_timeout_and_resume(self):
+        panels = [{"id": f"p{i}"} for i in range(5)]
+        # p0 is explicitly refused, p1 accepted, then the next bundle loses its ack.
+        self.context.send_message.side_effect = [
+            False,
+            False,
+            True,
+            asyncio.TimeoutError("ack lost"),
+        ]
+        with self.assertRaises(DeliveryError) as raised:
+            await self.delivery.send_frames("umo", "e", panels, "aiocqhttp")
+        error = raised.exception
+        self.assertTrue(error.uncertain)
+        self.assertEqual(error.sent_frames, 1)
+        self.assertEqual(error.delivered_panel_ids, ["p1"])
+        self.assertEqual(error.rejected_panel_ids, ["p0"])
+        self.assertEqual(self.context.send_message.await_count, 4)
+
+        self.context.send_message.reset_mock()
+        self.client.download.reset_mock()
+        self.context.send_message.side_effect = None
+        sent = await self.delivery.send_frames(
+            "umo", "e", panels, "aiocqhttp", delivered_panel_ids=error.delivered_panel_ids
+        )
+        self.assertEqual(sent, 4)
+        self.assertEqual(self.context.send_message.await_count, 2)
+        self.assertEqual(
+            [call.args[1] for call in self.client.download.await_args_list],
+            [f"/episodes/e/panels/p{i}/image" for i in (0, 2, 3, 4)],
+        )
+
+    async def test_definite_rejection_reports_exact_unaccepted_ids(self):
+        self.context.send_message.side_effect = [False, False, True, True]
+        with self.assertRaises(DeliveryError) as raised:
+            await self.delivery.send_frames("umo", "e", [{"id": "a"}, {"id": "b"}], "aiocqhttp")
+        self.assertFalse(raised.exception.uncertain)
+        self.assertEqual(raised.exception.delivered_panel_ids, ["b"])
+        self.assertEqual(raised.exception.rejected_panel_ids, ["a"])
+
+    async def test_failure_notice_timeout_preserves_frame_receipts(self):
+        self.context.send_message.side_effect = [False, False, True, asyncio.TimeoutError()]
+        with self.assertRaises(DeliveryError) as raised:
+            await self.delivery.send_frames("umo", "e", [{"id": "a"}, {"id": "b"}], "aiocqhttp")
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(raised.exception.delivered_panel_ids, ["b"])
+        self.assertEqual(raised.exception.rejected_panel_ids, ["a"])
+
+    async def test_receipts_checkpoint_before_next_platform_submission(self):
+        checkpoints = []
+
+        async def persist(delivered, rejected):
+            checkpoints.append((delivered, rejected))
+
+        async def send(umo, chain):
+            count = self.context.send_message.await_count
+            if count == 4:
+                self.assertEqual(checkpoints, [([], ["p0"]), (["p1"], ["p0"])])
+                raise asyncio.TimeoutError()
+            return count == 3
+
+        self.context.send_message.side_effect = send
+        with self.assertRaises(DeliveryError):
+            await self.delivery.send_frames(
+                "umo", "e", [{"id": f"p{i}"} for i in range(4)], "aiocqhttp", on_progress=persist
+            )
+        self.assertEqual(checkpoints, [([], ["p0"]), (["p1"], ["p0"])])
+
+    async def test_failed_receipt_checkpoint_stops_subsequent_batches(self):
+        persist = AsyncMock(side_effect=OSError("storage unavailable"))
+        with self.assertRaises(DeliveryError) as raised:
+            await self.delivery.send_frames(
+                "umo", "e", [{"id": f"p{i}"} for i in range(4)], "aiocqhttp", on_progress=persist
+            )
+        self.assertEqual(self.context.send_message.await_count, 1)
+        persist.assert_awaited_once_with(["p0", "p1"], [])
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(raised.exception.sent_frames, 2)
+        self.assertEqual(raised.exception.delivered_panel_ids, ["p0", "p1"])
+        self.assertEqual(raised.exception.rejected_panel_ids, [])
+        self.assertNotIn("storage unavailable", str(raised.exception))
+
+    async def test_canceled_receipt_checkpoint_preserves_cancellation(self):
+        persist = AsyncMock(side_effect=asyncio.CancelledError())
+        with self.assertRaises(asyncio.CancelledError):
+            await self.delivery.send_frames(
+                "umo", "e", [{"id": f"p{i}"} for i in range(4)], "aiocqhttp", on_progress=persist
+            )
+        self.assertEqual(self.context.send_message.await_count, 1)
+
+    async def test_resume_timeout_keeps_previous_and_new_receipts(self):
+        self.context.send_message.side_effect = [True, asyncio.TimeoutError()]
+        progress = AsyncMock()
+        with self.assertRaises(DeliveryError) as raised:
+            await self.delivery.send_frames(
+                "umo",
+                "e",
+                [{"id": f"p{i}"} for i in range(5)],
+                "aiocqhttp",
+                delivered_panel_ids=["p1", "not-in-this-episode"],
+                on_progress=progress,
+            )
+        self.assertTrue(raised.exception.uncertain)
+        self.assertEqual(raised.exception.delivered_panel_ids, ["p1", "p0", "p2"])
+        self.assertEqual(raised.exception.sent_frames, 2)
+        progress.assert_awaited_once_with(["p1", "p0", "p2"], [])
+
+    async def test_explicit_panel_number_survives_subset_delivery(self):
+        await self.delivery.send_frames("umo", "e", [{"id": "a", "number": 9}], "telegram")
+        caption = self.context.send_message.await_args.args[1].chain[1]
+        self.assertTrue(caption.text.startswith("第 9 幕"))
 
     async def test_plain_fallback_ack_loss_stops_remaining_frames(self):
         self.context.send_message.side_effect = [False, True, asyncio.TimeoutError("ack lost")]

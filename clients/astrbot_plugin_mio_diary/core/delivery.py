@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 
 from .client import ClientError
@@ -22,10 +23,20 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,160}\Z", re.ASCII)
 class DeliveryError(RuntimeError):
     """A delivery failure that can be shown without exposing connection secrets."""
 
-    def __init__(self, message: str, *, uncertain: bool = False, sent_frames: int = 0):
+    def __init__(
+        self,
+        message: str,
+        *,
+        uncertain: bool = False,
+        sent_frames: int = 0,
+        delivered_panel_ids: Iterable[str] = (),
+        rejected_panel_ids: Iterable[str] = (),
+    ):
         super().__init__(message)
         self.uncertain = uncertain
         self.sent_frames = sent_frames
+        self.delivered_panel_ids = list(dict.fromkeys(delivered_panel_ids))
+        self.rejected_panel_ids = list(dict.fromkeys(rejected_panel_ids))
 
 
 class Delivery:
@@ -137,6 +148,9 @@ class Delivery:
         platform: str = "",
         self_id: str = "",
         title: str = "漫记",
+        *,
+        delivered_panel_ids: Iterable[str] = (),
+        on_progress: Callable[[list[str], list[str]], Awaitable[None]] | None = None,
     ) -> int:
         """Send lettered panels in bounded forward batches, then plain fallbacks.
 
@@ -147,14 +161,17 @@ class Delivery:
             platform: Persisted adapter name.
             self_id: Actual originating bot identity.
             title: Human-readable work title.
+            delivered_panel_ids: Earlier positively acknowledged frames to skip.
+            on_progress: Persist complete receipt ID lists before another submission.
 
         Returns:
-            Count of frames accepted by the platform.
+            Count of newly accepted frames.
 
         Raises:
             DeliveryError: Some frames could not be delivered. If uncertain is true,
                 no fallback was attempted after a missing acknowledgement;
-                sent_frames counts only earlier positively acknowledged frames.
+                delivered_panel_ids includes all confirmed IDs, including earlier calls;
+                rejected_panel_ids records final explicit refusals, not lost acks.
         """
         from astrbot.api.message_components import Image, Plain
 
@@ -171,9 +188,41 @@ class Delivery:
             raise DeliveryError("画册编号无效")
         batch_limit = max(1, min(int(self.config.get("forward_batch_size", 6)), 10))
         batch_bytes = max(1024, min(int(self.config.get("forward_max_mb", 12)), 40) * 1024**2)
+        known = set(delivered_panel_ids)
+        delivered = list(
+            dict.fromkeys(
+                panel_id
+                for panel in panels
+                if (panel_id := str(panel.get("mio_panel_id") or panel.get("id") or "")) in known
+                and SAFE_ID.fullmatch(panel_id)
+            )
+        )
+        rejected = []
+
+        async def checkpoint():
+            if on_progress is not None:
+                # Copies prevent later local updates from changing a pending save.
+                try:
+                    await on_progress(delivered.copy(), rejected.copy())
+                except Exception:
+                    # The platform already answered, but durable progress is unknown.
+                    # Preserve the receipts for the service's recovery save and stop.
+                    raise DeliveryError(
+                        "交付回执保存失败，未继续发送；请核对群聊后明确恢复交付。",
+                        uncertain=True,
+                        sent_frames=sent,
+                        delivered_panel_ids=delivered,
+                        rejected_panel_ids=rejected,
+                    ) from None
+
         frames, failures = [], []
-        for number, panel in enumerate(panels, 1):
+        for ordinal, panel in enumerate(panels, 1):
+            number = panel.get("number", ordinal)
+            if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+                number = ordinal
             panel_id = str(panel.get("mio_panel_id") or panel.get("id") or "")
+            if panel_id in delivered:
+                continue
             if not SAFE_ID.fullmatch(panel_id):
                 failures.append(number)
                 continue
@@ -200,7 +249,7 @@ class Delivery:
             caption = strip_blocks(caption)
             if len(caption) > 1800:
                 caption = caption[:1800] + "\n…完整台词可在 Mio 绘页阅读。"
-            frames.append((number, path, size, caption))
+            frames.append((number, path, size, caption, panel_id))
         batches, batch, size = [], [], 0
         for frame in frames:
             if batch and (len(batch) >= batch_limit or size + frame[2] > batch_bytes):
@@ -211,34 +260,49 @@ class Delivery:
         if batch:
             batches.append(batch)
         sent = 0
-        for batch in batches:
-            pairs = [[Plain(frame[3]), Image.fromFileSystem(str(frame[1]))] for frame in batch]
-            accepted = False
-            if forward:
-                sender_id = self_id if re.fullmatch(r"[0-9]{1,20}", self_id, re.ASCII) else "10000"
-                nodes = [Node(content=[Plain(title)], name="Mio 漫记", uin=sender_id)]
-                nodes.extend(Node(content=pair, name="Mio 漫记", uin=sender_id) for pair in pairs)
-                accepted = await self._send(umo, [Nodes(nodes=nodes)], sent_frames=sent)
-            else:
-                chain = [Plain(title)] + [component for pair in pairs for component in pair]
-                accepted = await self._send(umo, chain, sent_frames=sent)
-            if accepted:
-                sent += len(batch)
-                continue
-            # Forward rejection and unsupported adapters retain a one-frame fallback.
-            for frame, pair in zip(batch, pairs):
-                if await self._send(umo, pair, sent_frames=sent):
-                    sent += 1
+        try:
+            for batch in batches:
+                pairs = [[Plain(frame[3]), Image.fromFileSystem(str(frame[1]))] for frame in batch]
+                accepted = False
+                if forward:
+                    sender_id = (
+                        self_id if re.fullmatch(r"[0-9]{1,20}", self_id, re.ASCII) else "10000"
+                    )
+                    nodes = [Node(content=[Plain(title)], name="Mio 漫记", uin=sender_id)]
+                    nodes.extend(
+                        Node(content=pair, name="Mio 漫记", uin=sender_id) for pair in pairs
+                    )
+                    accepted = await self._send(umo, [Nodes(nodes=nodes)], sent_frames=sent)
                 else:
-                    failures.append(frame[0])
-        if failures:
-            await self.send_text(
-                umo,
-                f"已发送 {sent} 幕；第 {','.join(map(str, failures))} 幕未发送（超限或平台拒收），"
-                "可在 Mio 绘页下载成品。",
-                sent_frames=sent,
-            )
-            raise DeliveryError(f"有 {len(failures)} 幕未完成图片交付", sent_frames=sent)
+                    chain = [Plain(title)] + [component for pair in pairs for component in pair]
+                    accepted = await self._send(umo, chain, sent_frames=sent)
+                if accepted:
+                    sent += len(batch)
+                    delivered.extend(frame[4] for frame in batch)
+                    await checkpoint()
+                    continue
+                # Explicit batch refusal permits a one-frame fallback. Only a refused
+                # fallback is a final rejection; an accepted fallback is confirmed.
+                for frame, pair in zip(batch, pairs):
+                    if await self._send(umo, pair, sent_frames=sent):
+                        sent += 1
+                        delivered.append(frame[4])
+                    else:
+                        failures.append(frame[0])
+                        rejected.append(frame[4])
+                    await checkpoint()
+            if failures:
+                await self.send_text(
+                    umo,
+                    f"已发送 {sent} 幕；第 {','.join(map(str, failures))} 幕未发送（超限或平台拒收），"
+                    "可在 Mio 绘页下载成品。",
+                    sent_frames=sent,
+                )
+                raise DeliveryError(f"有 {len(failures)} 幕未完成图片交付", sent_frames=sent)
+        except DeliveryError as error:
+            error.delivered_panel_ids = delivered.copy()
+            error.rejected_panel_ids = rejected.copy()
+            raise
         return sent
 
     async def deliver(
