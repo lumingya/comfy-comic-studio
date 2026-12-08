@@ -138,6 +138,15 @@ def extract_json(text: str):
     raise LLMError("回复里没有可解析的 JSON")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # A generation POST must neither become a GET nor forward credentials elsewhere.
+        # Reject before parsing Location, including malformed targets.
+        return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 class Client:
     def __init__(
         self,
@@ -161,6 +170,7 @@ class Client:
         self._last_request = 0.0
         self._nonce_lock = threading.Lock()
         self._prompt_nonce = 0
+        self._opener = urllib.request.build_opener(_NoRedirect())
 
     def _image_prompt_suffix(self) -> str:
         """Return a tiny punctuation-only suffix so identical image prompts are never submitted twice.
@@ -220,16 +230,18 @@ class Client:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
-                return json.loads(resp.read())
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:300]
-            raise LLMError(
-                f"HTTP {exc.code}: {body}",
-                exc.code,
-                exc.code in RETRYABLE_STATUS,
-                reference_unsupported=reference_rejection(body),
-            ) from None
+            try:
+                with self._opener.open(req, timeout=timeout or self.timeout) as resp:
+                    return json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    body = exc.read().decode("utf-8", "replace")[:300]
+                raise LLMError(
+                    f"HTTP {exc.code}: {body}",
+                    exc.code,
+                    exc.code in RETRYABLE_STATUS,
+                    reference_unsupported=reference_rejection(body),
+                ) from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
             raise LLMError(
