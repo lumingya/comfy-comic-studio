@@ -167,6 +167,9 @@ class FakeComfy(BaseHTTPRequestHandler):
             self.server.client_frames = buf
         except OSError:
             pass
+        finally:
+            if recorded := getattr(self.server, "frames_recorded", None):
+                recorded.set()
         self.close_connection = True
 
     @staticmethod
@@ -185,6 +188,7 @@ class ClientTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), FakeComfy)
         server.scenario, server.submitted, server.uploads = scenario, [], []
         server.queued, server.client_frames = threading.Event(), b""
+        server.frames_recorded = threading.Event()
         server.pcp, server.pcp_log = {}, []
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -215,6 +219,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((preview["format"], preview["data"]), ("jpeg", b"\xff\xd8jpeg"))
         self.assertEqual(server.submitted[0]["client_id"], client.client_id)
         # client frames must be masked (pong for the ping, then close)
+        self.assertTrue(server.frames_recorded.wait(5), "server did not finish recording frames")
         frames = server.client_frames
         self.assertEqual(frames[0] & 0x0F, OP_PONG)
         self.assertTrue(frames[1] & 0x80)

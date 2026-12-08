@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from mio_server.album.build import episode_pages
 from mio_server.context import AppContext
@@ -29,6 +29,7 @@ from mio_server.models import (
     Strip,
     Take,
 )
+from mio_server.pipeline import layout as LY
 from mio_server.pipeline import regions as R
 from mio_server.pipeline import strip as SP
 from mio_server.pipeline.reading import ReadingCache
@@ -265,8 +266,30 @@ class ReadingTests(ApiCase):
         _, _, pages = episode_pages(self.ctx, self.ep.id, profile="clean", mode="panels")
         with Image.open(io.BytesIO(pages[0].data)) as image:
             self.assertEqual(image.size, (211, 201))
-            self.assertEqual(image.getpixel((210, 200)), (0, 0, 0))
             self.assertEqual(image.getpixel((200, 0)), (255, 255, 255))
+            # Compare the entire tip against an unclipped, padded reference. A
+            # mathematical vertex need not be solid black after antialiasing.
+            placement = LY.Placement("p1", "speech", "", [], (20, 30, 140, 100), (210, 200))
+            style = LY.Style(width=320)
+            region = (200, 190, 211, 201)
+            with Image.new("RGB", (230, 220), "white") as reference:
+                LY.draw_bubble(
+                    ImageDraw.Draw(reference), placement, {"text": None}, style, text=False
+                )
+                with reference.crop(region) as expected, image.crop(region) as actual:
+                    self.assertEqual(actual.tobytes(), expected.tobytes())
+                    # A no-tail negative control must fail this same region oracle.
+                    placement.tail = None
+                    with Image.new("RGB", reference.size, "white") as without_tail:
+                        LY.draw_bubble(
+                            ImageDraw.Draw(without_tail),
+                            placement,
+                            {"text": None},
+                            style,
+                            text=False,
+                        )
+                        with without_tail.crop(region) as missing:
+                            self.assertNotEqual(missing.tobytes(), expected.tobytes())
 
     def test_panel_expanding_into_previous_frame_does_not_copy_previous_art_or_words(self):
         def edit(ep):

@@ -106,7 +106,12 @@ class CanvasApiTests(ApiCase):
                     json={"changes": {"dialogues": panel["dialogues"]}},
                 )
             )
-        self.drain(self.ok(self.client.post(f"/api/episodes/{eid}/render", json={"candidates": 1})))
+        # This is a 12-panel composition contract, not a storage throughput test.
+        # Keep real publication and all panels, with a bounded per-panel setup budget.
+        self.drain(
+            self.ok(self.client.post(f"/api/episodes/{eid}/render", json={"candidates": 1})),
+            timeout=max(15.0, 5.0 * len(panels)),
+        )
         ep = self.ok(self.client.get(f"/api/episodes/{eid}"))
         for take in ep["takes"]:
             ep = self.ok(self.client.post(f"/api/episodes/{eid}/takes/{take['id']}/adopt"))
