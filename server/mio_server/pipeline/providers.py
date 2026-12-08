@@ -248,7 +248,7 @@ class HttpChannel:
                 reply.seconds = round(time.monotonic() - started, 2)
                 reply.attempts = failures
                 return data, reply
-            except httpx.ConnectError as exc:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 raise L.LLMError(f"{self.what}连接失败：{exc}", sent=False) from None
             except httpx.TimeoutException:
                 raise L.LLMError(

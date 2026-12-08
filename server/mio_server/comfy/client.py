@@ -7,6 +7,7 @@ opened it falls back to polling, so a run never depends on live previews.
 
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 import struct
@@ -77,17 +78,19 @@ class ComfyClient:
             self.base_url + path, data=body, method=method, headers=headers or {}
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
-                return resp.read()
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "replace")
             try:
-                detail = json.loads(detail)
-            except ValueError:
-                pass
-            raise ComfyError(
-                f"ComfyUI {method} {path} 返回 {exc.code}", detail, kind="http", status=exc.code
-            ) from None
+                with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+                    return resp.read()
+            except urllib.error.HTTPError as exc:
+                with exc:
+                    detail = exc.read().decode("utf-8", "replace")
+                try:
+                    detail = json.loads(detail)
+                except ValueError:
+                    pass
+                raise ComfyError(
+                    f"ComfyUI {method} {path} 返回 {exc.code}", detail, kind="http", status=exc.code
+                ) from None
         except urllib.error.URLError as exc:
             kind = (
                 "unreachable"
@@ -97,7 +100,7 @@ class ComfyClient:
             raise ComfyError(
                 f"连不上 ComfyUI（{self.base_url}）：{exc.reason}", kind=kind
             ) from None
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise ComfyError(f"ComfyUI 连接中断：{exc}", kind="connection_lost") from None
 
     def get_json(self, path: str, timeout: float | None = None):
