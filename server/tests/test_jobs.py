@@ -50,7 +50,11 @@ def drain(engine, job_id, timeout=5.0):
         if job["state"] not in ("queued", "running"):
             return job
         time.sleep(0.01)
-    raise TimeoutError(job_id)
+    job = engine.get(job_id)
+    item_states = [(item["idx"], item["state"]) for item in job["items"]]
+    raise TimeoutError(
+        f"{job_id} timed out after {timeout:.1f}s; job={job['state']}; items={item_states}"
+    )
 
 
 def items(n, **kw):

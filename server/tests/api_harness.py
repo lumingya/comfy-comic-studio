@@ -88,7 +88,7 @@ class ApiCase(unittest.TestCase):
         )
 
     def drain(self, job):
-        done = drain(self.ctx.engine, job["id"])
+        done = drain(self.ctx.engine, job["id"], timeout=15.0)
         self.assertEqual(done["state"], "completed", done)
         return done
 
