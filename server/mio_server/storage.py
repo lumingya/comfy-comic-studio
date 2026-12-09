@@ -131,6 +131,7 @@ class SQLiteStore:
         self.path = Path(path)
         self.lock = threading.RLock()
         self._savepoint_seq = 0
+        self._tx_broken = False
         if str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
@@ -156,20 +157,36 @@ class SQLiteStore:
         the active transaction before running its script. Schema bootstrap is separate below.
         """
         with self.lock:
+            if self._tx_broken:
+                raise StoreError("Storage connection invalidated by transaction cleanup failure")
             self._savepoint_seq += 1
             name = f"mio_tx_{self._savepoint_seq}"
             self._conn.execute(f"SAVEPOINT {name}")
             try:
                 yield self._conn
+                if self._tx_broken:
+                    raise StoreError(
+                        "Storage connection invalidated by transaction cleanup failure"
+                    )
+                self._conn.execute(f"RELEASE SAVEPOINT {name}")
             except BaseException:
-                self._conn.execute(f"ROLLBACK TO SAVEPOINT {name}")
-                self._conn.execute(f"RELEASE SAVEPOINT {name}")
+                try:
+                    self._conn.execute(f"ROLLBACK TO SAVEPOINT {name}")
+                    self._conn.execute(f"RELEASE SAVEPOINT {name}")
+                except BaseException:
+                    # Losing a savepoint makes the whole connection unsafe, including any
+                    # caller's outer transaction. Never let its remaining writes commit.
+                    self._tx_broken = True
+                    try:
+                        self._conn.close()
+                    except BaseException:
+                        pass  # Preserve the original body/commit error even if close fails.
                 raise
-            else:
-                self._conn.execute(f"RELEASE SAVEPOINT {name}")
 
     def _rows(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self.lock:
+            if self._tx_broken:
+                raise StoreError("Storage connection invalidated by transaction cleanup failure")
             return self._conn.execute(sql, args).fetchall()
 
     def migrate(self) -> None:
@@ -297,6 +314,8 @@ class SQLiteStore:
         stats: dict[str, dict] = {}
         # Keep one read snapshot without retaining every episode's full payload in memory.
         with self.lock:
+            if self._tx_broken:
+                raise StoreError("Storage connection invalidated by transaction cleanup failure")
             rows = self._conn.execute(
                 """SELECT e.series_id AS sid, e.panel_count AS panels, e.payload_json
                    FROM episodes e
