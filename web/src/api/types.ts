@@ -91,6 +91,7 @@ export interface JobItem {
   state: ItemState;
   label: string;
   attempts: number;
+  sent: boolean;
   instance_id: string | null;
   error: { kind: string; message: string } | null;
   result: { images?: { asset_id: string }[] } | null;

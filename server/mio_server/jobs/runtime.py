@@ -301,6 +301,8 @@ class EngineRuntime:
                     )
         except ExecError as exc:
             sent = exc.sent if exc.sent is not None else self._was_sent(ctx)
+            if sent and not self._was_sent(ctx):
+                self._checkpoint(ctx, True, check_cancelled=False)
             state = "canceled" if isinstance(exc, Canceled) else ("uncertain" if sent else "failed")
             self._finish(
                 ctx.job_id,
@@ -363,15 +365,20 @@ class EngineRuntime:
             ).fetchone()
         return bool(row and row["sent"])
 
-    def _checkpoint(self, ctx: ItemContext, sent: bool) -> None:
+    def _checkpoint(self, ctx: ItemContext, sent: bool, *, check_cancelled=True) -> None:
         with self.lock, self.db:
-            self.db.execute(
+            # Cancellation advances the epoch, but the same exiting worker can still
+            # report delivery evidence. Retain it until an explicitly confirmed retry.
+            exiting = self.running.get((ctx.job_id, ctx.idx)) is ctx
+            updated = self.db.execute(
                 "UPDATE job_items SET sent = ?, upstream = COALESCE(?, upstream), updated = ? "
-                "WHERE job_id = ? AND idx = ? AND epoch = ?",
-                (int(sent), ctx.upstream, time.time(), ctx.job_id, ctx.idx, ctx.epoch),
+                "WHERE job_id = ? AND idx = ? AND (epoch = ? OR (state = 'canceled' AND ?))",
+                (int(sent), ctx.upstream, time.time(), ctx.job_id, ctx.idx, ctx.epoch, exiting),
             )
-            self._event(ctx.job_id, ctx.idx, "sent", {"upstream": ctx.upstream})
-        ctx.raise_if_cancelled()
+            if updated.rowcount:
+                self._event(ctx.job_id, ctx.idx, "sent", {"upstream": ctx.upstream})
+        if check_cancelled:
+            ctx.raise_if_cancelled()
 
     def _finish(
         self,
@@ -396,7 +403,9 @@ class EngineRuntime:
             row = self.db.execute(
                 "SELECT * FROM job_items WHERE job_id = ? AND idx = ?", (job_id, idx)
             ).fetchone()
-            if row is None or row["epoch"] != epoch or row["state"] not in ("running", "uncertain"):
+            if row is None:
+                return  # A deleted task must not regain private result/event data.
+            if row["epoch"] != epoch or row["state"] not in ("running", "uncertain"):
                 with self.db:
                     self._event(
                         job_id,

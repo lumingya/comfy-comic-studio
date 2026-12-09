@@ -58,6 +58,7 @@ export function JobDetail({ id }: { id: string }) {
   const retry = useRetryJob();
   const resolve = useResolveItem();
   const [resolving, setResolving] = useState<JobItem | null>(null);
+  const [confirmRetry, setConfirmRetry] = useState(false);
   if (job.isError) return <QueryError error={job.error} onRetry={job.refetch} />;
   if (job.isLoading || !job.data) return <Loading />;
   const j = job.data;
@@ -65,6 +66,17 @@ export function JobDetail({ id }: { id: string }) {
   const done = items.filter((i) => ['complete', 'skipped'].includes(i.state)).length;
   const failed = items.filter((i) => ['failed', 'canceled'].includes(i.state));
   const uncertain = items.filter((i) => i.state === 'uncertain');
+  const retryFailed = (confirmed = false) => {
+    if (retry.isPending) return;
+    if (!confirmed && failed.some((item) => item.state === 'canceled' && item.sent)) {
+      setConfirmRetry(true);
+      return;
+    }
+    retry.mutate(
+      { id, indexes: failed.map((i) => i.idx), ...(confirmed ? { confirm_uncertain: true } : {}) },
+      { onSuccess: () => setConfirmRetry(false), onError: toastError },
+    );
+  };
   const act = (action: 'pause' | 'resume' | 'cancel') =>
     !control.isPending && control.mutate({ id, action }, { onError: toastError });
   const doResolve = (action: 'reconcile' | 'failed' | 'resubmit') =>
@@ -118,12 +130,7 @@ export function JobDetail({ id }: { id: string }) {
           </button>
         ) : null}
         {failed.length ? (
-          <button
-            className="btn"
-            onClick={() =>
-              retry.mutate({ id, indexes: failed.map((i) => i.idx) }, { onError: toastError })
-            }
-          >
+          <button className="btn" disabled={retry.isPending} onClick={() => retryFailed()}>
             <RotateCcw size={14} /> {t('jobs.retryFailed', { count: failed.length })}
           </button>
         ) : null}
@@ -149,6 +156,23 @@ export function JobDetail({ id }: { id: string }) {
           ))}
         </tbody>
       </table>
+      <Modal
+        open={confirmRetry}
+        onOpenChange={(open) => !retry.isPending && setConfirmRetry(open)}
+        title={t('jobs.resubmit')}
+        description={t('jobs.resubmitWarn')}
+        footer={
+          <button
+            className="btn danger"
+            disabled={retry.isPending}
+            onClick={() => retryFailed(true)}
+          >
+            {t('jobs.resubmit')}
+          </button>
+        }
+      >
+        <p className="small muted">{t('jobs.resolveHint')}</p>
+      </Modal>
       <Modal
         open={!!resolving}
         onOpenChange={(o) => !resolve.isPending && !o && setResolving(null)}

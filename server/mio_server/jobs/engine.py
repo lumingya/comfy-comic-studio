@@ -512,7 +512,7 @@ class JobEngine(
             if self.state_leases.list(job_id):
                 raise JobConflict("restore the endpoint state before retrying this job")
             rows = self.db.execute(
-                "SELECT idx, state FROM job_items WHERE job_id = ? ORDER BY idx", (job_id,)
+                "SELECT idx, state, sent FROM job_items WHERE job_id = ? ORDER BY idx", (job_id,)
             ).fetchall()
             chosen = [
                 r
@@ -532,7 +532,8 @@ class JobEngine(
                     )
                 if r["state"] == "running" or (job_id, r["idx"]) in self.running:
                     raise JobConflict(f"item {r['idx']} is still running")
-                if r["state"] == "uncertain" and not confirm_uncertain:
+                unresolved = r["state"] == "uncertain" or (r["state"] == "canceled" and r["sent"])
+                if unresolved and not confirm_uncertain:
                     raise JobConflict(
                         f"item {r['idx']} is uncertain: reconcile it or confirm the resubmit"
                     )

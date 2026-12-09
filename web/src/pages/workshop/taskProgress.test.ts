@@ -20,6 +20,7 @@ const item = (idx: number, panel: string, state: JobItem['state'], message = '')
   state,
   label: '',
   attempts: 1,
+  sent: false,
   instance_id: null,
   error: message ? { kind: 'unreachable', message } : null,
   result: null,
