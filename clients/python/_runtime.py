@@ -284,8 +284,13 @@ class _Base:
             with _opener.open(req, timeout=self.timeout if timeout is None else timeout) as resp:
                 raw, ctype = resp.read(), resp.headers.get("Content-Type", "")
         except urllib.error.HTTPError as exc:
-            with exc:
-                raw = exc.read()
+            try:
+                with exc:
+                    raw = exc.read()
+            except (OSError, http.client.HTTPException):
+                raise MioError(
+                    exc.code, "error", "HTTP error response body is incomplete"
+                ) from None
             try:
                 err = _json.loads(raw)
             except ValueError:

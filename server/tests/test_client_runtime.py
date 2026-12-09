@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import io
 import json
@@ -58,6 +59,27 @@ class ClientRuntimeTests(unittest.TestCase):
             self.module.MioClient().list_series()
         self.assertEqual(caught.exception.kind, "conflict")
         self.assertEqual(caught.exception.detail, "already running")
+
+    def test_truncated_http_error_body_keeps_the_received_status_and_error_type(self):
+        for status in (409, 502):
+            with self.subTest(status=status):
+                stream = io.BytesIO(
+                    f"HTTP/1.1 {status} Failure\r\nContent-Length: 100\r\n\r\n{{}}".encode()
+                )
+                response = http.client.HTTPResponse(SimpleNamespace(makefile=lambda *_: stream))
+                response.begin()
+                error = urllib.error.HTTPError(
+                    "http://mio.invalid/api/v2/series", status, "Failure", {}, response
+                )
+                with (
+                    mock.patch.object(self.module._opener, "open", side_effect=error),
+                    self.assertRaises(self.module.MioError) as caught,
+                ):
+                    self.module.MioClient().list_series()
+                self.assertEqual(caught.exception.status, status)
+                self.assertEqual(caught.exception.kind, "error")
+                self.assertTrue(response.closed)
+                self.assertIn("incomplete", caught.exception.detail.lower())
 
     def test_wait_job_caps_poll_sleep_at_remaining_deadline(self):
         clock = SimpleNamespace(now=0.0)
