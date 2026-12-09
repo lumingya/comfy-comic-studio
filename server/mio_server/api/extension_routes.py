@@ -66,6 +66,7 @@ def extension_guard(manager, ext_id, loaded, pinned):
         state = manager.ctx.settings().extensions.get(ext_id)
         active = (
             manager.loaded.get(ext_id) is loaded
+            and loaded.api.active
             and state is not None
             and state.enabled
             and state.digest == pinned

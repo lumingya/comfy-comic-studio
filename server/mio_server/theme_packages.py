@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterable
 
 from . import theme_package_validation as validation
+from .private_store import validate_tree
 from .theme_package_archive import _extract_zip_to_folder as _extract_zip_to_folder
 from .theme_package_archive import _unpack as _unpack
 from .theme_package_export import _rebase_card_stylesheet as _rebase_card_stylesheet
@@ -311,9 +312,11 @@ class ThemePackageManager:
         try:
             _regular_path(self.root, directory=True)
             if folder.absolute().parent == self.root.absolute() and folder.exists():
-                _folder_files(folder)
+                # Rejected packages may exceed content budgets; cleanup only needs
+                # path/link safety, not the rules that made installation fail.
+                validate_tree(folder)
                 shutil.rmtree(folder, ignore_errors=True)
-        except (OSError, ThemePackageError):
+        except (OSError, ValueError):
             log.warning("theme rollback left an unsafe path untouched: %s", folder)
 
     def remove(self, theme_id: str, *, delete_data: bool = False) -> None:

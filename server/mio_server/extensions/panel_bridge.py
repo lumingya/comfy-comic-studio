@@ -33,7 +33,7 @@ def active_panel(ctx, ext_id: str, panel_id: str, body=None) -> tuple[PanelSpec,
     manager = ctx.extensions
     loaded = manager.loaded.get(ext_id)
     state = ctx.settings().extensions.get(ext_id)
-    if loaded is None or state is None or not state.enabled:
+    if loaded is None or not loaded.api.active or state is None or not state.enabled:
         raise NotFound("extension panel is not active")
     if body and (body.activation != loaded.api.activation_id or body.digest != state.digest):
         raise NotFound("extension activation changed; reopen the panel")
@@ -156,7 +156,17 @@ async def dispatch_panel(
         async def bounded_send(message):
             nonlocal total
             if message["type"] == "http.response.start":
-                headers = dict(message.get("headers", []))
+                raw_headers = message.get("headers", [])
+                encodings = [
+                    value.strip().lower()
+                    for name, value in raw_headers
+                    if name.lower() == b"content-encoding"
+                ]
+                if any(encoding != b"identity" for encoding in encodings):
+                    raise PanelResponseRejected(
+                        415, "panel bridge does not accept encoded responses"
+                    )
+                headers = dict(raw_headers)
                 content_type = headers.get(b"content-type", b"").split(b";", 1)[0]
                 if message["status"] != 204 and content_type != b"application/json":
                     raise PanelResponseRejected(415, "panel bridge accepts JSON responses only")

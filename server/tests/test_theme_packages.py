@@ -59,6 +59,21 @@ def archive(files=None, *, prefix=""):
 
 
 class ThemePackageTests(ApiCase):
+    def test_rejected_directory_budget_does_not_leak_import_staging(self):
+        files = theme_files(
+            resources={
+                f"assets/a{index}/b/c/d/e/f/g/p.png": b"synthetic invalid media"
+                for index in range(10)
+            }
+        )
+        manager = self.ctx.theme_packages
+        for _ in range(2):
+            with self.assertRaises(ThemePackageError):
+                manager.install_folder_streams(
+                    (name, io.BytesIO(data)) for name, data in files.items()
+                )
+            self.assertEqual(list(manager.root.glob(".theme-*")), [])
+
     def test_oversized_theme_script_is_rejected_before_reading_its_contents(self):
         document = {**THEME, "script_file": "theme.js"}
         with tempfile.TemporaryDirectory() as temporary:

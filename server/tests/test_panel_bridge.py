@@ -1,6 +1,7 @@
 """Sandbox requests retain the real API contract and never gain the host's v2 permissions."""
 
 import json
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
@@ -11,7 +12,9 @@ from .api_harness import ApiCase
 from .test_extensions import write_ext
 
 MAIN = """
-from fastapi.responses import PlainTextResponse, RedirectResponse
+import gzip
+import json
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel
 class Body(BaseModel):
     value: int
@@ -29,6 +32,16 @@ def activate(mio):
     @mio.route("GET", "/redirect", scope="read")
     def redirect():
         return RedirectResponse("https://example.invalid")
+    @mio.route("GET", "/compressed", scope="read")
+    def compressed():
+        body = gzip.compress(json.dumps({"value": "a" * (2 * 1024 * 1024)}).encode())
+        return Response(body, media_type="application/json", headers={"Content-Encoding":"gzip"})
+    @mio.route("GET", "/compressed-duplicate", scope="read")
+    def compressed_duplicate():
+        body = gzip.compress(json.dumps({"value": "a" * (2 * 1024 * 1024)}).encode())
+        response = Response(body, media_type="application/json")
+        response.raw_headers.extend([(b"content-encoding",b"gzip"),(b"content-encoding",b"identity")])
+        return response
 """
 
 
@@ -65,7 +78,13 @@ class PanelBridgeTests(ApiCase):
                         ),
                         *[
                             declaration(name, "GET", f"/ext/demo/{name}", "read")
-                            for name in ("large", "text", "redirect")
+                            for name in (
+                                "large",
+                                "text",
+                                "redirect",
+                                "compressed",
+                                "compressed-duplicate",
+                            )
                         ],
                     ],
                 }
@@ -187,6 +206,33 @@ class PanelBridgeTests(ApiCase):
             for _ in range(4):
                 slots.release()
         self.assertEqual(self.ok(self.call())["status"], 200)
+
+    def test_compressed_json_is_rejected_before_automatic_decoding_and_releases_slot(self):
+        self.assertEqual(self.call("compressed").status_code, 415)
+        self.assertEqual(self.call("compressed-duplicate").status_code, 415)
+        self.assertEqual(self.ok(self.call())["status"], 200)
+
+    def test_inactive_activation_refuses_panel_and_custom_route_before_commit(self):
+        api = self.ctx.extensions.loaded["demo"].api
+        api._enabled = False
+        try:
+            self.assertEqual(self.call().status_code, 404)
+            self.assertEqual(
+                self.client.post("/api/ext/demo/run", json={"value": 5}).status_code, 404
+            )
+        finally:
+            api._enabled = True
+
+    def test_failed_disable_persistence_preserves_active_instance_and_contributions(self):
+        manager = self.ctx.extensions
+        loaded = manager.loaded["demo"]
+        with patch.object(self.ctx.store, "put_doc", side_effect=OSError("synthetic full disk")):
+            with self.assertRaises(OSError):
+                manager.disable("demo")
+        self.assertIs(manager.loaded.get("demo"), loaded)
+        self.assertTrue(loaded.api.active)
+        self.assertTrue(self.ctx.settings().extensions["demo"].enabled)
+        self.assertEqual(self.ok(self.call("run", body={"value": 7}))["status"], 200)
 
     def test_manifest_rejects_urls_and_duplicate_ids(self):
         base = {"id": "review", "title": "Review", "slot": "episode", "entry": "panel.html"}

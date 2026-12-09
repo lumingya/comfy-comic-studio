@@ -361,8 +361,9 @@ class ExtensionManager:
     @catalog_transition
     def disable(self, ext_id: str) -> Info:
         self.info(ext_id)  # existence check
-        self.unload(ext_id)
+        self.engine.ensure_executor_source_idle(f"ext:{ext_id}")
         self._save_state(ext_id, False, "")
+        self.unload(ext_id)
         self.errors.pop(ext_id, None)
         return self.info(ext_id)
 
