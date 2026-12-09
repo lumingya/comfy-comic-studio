@@ -140,15 +140,16 @@ export function TemplatePreview(props: {
     },
     300,
   );
-  const q = useQuery({
+  const q = useQuery<string>({
     queryKey: ['album-preview', request.body, request.revision],
     staleTime: 5 * 60_000,
     retry: false,
     placeholderData: (previous) => previous,
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       (
         await raw('/api/export/album', {
           method: 'POST',
+          signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(request.body),
         })

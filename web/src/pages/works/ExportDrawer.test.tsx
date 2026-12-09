@@ -449,7 +449,8 @@ it('selects visual template cards and opens a sandboxed full-screen trial read',
     image_profile: 'preview',
   });
   fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
-  expect(screen.getByTitle('画册全屏试读').closest('dialog')).not.toHaveAttribute('open');
+  expect(screen.queryByTitle('画册全屏试读')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('starts a fresh export after a successful download so later edits are included', async () => {

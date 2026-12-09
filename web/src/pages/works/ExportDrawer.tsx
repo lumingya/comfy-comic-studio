@@ -362,15 +362,17 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           onClose={() => setStudio(false)}
         />
       ) : null}
-      <ExportPreviewDialog
-        open={trialReading && props.open}
-        onClose={() => setTrialReading(false)}
-        episodeId={props.episodeId}
-        templateId={props.look}
-        lettered={props.lettered}
-        draft={d}
-        title={props.title}
-      />
+      {trialReading && props.open ? (
+        <ExportPreviewDialog
+          open={trialReading && props.open}
+          onClose={() => setTrialReading(false)}
+          episodeId={props.episodeId}
+          templateId={props.look}
+          lettered={props.lettered}
+          draft={d}
+          title={props.title}
+        />
+      ) : null}
     </aside>
   );
 }

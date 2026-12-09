@@ -175,16 +175,17 @@ export function TemplateStudio(props: {
       : null,
     450,
   );
-  const preview = useQuery({
+  const preview = useQuery<string>({
     queryKey: ['album-studio-preview', body],
     enabled: !!body,
     retry: false,
     staleTime: 5 * 60_000,
     placeholderData: (previous) => previous,
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       (
         await raw('/api/export/album', {
           method: 'POST',
+          signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })

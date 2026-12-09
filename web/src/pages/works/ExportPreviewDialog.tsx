@@ -34,10 +34,11 @@ export function ExportPreviewDialog(props: {
     enabled: props.open && !!body,
     retry: false,
     staleTime: 0,
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       (
         await raw('/api/export/album', {
           method: 'POST',
+          signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })

@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
   History,
@@ -11,8 +10,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '../../api/client';
-import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
 import { useDuplicatePanel, usePatchPanel } from '../../api/series';
 import {
@@ -95,7 +92,6 @@ export function PanelEditor(props: {
   onDelete: (snapshot: Panel) => void;
 }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { episode, series } = props;
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
@@ -104,6 +100,7 @@ export function PanelEditor(props: {
   const render = useRender(episode.id!);
   const [history, setHistory] = useState(false);
   const [draft, setDraft] = useState<Panel>(props.panel);
+  const draftRevision = useRef(episode.revision);
   const [nodeText, setNodeText] = useState(() => nodeJson(props.panel));
   const nodeOverrides = parseOverrides(nodeText);
   const promptRef = useRef<HTMLDivElement>(null);
@@ -112,29 +109,21 @@ export function PanelEditor(props: {
   const autosave = useAutosave(async () => {
     if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));
     const { id, order: _order, ...changes } = panelSnapshot(draft, nodeText);
-    const send = () =>
-      patch.mutateAsync({
-        panelId: id!,
-        changes,
-        // The latest revision we know of (every save / reorder refreshes the cached episode).
-        revision: qc.getQueryData<Episode>(keys.episode(episode.id!))?.revision ?? episode.revision,
-      });
-    try {
-      await send();
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409)) throw error;
-      // Changed elsewhere meanwhile: reload, then write this panel's fields once more.
-      await qc.refetchQueries({ queryKey: keys.episode(episode.id!), exact: true });
-      await send();
-    }
+    const saved = await patch.mutateAsync({
+      panelId: id!,
+      changes,
+      revision: draftRevision.current,
+    });
+    draftRevision.current = saved.revision;
   });
 
   // Server-side changes (undo, another tab) replace the draft unless edits are pending.
   useEffect(() => {
     if (autosave.busy()) return;
+    draftRevision.current = episode.revision;
     setDraft(props.panel);
     setNodeText(nodeJson(props.panel));
-  }, [props.panel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.panel, episode.revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (changes: Partial<Panel>) => {
     setDraft((d) => ({ ...d, ...changes }));
