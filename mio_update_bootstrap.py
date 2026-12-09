@@ -35,6 +35,7 @@ PRESERVE = {
     "start.sh",
 }
 _owners: dict[str, tuple[int, int, object]] = {}
+_idle_owners: dict[str, tuple[int, int, object]] = {}
 _owners_guard = threading.Lock()
 PROGRAM_ENTRIES = {"web", "clients", "extensions", "themes", "README.md", "LICENSE"}
 SERVER_ENTRIES = {
@@ -116,6 +117,60 @@ def _plain(path: Path, root: Path) -> Path:
     return path
 
 
+def _lease_stream(path: Path, *, readonly=False, shared=False):
+    if os.name == "nt":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        # Share denial belongs to the open handle, including inherited copies. A
+        # process-owned byte lock would disappear while its bootstrap still ran.
+        handle = kernel.CreateFileW(
+            str(path),
+            0x80000000 if readonly else 0xC0000000,
+            1 if shared else 0,
+            None,
+            3 if readonly else 4,
+            0x80,
+            None,
+        )
+        if handle == wintypes.HANDLE(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            fd = msvcrt.open_osfhandle(
+                handle, (os.O_RDONLY if readonly else os.O_RDWR) | os.O_BINARY
+            )
+        except BaseException:
+            kernel.CloseHandle(handle)
+            raise
+        try:
+            return os.fdopen(fd, "rb" if readonly else "r+b")
+        except BaseException:
+            os.close(fd)
+            raise
+    import fcntl
+
+    stream = path.open("rb" if readonly else "a+b")
+    try:
+        fcntl.flock(stream.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+    except BaseException:
+        stream.close()
+        raise
+    return stream
+
+
 @contextmanager
 def installation_lease(root: Path):
     root = Path(root).resolve()
@@ -130,22 +185,9 @@ def installation_lease(root: Path):
             directory = _plain(root / ".mio-update", root)
             directory.mkdir(exist_ok=True)
             path = _plain(directory / "lock", root)
-            stream = path.open("a+b")
             try:
-                if os.name == "nt":
-                    import msvcrt
-
-                    if stream.seek(0, os.SEEK_END) == 0:
-                        stream.write(b"\0")
-                        stream.flush()
-                    stream.seek(0)
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                stream = _lease_stream(path)
             except OSError:
-                stream.close()
                 raise BusyError("已有更新操作正在进行") from None
             _owners[key] = (owner, 1, stream)
     try:
@@ -160,6 +202,44 @@ def installation_lease(root: Path):
                 # the lock: a waiter may still hold its inode/Windows file handle.
                 stream.close()
                 del _owners[key]
+
+
+def runtime_lease(root: Path):
+    """Register one live application before it initializes mutable services."""
+    try:
+        # Both launchers are preserved installation infrastructure. On Windows,
+        # lock the POSIX launcher so another Python host can still load and report
+        # BusyError; denying reads on its own source would fail before startup.
+        return _lease_stream(Path(root).resolve() / "start.sh", readonly=True, shared=True)
+    except OSError as exc:
+        raise BusyError("安装目录正在切换，暂时无法启动服务") from exc
+
+
+@contextmanager
+def _runtime_exclusive(root: Path):
+    key, owner = os.path.normcase(str(_path_identity(root))), threading.get_ident()
+    with _owners_guard:
+        previous = _idle_owners.get(key)
+        if previous:
+            if previous[0] != owner:
+                raise BusyError("已有更新操作正在进行")
+            _idle_owners[key] = (owner, previous[1] + 1, previous[2])
+        else:
+            try:
+                stream = _lease_stream(root / "start.sh", readonly=True)
+            except OSError:
+                raise BusyError("程序仍在运行，请关闭所有 Mio 服务后再安装更新") from None
+            _idle_owners[key] = (owner, 1, stream)
+    try:
+        yield
+    finally:
+        with _owners_guard:
+            _, depth, stream = _idle_owners[key]
+            if depth > 1:
+                _idle_owners[key] = (owner, depth - 1, stream)
+            else:
+                stream.close()
+                del _idle_owners[key]
 
 
 def _sync(directory: Path) -> None:
@@ -302,7 +382,7 @@ def _recover(root: Path) -> bool:
     # An ordinary start without an unfinished transaction must not write to the root.
     if _journal(root) is None:
         return False
-    with installation_lease(root):
+    with installation_lease(root), _runtime_exclusive(root):
         record = _journal(root)
         if record is None:
             return False
@@ -341,6 +421,16 @@ def recover(root: Path) -> bool:
 
 
 def apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None:
+    root = Path(root).resolve()
+    with installation_lease(root):
+        recover(root)
+        if not (workspace_updates(Path(data).absolute()) / "pending.json").is_file():
+            return None
+        with _runtime_exclusive(root):
+            return _apply_pending(root, data, verify, validate)
+
+
+def _apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None:
     root, data = Path(root).resolve(), _workspace(Path(data).absolute())
     with installation_lease(root):
         recover(root)
@@ -429,12 +519,38 @@ def launch_data(argv: list[str], root: Path) -> Path:
 
 
 def prepare_dependencies(root: Path) -> None:
-    result = subprocess.run(
-        [sys.executable, str(root / "server/bootstrap.py")],
-        cwd=root,
-        env={**os.environ, "MIO_SKIP_WEB_BUILD": "1", "PYTHONUTF8": "1"},
-        check=False,
-    )
+    root = Path(root).resolve()
+    with installation_lease(root):
+        key = os.path.normcase(str(_path_identity(root)))
+        with _owners_guard:
+            streams = [_owners[key][2]]
+            if key in _idle_owners:
+                streams.append(_idle_owners[key][2])
+        options = {}
+        if os.name == "nt":
+            import msvcrt
+
+            handles = [msvcrt.get_osfhandle(stream.fileno()) for stream in streams]
+            was_inheritable = [os.get_handle_inheritable(handle) for handle in handles]
+            for handle in handles:
+                os.set_handle_inheritable(handle, True)
+            info = subprocess.STARTUPINFO()
+            info.lpAttributeList = {"handle_list": handles}
+            options["startupinfo"] = info
+        else:
+            options["pass_fds"] = tuple(stream.fileno() for stream in streams)
+        try:
+            result = subprocess.run(
+                [sys.executable, str(root / "server/bootstrap.py")],
+                cwd=root,
+                env={**os.environ, "MIO_SKIP_WEB_BUILD": "1", "PYTHONUTF8": "1"},
+                check=False,
+                **options,
+            )
+        finally:
+            if os.name == "nt":
+                for handle, inheritable in zip(handles, was_inheritable, strict=True):
+                    os.set_handle_inheritable(handle, inheritable)
     if result.returncode:
         raise RuntimeError("版本依赖安装失败")
 

@@ -114,6 +114,11 @@ class UpdaterTests(unittest.TestCase):
         }.items():
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.root / rel).write_text(text, encoding="utf-8")
+        # The runtime lease uses this stable launcher as its cross-process lock.
+        # Keep the synthetic install shaped like a real checkout so update tests
+        # exercise the actual apply path instead of failing with BusyError.
+        launcher = self.root / "start.sh"
+        launcher.write_bytes((ROOT / "start.sh").read_bytes())
 
     def updater(self, zip_bytes: bytes, manifest: bytes) -> Updater:
         def handler(request: httpx.Request) -> httpx.Response:

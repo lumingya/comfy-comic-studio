@@ -46,6 +46,7 @@ from .storage import SQLiteStore
 from .theme_packages import ThemePackageManager
 from .trash import Trash
 from .update import Updater
+from .update.recovery import host as update_host
 from .webhooks import Dispatcher
 
 INSTALL_ROOT = Path(__file__).resolve().parents[2]
@@ -119,6 +120,8 @@ class AppContext:
         regular_path_metadata(data_dir, directory=True, missing=True)
         data_dir = data_dir.resolve()
         with ExitStack() as startup:
+            runtime = update_host.runtime_lease(INSTALL_ROOT)
+            startup.callback(runtime.close)
             lease = None if memory else prepare_workspace(data_dir)
             if lease:
                 startup.callback(lease.release)
@@ -135,6 +138,7 @@ class AppContext:
             if lease:
                 lease.acknowledge_startup()
                 ctx.closers.insert(0, lease.release)
+            ctx.closers.insert(0, runtime.close)
             startup.pop_all()
             return ctx
 
