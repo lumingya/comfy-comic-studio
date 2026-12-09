@@ -27,29 +27,32 @@ def truncated_response(status=200):
 class NetworkHttpBoundaryTests(unittest.TestCase):
     def test_truncated_success_is_a_structured_connection_failure(self):
         response = truncated_response()
-        with patch("urllib.request.urlopen", return_value=response):
+        client = ComfyClient("http://unused.invalid")
+        with patch.object(client._opener, "open", return_value=response):
             with self.assertRaises(ComfyError) as caught:
-                ComfyClient().system_stats()
+                client.system_stats()
         self.assertEqual(caught.exception.kind, "connection_lost")
         self.assertTrue(response.closed)
 
     def test_truncated_error_body_is_structured_and_closed(self):
         response = truncated_response(502)
         error = urllib.error.HTTPError("http://unused/", 502, "Bad Gateway", {}, response)
-        with patch("urllib.request.urlopen", side_effect=error):
+        client = ComfyClient("http://unused.invalid")
+        with patch.object(client._opener, "open", side_effect=error):
             with self.assertRaises(ComfyError) as caught:
-                ComfyClient().system_stats()
+                client.system_stats()
         self.assertEqual(caught.exception.kind, "connection_lost")
         self.assertTrue(response.closed)
 
     def test_truncated_health_response_marks_instance_unhealthy(self):
         pool = Mock()
+        client = ComfyClient("http://unused.invalid")
         ctx = SimpleNamespace(
             store=SimpleNamespace(get_doc=lambda *_args: SimpleNamespace(base_url="http://unused")),
             engine=SimpleNamespace(pool=pool),
-            comfy_client_factory=ComfyClient,
+            comfy_client_factory=lambda *_args: client,
         )
-        with patch("urllib.request.urlopen", return_value=truncated_response()):
+        with patch.object(client._opener, "open", return_value=truncated_response()):
             result = instance_health(ctx, "instance-a")
         self.assertFalse(result["ok"])
         self.assertIn("error", result["stats"])

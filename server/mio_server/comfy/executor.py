@@ -23,7 +23,7 @@ import inspect
 import time
 from types import MethodType
 
-from ..jobs import ExecError, ItemContext, JobConflict
+from ..jobs import Canceled, ExecError, ItemContext, JobConflict
 from . import bindings as B
 from .client import ComfyClient, ComfyError, parse_preview  # noqa: F401  (re-export for tests)
 from .compile import (
@@ -248,9 +248,14 @@ class ComfyRenderExecutor:
 
         def on_queued(prompt_id: str) -> None:
             queued.append(prompt_id)
-            if session:
-                session.queued(prompt_id)
-            ctx.checkpoint(f"{stage_index}:{prompt_id}")
+            try:
+                if session:
+                    session.queued(prompt_id)
+                ctx.checkpoint(f"{stage_index}:{prompt_id}")
+            except Canceled:
+                # The abort hook may have run before the POST returned its id.
+                client.delete_queued(prompt_id)
+                raise
 
         def abort() -> None:
             if queued:

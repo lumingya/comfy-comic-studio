@@ -25,6 +25,15 @@ PREVIEW_IMAGE_WITH_METADATA = 4
 IMAGE_TYPES = {1: "jpeg", 2: "png", 3: "webp"}
 
 
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        if req.get_method() not in ("GET", "HEAD"):
+            return None  # A later receipt cannot prove the original mutation was rejected.
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 class ComfyError(RuntimeError):
     """Structured failure: only rejection/execution errors prove no usable result exists."""
 
@@ -64,6 +73,7 @@ class ComfyClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.client_id = uuid.uuid4().hex
+        self._opener = urllib.request.build_opener(_SafeRedirect())
 
     # ------------------------------------------------------------------ HTTP
     def _request(
@@ -79,7 +89,7 @@ class ComfyClient:
         )
         try:
             try:
-                with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+                with self._opener.open(req, timeout=timeout or self.timeout) as resp:
                     return resp.read()
             except urllib.error.HTTPError as exc:
                 with exc:
@@ -245,6 +255,8 @@ class ComfyClient:
         except (OSError, WebSocketError) as exc:
             emit({"type": "warning", "message": f"WebSocket 不可用，改为轮询：{exc}"})
         try:
+            if self._cancelled():
+                raise ComfyError("出图已停止", kind="canceled")
             prompt_id = self.queue_prompt(graph)
             emit({"type": "queued", "prompt_id": prompt_id})
             if on_queued:

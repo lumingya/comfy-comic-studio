@@ -273,7 +273,7 @@ class ClientTests(unittest.TestCase):
                 socket = Mock()
                 with (
                     patch("mio_server.comfy.client.WebSocket", return_value=socket),
-                    patch("urllib.request.urlopen", side_effect=urllib.error.URLError(reason)),
+                    patch.object(client._opener, "open", side_effect=urllib.error.URLError(reason)),
                     self.assertRaises(ComfyError) as caught,
                 ):
                     client.run({})
