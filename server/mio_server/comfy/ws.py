@@ -11,6 +11,7 @@ import hashlib
 import os
 import socket
 import struct
+import time
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -86,34 +87,41 @@ class WebSocket:
         self._buf = bytearray(rest)
         return head
 
-    def _fill(self, n: int) -> None:
-        while len(self._buf) < n:
+    def _fill(self, n: int, deadline: float | None = None) -> None:
+        while True:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self.sock.settimeout(remaining)
+            if len(self._buf) >= n:
+                return
             chunk = self.sock.recv(65536)
             if not chunk:
                 raise WebSocketClosed("连接已关闭")
             self._buf += chunk
 
-    def _recv_frame(self) -> tuple[bool, int, bytes]:
+    def _recv_frame(self, deadline: float | None = None) -> tuple[bool, int, bytes]:
         """Parse one frame without consuming anything until it is complete.
 
         A socket timeout can hit halfway through a frame; because the buffer is only consumed
         once the whole frame is present, the caller can simply retry ``recv()``.
         """
-        self._fill(2)
+        self._fill(2, deadline)
         b1, b2 = self._buf[0], self._buf[1]
         length, offset = b2 & 0x7F, 2
         if length == 126:
-            self._fill(4)
+            self._fill(4, deadline)
             (length,) = struct.unpack("!H", self._buf[2:4])
             offset = 4
         elif length == 127:
-            self._fill(10)
+            self._fill(10, deadline)
             (length,) = struct.unpack("!Q", self._buf[2:10])
             offset = 10
         masked = bool(b2 & 0x80)
         if masked:
             offset += 4
-        self._fill(offset + length)
+        self._fill(offset + length, deadline)
         payload = bytes(self._buf[offset : offset + length])
         if masked:
             key = self._buf[offset - 4 : offset]
@@ -130,8 +138,17 @@ class WebSocket:
         Safe to call again after a socket timeout: partial frames stay buffered and fragments
         already received are kept on the instance.
         """
+        timeout = self.sock.gettimeout()
+        deadline = time.monotonic() + timeout if timeout else None
+        try:
+            return self._recv_message(deadline)
+        finally:
+            if self.sock.fileno() >= 0:
+                self.sock.settimeout(timeout)
+
+    def _recv_message(self, deadline: float | None) -> str | bytes:
         while True:
-            fin, opcode, payload = self._recv_frame()
+            fin, opcode, payload = self._recv_frame(deadline)
             if opcode == OP_PING:
                 self.send(OP_PONG, payload)
                 continue

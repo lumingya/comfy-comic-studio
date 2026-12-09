@@ -327,6 +327,10 @@ class ComfyClient:
                 emit({"type": "warning", "message": f"WebSocket 中断，改为轮询：{exc}"})
                 self._poll(prompt_id, started, timeout)
                 return previews
+            if time.monotonic() - started > timeout:
+                raise TimeoutError
+            if self._cancelled():
+                raise ComfyError("出图已停止", kind="canceled")
             if isinstance(message, bytes):
                 previews += 1
                 emit(parse_preview(message))
