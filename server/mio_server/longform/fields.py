@@ -9,6 +9,7 @@ from typing import Iterator
 
 FIELDS = [
     "series.title, subtitle, variables values",
+    "variant variables definitions/values, outfit tags, location name/description/tags",
     "presets.entries key/value, bindings literal value or variable key",
     "bible and variant characters: name, description, trigger, tags, appearance, signature, outfits",
     "bible locations/props/styles: name, description, tags, negative",
@@ -88,6 +89,16 @@ def text_fields(series: dict, episodes: list[dict]) -> Iterator[TextField]:
             keys = (*_CHARACTER_TEXT, "outfits", "tags", "negative")
             yield from _selected(sid, item, ("bible", group, index), keys)
     for index, variant in enumerate(series["variants"]):
+        yield from _selected(sid, variant, ("variants", index), ("variables",))
+        for cid, slots in variant["outfits"].items():
+            yield from _strings(sid, slots, ("variants", index, "outfits", cid))
+        for lid, patch in variant["locations"].items():
+            yield from _selected(
+                sid,
+                patch,
+                ("variants", index, "locations", lid),
+                ("name", "description", "tags"),
+            )
         for cid, patch in variant["characters"].items():
             yield from _selected(
                 sid,
@@ -145,6 +156,17 @@ def definitions(series: dict, episodes: list[dict]):
     """Yield (key, owner, pointer, container, actual_key, dictionary_key, locked)."""
     for key in series["variables"]:
         yield key, series["id"], pointer(("variables", key)), series["variables"], key, True, False
+    for index, variant in enumerate(series["variants"]):
+        for key in variant["variables"]:
+            yield (
+                key,
+                series["id"],
+                pointer(("variants", index, "variables", key)),
+                variant["variables"],
+                key,
+                True,
+                False,
+            )
     for index, preset in enumerate(series["presets"]):
         for j, entry in enumerate(preset["entries"]):
             yield (

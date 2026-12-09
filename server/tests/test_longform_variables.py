@@ -65,7 +65,7 @@ class LongformVariableTests(LongformFixture):
         before = self.documents()
         search = find_variables(self.ctx, self.series.id, VariableQuery(key="hero"))
         fields = {hit.path: hit for hit in search.occurrences if hit.owner_id == "source"}
-        self.assertEqual(fields["/panels/0/description"].count, 1)
+        self.assertEqual(fields["/panels/0/description"].count, 2)
         self.assertEqual(fields["/panels/0/overrides/raw_prompt"].count, 2)
         self.assertIn("/panels/0/overrides/node_overrides/~11~1inputs~1text/0", fields)
         self.assertNotIn("/takes/0/parameter_snapshot/prompt", fields)
@@ -77,7 +77,7 @@ class LongformVariableTests(LongformFixture):
         self.assertEqual(preview.head, search.head)
         description = next(c for c in preview.changes if c.path == "/panels/0/description")
         self.assertEqual(
-            description.after, "{lead} {heron} {{hero}} { hero} {hero } {hero name} {角色}"
+            description.after, "{lead} {heron} {{hero}} { hero} {lead} {hero name} {角色}"
         )
         self.assertTrue(preview.fields)
         self.assertEqual(self.documents(), before)

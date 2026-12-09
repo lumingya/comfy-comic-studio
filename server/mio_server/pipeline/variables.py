@@ -199,13 +199,23 @@ def display(text: str, values: dict[str, str]) -> str:
 
 def unknown(text: str, values: dict[str, str]) -> list[str]:
     """Names in ``text`` that would stay unresolved (shown as warnings in the UI)."""
-    return sorted(
-        {
-            m.group(1).strip()
-            for m in PATTERN.finditer(text or "")
-            if m.group(1) and m.group(1).strip() not in values
-        }
-    )
+    missing, visited = set(), set()
+
+    def visit(source, depth):
+        for match in PATTERN.finditer(source or ""):
+            if not match.group(1):
+                continue
+            key = match.group(1).strip()
+            if key not in values:
+                missing.add(key)
+            # Expansion inserts the raw value at MAX_DEPTH, so scan that value once
+            # for missing names without following its remaining known references.
+            elif depth <= MAX_DEPTH and (key, depth) not in visited:
+                visited.add((key, depth))
+                visit(str(values[key]), depth + 1)
+
+    visit(text, 0)
+    return sorted(missing)
 
 
 def trace(text: str, values: dict[str, str]) -> list[dict]:

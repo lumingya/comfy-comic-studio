@@ -20,8 +20,8 @@ from .models import (
 
 
 def _matches(text, key):
-    # Exact legal keys only: do not reinterpret whitespace, wildcard syntax or {{escapes}}.
-    return [match for match in PATTERN.finditer(text) if match.group(1) == key]
+    # Match runtime expansion's key normalization while preserving {{escapes}}.
+    return [match for match in PATTERN.finditer(text) if (match.group(1) or "").strip() == key]
 
 
 def find_variables(ctx, series_id: str, query: VariableQuery) -> VariableSearch:
@@ -126,7 +126,8 @@ def transform(series: Series, episodes: list[Episode], command: VariableOperatio
             continue
         before = field.value
         after = PATTERN.sub(
-            lambda m: replacement if m.group(1) == command.key else m.group(0), before
+            lambda m: replacement if (m.group(1) or "").strip() == command.key else m.group(0),
+            before,
         )
         record(field.owner_id, field.path, "text", before, after, field.locked)
         field.set(after)

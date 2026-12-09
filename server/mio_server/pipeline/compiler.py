@@ -101,6 +101,34 @@ def _split(text: str | None) -> list[str]:
     return [t.strip() for t in out if t.strip()]
 
 
+def _story_text_fields(story, panel):
+    """Only prompt-bearing text of the current cast/scene; never rewrite identifiers."""
+    cast = {character["id"] for character in panel["characters"]}
+    selected = [
+        (character, ("name", "label", "description", "tags", "signature"))
+        for character in story["characters"]
+        if character["id"] in cast
+    ]
+    selected.extend(
+        (scene, ("location", "description", "tags"))
+        for scene in story["scenes"]
+        if scene["id"] == panel["scene"]
+    )
+    selected.append((panel, ("tags",)))
+    selected.extend(
+        (character, ("action", "expression", "tags")) for character in panel["characters"]
+    )
+    fields = []
+    for record, keys in selected:
+        for key in keys:
+            value = record.get(key)
+            if isinstance(value, str):
+                fields.append((record, key))
+            elif isinstance(value, list):
+                fields.extend((value, i) for i, item in enumerate(value) if isinstance(item, str))
+    return fields
+
+
 def _compile_panel(
     series: Series,
     episode: Episode,
@@ -145,9 +173,23 @@ def _compile_panel(
             ov.negative_prompt,
         )
     )
-    texts = [ov.raw_prompt or "", ov.raw_negative or "", ov.append_prompt, ov.negative_prompt]
+    story = None if raw_mode else to_story(series, episode, variant)
+    pv = None if raw_mode else next(p for p in story["panels"] if p["id"] == panel.id)
+    fields = [] if raw_mode else _story_text_fields(story, pv)
+    structured = tuple(record[key] for record, key in fields)
+    texts = [
+        *authored,
+        ov.raw_prompt or "",
+        ov.raw_negative or "",
+        ov.append_prompt,
+        ov.negative_prompt,
+        *structured,
+    ]
     unresolved = sorted({name for t in texts for name in V.unknown(t, table)})
-    expanded = V.expand_fields(authored, table)
+    expanded_all = V.expand_fields((*authored, *structured), table)
+    expanded = expanded_all[: len(authored)]
+    for (record, key), value in zip(fields, expanded_all[len(authored) :], strict=True):
+        record[key] = value
     if raw_mode:
         raw, raw_neg = expanded
         append, extra_neg = "", ""
@@ -175,8 +217,6 @@ def _compile_panel(
             loras=loras,
             unresolved=unresolved,
         )
-    story = to_story(series, episode, variant)
-    pv = next(p for p in story["panels"] if p["id"] == panel.id)
     pv["description"] = rewrite_prompt(description, episode, references)
     if dialect == "natural":
         selected = (
