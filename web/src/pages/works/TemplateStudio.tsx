@@ -10,6 +10,7 @@ import {
   type AlbumTemplateInfo,
 } from '../../api/open';
 import { Icon } from '../../app/icons';
+import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { ownCancel } from '../../components/topLayer';
 import { toast, toastError } from '../../components/toast';
@@ -52,6 +53,8 @@ export function TemplateStudio(props: {
   const [selected, setSelected] = useState(props.initialId);
   /** The edited copy; null = untouched (the stored template is shown). */
   const [edit, setEdit] = useState<AlbumTemplateDoc | null>(null);
+  // Keep the exact submitted document visible until the detail refetch catches up.
+  const [committed, setCommitted] = useState<AlbumTemplateDoc | null>(null);
   /** A brand-new template that is not in the library yet. */
   const [fresh, setFresh] = useState(false);
   const [tab, setTab] = useState<'design' | 'source'>('design');
@@ -60,7 +63,7 @@ export function TemplateStudio(props: {
   const remove = useDeleteAlbumTemplate();
   const info = props.templates.find((x) => x.id === selected);
   const builtin = !fresh && info?.source !== 'user';
-  const tpl = edit ?? stored.data ?? null;
+  const tpl = edit ?? committed ?? stored.data ?? null;
   const dirty = edit !== null;
 
   useEffect(() => {
@@ -77,6 +80,7 @@ export function TemplateStudio(props: {
       danger: true,
     }));
   const close = async () => {
+    if (save.isPending) return;
     if (!(await leave())) return;
     ref.current?.close?.();
     props.onClose();
@@ -85,6 +89,7 @@ export function TemplateStudio(props: {
     if (id === selected && !fresh) return;
     if (!(await leave())) return;
     setEdit(null);
+    setCommitted(null);
     setFresh(false);
     setSelected(id);
   };
@@ -96,6 +101,7 @@ export function TemplateStudio(props: {
   const duplicate = async () => {
     if (!tpl || !(await leave())) return;
     setEdit(copyOf(tpl, t('reader.studio.copyOf', { title: tpl.title })));
+    setCommitted(null);
     setFresh(true);
   };
   const create = async () => {
@@ -106,6 +112,7 @@ export function TemplateStudio(props: {
       author: '',
       version: '',
     });
+    setCommitted(null);
     setFresh(true);
   };
   const submit = () => {
@@ -121,6 +128,7 @@ export function TemplateStudio(props: {
       onSuccess: (out) => {
         toast(t('reader.studio.saved', { title: out.title }));
         setEdit(null);
+        setCommitted(body);
         setFresh(false);
         setSelected(out.id);
         props.onSaved(out.id);
@@ -141,6 +149,7 @@ export function TemplateStudio(props: {
       onSuccess: () => {
         const next = props.templates.find((x) => x.id !== info.id)?.id ?? 'mio-fit';
         setEdit(null);
+        setCommitted(null);
         setSelected(next);
         props.onSaved(next);
       },
@@ -179,7 +188,8 @@ export function TemplateStudio(props: {
     queryKey: ['album-studio-preview', body],
     enabled: !!body,
     retry: false,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
+    refetchOnMount: 'always',
     placeholderData: (previous) => previous,
     queryFn: async ({ signal }) =>
       (
@@ -244,7 +254,11 @@ export function TemplateStudio(props: {
           <Icon name="close" />
         </button>
       </header>
-      <div className="template-layout">
+      <fieldset
+        className="template-layout"
+        disabled={save.isPending}
+        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+      >
         <aside className="template-library">
           <div className="template-library-label">
             MY EXPORT TEMPLATES <span className="spacer" />
@@ -325,6 +339,9 @@ export function TemplateStudio(props: {
             ) : null}
           </div>
           <div className="template-editor-grid">
+            {stored.error ? (
+              <QueryError error={stored.error} onRetry={() => stored.refetch()} />
+            ) : null}
             <TemplateEditorFields tpl={tpl} tab={tab} builtin={builtin} onChange={setEdit} />
             <TemplateStudioPreview
               html={preview.data}
@@ -346,7 +363,10 @@ export function TemplateStudio(props: {
               disabled={!dirty}
               onClick={() => {
                 setEdit(null);
-                if (fresh) setFresh(false);
+                if (fresh) {
+                  setCommitted(null);
+                  setFresh(false);
+                }
               }}
             >
               <Icon name="refresh" sm />
@@ -363,7 +383,7 @@ export function TemplateStudio(props: {
             </button>
           </footer>
         </div>
-      </div>
+      </fieldset>
     </dialog>
   );
 }
