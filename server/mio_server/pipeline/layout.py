@@ -167,7 +167,13 @@ def balanced_wrap(text: str, font, max_width: float, ratio: float = 1.7) -> list
     widths = [font.getlength(t) for t in tokens]
     total, line_h = sum(widths), font.size * 1.3
     n = max(1, round(math.sqrt(total / (ratio * line_h))), math.ceil(total / max_width))
+    # Keep dynamic programming for short dialogue. Long text uses the existing
+    # greedy layout, whose work is bounded by the amount of input text.
+    remaining = 1_000_000
     while n <= len(tokens):
+        remaining -= len(tokens) * len(tokens) * n
+        if remaining < 0:
+            return wrap(text, font, max_width)
         lines = _even_lines(tokens, widths, n)
         if lines and all(font.getlength(l) <= max_width for l in lines):
             return lines

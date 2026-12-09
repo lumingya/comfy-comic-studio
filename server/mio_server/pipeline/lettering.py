@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import math
+from contextlib import ExitStack, closing
 
 from PIL import Image, ImageDraw
 
@@ -19,6 +20,15 @@ from ..models import DialogueKind, LetteringLayer, LetterStyle
 from . import layout as LY
 from . import vertical as VT
 from .composition import character_x
+
+MAX_SFX_PIXELS = 8_000_000
+MAX_SFX_SIDE = 16384
+
+
+def _sfx_size(width, height):
+    if width > MAX_SFX_SIDE or height > MAX_SFX_SIDE or width * height > MAX_SFX_PIXELS:
+        raise ValueError("拟声字渲染超过尺寸上限")
+
 
 SFX_PRESETS: dict[str, dict] = {
     "impact": {
@@ -207,6 +217,8 @@ def render_sfx(
     text: str, font_path: str | None, size: int, style: LetterStyle, vertical: bool = False
 ) -> Image.Image:
     """Transparent RGBA image of the SFX, rotation applied, tightly cropped."""
+    if not 0 < size <= 4096 or len(text) > 4096:
+        raise ValueError("拟声字渲染超过尺寸上限")
     fonts: dict[int, object] = {}
 
     def font(s: int):
@@ -217,27 +229,48 @@ def render_sfx(
     glyphs = glyph_layout(text, size, style, vertical, lambda ch, s: font(s).getlength(ch))
     pad = style.stroke_width + 4
     span = sum(g["size"] for g in glyphs) + abs(style.letter_spacing) * len(glyphs) + size * 2
-    canvas = Image.new("RGBA", (round(span) + pad * 2, round(span) + pad * 2), (0, 0, 0, 0))
-    ox, oy = canvas.width / 2, canvas.height / 2
+    origin = (round(span) + pad * 2) / 2
+    cells = []
     for g in glyphs:
         cell = round(g["size"] * 1.6) + pad * 2
-        tile = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
-        ImageDraw.Draw(tile).text(
-            (cell / 2, cell / 2),
-            g["ch"],
-            font=font(g["size"]),
-            fill=style.fill,
-            anchor="mm",
-            stroke_width=style.stroke_width,
-            stroke_fill=style.stroke,
+        _sfx_size(cell, cell)
+        cells.append(
+            (g, cell, round(origin + g["x"] - cell / 2), round(origin + g["y"] - cell / 2))
         )
-        if g["angle"]:
-            tile = tile.rotate(-g["angle"], resample=Image.BICUBIC)
-        canvas.alpha_composite(tile, (round(ox + g["x"] - cell / 2), round(oy + g["y"] - cell / 2)))
+    if not cells:
+        return Image.new("RGBA", (1, 1))
+    x0, y0 = min(row[2] for row in cells), min(row[3] for row in cells)
+    width = max(x + cell for _, cell, x, _ in cells) - x0
+    height = max(y + cell for _, cell, _, y in cells) - y0
+    _sfx_size(width, height)
     if style.rotation:
-        canvas = canvas.rotate(-style.rotation, resample=Image.BICUBIC, expand=True)
-    bbox = canvas.getbbox()
-    return canvas.crop(bbox) if bbox else canvas
+        angle = math.radians(style.rotation)
+        c, s = abs(math.cos(angle)), abs(math.sin(angle))
+        _sfx_size(math.ceil(width * c + height * s) + 2, math.ceil(width * s + height * c) + 2)
+    with ExitStack() as images:
+        canvas = images.enter_context(closing(Image.new("RGBA", (width, height))))
+        for g, cell, x, y in cells:
+            with closing(Image.new("RGBA", (cell, cell))) as tile:
+                ImageDraw.Draw(tile).text(
+                    (cell / 2, cell / 2),
+                    g["ch"],
+                    font=font(g["size"]),
+                    fill=style.fill,
+                    anchor="mm",
+                    stroke_width=style.stroke_width,
+                    stroke_fill=style.stroke,
+                )
+                if g["angle"]:
+                    with closing(tile.rotate(-g["angle"], resample=Image.BICUBIC)) as rotated:
+                        canvas.alpha_composite(rotated, (x - x0, y - y0))
+                else:
+                    canvas.alpha_composite(tile, (x - x0, y - y0))
+        if style.rotation:
+            canvas = images.enter_context(
+                closing(canvas.rotate(-style.rotation, resample=Image.BICUBIC, expand=True))
+            )
+        bbox = canvas.getbbox()
+        return canvas.crop(bbox) if bbox else canvas.copy()
 
 
 def sfx_box(text: str, font_path, size: int, style: LetterStyle, center, vertical=False):
