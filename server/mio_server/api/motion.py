@@ -9,7 +9,7 @@ from fastapi import Response
 from pydantic import BaseModel, Field
 
 from ..motion.export import MotionOptions, episode_motion
-from ..motion.plan import MOVES, TRANSITIONS, plan_episode
+from ..motion.plan import MOVES, TRANSITIONS, plan_episode, variant_series
 from .deps import Ctx
 from .library import binary_responses
 from .operations import Router as APIRouter
@@ -73,7 +73,7 @@ class MotionExport(BaseModel):
 def motion_plan(ctx: Ctx, episode_id: str, variant_id: str | None = None) -> MotionPlanResponse:
     """Resolved move and hold for every panel (``Panel.motion`` overrides, else automatic)."""
     ep = ctx.store.get_episode(episode_id)
-    series = ctx.store.get_series(ep.series_id)
+    series = variant_series(ctx.store.get_series(ep.series_id), variant_id)
     shots = plan_episode(series, ep.ordered_panels())
     for shot in shots:
         shot["has_image"] = ep.adopted(shot["panel_id"], variant_id) is not None

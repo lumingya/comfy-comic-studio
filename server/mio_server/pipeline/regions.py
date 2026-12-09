@@ -19,6 +19,7 @@ from . import episode_strip as ES
 from . import layout as LY
 from . import lettering as LT
 from . import strip as SP
+from . import variables as V
 
 
 def _noop():
@@ -312,6 +313,11 @@ class RenderSnapshot:
 def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
     checkpoint()
     series, ep = series.model_copy(deep=True), ep.model_copy(deep=True)
+    panels = {panel.id: panel for panel in ep.panels}
+    for layer in ep.strip.lettering:
+        panel = panels.get(layer.panel_id)
+        values = V.table(series, panel) if panel is not None else V.series_table(series)
+        layer.text = V.display(layer.text, values)
     assets, faces = {}, {}
     for panel in ep.ordered_panels():
         checkpoint()
@@ -360,6 +366,14 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
             images.close()
             raise
         bounded = True
-    strip.manual = ep.strip.manual
-    strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
-    return RenderSnapshot(series, ep, strip, images, checkpoint, bounded=bounded)
+    try:
+        strip.manual = ep.strip.manual
+        strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
+        return RenderSnapshot(series, ep, strip, images, checkpoint, bounded=bounded)
+    except BaseException:
+        if isinstance(images, _PanelImages):
+            images.close()
+        else:
+            for image in images.values():
+                image.close()
+        raise

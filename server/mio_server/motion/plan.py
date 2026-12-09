@@ -17,6 +17,7 @@ import re
 
 from ..models import DialogueKind, Gender, Panel, Series, parse_ratio
 from ..pipeline import variables as V
+from ..pipeline.story import apply_variant
 
 MOVES = ("still", "push_in", "pull_out", "pan_left", "pan_right", "pan_up", "pan_down", "shake")
 TRANSITIONS = ("cut", "fade", "slide")
@@ -25,6 +26,20 @@ BASE_HOLD = 1.6  # time to take in the picture before reading
 LINE_PAUSE = 0.35
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]")
 BANG = re.compile(r"[!！]")
+
+
+def variant_series(series: Series, variant_id: str | None) -> Series:
+    if variant_id is None:
+        return series
+    variant = next((value for value in series.variants if value.id == variant_id), None)
+    if variant is None:
+        raise ValueError("未知的变体")
+    bible = apply_variant(series.bible, variant).model_copy(deep=True)
+    if variant.style_id:
+        bible.styles.sort(key=lambda style: style.id != variant.style_id)
+    return series.model_copy(
+        update={"bible": bible, "variables": {**series.variables, **variant.variables}}
+    )
 
 
 def reading_seconds(text: str) -> float:

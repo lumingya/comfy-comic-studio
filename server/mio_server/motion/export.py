@@ -9,8 +9,10 @@ nonce'd player script.
 
 from __future__ import annotations
 
+import io
 import json
 import secrets
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from functools import lru_cache
 from html import escape
@@ -19,9 +21,9 @@ from pathlib import Path
 from PIL import Image
 
 from ..album.build import data_url
-from ..pipeline import episode_strip as ES
+from ..pipeline import regions
 from ..pipeline import variables as V
-from .plan import plan_episode
+from .plan import plan_episode, variant_series
 
 HERE = Path(__file__).resolve().parent
 ASPECTS = {"portrait": (9, 16), "landscape": (16, 9)}
@@ -40,33 +42,38 @@ class MotionOptions:
 def episode_motion(ctx, episode_id: str, variant_id: str | None, opts: MotionOptions) -> dict:
     """The player timeline: title card data plus one shot per panel that has an adopted image."""
     ep = ctx.store.get_episode(episode_id)
-    series = ctx.store.get_series(ep.series_id)
-    images, _ = ES.adopted_images(ctx, ep, variant_id)
-    if not images:
+    series = variant_series(ctx.store.get_series(ep.series_id), variant_id)
+    takes = {p.id: ep.adopted(p.id, variant_id) for p in ep.ordered_panels()}
+    if not any(takes.values()):
         raise ValueError("还没有采用任何一格的图片")
-    crops: dict[str, Image.Image] = {}
-    if opts.lettered:
-        _, _, strip, full = ES.render_episode_strip(ctx, episode_id, variant_id)
-        for pid, box in strip.panel_boxes.items():
-            if pid in images:
-                x0, y0, x1, y1 = (round(v) for v in box)
-                crops[pid] = full.crop((x0, y0, x1, y1))
     shots = []
-    for plan in plan_episode(series, ep.ordered_panels()):
-        im = crops.get(plan["panel_id"]) or images.get(plan["panel_id"])
-        if im is None:
-            continue
-        shots.append(
-            {
-                "image": data_url(im, opts.max_width),
-                "width": im.width,
-                "height": im.height,
-                "move": plan["move"],
-                "transition": plan["transition"],
-                "hold": plan["hold"],
-                "lines": plan["lines"],
-            }
+    with ExitStack() as stack:
+        snapshot = (
+            stack.enter_context(regions.prepare_snapshot(ctx, series, ep, variant_id))
+            if opts.lettered
+            else None
         )
+        for plan in plan_episode(series, ep.ordered_panels()):
+            take = takes[plan["panel_id"]]
+            if take is None:
+                continue
+            if snapshot is not None:
+                im = snapshot.render_panel(plan["panel_id"])
+            else:
+                with closing(Image.open(io.BytesIO(ctx.assets.read(take.asset_id)))) as original:
+                    im = original.convert("RGB")
+            with closing(im):
+                shots.append(
+                    {
+                        "image": data_url(im, opts.max_width),
+                        "width": im.width,
+                        "height": im.height,
+                        "move": plan["move"],
+                        "transition": plan["transition"],
+                        "hold": plan["hold"],
+                        "lines": plan["lines"],
+                    }
+                )
     values = V.series_table(series)  # the title card reads like the album cover
     return {
         "schema": "mio.motion.v1",

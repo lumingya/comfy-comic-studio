@@ -71,18 +71,20 @@ def panel_lettering(strip, panel_id):
 def panel_crop_box(strip, panel_id):
     """Expand the standalone canvas for owned lettering, without resizing the panel artwork."""
     x0, y0, x1, y1 = (round(value) for value in strip.panel_boxes[panel_id])
+    style = LY.Style(width=strip.width)
+    fonts = SP._fonts(style)
     for layer in panel_lettering(strip, panel_id):
-        bounds = layer.box
-        if layer.kind == "sfx":
-            style = LY.Style(width=strip.width)
-            bounds = LT.sfx_box(
-                layer.text,
-                style.bold_path or style.font_path,
-                layer.font_size or style.font_size + 16,
-                layer.style or LT.preset_style(),
-                ((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2),
-                layer.vertical,
-            )
+        bounds, _ = LT.layer_bounds(layer, fonts, style)
+        # Pillow text can overhang the nominal line box (especially large glyphs and
+        # fractional origins). Keep the standalone crop conservative without rendering
+        # a full-strip probe just to discover the actual ink bounds.
+        margin = max(8.0, float(layer.font_size or style.font_size))
+        bounds = (
+            bounds[0] - margin,
+            bounds[1] - margin,
+            bounds[2] + margin,
+            bounds[3] + margin,
+        )
         x0, y0 = min(x0, math.floor(bounds[0])), min(y0, math.floor(bounds[1]))
         x1, y1 = max(x1, math.ceil(bounds[2]) + 1), max(y1, math.ceil(bounds[3]) + 1)
         if layer.tail_to:
