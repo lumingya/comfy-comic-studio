@@ -1,6 +1,7 @@
 """Standalone shots must retain owned lettering and clean failed snapshots."""
 
 import io
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -96,6 +97,38 @@ class MotionRegionBoundaries(unittest.TestCase):
         with R.prepare_snapshot(ctx, series, ep) as snapshot:
             self.assertEqual(snapshot.strip.lettering[0].text, "Hello VARIANT")
         self.assertEqual(ep.strip.lettering[0].text, "Hello {hero}")
+
+    def test_lettering_crop_mode_isolated_between_concurrent_renders(self):
+        ctx, series, ep, _ = self.fixture()
+        with R.prepare_snapshot(ctx, series, ep) as snapshot:
+            entered = threading.Event()
+            release = threading.Event()
+            modes = []
+            errors = []
+
+            def probe(_panel_id, *, expand_lettering):
+                modes.append(expand_lettering)
+                if expand_lettering:
+                    entered.set()
+                    self.assertTrue(release.wait(2))
+                return object()
+
+            def render_lettered():
+                try:
+                    snapshot.render_panel_with_lettering("a")
+                except BaseException as error:  # surface worker failures in the test thread
+                    errors.append(error)
+
+            with mock.patch.object(snapshot, "_render_panel", side_effect=probe):
+                thread = threading.Thread(target=render_lettered)
+                thread.start()
+                self.assertTrue(entered.wait(2))
+                snapshot.render_panel("a")
+                release.set()
+                thread.join(2)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(errors, [])
+            self.assertEqual(modes, [True, False])
 
     def test_failed_snapshot_constructor_closes_plugin_images(self):
         ctx, series, ep, contribution = self.fixture()
