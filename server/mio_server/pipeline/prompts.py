@@ -263,6 +263,13 @@ def natural(
             else:
                 ref = ""
             write(" | " if i else "", display_name(ch), ": ", ch["description"], ref)
+            if c.get("tags"):
+                write(
+                    "; explicit panel appearance and clothing (override conflicting "
+                    "description or reference outfit): "
+                )
+                for tag_index, tag in enumerate(c["tags"]):
+                    write(", " if tag_index else "", tag)
             if c.get("action"):
                 write("; ", c["action"])
             if c.get("expression"):
