@@ -59,6 +59,32 @@ describe('useAutosave', () => {
     expect(result.current.state).toBe('saved');
   });
 
+  it('does not let an already queued timer retry a failed request', async () => {
+    let rejectFirst!: (error: Error) => void;
+    const save = vi.fn(() =>
+      save.mock.calls.length === 1
+        ? new Promise<void>((_, reject) => {
+            rejectFirst = reject;
+          })
+        : Promise.resolve(),
+    );
+    const { result } = renderHook(() => useAutosave(save, 100));
+
+    act(() => result.current.touch());
+    await act(async () => vi.advanceTimersByTime(100));
+    expect(save).toHaveBeenCalledTimes(1);
+    act(() => result.current.touch());
+    await act(async () => vi.advanceTimersByTime(100));
+
+    await act(async () => {
+      rejectFirst(new Error('conflict'));
+      await Promise.resolve();
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe('error');
+    expect(result.current.busy()).toBe(true);
+  });
+
   it('flushes a pending edit on unmount and can discard one', async () => {
     const save = vi.fn(() => Promise.resolve());
     const first = renderHook(() => useAutosave(save, 500));

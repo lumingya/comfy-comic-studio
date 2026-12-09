@@ -34,7 +34,10 @@ export function useAutosave(save: () => Promise<unknown>, delay = 800) {
 
   const flush = useCallback(async (): Promise<void> => {
     clearTimeout(timer.current);
-    while (running.current) await running.current.catch(() => undefined);
+    // A timer queued while a save is in flight must not turn a failed request into an
+    // implicit retry. The original failure already restored `dirty`; an explicit flush
+    // can retry it, while this queued invocation should propagate the same failure.
+    while (running.current) await running.current;
     if (!dirty.current) return;
     dirty.current = false;
     setState('saving');
