@@ -22,12 +22,31 @@ import {
 import { toastError } from '../../components/toast';
 
 const Drafts = createContext<Set<AutosaveController> | null>(null);
+type DraftRevisionClock = {
+  current: number | null;
+  sync: (revision: number) => void;
+  publish: (revision: number) => void;
+};
+const RevisionClock = createContext<DraftRevisionClock | null>(null);
 
 /** React Router supports one navigation blocker. Register the story header and active panel
  * together so a failed synopsis save cannot disappear behind another editor's blocker.
  */
 export function WorkshopDraftBoundary({ children }: { children: ReactNode }) {
   const drafts = useRef(new Set<AutosaveController>()).current;
+  const clock = useRef<DraftRevisionClock>({
+    current: null,
+    sync: (revision) => {
+      if (
+        ![...drafts].some((draft) => draft.busy()) &&
+        (clock.current === null || revision >= clock.current)
+      )
+        clock.current = revision;
+    },
+    publish: (revision) => {
+      clock.current = revision;
+    },
+  }).current;
   const combined = useMemo<AutosaveController>(
     () => ({
       state: 'idle',
@@ -44,10 +63,29 @@ export function WorkshopDraftBoundary({ children }: { children: ReactNode }) {
   );
   return (
     <Drafts.Provider value={drafts}>
-      <AutoSaveGuard save={combined} includeSearch />
-      {children}
+      <RevisionClock.Provider value={clock}>
+        <AutoSaveGuard save={combined} includeSearch />
+        {children}
+      </RevisionClock.Provider>
     </Drafts.Provider>
   );
+}
+
+export function useWorkshopRevision() {
+  const clock = useContext(RevisionClock);
+  const fallback = useRef<DraftRevisionClock | null>(null);
+  if (!fallback.current) {
+    fallback.current = {
+      current: null,
+      sync: (revision) => {
+        fallback.current!.current = revision;
+      },
+      publish: (revision) => {
+        fallback.current!.current = revision;
+      },
+    };
+  }
+  return clock ?? fallback.current;
 }
 
 export function WorkshopDraftGuard({ save }: { save: AutosaveController }) {

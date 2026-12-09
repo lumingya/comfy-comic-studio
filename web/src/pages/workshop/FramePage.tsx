@@ -27,7 +27,7 @@ import {
   type PromptSources,
   type PromptUsage,
 } from './PromptSurface';
-import { WorkshopDraftGuard } from './workshopSource';
+import { useWorkshopRevision, WorkshopDraftGuard } from './workshopSource';
 export function FramePage({
   panel,
   index,
@@ -60,6 +60,7 @@ export function FramePage({
   const { episode, series } = useEpisodeContext();
   const eid = episode.id!;
   const patch = usePatchPanel(eid);
+  const revision = useWorkshopRevision();
   const batch = useBatchPatchPanels(eid);
   const duplicate = useDuplicatePanel(eid);
   const remove = useDeletePanel(eid);
@@ -73,9 +74,17 @@ export function FramePage({
     }),
     [panel],
   );
-  const draft = useAutoDraft(initial, (changes) =>
-    patch.mutateAsync({ panelId: panel.id!, changes }),
-  );
+  const draft = useAutoDraft(initial, async (changes) => {
+    const saved = await patch.mutateAsync({
+      panelId: panel.id!,
+      changes,
+      revision: revision.current ?? episode.revision,
+    });
+    revision.publish(saved.revision);
+  });
+  useEffect(() => {
+    if (!draft.busy()) revision.sync(episode.revision);
+  }, [episode.revision, revision]);
   useEffect(() => {
     registerSave(draft);
     return () => registerSave(null);
@@ -282,6 +291,7 @@ export function FramePage({
               await batch.mutateAsync({
                 panelIds: panels.map((p) => p.id!),
                 changes: { overrides: { raw_negative: negative.value || null } },
+                revision: revision.current ?? episode.revision,
               });
               toast(t('ws.story.negativeAllDone', { n: panels.length }));
             } catch (error) {

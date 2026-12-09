@@ -76,10 +76,20 @@ const routes = (extra: Record<string, unknown> = {}) => ({
     return kit;
   },
   'PATCH /api/episodes/kit_board': (body: unknown) => {
+    if (
+      'revision' in (body as object) &&
+      (body as { revision?: number | null }).revision !== board.revision
+    )
+      return new Response(JSON.stringify({ detail: 'revision conflict' }), { status: 409 });
     board = { ...board, ...(body as object), revision: board.revision + 1 };
     return board;
   },
   'PATCH /api/episodes/kit_board/panels/p0': (body: unknown) => {
+    if (
+      'revision' in (body as object) &&
+      (body as { revision?: number | null }).revision !== board.revision
+    )
+      return new Response(JSON.stringify({ detail: 'revision conflict' }), { status: 409 });
     board = {
       ...board,
       revision: board.revision + 1,
@@ -232,6 +242,11 @@ describe('workshop creation-kit sources', () => {
       '/api/episodes/kit_board',
       '/api/episodes/kit_board/panels/p0',
     ]);
+    expect(
+      calls
+        .filter((call) => call.method === 'PATCH')
+        .map((call) => (call.body as { revision?: number }).revision),
+    ).toEqual([board.revision - 2, board.revision - 1]);
   });
 
   it('blocks a search-only route change when the synopsis save fails, even with a frame editor mounted', async () => {

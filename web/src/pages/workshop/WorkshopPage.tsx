@@ -43,6 +43,7 @@ import {
   WorkshopSourcePicker,
   WorkshopDraftBoundary,
   WorkshopDraftGuard,
+  useWorkshopRevision,
   workshopHref,
 } from './workshopSource';
 
@@ -235,6 +236,7 @@ function StoryTabContent() {
   const boards = useEpisodes(ws.data?.id);
   const episode = useEpisode(episodeId);
   const patch = usePatchEpisode(episodeId ?? '');
+  const revision = useWorkshopRevision();
   const create = useCreateEpisode(ws.data?.id ?? '');
   const [renaming, setRenaming] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
@@ -243,11 +245,20 @@ function StoryTabContent() {
   const titleDraft = useAutoDraft(episode.data?.title ?? '', async (value) => {
     const title = value.trim();
     if (!title) throw new Error(t('workshopSource.titleRequired'));
-    if (title !== episode.data?.title) await patch.mutateAsync({ title });
+    if (title !== episode.data?.title) {
+      const saved = await patch.mutateAsync({
+        title,
+        revision: revision.current ?? episode.data?.revision,
+      });
+      revision.publish(saved.revision);
+    }
   });
   const { visit, forget } = useRecents();
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
+  useEffect(() => {
+    if (loaded) revision.sync(loaded.revision);
+  }, [loaded, revision]);
   useEffect(() => {
     if (loaded && ws.data && loaded.series_id === ws.data.id)
       visit({ id: loaded.id!, title: loaded.title, seriesId: loaded.series_id, seriesTitle: '' });
@@ -281,6 +292,18 @@ function StoryTabContent() {
       </WorkshopFrame>
     );
   const ep = episode.data;
+  const saveEpisode = async (changes: {
+    title?: string;
+    synopsis?: string;
+    base_prompt?: string;
+  }) => {
+    const saved = await patch.mutateAsync({
+      ...changes,
+      revision: revision.current ?? ep.revision,
+    });
+    revision.publish(saved.revision);
+    return saved;
+  };
   // An album's episode opened through an old link: its frames live in the queue task.
   if (ep.series_id !== ws.data.id) {
     if (ws.kitId)
@@ -440,7 +463,7 @@ function StoryTabContent() {
         value={ep.synopsis}
         base={ep.base_prompt ?? ''}
         series={ws.data}
-        onSave={(changes) => patch.mutateAsync(changes)}
+        onSave={(changes) => saveEpisode(changes)}
       />
       <Outlet
         key={`story-editor:${ep.id}`}

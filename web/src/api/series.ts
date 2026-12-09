@@ -84,8 +84,10 @@ export const episodePageQuery = (seriesId: string) => ({
 /** One episode with panels and takes, sharing the cache of useEpisode. */
 export const episodeQuery = (id: string) => ({
   queryKey: keys.episode(id),
-  queryFn: async () =>
-    data(await api.GET('/api/episodes/{episode_id}', { params: { path: { episode_id: id } } })),
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    data(
+      await api.GET('/api/episodes/{episode_id}', { params: { path: { episode_id: id } }, signal }),
+    ),
 });
 
 export function useEpisodes(seriesId: string | undefined, offset = 0) {
@@ -116,10 +118,8 @@ export function useAllEpisodes(enabled = true) {
 
 export function useEpisode(id: string | undefined) {
   return useQuery({
-    queryKey: keys.episode(id ?? ''),
+    ...episodeQuery(id ?? ''),
     enabled: !!id,
-    queryFn: async () =>
-      data(await api.GET('/api/episodes/{episode_id}', { params: { path: { episode_id: id! } } })),
   });
 }
 
@@ -172,6 +172,8 @@ function useEpisodeMutation<V>(episodeId: string, fn: (vars: V) => Promise<Episo
   return useMutation({
     mutationFn: fn,
     onSuccess: (ep) => {
+      // Cancellation is synchronous; yielding here can reorder concurrent success writes.
+      void qc.cancelQueries({ queryKey: keys.episode(episodeId), exact: true });
       qc.setQueryData(keys.episode(episodeId), ep);
       qc.invalidateQueries({ queryKey: ['prompt', episodeId] });
       qc.invalidateQueries({ queryKey: keys.episodesOf(ep.series_id) });
@@ -184,8 +186,12 @@ const ep = (episode_id: string) => ({ path: { episode_id } });
 export function usePatchEpisode(episodeId: string) {
   return useEpisodeMutation(
     episodeId,
-    async (body: { title?: string; synopsis?: string; base_prompt?: string }) =>
-      data(await api.PATCH('/api/episodes/{episode_id}', { params: ep(episodeId), body })),
+    async (body: {
+      title?: string;
+      synopsis?: string;
+      base_prompt?: string;
+      revision?: number | null;
+    }) => data(await api.PATCH('/api/episodes/{episode_id}', { params: ep(episodeId), body })),
   );
 }
 
@@ -254,6 +260,7 @@ export function useBatchPatchPanels(episodeId: string) {
       panelIds: string[];
       changes: Record<string, unknown>;
       appendText?: Record<string, string>;
+      revision?: number | null;
     }) =>
       data(
         await api.POST('/api/episodes/{episode_id}/panels/batch', {
@@ -262,7 +269,7 @@ export function useBatchPatchPanels(episodeId: string) {
             panel_ids: vars.panelIds,
             changes: vars.changes,
             append_text: vars.appendText ?? {},
-            revision: null,
+            revision: vars.revision ?? null,
           },
         }),
       ),
