@@ -24,6 +24,31 @@ from ..models import Bible, Panel, Series, VariantSet
 
 PATTERN = re.compile(r"\{\{|\}\}|\{([^{}\s][^{}]{0,63})\}")
 MAX_DEPTH = 4
+MAX_EXPANSION_CHARS = 1_048_576
+
+
+def _check_text_budget(text: str, limit: int) -> str:
+    if len(text) > limit:
+        raise ValueError("变量展开超过文本长度上限")
+    return text
+
+
+def _substitute(text: str, replace, limit: int = MAX_EXPANSION_CHARS) -> str:
+    """Check cumulative size before joining replacements, including intermediate levels."""
+    _check_text_budget(text, limit)
+    parts, length, start = [], 0, 0
+    for match in PATTERN.finditer(text):
+        literal, value = text[start : match.start()], replace(match)
+        length += len(literal) + len(value)
+        if length > limit:
+            raise ValueError("变量展开超过文本长度上限")
+        parts.extend((literal, value))
+        start = match.end()
+    tail = text[start:]
+    if length + len(tail) > limit:
+        raise ValueError("变量展开超过文本长度上限")
+    parts.append(tail)
+    return "".join(parts)
 
 
 def _tags(items) -> str:
@@ -90,7 +115,9 @@ def series_table(
     return values
 
 
-def _expand_at(text: str, values: dict[str, str], depth: int) -> str:
+def _expand_at(
+    text: str, values: dict[str, str], depth: int, limit: int = MAX_EXPANSION_CHARS
+) -> str:
     """Expand using the caller's remaining budget; preserve escapes until the final pass."""
 
     def sub(match: re.Match) -> str:
@@ -101,13 +128,33 @@ def _expand_at(text: str, values: dict[str, str], depth: int) -> str:
         if name not in values:
             return token
         value = str(values[name])
-        return _expand_at(value, values, depth + 1) if depth < MAX_DEPTH else value
+        return _expand_at(value, values, depth + 1, limit) if depth < MAX_DEPTH else value
 
-    return PATTERN.sub(sub, text)
+    return _substitute(text, sub, limit)
 
 
 def expand(text: str, values: dict[str, str]) -> str:
-    return _expand_at(text, values, 0).replace("{{", "{").replace("}}", "}") if text else text
+    return (
+        _expand_at(text, values, 0, MAX_EXPANSION_CHARS).replace("{{", "{").replace("}}", "}")
+        if text
+        else text
+    )
+
+
+def expand_fields(texts: tuple[str | None, ...], values: dict[str, str]) -> tuple[str | None, ...]:
+    """Expand related prompt fields under one cumulative output budget."""
+    remaining = MAX_EXPANSION_CHARS
+    out = []
+    for text in texts:
+        if not text:
+            out.append(text)
+            continue
+        expanded = _expand_at(text, values, 0, remaining).replace("{{", "{").replace("}}", "}")
+        remaining -= len(expanded)
+        if remaining < 0:
+            raise ValueError("变量展开超过文本长度上限")
+        out.append(expanded)
+    return tuple(out)
 
 
 _BLANK = "\x00"
@@ -139,7 +186,7 @@ def display(text: str, values: dict[str, str]) -> str:
                 return _BLANK  # an empty value takes its separator along, like a missing one
             return one(value, depth + 1) if depth < MAX_DEPTH else value
 
-        return PATTERN.sub(sub, s)
+        return _substitute(s, sub, MAX_EXPANSION_CHARS)
 
     out = one(text, 0)
     if _BLANK in out:
@@ -167,9 +214,12 @@ def trace(text: str, values: dict[str, str]) -> list[dict]:
     Diagnostics never change expansion or reject author text. ``chain`` includes each
     referenced key from the source field to this entry, including a repeated cycle key.
     """
+    _check_text_budget(text, MAX_EXPANSION_CHARS)
     rows, seen = [], set()
+    used = len(text)
 
     def visit(source: str, chain: tuple[str, ...], depth: int) -> None:
+        nonlocal used
         for match in PATTERN.finditer(source or ""):
             if not match.group(1):
                 continue
@@ -192,16 +242,13 @@ def trace(text: str, values: dict[str, str]) -> list[dict]:
             value = raw
             if value is not None:
                 if depth < MAX_DEPTH:
-                    value = _expand_at(value, values, depth + 1)
+                    value = _expand_at(value, values, depth + 1, MAX_EXPANSION_CHARS - used)
                 value = value.replace("{{", "{").replace("}}", "}")
-            rows.append(
-                {
-                    "key": key,
-                    "value": value,
-                    "status": status,
-                    "chain": list(path),
-                }
-            )
+            row = {"key": key, "value": value, "status": status, "chain": list(path)}
+            used += len(key) + len(value or "") + len(status) + sum(map(len, path))
+            if used > MAX_EXPANSION_CHARS:
+                raise ValueError("变量展开超过文本长度上限")
+            rows.append(row)
             if status == "resolved" and depth < MAX_DEPTH:
                 visit(raw, path, depth + 1)
 

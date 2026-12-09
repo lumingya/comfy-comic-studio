@@ -61,7 +61,27 @@ def canvas_size(
 
 
 def _join(*parts: str) -> str:
-    return ", ".join(p.strip().strip(",") for p in parts if p and p.strip().strip(","))
+    cleaned = [p.strip().strip(",") for p in parts if p and p.strip().strip(",")]
+    if sum(map(len, cleaned)) + max(0, len(cleaned) - 1) * 2 > V.MAX_EXPANSION_CHARS:
+        raise ValueError("变量展开超过文本长度上限")
+    return ", ".join(cleaned)
+
+
+def _prompt_text(parts) -> str:
+    length, retained = 0, []
+    for part in parts:
+        if not part:
+            continue
+        length += len(part) + (2 if retained else 0)
+        if length > V.MAX_EXPANSION_CHARS:
+            raise ValueError("变量展开超过文本长度上限")
+        retained.append(part)
+    return ", ".join(retained)
+
+
+def _check_prompt_budget(positive: str, negative: str) -> None:
+    if len(positive) + len(negative) > V.MAX_EXPANSION_CHARS:
+        raise ValueError("变量展开超过文本长度上限")
 
 
 def _split(text: str | None) -> list[str]:
@@ -113,27 +133,39 @@ def _compile_panel(
         ch = bible.character(pc.character_id)
         if ch:
             loras.extend(l.model_dump() for l in ch.loras)
-    style_negative = ", ".join(style.negative) if style else ""
+    style_negative = _prompt_text(style.negative) if style else ""
     table = V.table(series, panel, bible, style.id if style else None, variant)
-    texts = [
-        ov.raw_prompt or "",
-        ov.raw_negative or "",
-        ov.append_prompt,
-        ov.negative_prompt,
-    ]
-    unresolved = sorted({name for t in texts for name in V.unknown(t, table)})
-    raw, raw_neg, append, extra_neg = (
-        V.expand(t, table) if t else t
-        for t in (ov.raw_prompt, ov.raw_negative, ov.append_prompt, ov.negative_prompt)
+    raw_mode = ov.raw_prompt is not None
+    authored = (
+        (ov.raw_prompt, ov.raw_negative)
+        if raw_mode
+        else (
+            panel.description,
+            ov.append_prompt,
+            ov.negative_prompt,
+        )
     )
+    texts = [ov.raw_prompt or "", ov.raw_negative or "", ov.append_prompt, ov.negative_prompt]
+    unresolved = sorted({name for t in texts for name in V.unknown(t, table)})
+    expanded = V.expand_fields(authored, table)
+    if raw_mode:
+        raw, raw_neg = expanded
+        append, extra_neg = "", ""
+    else:
+        description, append, extra_neg = expanded
+        raw, raw_neg = None, None
     # Interpret directives in supported authored fields only. Each field retains its
     # single variable-expansion budget before image numbers replace function text.
     raw = rewrite_prompt(raw, episode, references) if raw is not None else None
     append = rewrite_prompt(append, episode, references)
     if raw is not None:
-        neg = raw_neg if raw_neg is not None else _join(", ".join(negative or []), style_negative)
+        neg = (
+            raw_neg if raw_neg is not None else _join(_prompt_text(negative or []), style_negative)
+        )
+        positive = _join(raw, _prompt_text(quality or [])) if quality else raw
+        _check_prompt_budget(positive, neg)
         return PanelPrompt(
-            _join(raw, ", ".join(quality or [])) if quality else raw,
+            positive,
             neg,
             width,
             height,
@@ -145,7 +177,7 @@ def _compile_panel(
         )
     story = to_story(series, episode, variant)
     pv = next(p for p in story["panels"] if p["id"] == panel.id)
-    pv["description"] = rewrite_prompt(V.expand(panel.description, table), episode, references)
+    pv["description"] = rewrite_prompt(description, episode, references)
     if dialect == "natural":
         selected = (
             references
@@ -157,11 +189,16 @@ def _compile_panel(
             for ref in selected
             if ref.owner != "manual" and bible.character(ref.owner) is not None
         }
-        text, refs = P.natural(story, pv, with_refs=True, reference_slots=slots)
-        if style and style.description:
-            text = f"{text} Style: {style.description}."
-        positive = _join(text, append, ", ".join(quality or []))
-        neg = _join(", ".join(negative or []), style_negative, extra_neg)
+        text, refs = P.natural(
+            story,
+            pv,
+            with_refs=True,
+            reference_slots=slots,
+            style_description=style.description if style else "",
+        )
+        positive = _join(text, append, _prompt_text(quality or []))
+        neg = _join(_prompt_text(negative or []), style_negative, extra_neg)
+        _check_prompt_budget(positive, neg)
         return PanelPrompt(
             positive,
             neg,
@@ -185,9 +222,12 @@ def _compile_panel(
     neg_parts += [(t, "style_negative") for t in _split(style_negative)]
     neg_parts += [(t, "extra") for t in _split(extra_neg)]
     refs = [c["id"] for c in pv["characters"]]
+    positive = _prompt_text(t for t, _ in pos_parts)
+    neg = _prompt_text(t for t, _ in neg_parts)
+    _check_prompt_budget(positive, neg)
     return PanelPrompt(
-        ", ".join(t for t, _ in pos_parts),
-        ", ".join(t for t, _ in neg_parts),
+        positive,
+        neg,
         width,
         height,
         chosen_seed,

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+from . import variables as V
+
 QUALITY = (
     "masterpiece",
     "best quality",
@@ -204,6 +206,7 @@ def natural(
     lineup: bool = False,
     *,
     reference_slots: dict[str, int] | None = None,
+    style_description: str = "",
 ) -> tuple[str, list[str]]:
     """``(prompt, ref_character_ids)``: prose prompt plus the characters whose sheets go along,
     in reference-image order. ``lineup`` describes one composite reference image with the
@@ -227,11 +230,26 @@ def natural(
     )
     framing = [SHOT_TEXT.get(panel.get("shot") or ""), ANGLE_TEXT.get(panel.get("angle") or "")]
     composition = ", ".join([f for f in framing if f] + [frame])
-    parts = [f"{NATURAL_STYLE} Composition: {composition}."]
+    parts, length = [], 0
+
+    def write(*fragments: str) -> None:
+        nonlocal length
+        length += sum(map(len, fragments))
+        if length > V.MAX_EXPANSION_CHARS:
+            raise ValueError("变量展开超过文本长度上限")
+        parts.extend(fragments)
+
+    write(NATURAL_STYLE, " Composition: ", composition, ".")
     refs = sorted((c["id"] for c in cast if with_refs and c["id"] in slots), key=slots.__getitem__)
     if cast:
-        people = []
-        for c in cast:
+        count = "one person" if len(cast) == 1 else f"{len(cast)} people"
+        lead = (
+            "The reference image is a character lineup, not a scene; redraw these characters inside the scene. "
+            if lineup and refs
+            else ""
+        )
+        write(" ", lead, "Characters (", count, ", nobody else): ")
+        for i, c in enumerate(cast):
             ch = chars[c["id"]]
             slot = slots.get(ch["id"]) if with_refs else None
             if lineup and slot is not None:
@@ -244,24 +262,29 @@ def natural(
                 ref = f" (exactly the person in reference image {slot}: same face, hairstyle, hair color and outfit)"
             else:
                 ref = ""
-            action = f"; {c['action']}" if c.get("action") else ""
-            mood = f"; expression: {c['expression']}" if c.get("expression") else ""
-            people.append(f"{display_name(ch)}: {ch['description']}{ref}{action}{mood}")
-        count = "one person" if len(cast) == 1 else f"{len(cast)} people"
-        lead = (
-            "The reference image is a character lineup, not a scene; redraw these characters inside the scene. "
-            if lineup and refs
-            else ""
-        )
-        parts.append(f"{lead}Characters ({count}, nobody else): " + " | ".join(people) + ".")
+            write(" | " if i else "", display_name(ch), ": ", ch["description"], ref)
+            if c.get("action"):
+                write("; ", c["action"])
+            if c.get("expression"):
+                write("; expression: ", c["expression"])
+        write(".")
     else:
-        parts.append("No people in this panel.")
-    setting = scene.get("description") or ", ".join(scene.get("tags") or [])
+        write(" No people in this panel.")
+    write(" Setting: ")
+    if scene.get("description"):
+        write(scene["description"])
+    else:
+        for i, tag in enumerate(scene.get("tags") or []):
+            write(", " if i else "", tag)
     time = scene.get("time")
-    parts.append(f"Setting: {setting}" + (f", {time}" if time else "") + ".")
+    if time:
+        write(", ", time)
+    write(".")
     if panel.get("description"):
-        parts.append(f"Moment: {panel['description']}.")
-    return " ".join(parts), refs
+        write(" Moment: ", panel["description"], ".")
+    if style_description:
+        write(" Style: ", style_description, ".")
+    return "".join(parts), refs
 
 
 def sheet_danbooru(character: dict) -> tuple[str, str]:
