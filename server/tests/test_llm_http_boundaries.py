@@ -99,3 +99,12 @@ class LlmHttpBoundaryTests(unittest.TestCase):
                 self.assertTrue(body.closed)
                 self.assertTrue(caught.exception.retryable)
                 self.assertIs(caught.exception.sent, True)
+
+    def test_open_time_transport_error_is_redacted_and_normalized(self):
+        secret = "synthetic-open-credential"
+        client = Client(api_key=secret)
+        with patch.object(client._opener, "open", side_effect=urllib.error.URLError(secret)):
+            with self.assertRaises(LLMError) as caught:
+                client._post("/chat/completions", {}, 2)
+        self.assertNotIn(secret, str(caught.exception))
+        self.assertTrue(caught.exception.sent)

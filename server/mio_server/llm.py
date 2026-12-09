@@ -16,8 +16,11 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+
+from .cloud_options import SECRET_OPTION_NAME
 
 DEFAULT_BASE = os.environ.get("MIO_LLM_BASE", "http://127.0.0.1:5104/v1")
 TEXT_MODELS = ("gemini-3.7-flash", "gpt-5.2")
@@ -28,6 +31,46 @@ PROMPT_PUNCTUATION_VARIANTS = ("。", "！", "？", "，", "；", "：", "…", 
 
 
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504)
+
+
+def redact_error(message: str, secrets=()) -> str:
+    """Remove known credentials before clipping or retaining upstream diagnostics."""
+    for secret in sorted({value for value in secrets if value}, key=len, reverse=True):
+        for value in {
+            secret,
+            json.dumps(secret)[1:-1],
+            json.dumps(secret, ensure_ascii=False)[1:-1],
+            repr(secret)[1:-1],
+        }:
+            message = message.replace(value, "<redacted>")
+    return message
+
+
+def error_secrets(api_key, options):
+    values = [api_key]
+
+    def collect(value):
+        if isinstance(value, str):
+            values.append(value)
+        elif isinstance(value, (int, float, bool)):
+            values.extend((str(value), json.dumps(value)))
+        elif isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                collect(item) if SECRET_OPTION_NAME.search(key) else walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(options)
+    return values
 
 
 class LLMError(RuntimeError):
@@ -45,6 +88,16 @@ class LLMError(RuntimeError):
         self.retryable = retryable
         self.sent = sent  # None = unknown; False only when the request provably was not sent
         self.reference_unsupported = reference_unsupported
+
+    def redact(self, secrets):
+        marker = f"HTTP {self.status}"
+        before, found, after = str(self).partition(marker) if self.status else ("", "", "")
+        self.args = (
+            redact_error(before, secrets) + found + redact_error(after, secrets)
+            if found
+            else redact_error(str(self), secrets),
+        )
+        return self
 
 
 def reference_rejection(detail: str) -> bool:
@@ -147,6 +200,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
+class _ImageRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme.lower() not in ("http", "https"):
+            raise LLMError("图片已生成，但返回的下载地址不是 HTTP(S)", sent=True)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class Client:
     def __init__(
         self,
@@ -171,6 +231,11 @@ class Client:
         self._nonce_lock = threading.Lock()
         self._prompt_nonce = 0
         self._opener = urllib.request.build_opener(_NoRedirect())
+
+    def _secrets(self):
+        return error_secrets(
+            self.api_key, getattr(getattr(self, "_image_channel", None), "extra_options", {})
+        )
 
     def _image_prompt_suffix(self) -> str:
         """Return a tiny punctuation-only suffix so identical image prompts are never submitted twice.
@@ -230,22 +295,31 @@ class Client:
             method="POST",
         )
         try:
+            with self._opener.open(req, timeout=timeout or self.timeout) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as exc:
+            body_failed = False
             try:
-                with self._opener.open(req, timeout=timeout or self.timeout) as resp:
-                    return json.loads(resp.read())
-            except urllib.error.HTTPError as exc:
-                with exc:
-                    body = exc.read().decode("utf-8", "replace")[:300]
-                raise LLMError(
-                    f"HTTP {exc.code}: {body}",
-                    exc.code,
-                    exc.code in RETRYABLE_STATUS,
-                    reference_unsupported=reference_rejection(body),
-                ) from None
+                body = redact_error(exc.read().decode("utf-8", "replace"), self._secrets())[:300]
+            except BaseException:
+                body_failed = True
+                body = "上游错误正文无法读取"
+            finally:
+                try:
+                    exc.close()
+                except BaseException:
+                    pass
+            raise LLMError(
+                f"HTTP {exc.code}: {body}",
+                exc.code,
+                exc.code in RETRYABLE_STATUS,
+                sent=True if body_failed or exc.code >= 500 else None,
+                reference_unsupported=reference_rejection(body),
+            ) from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
             raise LLMError(
-                f"连接失败：{reason}",
+                redact_error(f"连接失败：{reason}", self._secrets()),
                 None,
                 True,
                 sent=not isinstance(reason, ConnectionRefusedError),
@@ -281,7 +355,13 @@ class Client:
                 try:
                     data = self._post("/chat/completions", payload, timeout)
                     if data.get("error"):
-                        raise LLMError(str(data["error"])[:300], None, True)
+                        error = data["error"]
+                        detail = (
+                            json.dumps(error, ensure_ascii=False)
+                            if isinstance(error, (dict, list))
+                            else str(error)
+                        )
+                        raise LLMError(redact_error(detail, self._secrets())[:300], None, True)
                     message = data["choices"][0]["message"]
                     reply = Reply(
                         content_text(message),
@@ -291,7 +371,8 @@ class Client:
                         list(failures),
                     )
                     if need_image and not reply.images:
-                        raise LLMError(f"没有返回图片：{reply.text[:160]}", None, True)
+                        detail = redact_error(reply.text, self._secrets())[:160]
+                        raise LLMError(f"没有返回图片：{detail}", None, True)
                     if not need_image and not reply.text.strip():
                         raise LLMError("空回复", None, True)
                     if need_image:
@@ -304,6 +385,7 @@ class Client:
                     self._down.pop(model, None)
                     return reply
                 except LLMError as exc:
+                    exc.redact(self._secrets())
                     if need_image and retries == 0:
                         exc.args = (f"{model}: {exc}",)
                         raise  # preserve delivery evidence for the image caller
@@ -413,30 +495,56 @@ class Client:
                     need_image=True,
                     retries=retries,
                 )
-                reply.attempts = failures + reply.attempts
-                return self.download(reply.images[0]), reply
             except LLMError as exc:
+                exc.redact(self._secrets())
                 if retries == 0 and len(models) == 1:
                     raise  # single-attempt paid request; keep status / delivery evidence
                 failures.append(str(exc))
+                continue
+            # Once generation succeeded, a download failure must never select another
+            # generation model, regardless of the caller's fallback list.
+            try:
+                data = self.download(reply.images[0])
+            except LLMError as exc:
+                exc.redact(self._secrets())
+                raise
+            reply.attempts = failures + reply.attempts
+            return data, reply
         raise LLMError("出图失败：" + "；".join(failures))
 
     @staticmethod
     def download(url: str) -> bytes:
         if url.startswith("data:"):
             return base64.b64decode(url.split(",", 1)[1])
+        try:
+            scheme = urllib.parse.urlsplit(url).scheme.lower()
+        except ValueError:
+            raise LLMError("图片已生成，但返回的下载地址无效", sent=True) from None
+        if scheme not in ("http", "https"):
+            raise LLMError("图片已生成，但返回的下载地址不是 HTTP(S)", sent=True)
         req = urllib.request.Request(url, headers={"User-Agent": "mio-next"})
         last = None
         attempts = 4
+        opener = urllib.request.build_opener(_ImageRedirect())
         for attempt in range(attempts):
             try:
-                with urllib.request.urlopen(req, timeout=120) as resp:
+                with opener.open(req, timeout=120) as resp:
                     data = resp.read()
                 if data:
                     return data
                 last = OSError("空图片响应")
+            except ValueError:
+                raise LLMError("图片已生成，但返回的下载地址或响应无效", sent=True) from None
+            except urllib.error.HTTPError as exc:
+                try:
+                    exc.close()
+                except BaseException:
+                    pass
+                last = exc
             except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
                 last = exc
             if attempt < attempts - 1:
                 time.sleep(2)
-        raise LLMError(f"下载图片失败：{last}", sent=True)
+        status = last.code if isinstance(last, urllib.error.HTTPError) else None
+        detail = f"HTTP {status}: {last.reason}" if status is not None else str(last)
+        raise LLMError(f"下载图片失败：{detail}", status, sent=True)

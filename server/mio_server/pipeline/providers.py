@@ -184,10 +184,10 @@ class ImageChannel(StrictModel):
         return validate_options(value)
 
 
-def _raise_for(resp: httpx.Response, what: str) -> None:
+def _raise_for(resp: httpx.Response, what: str, secrets=()) -> None:
     if resp.status_code < 400:
         return
-    detail = resp.text[:300].strip()
+    detail = L.redact_error(resp.text, secrets)[:300].strip()
     retryable = resp.status_code in (408, 429) or resp.status_code >= 500
     raise L.LLMError(
         f"{what} HTTP {resp.status_code}：{detail}",
@@ -213,6 +213,9 @@ class HttpChannel:
         if self.channel.api_key:
             headers["Authorization"] = f"Bearer {self.channel.api_key}"
         return httpx.Client(timeout=timeout, headers=headers, transport=self.transport)
+
+    def _secrets(self):
+        return L.error_secrets(self.channel.api_key, self.channel.extra_options)
 
     def generate_image(self, prompt: str, refs=(), models=None, timeout=360.0, retries=3):
         refs = list(refs)
@@ -249,12 +252,21 @@ class HttpChannel:
                 reply.attempts = failures
                 return data, reply
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                raise L.LLMError(f"{self.what}连接失败：{exc}", sent=False) from None
+                raise L.LLMError(
+                    L.redact_error(f"{self.what}连接失败：{exc}", self._secrets()), sent=False
+                ) from None
             except httpx.TimeoutException:
                 raise L.LLMError(
                     f"{self.what}超时（{timeout:.0f}s）", None, True, sent=True
                 ) from None
+            except httpx.HTTPError as exc:
+                # A read/write/protocol failure cannot prove that a paid request
+                # was rejected. Normalize diagnostics before the job persists them.
+                raise L.LLMError(
+                    L.redact_error(f"{self.what}传输失败：{exc}", self._secrets())
+                ) from None
             except L.LLMError as exc:
+                exc.redact(self._secrets())
                 if not exc.retryable or attempt == attempts - 1:
                     exc.args = ("；".join([*failures, str(exc)]),)
                     raise
@@ -283,11 +295,12 @@ class OpenAIImages(HttpChannel):
             resp = http.post(f"{base}/images/edits", data=form, files=files)
         else:
             resp = http.post(f"{base}/images/generations", json=fields)
-        _raise_for(resp, self.what)
+        _raise_for(resp, self.what, self._secrets())
         try:
             item = resp.json()["data"][0]
         except (ValueError, KeyError, IndexError, TypeError):
-            raise L.LLMError(f"{self.what}返回格式无法识别：{resp.text[:200]}", 200) from None
+            detail = L.redact_error(resp.text, self._secrets())[:200]
+            raise L.LLMError(f"{self.what}返回格式无法识别：{detail}", 200) from None
         if item.get("b64_json"):
             return base64.b64decode(item["b64_json"])
         if item.get("url"):
@@ -306,7 +319,7 @@ class OpenAIImages(HttpChannel):
                 request.headers.pop("cookie", None)
             try:
                 got = http.send(request, follow_redirects=True)
-                _raise_for(got, "下载图片")
+                _raise_for(got, "下载图片", self._secrets())
                 return got.content
             except L.LLMError as exc:
                 exc.sent, exc.retryable = True, False  # never regenerate an already-paid image
@@ -358,7 +371,7 @@ class NovelAI(HttpChannel):
                 params["reference_information_extracted_multiple"] = [1.0] * len(images)
         body = {"input": prompt, "model": model, "action": "generate", "parameters": params}
         resp = http.post(f"{base}/ai/generate-image", json=body)
-        _raise_for(resp, self.what)
+        _raise_for(resp, self.what, self._secrets())
         return _first_image(resp.content)
 
     def _reference(self, http, base, model, data: bytes) -> str:
@@ -368,7 +381,7 @@ class NovelAI(HttpChannel):
         # V4 takes pre-encoded "vibes" instead of raw images.
         body = {"image": encoded, "information_extracted": 1.0, "model": model}
         resp = http.post(f"{base}/ai/encode-vibe", json=body)
-        _raise_for(resp, "NovelAI 参考图编码")
+        _raise_for(resp, "NovelAI 参考图编码", self._secrets())
         return base64.b64encode(resp.content).decode()
 
 
