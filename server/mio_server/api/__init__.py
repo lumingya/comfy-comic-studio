@@ -19,6 +19,7 @@ from ..comfy.bindings import BindingError
 from ..context import AppContext
 from ..extensions.manager import ExtensionCatalogBusy
 from ..jobs import JobConflict, JobError, JobNotFound
+from ..log_privacy import install as install_log_privacy
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
 from ..registry import RegistryError
@@ -138,6 +139,7 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
         if owned:
             app.state.ctx.close()
 
+    install_log_privacy()
     app = FastAPI(title="Mio v3 API", version=API_VERSION, lifespan=lifespan)
     install_contract_schemas(app)
     app.state.ctx = ctx or AppContext.create()
