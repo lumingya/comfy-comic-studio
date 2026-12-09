@@ -33,6 +33,7 @@ class PublicationRuntime:
         manifests = [store.manifest(asset).model_dump(mode="json") for asset, _ in artifacts]
         if store:
             store.retained_results = self.retained_result_assets
+            store.retained_guard = lambda: self.lock
         with self._job_guard(ctx.job_id, command=True):
             ctx.raise_if_cancelled()
             if not self._prepare_publication(ctx, result, manifests, stage, terminal):

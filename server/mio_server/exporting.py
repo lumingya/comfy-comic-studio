@@ -10,7 +10,7 @@ import re
 import shutil
 import stat
 import tempfile
-from contextlib import nullcontext
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
@@ -231,12 +231,20 @@ class ExportService:
             if not episode.panels or any(panel.id not in adopted for panel in episode.panels):
                 raise JobConflict("请先为该话的每个分幕采用图片")
 
+    @contextmanager
+    def _source_guard(self, kind):
+        if kind == "source":
+            # Match GC's engine -> store -> asset order while freezing ownership.
+            with self.ctx.engine.lock, self.ctx.store.lock, self.ctx.assets._lock:
+                yield
+        else:
+            yield
+
     def submit(self, kind, options, idempotency_key=None, *, require_complete=False):
         engine = self.ctx.engine
         # GC takes this same lock before checking journal ownership. Keep freezing and
         # publishing a source job atomic with that check; retries keep the same assets.
-        assets_guard = self.ctx.assets._lock if kind == "source" else nullcontext()
-        with engine.hold_operation(), assets_guard:
+        with engine.hold_operation(), self._source_guard(kind):
             if idempotency_key:
                 with engine.lock:
                     previous = engine.db.execute(
@@ -686,8 +694,7 @@ class ExportService:
         folder = Path(tempfile.mkdtemp(prefix="download-", dir=self.root))
         try:
             path = folder / "export.bin"
-            assets_guard = self.ctx.assets._lock if kind == "source" else nullcontext()
-            with assets_guard:
+            with self._source_guard(kind):
                 info = self.write(self.freeze(kind, options), path)
             return DownloadResponse(
                 path,

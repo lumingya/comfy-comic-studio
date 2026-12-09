@@ -9,6 +9,7 @@ import os
 import re
 import stat
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
@@ -45,6 +46,7 @@ class AssetStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self.retained_results = lambda: set()
+        self.retained_guard = nullcontext
 
     def path(self, asset: Asset | str) -> Path:
         if isinstance(asset, str):
@@ -152,7 +154,7 @@ class AssetStore:
         ):
             raise ValueError("result bytes do not match their publication manifest")
         target = self._safe_path(asset)
-        with self._lock:
+        with self.store.lock, self._lock:
             if not self._verify(asset, decode=validate_image):
                 self._write(target, data)
             self._verify(asset, decode=validate_image)
@@ -161,7 +163,7 @@ class AssetStore:
     def restore(self, raw) -> bool:
         """Validate saved local bytes and repair interrupted metadata registration."""
         asset = self.manifest(raw)
-        with self._lock:
+        with self.store.lock, self._lock:
             if not self._verify(asset):
                 return False
             self._register(asset)
@@ -239,23 +241,23 @@ class AssetStore:
     def collect_garbage(self, referenced: set[str]) -> list[str]:
         """Remove assets nobody references (after the trash is emptied)."""
         removed = []
-        with self._lock:
+        with self.retained_guard(), self.store.lock, self._lock:
             retained = self.retained_results()
             registered = self.store.asset_ids()
             for asset_id in sorted(registered - referenced - retained):
                 target = self._safe_path(self.manifest(self.store.get_asset(asset_id)))
-                try:
-                    target.unlink(missing_ok=True)
-                finally:
-                    self.store.forget_asset(asset_id)
-                    removed.append(asset_id)
+                target.unlink(missing_ok=True)
+                self.store.forget_asset(asset_id)
+                removed.append(asset_id)
             # Failed writes can leave files before metadata registration. Only an explicit
             # GC may remove these, after the last journal owner has been deleted. The same
             # lock excludes publish/restore while ownership and metadata are checked.
             protected = registered | referenced | retained
             regular_path_metadata(self.root, directory=True)
             extensions = "|".join(sorted(set(MIME_EXT.values())))
-            pattern = re.compile(rf"\.([0-9a-f]{{64}})\.({extensions})\.publishing")
+            pattern = re.compile(
+                rf"(?:([0-9a-f]{{64}})\.({extensions})|\.([0-9a-f]{{64}})\.({extensions})\.publishing)"
+            )
             for directory in sorted(self.root.iterdir()):
                 if not re.fullmatch(r"[0-9a-f]{2}", directory.name):
                     continue
@@ -264,7 +266,7 @@ class AssetStore:
                     match = pattern.fullmatch(staging.name)
                     if not match:
                         continue
-                    asset_id = match[1]
+                    asset_id = match[1] or match[3]
                     if asset_id[:2] != directory.name or asset_id in protected:
                         continue
                     metadata = regular_path_metadata(staging, directory=False)
