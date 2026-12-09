@@ -141,9 +141,11 @@ print(json.dumps({'completed':ok,'importer_alive':i.is_alive(),'publisher_alive'
 os._exit(0 if ok else 1)
 """
         result = subprocess.run(
-            [sys.executable, "-c", code, str(self.root)],
+            [sys.executable, "-X", "utf8", "-c", code, str(self.root)],
+            cwd=Path(__file__).resolve().parents[1],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=10,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -200,9 +202,20 @@ os._exit(0 if ok else 1)
             for contender in ("gc", "publish"):
                 with self.subTest(action=action, contender=contender):
                     result = subprocess.run(
-                        [sys.executable, "-c", code, str(self.root), action, contender],
+                        [
+                            sys.executable,
+                            "-X",
+                            "utf8",
+                            "-c",
+                            code,
+                            str(self.root),
+                            action,
+                            contender,
+                        ],
+                        cwd=Path(__file__).resolve().parents[1],
                         capture_output=True,
                         text=True,
+                        encoding="utf-8",
                         timeout=10,
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

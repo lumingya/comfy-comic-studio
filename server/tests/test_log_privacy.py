@@ -48,6 +48,7 @@ class WebSocketLogPrivacyTests(ApiCase):
                     writable.set()
                     scope = {
                         "path": "/api/v2/ws/jobs",
+                        "raw_path": b"/api/v2/ws/jobs",
                         "query_string": f"job_id=fixture&{parameter}={secret}".encode(),
                         "client": ("127.0.0.1", 1),
                     }
