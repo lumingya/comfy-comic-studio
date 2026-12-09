@@ -43,7 +43,7 @@ class MotionRegionBoundaries(unittest.TestCase):
         )
         ep.strip.lettering = [layer]
         with R.prepare_snapshot(ctx, series, ep) as snapshot:
-            crop = ES.panel_crop_box(snapshot.strip, "a")
+            crop = ES.panel_crop_box(snapshot.strip, "a", include_rendered_bounds=True)
             full, blank = (
                 Image.new("RGB", (640, 1000), "white"),
                 Image.new("RGB", (640, 1000), "white"),
@@ -73,7 +73,7 @@ class MotionRegionBoundaries(unittest.TestCase):
         )
         ep.strip.lettering = [layer]
         with R.prepare_snapshot(ctx, series, ep) as snapshot:
-            crop = ES.panel_crop_box(snapshot.strip, "a")
+            crop = ES.panel_crop_box(snapshot.strip, "a", include_rendered_bounds=True)
             full = Image.new("RGB", (640, 1000), "white")
             blank = Image.new("RGB", (640, 1000), "white")
             try:

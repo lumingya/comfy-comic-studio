@@ -58,7 +58,10 @@ def episode_motion(ctx, episode_id: str, variant_id: str | None, opts: MotionOpt
             if take is None:
                 continue
             if snapshot is not None:
-                im = snapshot.render_panel(plan["panel_id"])
+                render_panel = getattr(
+                    snapshot, "render_panel_with_lettering", snapshot.render_panel
+                )
+                im = render_panel(plan["panel_id"])
             else:
                 with closing(Image.open(io.BytesIO(ctx.assets.read(take.asset_id)))) as original:
                     im = original.convert("RGB")

@@ -294,8 +294,29 @@ class RenderSnapshot:
             raise
 
     def render_panel(self, panel_id):
+        """Render a panel using its normal saved crop.
+
+        Reading and album exports rely on this crop matching the panel geometry
+        stored in the episode.  Motion exports use the opt-in helper below when
+        they need room for lettering that overhangs the panel.
+        """
+        return self._render_panel(
+            panel_id, expand_lettering=getattr(self, "_expand_panel_lettering", False)
+        )
+
+    def render_panel_with_lettering(self, panel_id):
+        """Render a standalone panel with room for rendered lettering."""
+        self._expand_panel_lettering = True
+        try:
+            return self.render_panel(panel_id)
+        finally:
+            del self._expand_panel_lettering
+
+    def _render_panel(self, panel_id, *, expand_lettering):
         box = tuple(map(round, self.strip.panel_boxes[panel_id]))
-        x0, y0, x1, y1 = ES.panel_crop_box(self.strip, panel_id)
+        x0, y0, x1, y1 = ES.panel_crop_box(
+            self.strip, panel_id, include_rendered_bounds=expand_lettering
+        )
         bg = self.strip.background if BD.HEX_RE.match(self.strip.background or "") else "#ffffff"
         image = Image.new("RGB", (x1 - x0, y1 - y0), bg)
         try:
