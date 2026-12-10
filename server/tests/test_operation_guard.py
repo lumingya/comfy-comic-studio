@@ -162,20 +162,35 @@ class OperationGuardTests(unittest.TestCase):
     def test_retry_cannot_revive_a_finished_job_during_management(self):
         job = self.engine.submit("test", [ItemSpec({})], owner=self.ep.id)
         self.engine.cancel(job["id"])
-        entered, done = threading.Event(), threading.Event()
+        blocked, done = threading.Event(), threading.Event()
+        operation_lock = self.engine._operation_lock
+
+        class ObservedLock:
+            def acquire(self, blocking=True):
+                if operation_lock.acquire(blocking=False):
+                    return True
+                if not blocking:
+                    return False
+                blocked.set()
+                return operation_lock.acquire()
+
+            def release(self):
+                operation_lock.release()
 
         def retry():
-            entered.set()
             self.engine.retry(job["id"])
             done.set()
 
-        with self.engine.operation_guard({self.ep.id}):
-            thread = threading.Thread(target=retry)
-            thread.start()
-            self.assertTrue(entered.wait(1))
-            completed_inside_guard = done.wait(0.03)
-        thread.join(2)
-        self.assertFalse(completed_inside_guard)
+        with patch.object(self.engine, "_operation_lock", ObservedLock()):
+            try:
+                with self.engine.operation_guard({self.ep.id}):
+                    thread = threading.Thread(target=retry)
+                    thread.start()
+                    self.assertTrue(blocked.wait(1), "retry never encountered a held lock")
+                    self.assertFalse(done.is_set())
+            finally:
+                thread.join(2)
+        self.assertFalse(thread.is_alive())
         self.assertTrue(done.is_set())
         self.assertEqual(self.engine.get(job["id"])["state"], "blocked")
 

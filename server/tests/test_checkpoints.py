@@ -226,19 +226,34 @@ class CheckpointTests(unittest.TestCase):
         self.restore(checkpoint)
 
     def test_engine_operation_guard_holds_submission_until_after_restore(self):
-        entered, submitted = threading.Event(), threading.Event()
+        blocked, submitted = threading.Event(), threading.Event()
+        operation_lock = self.ctx.engine._operation_lock
+
+        class ObservedLock:
+            def acquire(self, blocking=True):
+                if operation_lock.acquire(blocking=False):
+                    return True
+                if not blocking:
+                    return False
+                blocked.set()
+                return operation_lock.acquire()
+
+            def release(self):
+                operation_lock.release()
 
         def submit():
-            entered.set()
             self.ctx.engine.submit("test", [ItemSpec({})], owner=self.ep.id)
             submitted.set()
 
-        with self.ctx.engine.operation_guard({self.ep.id}):
-            thread = threading.Thread(target=submit)
-            thread.start()
-            self.assertTrue(entered.wait(1))
-            self.assertFalse(submitted.wait(0.03))
-        thread.join(2)
+        with patch.object(self.ctx.engine, "_operation_lock", ObservedLock()):
+            try:
+                with self.ctx.engine.operation_guard({self.ep.id}):
+                    thread = threading.Thread(target=submit)
+                    thread.start()
+                    self.assertTrue(blocked.wait(1), "submission never encountered a held lock")
+                    self.assertFalse(submitted.is_set())
+            finally:
+                thread.join(2)
         self.assertFalse(thread.is_alive())
         self.assertTrue(submitted.is_set())
 
