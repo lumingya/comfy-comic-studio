@@ -73,7 +73,9 @@ class ComfyClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.client_id = uuid.uuid4().hex
-        self._opener = urllib.request.build_opener(_SafeRedirect())
+        from ..http_operation import HTTPHandler, HTTPSHandler
+
+        self._opener = urllib.request.build_opener(_SafeRedirect(), HTTPHandler(), HTTPSHandler())
 
     # ------------------------------------------------------------------ HTTP
     def _request(
@@ -83,7 +85,21 @@ class ComfyClient:
         body: bytes | None = None,
         headers: dict | None = None,
         timeout: float | None = None,
-    ) -> bytes:
+        *,
+        receive=None,
+    ):
+        from ..http_operation import HttpStopped, operation
+
+        try:
+            with operation(self.timeout if timeout is None else timeout):
+                raw = self._request_once(method, path, body, headers, timeout)
+                # Publish a complete mutation receipt before a concurrent cancellation
+                # prevents the caller from retaining or compensating its prompt id.
+                return receive(raw) if receive is not None else raw
+        except HttpStopped as exc:
+            raise ComfyError(str(exc), kind="connection_lost") from None
+
+    def _request_once(self, method, path, body, headers, timeout):
         req = urllib.request.Request(
             self.base_url + path, data=body, method=method, headers=headers or {}
         )
@@ -116,10 +132,18 @@ class ComfyClient:
     def get_json(self, path: str, timeout: float | None = None):
         return json.loads(self._request("GET", path, timeout=timeout))
 
-    def post_json(self, path: str, payload: dict):
+    def post_json(self, path: str, payload: dict, *, on_response=None):
         body = json.dumps(payload).encode("utf-8")
-        raw = self._request("POST", path, body, {"Content-Type": "application/json"})
-        return json.loads(raw) if raw.strip() else {}
+
+        def receive(raw):
+            result = json.loads(raw) if raw.strip() else {}
+            if on_response is not None:
+                on_response(result)
+            return result
+
+        return self._request(
+            "POST", path, body, {"Content-Type": "application/json"}, receive=receive
+        )
 
     def system_stats(self) -> dict:
         return self.get_json("/system_stats")
@@ -152,9 +176,15 @@ class ComfyClient:
         info = json.loads(raw)
         return f"{info['subfolder']}/{info['name']}" if info.get("subfolder") else info["name"]
 
-    def queue_prompt(self, graph: dict) -> str:
+    def queue_prompt(self, graph: dict, *, on_queued=None) -> str:
         try:
-            result = self.post_json("/prompt", {"prompt": graph, "client_id": self.client_id})
+            payload = {"prompt": graph, "client_id": self.client_id}
+            if on_queued is None:
+                result = self.post_json("/prompt", payload)
+            else:
+                result = self.post_json(
+                    "/prompt", payload, on_response=lambda result: on_queued(result["prompt_id"])
+                )
         except ComfyError as exc:
             rejected = (
                 exc.status is not None and 400 <= exc.status < 500 and exc.status not in (408, 429)
@@ -218,17 +248,23 @@ class ComfyClient:
         return self._request("GET", f"/view?{query}", timeout=120)
 
     def interrupt(self) -> None:
+        from ..http_operation import HttpStopped, operation
+
         try:
-            self._request("POST", "/interrupt", b"{}", {"Content-Type": "application/json"})
-        except ComfyError:
+            with operation(5, inherit=False):
+                self._request("POST", "/interrupt", b"{}", {"Content-Type": "application/json"})
+        except (ComfyError, HttpStopped):
             pass
 
     # ------------------------------------------------------------------- run
     def delete_queued(self, prompt_id: str) -> None:
         """Remove a prompt that has not started yet (immediate stop of queued work)."""
+        from ..http_operation import HttpStopped, operation
+
         try:
-            self.post_json("/queue", {"delete": [prompt_id]})
-        except ComfyError:
+            with operation(5, inherit=False):
+                self.post_json("/queue", {"delete": [prompt_id]})
+        except (ComfyError, HttpStopped):
             pass
 
     def run(
@@ -245,6 +281,17 @@ class ComfyClient:
         ``on_queued(prompt_id)`` fires right after ComfyUI accepted the prompt (the job engine
         records it for reconcile); ``cancelled()`` is polled while following progress.
         """
+        from ..http_operation import HttpStopped, operation
+
+        try:
+            with operation(timeout, cancel=cancelled):
+                return self._run(graph, output_nodes, on_event, timeout, on_queued, cancelled)
+        except HttpStopped as exc:
+            raise ComfyError(
+                str(exc), kind="interrupted" if exc.cancelled else "connection_lost"
+            ) from None
+
+    def _run(self, graph, output_nodes, on_event, timeout, on_queued, cancelled):
         emit = on_event or (lambda event: None)
         self._cancelled = cancelled or (lambda: False)
         started = time.monotonic()
@@ -261,10 +308,13 @@ class ComfyClient:
                 raise ComfyError("出图已停止", kind="canceled")
             if time.monotonic() - started >= timeout:
                 raise ComfyError("等待连接超时", kind="timeout")
-            prompt_id = self.queue_prompt(graph)
-            emit({"type": "queued", "prompt_id": prompt_id})
-            if on_queued:
-                on_queued(prompt_id)
+
+            def received(prompt_id):
+                if on_queued:
+                    on_queued(prompt_id)
+                emit({"type": "queued", "prompt_id": prompt_id})
+
+            prompt_id = self.queue_prompt(graph, on_queued=received)
         except Exception:
             if ws:
                 ws.close()

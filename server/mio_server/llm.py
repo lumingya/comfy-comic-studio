@@ -11,8 +11,10 @@ import base64
 import http.client
 import io
 import json
+import logging
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -20,6 +22,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from . import http_operation as HTTP
 from .cloud_options import SECRET_OPTION_NAME
 
 DEFAULT_BASE = os.environ.get("MIO_LLM_BASE", "http://127.0.0.1:5104/v1")
@@ -31,6 +34,20 @@ PROMPT_PUNCTUATION_VARIANTS = ("。", "！", "？", "，", "；", "：", "…", 
 
 
 RETRYABLE_STATUS = (408, 409, 425, 429, 500, 502, 503, 504)
+log = logging.getLogger(__name__)
+
+
+def _close_error_response(response):
+    active = sys.exception()
+    try:
+        response.close()
+    except Exception as exc:
+        # Cleanup diagnostics must not contain the upstream URL or credentials.
+        log.warning("HTTP error response cleanup failed (%s)", type(exc).__name__)
+    except BaseException:
+        if active is None or isinstance(active, Exception):
+            raise
+        # A control exception from reading already owns this unwind.
 
 
 def redact_error(message: str, secrets=()) -> str:
@@ -230,7 +247,9 @@ class Client:
         self._last_request = 0.0
         self._nonce_lock = threading.Lock()
         self._prompt_nonce = 0
-        self._opener = urllib.request.build_opener(_NoRedirect())
+        from .http_operation import HTTPHandler, HTTPSHandler
+
+        self._opener = urllib.request.build_opener(_NoRedirect(), HTTPHandler(), HTTPSHandler())
 
     def _secrets(self):
         return error_secrets(
@@ -281,9 +300,18 @@ class Client:
                     return
                 # Sleep may return before the monotonic clock reaches the deadline.
                 # Recheck under the shared lock before admitting the next request.
-                time.sleep(delay)
+                HTTP.wait(delay)
 
     def _post(self, path: str, payload: dict, timeout: float | None) -> dict:
+        from .http_operation import HttpStopped, operation
+
+        try:
+            with operation(self.timeout if timeout is None else timeout):
+                return self._post_once(path, payload, timeout)
+        except HttpStopped as exc:
+            raise LLMError(str(exc), retryable=False, sent=True) from None
+
+    def _post_once(self, path: str, payload: dict, timeout: float | None) -> dict:
         self._wait_turn()
         req = urllib.request.Request(
             self.base_url + path,
@@ -301,14 +329,11 @@ class Client:
             body_failed = False
             try:
                 body = redact_error(exc.read().decode("utf-8", "replace"), self._secrets())[:300]
-            except BaseException:
+            except (OSError, http.client.HTTPException):
                 body_failed = True
                 body = "上游错误正文无法读取"
             finally:
-                try:
-                    exc.close()
-                except BaseException:
-                    pass
+                _close_error_response(exc)
             raise LLMError(
                 f"HTTP {exc.code}: {body}",
                 exc.code,
@@ -385,6 +410,7 @@ class Client:
                     self._down.pop(model, None)
                     return reply
                 except LLMError as exc:
+                    HTTP.check()
                     exc.redact(self._secrets())
                     if need_image and retries == 0:
                         exc.args = (f"{model}: {exc}",)
@@ -394,7 +420,7 @@ class Client:
                         self._down[model] = time.monotonic() + self.cooldown
                     if not exc.retryable or attempt == tries - 1:
                         break
-                    time.sleep(retry_wait(str(exc), attempt))
+                    HTTP.wait(retry_wait(str(exc), attempt))
                 except (KeyError, IndexError, TypeError) as exc:
                     if need_image and retries == 0:
                         raise LLMError(f"{model}: 回复格式不对 {exc}", sent=True) from None
@@ -462,6 +488,15 @@ class Client:
         return self._generate_image_request(request, refs, timeout, retries)
 
     def _generate_image_request(self, request, refs, timeout, retries, models=None):
+        from .http_operation import HttpStopped, operation
+
+        try:
+            with operation(timeout):
+                return self._image_request(request, refs, timeout, retries, models)
+        except HttpStopped as exc:
+            raise LLMError(str(exc), retryable=False, sent=True) from None
+
+    def _image_request(self, request, refs, timeout, retries, models):
         from .pipeline import cloud_request as CR
 
         actual = CR.snapshot(request)
@@ -496,6 +531,7 @@ class Client:
                     retries=retries,
                 )
             except LLMError as exc:
+                HTTP.check()
                 exc.redact(self._secrets())
                 if retries == 0 and len(models) == 1:
                     raise  # single-attempt paid request; keep status / delivery evidence
@@ -514,6 +550,18 @@ class Client:
 
     @staticmethod
     def download(url: str) -> bytes:
+        from .http_operation import HttpStopped, operation
+
+        try:
+            with operation(120):
+                return Client._download(url)
+        except HttpStopped as exc:
+            raise LLMError(str(exc), retryable=False, sent=True) from None
+
+    @staticmethod
+    def _download(url: str) -> bytes:
+        from .http_operation import HTTPHandler, HTTPSHandler
+
         if url.startswith("data:"):
             return base64.b64decode(url.split(",", 1)[1])
         try:
@@ -525,7 +573,7 @@ class Client:
         req = urllib.request.Request(url, headers={"User-Agent": "mio-next"})
         last = None
         attempts = 4
-        opener = urllib.request.build_opener(_ImageRedirect())
+        opener = urllib.request.build_opener(_ImageRedirect(), HTTPHandler(), HTTPSHandler())
         for attempt in range(attempts):
             try:
                 with opener.open(req, timeout=120) as resp:
@@ -536,15 +584,12 @@ class Client:
             except ValueError:
                 raise LLMError("图片已生成，但返回的下载地址或响应无效", sent=True) from None
             except urllib.error.HTTPError as exc:
-                try:
-                    exc.close()
-                except BaseException:
-                    pass
+                _close_error_response(exc)
                 last = exc
             except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
                 last = exc
             if attempt < attempts - 1:
-                time.sleep(2)
+                HTTP.wait(2)
         status = last.code if isinstance(last, urllib.error.HTTPError) else None
         detail = f"HTTP {status}: {last.reason}" if status is not None else str(last)
         raise LLMError(f"下载图片失败：{detail}", status, sent=True)

@@ -8,6 +8,7 @@ Only definitive rejections (4xx other than 408/429) or connection refusals are p
 
 from __future__ import annotations
 
+from .. import http_operation as HTTP
 from .. import llm as L
 from ..jobs import ExecError, ItemContext
 from . import cloud_request as CR
@@ -30,6 +31,14 @@ class CloudExecutor:
         return self.backend(channel_id) if self.backend else self.llm_factory()
 
     def execute(self, ctx: ItemContext) -> dict:
+        try:
+            with HTTP.operation(cancel=ctx.cancelled):
+                return self._execute(ctx)
+        except HTTP.HttpStopped as exc:
+            ctx.raise_if_cancelled()
+            raise ExecError(str(exc), kind="cloud_error", sent=True) from None
+
+    def _execute(self, ctx: ItemContext) -> dict:
         from .panel_refs import PREFIX
 
         if ctx.input.get("mode") == "refine" or any(

@@ -29,6 +29,7 @@ from typing import Any
 import httpx
 from pydantic import Field, field_validator
 
+from .. import http_operation as HTTP
 from .. import llm as L
 from ..cloud_options import json_value, validate_options
 from ..models import StrictModel
@@ -212,7 +213,9 @@ class HttpChannel:
         headers = {"User-Agent": "mio-studio"}
         if self.channel.api_key:
             headers["Authorization"] = f"Bearer {self.channel.api_key}"
-        return httpx.Client(timeout=timeout, headers=headers, transport=self.transport)
+        return HTTP.watch_httpx(
+            httpx.Client(timeout=timeout, headers=headers, transport=self.transport)
+        )
 
     def _secrets(self):
         return L.error_secrets(self.channel.api_key, self.channel.extra_options)
@@ -228,6 +231,13 @@ class HttpChannel:
         return client._generate_image(refs, timeout, retries)
 
     def _generate_image(self, refs, timeout, retries):
+        try:
+            with HTTP.operation(timeout):
+                return self._generate_image_once(refs, timeout, retries)
+        except HTTP.HttpStopped as exc:
+            raise L.LLMError(str(exc), retryable=False, sent=True) from None
+
+    def _generate_image_once(self, refs, timeout, retries):
         refs, failures, started = list(refs), [], time.monotonic()
         actual = self._request_snapshot
         if refs and actual["effective"]["reference_mode"] == "none":
@@ -271,7 +281,7 @@ class HttpChannel:
                     exc.args = ("；".join([*failures, str(exc)]),)
                     raise
                 failures.append(str(exc))
-                time.sleep(L.retry_wait(str(exc), attempt))
+                HTTP.wait(L.retry_wait(str(exc), attempt))
         raise L.LLMError(f"{self.what}失败")  # pragma: no cover
 
     def _once(self, http: httpx.Client, prompt: str, refs: list[bytes]) -> bytes:

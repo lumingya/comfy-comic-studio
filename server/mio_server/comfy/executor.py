@@ -23,6 +23,7 @@ import inspect
 import time
 from types import MethodType
 
+from .. import http_operation as HTTP
 from ..jobs import Canceled, ExecError, ItemContext, JobConflict
 from . import bindings as B
 from .client import ComfyClient, ComfyError, parse_preview  # noqa: F401  (re-export for tests)
@@ -85,6 +86,14 @@ class ComfyRenderExecutor:
 
     # ---------------------------------------------------------------- execute
     def execute(self, ctx: ItemContext) -> dict:
+        try:
+            with HTTP.operation(self.timeout, cancel=ctx.cancelled):
+                return self._execute_owned(ctx)
+        except HTTP.HttpStopped as exc:
+            ctx.raise_if_cancelled()
+            raise ExecError(str(exc), kind="connection_lost", sent=True) from None
+
+    def _execute_owned(self, ctx: ItemContext) -> dict:
         from ..pipeline.render import RenderService
 
         callback_owner = getattr(self.on_result, "__self__", None)
@@ -292,7 +301,7 @@ class ComfyRenderExecutor:
             if session and definitive:
                 session.ended(failure={"kind": exc.kind, "message": str(exc)})
             if ctx.cancelled.is_set():
-                raise ExecError("已停止", kind="canceled", sent=bool(queued)) from None
+                raise ExecError("已停止", kind="canceled", sent=not definitive) from None
             # A history/download failure does not mean execution failed. Even without a
             # prompt id, an interrupted POST response may have hidden an accepted prompt.
             raise ExecError(
