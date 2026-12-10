@@ -81,6 +81,13 @@ class ExtensionCatalogBusy(JobConflict):
     """The operation catalog is being published, so a later request may retry safely."""
 
 
+def _prefer_error(first, later):
+    """Retain the first control exception, or otherwise the first ordinary error."""
+    if first is None or (isinstance(first, Exception) and not isinstance(later, Exception)):
+        return later
+    return first
+
+
 def catalog_transition(fn):
     """Publish a whole lifecycle change, without holding a lock while extension code runs.
 
@@ -345,14 +352,17 @@ class ExtensionManager:
         )
         try:
             success = self.load(ext_id, remember=True)
-        except BaseException:
+        except BaseException as error:
             # A new owner may already have committed before retiring the old one
             # raises. Its reviewed pin must stay aligned with that live owner.
             if self.loaded.get(ext_id) is previous_owner:
                 try:
                     self._restore_state(ext_id, previous, settings=previous_settings)
-                except BaseException:
+                except BaseException as cleanup_error:
                     log.exception("extension %s reviewed-state rollback failed", ext_id)
+                    selected = _prefer_error(error, cleanup_error)
+                    if selected is not error:
+                        raise selected from error
             raise
         if not success:
             self._restore_state(ext_id, previous, settings=previous_settings)
@@ -463,6 +473,7 @@ class ExtensionManager:
         api = ExtensionAPI(ext_id, info.folder, self.ctx, digest=info.digest)
         loading = self.engine.catalog_loading
         activation_complete = False
+        module = None
         try:
             for name in previous_modules:
                 sys.modules.pop(name, None)
@@ -502,7 +513,10 @@ class ExtensionManager:
             else:
                 self.loaded[ext_id] = previous
             cleanup_control = None
-            for restore in (api.stop_services, lambda: self._restore_source(source, snapshot)):
+            for restore in (
+                lambda: self._deactivate(ext_id, Loaded(api, module)),
+                lambda: self._restore_source(source, snapshot),
+            ):
                 try:
                     restore()
                 except BaseException as cleanup_error:
@@ -523,10 +537,12 @@ class ExtensionManager:
                 _release_source_only_imports()
                 self._bytecode_policy = False
             # Storage errors during executor refresh remain visible to the caller.
-            if activation_complete or not isinstance(exc, Exception):
+            if not isinstance(exc, Exception):
                 raise
             if cleanup_control is not None:
                 raise cleanup_control from exc
+            if activation_complete:
+                raise
             return False
         finally:
             self.engine.catalog_loading = loading
@@ -544,6 +560,10 @@ class ExtensionManager:
     @catalog_transition
     def unload(self, ext_id: str) -> None:
         self.engine.ensure_executor_source_idle(f"ext:{ext_id}")
+        self._unload(ext_id)
+
+    def _unload(self, ext_id: str) -> None:
+        """Retire an owner after the caller establishes its lifecycle barrier."""
         self.mounted.discard(ext_id)
         loaded = self.loaded.pop(ext_id, None)
         if not loaded:
@@ -560,8 +580,7 @@ class ExtensionManager:
                 cleanup()
             except BaseException as exc:
                 log.exception("extension %s unload cleanup failed", ext_id)
-                if first_error is None:
-                    first_error = exc
+                first_error = _prefer_error(first_error, exc)
         if not self.loaded and self._bytecode_policy:
             _release_source_only_imports()
             self._bytecode_policy = False
@@ -585,8 +604,8 @@ class ExtensionManager:
                 deactivate()
         except BaseException as exc:
             log.exception("extension %s deactivate failed", ext_id)
-            if not isinstance(exc, Exception) and control_error is None:
-                control_error = exc
+            if not isinstance(exc, Exception):
+                control_error = _prefer_error(control_error, exc)
         if control_error is not None:
             raise control_error
 
@@ -629,8 +648,7 @@ class ExtensionManager:
         try:
             registry.emit("registry.changed", {"source": source, "restored": True})
         except BaseException as exc:
-            if notification_error is None:
-                notification_error = exc
+            notification_error = _prefer_error(notification_error, exc)
         if notification_error is not None:
             raise notification_error
 
@@ -659,7 +677,12 @@ class ExtensionManager:
             api.contribute("slice_preset", spec.id, preset, title=spec.label)
 
     def _run_main(self, api: ExtensionAPI, manifest: Manifest):
-        path = inside(api.folder, manifest.main or "")
+        from .trust import ensure_package_snapshot
+
+        # Lazy Python imports must keep reading the reviewed generation even if
+        # installation publishes another package or rolls a failed publish back.
+        code = ensure_package_snapshot(self.ctx.data_dir, api.folder, api.digest)
+        path = inside(code, manifest.main or "")
         name = f"mio_ext_{api.id}"
         spec = importlib.util.spec_from_file_location(
             name, path, submodule_search_locations=[str(path.parent)]
@@ -712,16 +735,18 @@ class ExtensionManager:
             self.mounted = mounted
             raise
 
+    @operation_serialized
+    @catalog_transition
     def close(self):
         control_error = None
         try:
-            for loaded in list(self.loaded.values()):
-                loaded.api._enabled = False
+            for ext_id in list(self.loaded):
                 try:
-                    loaded.api.stop_services()
+                    # Shutdown must stop module-owned resources as well as SDK services.
+                    # It deliberately skips unload's live-job admission check.
+                    self._unload(ext_id)
                 except BaseException as exc:
-                    if control_error is None:
-                        control_error = exc
+                    control_error = _prefer_error(control_error, exc)
         finally:
             if self._bytecode_policy:
                 _release_source_only_imports()
@@ -872,16 +897,24 @@ class ExtensionManager:
             self._save_state(ext_id, False, "")
             record["phase"] = "committed"
             journal.write_text(json.dumps(record), encoding="utf-8")
-        except Exception:
+        except BaseException as error:
             # Both directories are owned by this invocation. Move rather than delete the
             # candidate, and do not let finally erase the only surviving original on failure.
+            selected = error
+            rollback = []
             if published:
-                target.rename(staging)
+                rollback.append(lambda: target.rename(staging))
             if previous.exists():
-                previous.rename(target)
+                rollback.append(lambda: previous.rename(target))
             if state_attempted:
-                self._restore_state(ext_id, state)
-            raise
+                rollback.append(lambda: self._restore_state(ext_id, state))
+            for restore in rollback:
+                try:
+                    restore()
+                except BaseException as cleanup_error:
+                    log.exception("extension %s installation rollback failed", ext_id)
+                    selected = _prefer_error(selected, cleanup_error)
+            raise selected
         if ext_id in self.loaded:
             self.unload(ext_id)
         if previous.exists():

@@ -6,6 +6,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from ..private_store import regular_path, validate_tree
 from .manifest import MANIFEST, SKIP_DIRS, digest, read_manifest
 
 
@@ -14,11 +15,15 @@ def trust_root(workspace):
     return workspace.parent / f".{workspace.name}.mio-recovery"
 
 
-def remember_package(workspace, folder, expected):
+def ensure_package_snapshot(workspace, folder, expected):
+    """Return a verified, stable code root without changing the reviewed-state index."""
     folder = Path(folder)
     manifest = read_manifest(folder)
     root = trust_root(workspace)
     destination = root / "trusted-extensions" / manifest.id / expected
+    if re.fullmatch(r"[0-9a-f]{64}", expected) is None:
+        raise ValueError("invalid reviewed extension digest")
+    regular_path(destination, directory=True)
     if not destination.exists():
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=destination.parent))
@@ -36,6 +41,16 @@ def remember_package(workspace, folder, expected):
             shutil.rmtree(temporary, ignore_errors=True)
     if digest(destination) != expected:
         raise ValueError("reviewed extension snapshot changed")
+    validate_tree(destination)
+    if read_manifest(destination).id != manifest.id:
+        raise ValueError("reviewed extension identity changed")
+    return destination
+
+
+def remember_package(workspace, folder, expected):
+    destination = ensure_package_snapshot(workspace, folder, expected)
+    manifest = read_manifest(destination)
+    root = trust_root(workspace)
     index = root / "extension-trust.json"
     entries = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     entries[manifest.id] = expected
