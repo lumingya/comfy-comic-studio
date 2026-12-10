@@ -149,6 +149,12 @@ class SQLiteStore:
         with self.lock:
             self._conn.close()
 
+    @property
+    def in_transaction(self) -> bool:
+        """Whether file-system side effects would outlive a caller's rollback."""
+        with self.lock:
+            return self._conn.in_transaction
+
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
         """Composable atomic writes; nested store methods never commit their caller's work.

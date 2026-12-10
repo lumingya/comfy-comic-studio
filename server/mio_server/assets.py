@@ -7,6 +7,7 @@ import hashlib
 import io
 import os
 import re
+import shutil
 import stat
 import threading
 from contextlib import nullcontext
@@ -47,6 +48,37 @@ class AssetStore:
         self._lock = threading.Lock()
         self.retained_results = lambda: set()
         self.retained_guard = nullcontext
+        with self.store.lock:
+            self._recover_gc()
+
+    def _recover_gc(self) -> None:
+        """Finish or undo a byte deletion interrupted between file and SQLite commits."""
+        regular_path_metadata(self.root, directory=True)
+        registered = self.store.asset_ids()
+        for backup in self.root.glob("[0-9a-f][0-9a-f]/.gc-*"):
+            match = re.fullmatch(r"\.gc-([0-9a-f]{64})\.([a-z]+)(\.publishing)?", backup.name)
+            if not match:
+                continue
+            regular_path_metadata(backup.parent, directory=True)
+            metadata = regular_path_metadata(backup, directory=False)
+            if metadata.st_nlink != 1:
+                raise ValueError("GC recovery file must not be a hard link")
+            asset_id = match[1]
+            if match[3] or asset_id not in registered:
+                backup.unlink()
+                continue
+            asset = self.manifest(self.store.get_asset(asset_id))
+            target = self._safe_path(asset)
+            if backup.name != ".gc-" + target.name:
+                raise ValueError("GC recovery file does not match its asset manifest")
+            if target.exists():
+                backup.unlink()
+            else:
+                with backup.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != asset_id:
+                        raise ValueError("GC recovery file checksum mismatch")
+                os.replace(backup, target)
+            _sync_directory(target.parent)
 
     def path(self, asset: Asset | str) -> Path:
         if isinstance(asset, str):
@@ -241,13 +273,38 @@ class AssetStore:
     def collect_garbage(self, referenced: set[str]) -> list[str]:
         """Remove assets nobody references (after the trash is emptied)."""
         removed = []
+        # Reject while only holding the store lock, before acquiring the engine
+        # guard: an outer transaction already owns this lock in the caller.
+        if self.store.in_transaction:
+            raise ValueError("asset garbage collection requires a standalone transaction")
         with self.retained_guard(), self.store.lock, self._lock:
+            if self.store.in_transaction:
+                raise ValueError("asset garbage collection requires a standalone transaction")
+            self._recover_gc()
             retained = self.retained_results()
             registered = self.store.asset_ids()
             for asset_id in sorted(registered - referenced - retained):
-                target = self._safe_path(self.manifest(self.store.get_asset(asset_id)))
-                target.unlink(missing_ok=True)
-                self.store.forget_asset(asset_id)
+                asset = self.manifest(self.store.get_asset(asset_id))
+                target = self._safe_path(asset)
+                backup = target.with_name(".gc-" + target.name)
+                staging = backup.with_suffix(backup.suffix + ".publishing")
+                if target.exists():
+                    regular_path_metadata(staging, directory=False, missing=True)
+                    shutil.copyfile(target, staging)
+                    with staging.open("r+b") as stream:
+                        os.fsync(stream.fileno())
+                    os.replace(staging, backup)
+                    _sync_directory(target.parent)
+                try:
+                    target.unlink(missing_ok=True)
+                    self.store.forget_asset(asset_id)
+                except BaseException:
+                    if backup.exists():
+                        os.replace(backup, target)
+                        _sync_directory(target.parent)
+                    raise
+                backup.unlink(missing_ok=True)
+                _sync_directory(target.parent)
                 removed.append(asset_id)
             # Failed writes can leave files before metadata registration. Only an explicit
             # GC may remove these, after the last journal owner has been deleted. The same
