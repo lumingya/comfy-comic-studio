@@ -262,7 +262,7 @@ function StoryTabContent() {
   useEffect(() => {
     if (loaded && ws.data && loaded.series_id === ws.data.id)
       visit({ id: loaded.id!, title: loaded.title, seriesId: loaded.series_id, seriesTitle: '' });
-    else if (episode.error && episodeId) forget(episodeId);
+    else if (!loaded && episode.error && episodeId) forget(episodeId);
   }, [loaded, ws.data, episode.error, episodeId, visit, forget]);
 
   if (ws.isLoading || episode.isLoading)
@@ -271,7 +271,7 @@ function StoryTabContent() {
         <Loading />
       </WorkshopFrame>
     );
-  if (episode.error instanceof ApiError && episode.error.status === 404)
+  if (!episode.data && episode.error instanceof ApiError && episode.error.status === 404)
     return (
       <WorkshopFrame tab="story">
         <div className="notice error query-error" role="alert">
@@ -282,7 +282,7 @@ function StoryTabContent() {
         </div>
       </WorkshopFrame>
     );
-  if (ws.error || episode.error || !ws.data || !episode.data)
+  if (!ws.data || !episode.data)
     return (
       <WorkshopFrame tab="story">
         <QueryError
@@ -380,6 +380,12 @@ function StoryTabContent() {
       }
     >
       <WorkshopDraftGuard save={titleDraft} />
+      {ws.error || episode.error ? (
+        <QueryError
+          error={ws.error ?? episode.error}
+          onRetry={() => Promise.all([ws.refetch(), episode.refetch()])}
+        />
+      ) : null}
       <div className="workshop-asset-head">
         <label>
           {t('ws.story.current')}
