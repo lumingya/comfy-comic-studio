@@ -17,6 +17,27 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+if __name__ == "__main__":
+    # The initial -m interpreter may already have read an old package entry.
+    # A fresh stable-host interpreter takes its lease before reading application code.
+    import subprocess
+
+    installation = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(installation))
+    import mio_update_bootstrap as stable_host
+
+    if not stable_host.serving(installation):
+        raise SystemExit(
+            subprocess.call(
+                [
+                    sys.executable,
+                    str(installation / "mio_update_bootstrap.py"),
+                    "serve",
+                    *sys.argv[1:],
+                ]
+            )
+        )
+
 import uvicorn
 
 from . import __version__

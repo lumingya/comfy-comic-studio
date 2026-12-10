@@ -37,6 +37,7 @@ PRESERVE = {
 _owners: dict[str, tuple[int, int, object]] = {}
 _idle_owners: dict[str, tuple[int, int, object]] = {}
 _owners_guard = threading.Lock()
+_serving: dict[str, object] = {}
 PROGRAM_ENTRIES = {"web", "clients", "extensions", "themes", "README.md", "LICENSE"}
 SERVER_ENTRIES = {
     "mio_server",
@@ -63,7 +64,8 @@ class BusyError(RecoveryError):
 def _linked(path: Path) -> bool:
     try:
         return path.is_symlink() or bool(
-            getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            getattr(path.lstat(), "st_file_attributes", 0)
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT
         )
     except FileNotFoundError:
         return False
@@ -164,7 +166,10 @@ def _lease_stream(path: Path, *, readonly=False, shared=False):
 
     stream = path.open("rb" if readonly else "a+b")
     try:
-        fcntl.flock(stream.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        fcntl.flock(
+            stream.fileno(),
+            (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB,
+        )
     except BaseException:
         stream.close()
         raise
@@ -210,9 +215,36 @@ def runtime_lease(root: Path):
         # Both launchers are preserved installation infrastructure. On Windows,
         # lock the POSIX launcher so another Python host can still load and report
         # BusyError; denying reads on its own source would fail before startup.
-        return _lease_stream(Path(root).resolve() / "start.sh", readonly=True, shared=True)
+        return _lease_stream(
+            Path(root).resolve() / "start.sh", readonly=True, shared=True
+        )
     except OSError as exc:
         raise BusyError("安装目录正在切换，暂时无法启动服务") from exc
+
+
+def serving(root: Path) -> bool:
+    """Only the stable host's live lease permits an entry point to import the app."""
+    lease = _serving.get(os.path.normcase(str(Path(root).resolve())))
+    return lease is not None and not lease.closed
+
+
+def serve(root: Path, argv: list[str]) -> int:
+    import runpy
+
+    key = os.path.normcase(str(Path(root).resolve()))
+    with runtime_lease(root) as lease:
+        _serving[key] = lease
+        try:
+            sys.path.insert(0, str(root / "server"))
+            arguments = sys.argv
+            try:
+                sys.argv = ["mio_server", *argv]
+                runpy.run_module("mio_server", run_name="__main__")
+            finally:
+                sys.argv = arguments
+        finally:
+            _serving.pop(key, None)
+    return 0
 
 
 @contextmanager
@@ -228,7 +260,9 @@ def _runtime_exclusive(root: Path):
             try:
                 stream = _lease_stream(root / "start.sh", readonly=True)
             except OSError:
-                raise BusyError("程序仍在运行，请关闭所有 Mio 服务后再安装更新") from None
+                raise BusyError(
+                    "程序仍在运行，请关闭所有 Mio 服务后再安装更新"
+                ) from None
             _idle_owners[key] = (owner, 1, stream)
     try:
         yield
@@ -311,7 +345,9 @@ def entries(source: Path) -> list[str]:
     result = []
     for item in sorted(source.iterdir()):
         if item.name == "server" and item.is_dir():
-            result.extend(f"server/{c.name}" for c in sorted(item.iterdir()) if c.name != "data")
+            result.extend(
+                f"server/{c.name}" for c in sorted(item.iterdir()) if c.name != "data"
+            )
         elif item.name not in PRESERVE:
             result.append(item.name)
     if any(not _entry(rel) for rel in result):
@@ -498,13 +534,17 @@ def _apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None
                 # The commit rename happened, but its durability check failed. Keep
                 # the validated whole new program and journal; never release startup
                 # until a subsequent recovery has completed the committed cleanup.
-                raise RecoveryError("更新提交尚未完成，请重新启动以完成恢复") from failure
+                raise RecoveryError(
+                    "更新提交尚未完成，请重新启动以完成恢复"
+                ) from failure
             try:
                 recover(root)
                 if dependencies_started:
                     validate()
             except Exception as exc:
-                raise RecoveryError("已保留安装恢复文件，请重新启动以恢复原程序和依赖") from exc
+                raise RecoveryError(
+                    "已保留安装恢复文件，请重新启动以恢复原程序和依赖"
+                ) from exc
             raise
         recover(root)
         return {**pending, "backup": str(transaction / "backup")}
@@ -512,7 +552,9 @@ def _apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None
 
 def launch_data(argv: list[str], root: Path) -> Path:
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    parser.add_argument("--data", default=os.environ.get("MIO_V3_DATA", "data/runtime/v3"))
+    parser.add_argument(
+        "--data", default=os.environ.get("MIO_V3_DATA", "data/runtime/v3")
+    )
     args, _ = parser.parse_known_args(argv)
     path = Path(args.data)
     return (path if path.is_absolute() else root / "server" / path).absolute()
@@ -520,7 +562,7 @@ def launch_data(argv: list[str], root: Path) -> Path:
 
 def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
     root = Path(root).resolve()
-    with installation_lease(root):
+    with installation_lease(root), _runtime_exclusive(root):
         key = os.path.normcase(str(_path_identity(root)))
         with _owners_guard:
             streams = [_owners[key][2]]
@@ -563,6 +605,11 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     root = Path(__file__).resolve().parent
     try:
+        if argv and argv[0] == "serve":
+            try:
+                return serve(root, argv[1:])
+            except Exception as exc:
+                raise RecoveryError("服务启动失败，已停止启动") from exc
         if argv == ["bootstrap"]:
             try:
                 with installation_lease(root):
@@ -595,7 +642,9 @@ def main(argv: list[str] | None = None) -> int:
                 lambda: prepare_dependencies(root),
             )
         if applied:
-            print(f"[mio] 已更新到 {applied['version']}（旧版本备份在 {applied['backup']}）")
+            print(
+                f"[mio] 已更新到 {applied['version']}（旧版本备份在 {applied['backup']}）"
+            )
         return 0
     except RecoveryError as exc:
         print(f"[mio] {exc}", file=sys.stderr)

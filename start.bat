@@ -5,6 +5,8 @@ rem Keep this file ASCII with CRLF line endings and keep logic out of it: cmd qu
 rem (no "for /f" over quoted commands).  Dependency checks live in server\bootstrap.py.
 rem server\tests\test_launchers.py runs it for real in a path with spaces, CJK and "&".
 setlocal DisableDelayedExpansion
+set "ERRORLEVEL="
+set "MIO_EXIT_CODE=1"
 chcp 65001 >nul
 rem UTF-8 stdio for Python and pip: non-ASCII folder names crash pip on other code pages.
 set "PYTHONUTF8=1"
@@ -28,7 +30,7 @@ if not exist "web\dist\index.html" echo [mio] web\dist not built: API only. Buil
 cd server
 "%VPY%" ..\mio_update_bootstrap.py apply %*
 if errorlevel 1 goto fail
-"%VPY%" -m mio_server --open %*
+"%VPY%" ..\mio_update_bootstrap.py serve --open %*
 if errorlevel 1 goto crashed
 goto end
 
@@ -42,11 +44,12 @@ echo [mio] Mio could not start: dependencies are missing (see the messages above
 goto pause_exit
 
 :crashed
+set "MIO_EXIT_CODE=%ERRORLEVEL%"
 echo [mio] The server stopped with an error (see the messages above).
 
 :pause_exit
 if not defined MIO_NO_PAUSE pause
-exit /b 1
+exit /b %MIO_EXIT_CODE%
 
 :end
 endlocal

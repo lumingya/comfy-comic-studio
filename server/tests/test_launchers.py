@@ -173,7 +173,7 @@ class BatchFileTests(unittest.TestCase):
             '"%VPY%" mio_update_bootstrap.py recover',
             '"%VPY%" mio_update_bootstrap.py bootstrap',
             '"%VPY%" ..\\mio_update_bootstrap.py apply %*',
-            '"%VPY%" -m mio_server --open %*',
+            '"%VPY%" ..\\mio_update_bootstrap.py serve --open %*',
             "if errorlevel 1 goto crashed",
         ]
         positions = [code.index(step) for step in steps]
@@ -204,7 +204,7 @@ class ShellScriptTests(unittest.TestCase):
             '"$VPY" mio_update_bootstrap.py recover',
             '"$VPY" mio_update_bootstrap.py bootstrap',
             '"$VPY" ../mio_update_bootstrap.py apply "$@"',
-            'exec "$VPY" -m mio_server "$@"',
+            'exec "$VPY" ../mio_update_bootstrap.py serve "$@"',
         ):
             self.assertIn(step, text)
 

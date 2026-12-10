@@ -16,4 +16,4 @@ VPY="$PWD/.venv/bin/python"
 [ -f web/dist/index.html ] || echo "[mio] web/dist not built: API only (npm ci --prefix web && npm --prefix web run build)"
 cd server
 "$VPY" ../mio_update_bootstrap.py apply "$@"
-exec "$VPY" -m mio_server "$@"
+exec "$VPY" ../mio_update_bootstrap.py serve "$@"
