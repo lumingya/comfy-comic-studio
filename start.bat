@@ -22,7 +22,7 @@ if not exist ".venv\Scripts\python.exe" goto nopython
 set "VPY=%CD%\.venv\Scripts\python.exe"
 "%VPY%" mio_update_bootstrap.py recover
 if errorlevel 1 goto fail
-"%VPY%" server\bootstrap.py
+"%VPY%" mio_update_bootstrap.py bootstrap
 if errorlevel 1 goto fail
 if not exist "web\dist\index.html" echo [mio] web\dist not built: API only. Build the UI with: npm --prefix web run build
 cd server

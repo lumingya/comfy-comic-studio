@@ -76,7 +76,7 @@ def check(data: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="backslashreplace")  # legacy console code pages
-    parser = argparse.ArgumentParser(prog="mio_server")
+    parser = argparse.ArgumentParser(prog="mio_server", allow_abbrev=False)
     parser.add_argument("--host", default=os.environ.get("MIO_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("MIO_PORT", "8788")))
     parser.add_argument("--data", default=str(default_data_dir()), help="runtime data directory")

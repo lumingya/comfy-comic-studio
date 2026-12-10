@@ -518,7 +518,7 @@ def launch_data(argv: list[str], root: Path) -> Path:
     return (path if path.is_absolute() else root / "server" / path).absolute()
 
 
-def prepare_dependencies(root: Path) -> None:
+def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
     root = Path(root).resolve()
     with installation_lease(root):
         key = os.path.normcase(str(_path_identity(root)))
@@ -543,7 +543,11 @@ def prepare_dependencies(root: Path) -> None:
             result = subprocess.run(
                 [sys.executable, str(root / "server/bootstrap.py")],
                 cwd=root,
-                env={**os.environ, "MIO_SKIP_WEB_BUILD": "1", "PYTHONUTF8": "1"},
+                env={
+                    **os.environ,
+                    **({} if build_web else {"MIO_SKIP_WEB_BUILD": "1"}),
+                    "PYTHONUTF8": "1",
+                },
                 check=False,
                 **options,
             )
@@ -559,6 +563,14 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     root = Path(__file__).resolve().parent
     try:
+        if argv == ["bootstrap"]:
+            try:
+                with installation_lease(root):
+                    recover(root)
+                    prepare_dependencies(root, build_web=True)
+            except Exception as exc:
+                raise RecoveryError("依赖准备失败，已停止启动") from exc
+            return 0
         if argv == ["recover"]:
             try:
                 recover(root)
@@ -566,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise RecoveryError("更新恢复未完成，已停止启动并保留恢复文件") from exc
             return 0
         if not argv or argv.pop(0) != "apply":
-            raise InstallError("expected recover or apply")
+            raise InstallError("expected recover, bootstrap or apply")
         data = launch_data(argv, root)
         with installation_lease(root):
             recover(root)

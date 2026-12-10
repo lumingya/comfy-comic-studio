@@ -171,7 +171,7 @@ class BatchFileTests(unittest.TestCase):
         code = "\n".join(bat_code_lines())
         steps = [
             '"%VPY%" mio_update_bootstrap.py recover',
-            '"%VPY%" server\\bootstrap.py',
+            '"%VPY%" mio_update_bootstrap.py bootstrap',
             '"%VPY%" ..\\mio_update_bootstrap.py apply %*',
             '"%VPY%" -m mio_server --open %*',
             "if errorlevel 1 goto crashed",
@@ -202,7 +202,7 @@ class ShellScriptTests(unittest.TestCase):
         for step in (
             "set -e",
             '"$VPY" mio_update_bootstrap.py recover',
-            '"$VPY" server/bootstrap.py',
+            '"$VPY" mio_update_bootstrap.py bootstrap',
             '"$VPY" ../mio_update_bootstrap.py apply "$@"',
             'exec "$VPY" -m mio_server "$@"',
         ):
