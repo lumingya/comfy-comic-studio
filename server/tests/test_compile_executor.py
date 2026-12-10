@@ -6,6 +6,7 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from PIL import Image
 
@@ -367,15 +368,52 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(self.results, [])
 
     def test_history_and_download_connection_loss_can_be_reconciled_without_resubmission(self):
-        for endpoint in ("/history/", "/view?"):
-            with self.subTest(endpoint=endpoint):
+        for endpoint_path in ("/history/p1", "/view"):
+            with self.subTest(endpoint_path=endpoint_path):
                 server, client = fake_comfy.ClientTests.start(self, "ok")
                 server.view_bytes = png()
+                self.engine.pool.set_instances(
+                    [SimpleNamespace(id="c1", base_url=client.base_url, capacity=1, enabled=True)]
+                )
+                interrupted = []
+                armed = [True]
+                endpoints = []
+
+                def make_client(base_url):
+                    endpoints.append(base_url)
+                    comfy = ComfyClient(base_url)
+                    opener = comfy._opener
+                    opener_open = opener.open
+                    origin = urlsplit(client.base_url)
+
+                    def disconnected(request, *args, **kwargs):
+                        request_url = (
+                            request.full_url
+                            if isinstance(request, urllib.request.Request)
+                            else request
+                        )
+                        request_parts = urlsplit(request_url)
+                        if (
+                            armed[0]
+                            and (request_parts.scheme, request_parts.netloc)
+                            == (origin.scheme, origin.netloc)
+                            and request_parts.path == endpoint_path
+                        ):
+                            armed[0] = False
+                            interrupted.append(request_url)
+                            raise urllib.error.URLError(
+                                ConnectionResetError("response interrupted")
+                            )
+                        return opener_open(request, *args, **kwargs)
+
+                    opener.open = disconnected
+                    return comfy
+
                 self.engine.register(
                     "comfy.render",
                     ComfyRenderExecutor(
                         self.assets,
-                        lambda base_url: ComfyClient(client.base_url),
+                        make_client,
                         on_result=lambda job, item, result: self.results.append(result),
                     ),
                 )
@@ -386,26 +424,22 @@ class ExecutorTests(unittest.TestCase):
                 job = self.engine.submit(
                     "comfy.render", [ItemSpec(input={"stages": [stage.to_json()]}, resource=COMFY)]
                 )
-                urlopen = urllib.request.urlopen
-
-                def disconnected(request, *args, **kwargs):
-                    if endpoint in request.full_url:
-                        raise urllib.error.URLError(ConnectionResetError("response interrupted"))
-                    return urlopen(request, *args, **kwargs)
-
                 before = len(self.results)
-                with patch("urllib.request.urlopen", side_effect=disconnected):
-                    job = drain(self.engine, job["id"])
+                job = drain(self.engine, job["id"])
+                self.assertEqual(len(interrupted), 1, endpoint_path)
                 self.assertEqual(job["items"][0]["state"], "uncertain")
                 self.assertEqual(job["items"][0]["error"]["kind"], "connection_lost")
                 self.assertEqual(job["items"][0]["upstream"], "0:p1")
                 self.assertEqual(len(self.results), before)
                 self.assertEqual(len(server.submitted), 1)
+                self.assertTrue(endpoints)
+                self.assertEqual(set(endpoints), {client.base_url})
                 self.engine.resolve(job["id"], 0, "reconcile")
                 self.assertEqual(self.engine.get(job["id"])["items"][0]["state"], "complete")
                 self.assertEqual(len(self.results), before + 1)
                 self.assertEqual(self.engine.reconcile_all(), 0)
                 self.assertEqual(len(server.submitted), 1)
+                self.assertEqual(set(endpoints), {client.base_url})
 
     def test_structured_failure_types_do_not_depend_on_error_language(self):
         for kind, queued, expected in (
