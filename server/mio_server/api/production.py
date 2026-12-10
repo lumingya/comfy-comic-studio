@@ -174,16 +174,38 @@ def layout_strip(
 def save_strip(
     ctx: Ctx, episode_id: str, strip: Strip, base_revision: int | None = Query(None, ge=0)
 ) -> Strip:
-    """Hand edits from the canvas (moved / resized lettering, crops, boxes)."""
-    ep = ctx.store.get_episode(episode_id)
-    known = {p.id for p in ep.panels}
-    unknown = (set(strip.panel_boxes) | set(strip.crops)) - known
-    if unknown:
-        raise ValueError(f"未知的格：{', '.join(sorted(unknown))}")
-    strip.height = SP.content_height(strip)
-    ctx.store.update_episode(
-        episode_id, lambda e: setattr(e, "strip", strip), expected_revision=base_revision
-    )
+    """Save canvas geometry and text edits.
+
+    Editing a preview while retaining its sources takes manual ownership of the text.
+    Without base_revision, an unchanged preview retains the persisted sources so replaying
+    the same PUT cannot restore stale provenance. Source-only edits require base_revision.
+    """
+    strip = strip.model_copy(deep=True)
+
+    def update(ep):
+        known = {p.id for p in ep.panels}
+        unknown = (set(strip.panel_boxes) | set(strip.crops)) - known
+        if unknown:
+            raise ValueError(f"未知的格：{', '.join(sorted(unknown))}")
+        saved = {layer.id: layer for layer in ep.strip.lettering}
+        for layer in strip.lettering:
+            previous = saved.get(layer.id)
+            if previous is None:
+                continue
+            if layer.text == previous.text and base_revision is None:
+                layer.source_text = previous.source_text
+                layer.source_location_id = previous.source_location_id
+            elif (
+                layer.text != previous.text
+                and layer.source_text == previous.source_text
+                and layer.source_location_id == previous.source_location_id
+            ):
+                layer.source_text = None
+                layer.source_location_id = None
+        strip.height = SP.content_height(strip)
+        ep.strip = strip
+
+    ctx.store.update_episode(episode_id, update, expected_revision=base_revision)
     return strip
 
 

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from mio_server.album.build import episode_book
-from mio_server.api.production import LayoutRequest, layout_strip
+from mio_server.api.production import LayoutRequest, layout_strip, save_strip
 from mio_server.models import (
     Character,
     Dialogue,
@@ -25,6 +25,143 @@ from mio_server.pipeline import episode_strip, reading, regions, strip
 
 
 class ExportTextBoundariesTests(unittest.TestCase):
+    def test_replayed_text_edit_preserves_current_source_with_or_without_relayout(self):
+        for relayout_before_retry in (False, True):
+            with self.subTest(relayout_before_retry=relayout_before_retry):
+                self.setUp()
+                self.series.bible.locations = [Location(id="loc", name="Room {hero}")]
+                self.panel.location_id = "loc"
+                self._bind_edit_store()
+                initial = layout_strip(
+                    self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None
+                )
+                for layer in initial.lettering:
+                    layer.locked = True
+                save_strip(self.ctx, self.episode.id, initial, None)
+                request = initial.model_copy(deep=True)
+                for index, layer in enumerate(request.lettering):
+                    layer.text = f"Author edit {index}"
+                original_json = request.model_dump_json()
+                save_strip(
+                    self.ctx,
+                    self.episode.id,
+                    type(request).model_validate_json(original_json),
+                    None,
+                )
+                if relayout_before_retry:
+                    layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+                current_sources = [
+                    (layer.source_text, layer.source_location_id)
+                    for layer in self.episode.strip.lettering
+                ]
+                replay = type(request).model_validate_json(original_json)
+                saved = save_strip(self.ctx, self.episode.id, replay, None)
+                self.assertEqual(
+                    [(layer.source_text, layer.source_location_id) for layer in saved.lettering],
+                    current_sources,
+                )
+                result = layout_strip(
+                    self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None
+                )
+                self.assertEqual(
+                    [layer.text for layer in result.lettering], ["Author edit 0", "Author edit 1"]
+                )
+
+    def test_save_does_not_mutate_request_on_success_or_storage_conflict(self):
+        for conflict in (False, True):
+            with self.subTest(conflict=conflict):
+                self.setUp()
+                self._save_layout()
+                self._bind_edit_store()
+                request = self.episode.strip.model_copy(deep=True)
+                request.lettering[0].text = "Author edit"
+                original = request.model_dump_json()
+                if conflict:
+                    from mio_server.storage import Conflict
+
+                    def reject(*args, **kwargs):
+                        raise Conflict("revision mismatch")
+
+                    self.ctx.store.update_episode = reject
+                    with self.assertRaises(Conflict):
+                        save_strip(self.ctx, self.episode.id, request, 4)
+                else:
+                    save_strip(self.ctx, self.episode.id, request, None)
+                self.assertEqual(request.model_dump_json(), original)
+
+    def test_explicit_source_only_edit_with_revision_is_allowed(self):
+        self._save_layout()
+        self._bind_edit_store()
+        request = self.episode.strip.model_copy(deep=True)
+        request.lettering[0].source_text = "Explicit {hero}"
+        request.lettering[0].locked = True
+        original = request.model_dump_json()
+        save_strip(self.ctx, self.episode.id, request, 4)
+        self.assertEqual(request.model_dump_json(), original)
+        self.assertEqual(self.episode.strip.lettering[0].source_text, "Explicit {hero}")
+        result = layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        self.assertEqual(result.lettering[0].text, "Explicit VARIANT")
+
+    def _bind_edit_store(self):
+        self.ctx.store.get_episode = lambda _: self.episode.model_copy(deep=True)
+        self.ctx.hooks = SimpleNamespace(filter=lambda name, layers, **kw: layers)
+
+        def update(_, apply, **kwargs):
+            document = self.episode.model_copy(deep=True)
+            apply(document)
+            self.episode = Episode.model_validate_json(document.model_dump_json())
+
+        self.ctx.store.update_episode = update
+
+    def test_save_text_only_edit_discards_stale_sources_before_relayout(self):
+        self.series.bible.locations = [Location(id="loc", name="Room {hero}")]
+        self.panel.location_id = "loc"
+        self._bind_edit_store()
+        initial = layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        for layer in initial.lettering:
+            layer.locked = True
+        initial = save_strip(self.ctx, self.episode.id, initial, None)
+        edited = initial.model_copy(deep=True)
+        for index, layer in enumerate(edited.lettering):
+            layer.text = f"Author edit {index}"
+        saved = save_strip(self.ctx, self.episode.id, edited, None)
+        for layer in saved.lettering:
+            with self.subTest(stage="saved", layer=layer.id):
+                self.assertIsNone(layer.source_text)
+            with self.subTest(stage="saved-location", layer=layer.id):
+                self.assertIsNone(layer.source_location_id)
+        result = layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        self.assertEqual(
+            [layer.text for layer in result.lettering],
+            [f"Author edit {index}" for index in range(len(edited.lettering))],
+        )
+
+    def test_save_geometry_only_keeps_template_and_location_sources(self):
+        self.series.bible.locations = [Location(id="loc", name="Room {hero}")]
+        self.panel.location_id = "loc"
+        self._bind_edit_store()
+        initial = layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        moved = initial.model_copy(deep=True)
+        for layer in moved.lettering:
+            layer.box = tuple(value + 5 for value in layer.box)
+            layer.locked = True
+        saved = save_strip(self.ctx, self.episode.id, moved, None)
+        self.assertEqual(
+            [(layer.source_text, layer.source_location_id) for layer in saved.lettering],
+            [(layer.source_text, layer.source_location_id) for layer in initial.lettering],
+        )
+        self.assertEqual(saved.lettering[0].source_location_id, "loc")
+        self.assertEqual(saved.lettering[1].source_text, "Hello {hero}")
+        self.series.variants[0].variables["hero"] = "CHANGED"
+        self.series.variants[0].locations = {"loc": {"name": "New {hero}"}}
+        result = layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        self.assertEqual(
+            [layer.text for layer in result.lettering], ["New {hero}", "Hello CHANGED"]
+        )
+        self.assertEqual(
+            [layer.box for layer in result.lettering], [layer.box for layer in moved.lettering]
+        )
+
     def test_layout_internal_error_closes_crops_and_scaled_before_return(self):
         for entry in ("full", "api"):
             with self.subTest(entry=entry):
