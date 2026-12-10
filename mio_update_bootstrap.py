@@ -13,11 +13,13 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 import zipfile
 from contextlib import contextmanager
@@ -59,6 +61,31 @@ class RecoveryError(InstallError):
 
 class BusyError(RecoveryError):
     pass
+
+
+class DependencyUncertainError(RecoveryError):
+    pass
+
+
+def _dependency_record(root):
+    return _plain(root / ".mio-update/dependency-active.json", root)
+
+
+def _assert_dependencies_idle(root):
+    if _dependency_record(root).exists():
+        raise DependencyUncertainError("上次依赖安装尚未确认结束，已停止启动并保留恢复记录")
+
+
+def _finish_dependencies(root, attempt):
+    path = _dependency_record(root)
+    try:
+        record = json.loads(path.read_text("utf-8"))
+    except FileNotFoundError:
+        return  # The guardian may have completed while its host was exiting.
+    if record != {"schema": 1, "attempt": attempt, "root": str(root)}:
+        raise DependencyUncertainError("依赖安装记录不匹配，已保留恢复记录")
+    path.unlink()
+    _sync(path.parent)
 
 
 def _linked(path: Path) -> bool:
@@ -195,6 +222,7 @@ def installation_lease(root: Path):
                 raise BusyError("已有更新操作正在进行") from None
             _owners[key] = (owner, 1, stream)
     try:
+        _assert_dependencies_idle(root)
         yield
     finally:
         with _owners_guard:
@@ -214,9 +242,16 @@ def runtime_lease(root: Path):
         # Both launchers are preserved installation infrastructure. On Windows,
         # lock the POSIX launcher so another Python host can still load and report
         # BusyError; denying reads on its own source would fail before startup.
-        return _lease_stream(Path(root).resolve() / "start.sh", readonly=True, shared=True)
+        root = Path(root).resolve()
+        stream = _lease_stream(root / "start.sh", readonly=True, shared=True)
     except OSError as exc:
         raise BusyError("安装目录正在切换，暂时无法启动服务") from exc
+    try:
+        _assert_dependencies_idle(root)
+        return stream
+    except BaseException:
+        stream.close()
+        raise
 
 
 def serving(root: Path) -> bool:
@@ -408,6 +443,7 @@ def _journal(root: Path) -> tuple[Path, dict] | None:
 def _recover(root: Path) -> bool:
     """Idempotently restore a whole old app, or finalize a committed whole new app."""
     root = Path(root).resolve()
+    _assert_dependencies_idle(root)
     # An ordinary start without an unfinished transaction must not write to the root.
     if _journal(root) is None:
         return False
@@ -521,6 +557,8 @@ def _apply_pending(root: Path, data: Path, verify, validate=None) -> dict | None
                 validate()
             value["phase"] = "committed"
             atomic_json(journal, value)
+        except DependencyUncertainError:
+            raise  # Do not roll files back while an installation writer may survive.
         except Exception as failure:
             record = _journal(root)
             if record is not None and record[1]["phase"] == "committed":
@@ -547,9 +585,287 @@ def launch_data(argv: list[str], root: Path) -> Path:
     return (path if path.is_absolute() else root / "server" / path).absolute()
 
 
-def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
+def _windows_install(command, root, env):
+    """Assign a suspended installer to a Job before it can create descendants."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    size = ctypes.c_size_t
+
+    class Limits(ctypes.Structure):
+        _fields_ = [
+            ("process_time", ctypes.c_int64),
+            ("job_time", ctypes.c_int64),
+            ("flags", w.DWORD),
+            ("minimum", size),
+            ("maximum", size),
+            ("active_limit", w.DWORD),
+            ("affinity", size),
+            ("priority", w.DWORD),
+            ("scheduling", w.DWORD),
+        ]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [
+            ("basic", Limits),
+            ("io", ctypes.c_uint64 * 6),
+            ("process_memory", size),
+            ("job_memory", size),
+            ("peak_process", size),
+            ("peak_job", size),
+        ]
+
+    class Accounting(ctypes.Structure):
+        _fields_ = [
+            ("times", ctypes.c_int64 * 4),
+            ("faults", w.DWORD),
+            ("total", w.DWORD),
+            ("active", w.DWORD),
+            ("terminated", w.DWORD),
+        ]
+
+    class Startup(ctypes.Structure):
+        _fields_ = [
+            ("cb", w.DWORD),
+            ("reserved", w.LPWSTR),
+            ("desktop", w.LPWSTR),
+            ("title", w.LPWSTR),
+            ("geometry", w.DWORD * 8),
+            ("show", w.WORD),
+            ("reserved_size", w.WORD),
+            ("reserved_bytes", ctypes.POINTER(ctypes.c_byte)),
+            ("stdin", w.HANDLE),
+            ("stdout", w.HANDLE),
+            ("stderr", w.HANDLE),
+        ]
+
+    class Process(ctypes.Structure):
+        _fields_ = [("process", w.HANDLE), ("thread", w.HANDLE), ("pid", w.DWORD), ("tid", w.DWORD)]
+
+    signatures = {
+        "CreateJobObjectW": ([ctypes.c_void_p, w.LPCWSTR], w.HANDLE),
+        "SetInformationJobObject": ([w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD], w.BOOL),
+        "QueryInformationJobObject": (
+            [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.c_void_p],
+            w.BOOL,
+        ),
+        "AssignProcessToJobObject": ([w.HANDLE, w.HANDLE], w.BOOL),
+        "TerminateJobObject": ([w.HANDLE, w.UINT], w.BOOL),
+        "TerminateProcess": ([w.HANDLE, w.UINT], w.BOOL),
+        "ResumeThread": ([w.HANDLE], w.DWORD),
+        "WaitForSingleObject": ([w.HANDLE, w.DWORD], w.DWORD),
+        "GetExitCodeProcess": ([w.HANDLE, ctypes.POINTER(w.DWORD)], w.BOOL),
+        "CloseHandle": ([w.HANDLE], w.BOOL),
+        "CreateProcessW": (
+            [
+                w.LPCWSTR,
+                w.LPWSTR,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                w.BOOL,
+                w.DWORD,
+                ctypes.c_void_p,
+                w.LPCWSTR,
+                ctypes.POINTER(Startup),
+                ctypes.POINTER(Process),
+            ],
+            w.BOOL,
+        ),
+    }
+    for name, (arguments, result) in signatures.items():
+        function = getattr(kernel, name)
+        function.argtypes, function.restype = arguments, result
+
+    def checked(value):
+        if not value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return value
+
+    def active(job):
+        accounting = Accounting()
+        checked(
+            kernel.QueryInformationJobObject(
+                job, 1, ctypes.byref(accounting), ctypes.sizeof(accounting), None
+            )
+        )
+        return accounting.active
+
+    job = checked(kernel.CreateJobObjectW(None, None))
+    process = Process()
+    try:
+        limits = ExtendedLimits()
+        limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        checked(kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)))
+        startup = Startup()
+        startup.cb = ctypes.sizeof(startup)
+        environment = ctypes.create_unicode_buffer(
+            "\0".join(
+                f"{key}={value}" for key, value in sorted(env.items(), key=lambda p: p[0].upper())
+            )
+            + "\0\0"
+        )
+        checked(
+            kernel.CreateProcessW(
+                command[0],
+                ctypes.create_unicode_buffer(subprocess.list2cmdline(command)),
+                None,
+                None,
+                False,
+                0x4 | 0x400,
+                environment,
+                str(root),
+                ctypes.byref(startup),
+                ctypes.byref(process),
+            )
+        )
+        try:
+            checked(kernel.AssignProcessToJobObject(job, process.process))
+            if kernel.ResumeThread(process.thread) == 0xFFFFFFFF:
+                raise ctypes.WinError(ctypes.get_last_error())
+            while True:
+                state = kernel.WaitForSingleObject(process.process, 100)
+                if state == 0:
+                    break
+                if state != 258:
+                    raise ctypes.WinError(ctypes.get_last_error())
+            code = w.DWORD()
+            checked(kernel.GetExitCodeProcess(process.process, ctypes.byref(code)))
+        finally:
+            # Also terminate writers left after a failed or prematurely exited bootstrap.
+            checked(kernel.TerminateJobObject(job, 1))
+            if kernel.WaitForSingleObject(process.process, 0) == 258:
+                if not kernel.TerminateProcess(process.process, 1):
+                    # A concurrent natural exit is fine, but an unconfirmed handle
+                    # state must keep the active marker rather than being released.
+                    if kernel.WaitForSingleObject(process.process, 0) != 0:
+                        raise DependencyUncertainError("无法终止安装入口进程，已保留恢复记录")
+                if kernel.WaitForSingleObject(process.process, 15000) != 0:
+                    raise DependencyUncertainError("安装入口进程未确认退出，已保留恢复记录")
+            deadline = time.monotonic() + 15
+            while active(job):
+                if time.monotonic() >= deadline:
+                    raise DependencyUncertainError("安装子进程未确认退出，已保留恢复记录")
+                time.sleep(0.01)
+        return code.value
+    finally:
+        for handle in (process.thread, process.process, job):
+            if handle:
+                kernel.CloseHandle(handle)
+
+
+def _linux_install(command, root, env):
+    """A dedicated single-threaded subreaper retains and reaps orphaned writers."""
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise OSError(ctypes.get_errno(), "cannot supervise installation descendants")
+    process = subprocess.Popen(command, cwd=root, env=env, start_new_session=True)
+    try:
+        code = process.wait()
+    finally:
+        # Never use a reaped PID/PGID as a target. Direct children retain their PIDs
+        # until this sole reaper collects them; killed intermediates yield new children.
+        deadline = time.monotonic() + 15
+        children = Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children")
+        while True:
+            for child in children.read_text("ascii").split():
+                try:
+                    os.kill(int(child), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            try:
+                pid, status = os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                break  # ECHILD, including descendants adopted since the preceding pass.
+            if pid == process.pid:
+                process.returncode = os.waitstatus_to_exitcode(status)
+            if time.monotonic() >= deadline:
+                raise DependencyUncertainError("安装子进程未确认退出，已保留恢复记录")
+            if pid == 0:
+                time.sleep(0.01)
+    return code
+
+
+def _mac_install(command, root, env):
+    """Drain the ordinary pip process group while its unreaped leader pins the id.
+
+    macOS has no subreaper. libproc proves the dedicated group is empty before
+    release; deliberately detached installers are outside this synchronous contract.
+    """
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+    libc.waitid.argtypes = [ctypes.c_int, ctypes.c_uint, ctypes.c_void_p, ctypes.c_int]
+    libc.waitid.restype = ctypes.c_int
+    libproc.proc_listpids.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_int]
+    libproc.proc_listpids.restype = ctypes.c_int
+    process = subprocess.Popen(command, cwd=root, env=env, start_new_session=True)
+    try:
+        # CPython does not expose Darwin waitid. WNOWAIT leaves the leader's PID
+        # allocated, so repeated group signals cannot target a reused process group.
+        information = (ctypes.c_uint64 * 32)()
+        while libc.waitid(1, process.pid, information, 0x4 | 0x20) != 0:
+            error = ctypes.get_errno()
+            if error != 4:  # EINTR
+                raise OSError(error, "cannot observe installer exit")
+    finally:
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            needed = libproc.proc_listpids(2, process.pid, None, 0)  # PROC_PGRP_ONLY
+            if needed <= 0:
+                raise DependencyUncertainError("无法确认安装进程组状态，已保留恢复记录")
+            buffer = (ctypes.c_int * (needed // ctypes.sizeof(ctypes.c_int) + 64))()
+            count = libproc.proc_listpids(2, process.pid, buffer, ctypes.sizeof(buffer))
+            if count <= 0 or count >= ctypes.sizeof(buffer):
+                raise DependencyUncertainError("无法确认完整安装进程组，已保留恢复记录")
+            members = buffer[: count // ctypes.sizeof(ctypes.c_int)]
+            if all(pid in (0, process.pid) for pid in members):
+                break
+            if time.monotonic() >= deadline:
+                raise DependencyUncertainError("安装进程组尚未退出，已保留恢复记录")
+            time.sleep(0.01)
+        process.wait()
+    return process.returncode
+
+
+def _dependency_guardian(root, attempt, kind):
+    record = _dependency_record(root)
+    try:
+        value = json.loads(record.read_text("utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError) as exc:
+        raise DependencyUncertainError("缺少有效的依赖安装记录，已停止安装") from exc
+    if value != {"schema": 1, "attempt": attempt, "root": str(root)}:
+        raise DependencyUncertainError("依赖安装记录不匹配，已停止安装")
+    if kind == "venv":
+        command = [sys.executable, "-m", "venv", str(root / ".venv")]
+    elif kind == "bootstrap":
+        command = [sys.executable, str(root / "server/bootstrap.py")]
+    else:
+        raise DependencyUncertainError("未知安装操作")
+    if os.name == "nt":
+        code = _windows_install(command, root, os.environ)
+    elif sys.platform.startswith("linux"):
+        code = _linux_install(command, root, os.environ)
+    elif sys.platform == "darwin":
+        code = _mac_install(command, root, os.environ)
+    else:
+        raise DependencyUncertainError("当前平台无法确认安装子进程退出，已停止安装")
+    _finish_dependencies(root, attempt)
+    return 0 if code == 0 else 1
+
+
+def _run_installation(root: Path, kind: str, *, build_web: bool = False) -> None:
     root = Path(root).resolve()
     with installation_lease(root), _runtime_exclusive(root):
+        attempt = uuid.uuid4().hex
+        atomic_json(_dependency_record(root), {"schema": 1, "attempt": attempt, "root": str(root)})
         key = os.path.normcase(str(_path_identity(root)))
         with _owners_guard:
             streams = [_owners[key][2]]
@@ -570,7 +886,13 @@ def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
             options["pass_fds"] = tuple(stream.fileno() for stream in streams)
         try:
             result = subprocess.run(
-                [sys.executable, str(root / "server/bootstrap.py")],
+                [
+                    sys.executable,
+                    str(root / "mio_update_bootstrap.py"),
+                    "__dependency_guardian",
+                    attempt,
+                    kind,
+                ],
                 cwd=root,
                 env={
                     **os.environ,
@@ -585,13 +907,35 @@ def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
                 for handle, inheritable in zip(handles, was_inheritable, strict=True):
                     os.set_handle_inheritable(handle, inheritable)
     if result.returncode:
+        _assert_dependencies_idle(root)
         raise RuntimeError("版本依赖安装失败")
+    _assert_dependencies_idle(root)
+
+
+def prepare_dependencies(root: Path, *, build_web: bool = False) -> None:
+    _run_installation(root, "bootstrap", build_web=build_web)
+
+
+def ensure_venv(root: Path) -> None:
+    root = Path(root).resolve()
+    environment = _plain(root / ".venv", root)
+    interpreter = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if interpreter.is_file():
+        return
+    with installation_lease(root), _runtime_exclusive(root):
+        if not interpreter.is_file():
+            _run_installation(root, "venv")
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     root = Path(__file__).resolve().parent
+    if len(argv) == 3 and argv[0] == "__dependency_guardian":
+        return _dependency_guardian(root, argv[1], argv[2])
     try:
+        if argv == ["venv"]:
+            ensure_venv(root)
+            return 0
         if argv and argv[0] == "serve":
             try:
                 return serve(root, argv[1:])

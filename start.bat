@@ -17,7 +17,7 @@ set "PY="
 where py >nul 2>&1 && set "PY=py -3"
 if not defined PY (where python >nul 2>&1 && set "PY=python")
 if not defined PY goto nopython
-%PY% -m venv .venv
+%PY% mio_update_bootstrap.py venv
 if errorlevel 1 goto nopython
 if not exist ".venv\Scripts\python.exe" goto nopython
 :venv_ready

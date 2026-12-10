@@ -8,7 +8,7 @@ PY="${PYTHON:-python3}"
 command -v "$PY" >/dev/null 2>&1 || PY=python
 if [ ! -x .venv/bin/python ]; then
   echo "[mio] creating .venv ..."
-  "$PY" -m venv .venv
+  "$PY" mio_update_bootstrap.py venv
 fi
 VPY="$PWD/.venv/bin/python"
 "$VPY" mio_update_bootstrap.py recover
