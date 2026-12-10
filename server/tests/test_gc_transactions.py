@@ -72,9 +72,11 @@ engine.close()
 store.close()
 """
         result = subprocess.run(
-            [sys.executable, "-B", "-c", probe, str(self.root)],
+            [sys.executable, "-X", "utf8", "-B", "-c", probe, str(self.root)],
+            cwd=Path(__file__).resolve().parents[1],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=12,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -160,9 +162,21 @@ raise AssertionError("crash boundary not reached")
                 backup = target.with_name(".gc-" + target.name)
                 store.close()
                 result = subprocess.run(
-                    [sys.executable, "-B", "-c", probe, str(root), asset.id, boundary],
+                    [
+                        sys.executable,
+                        "-X",
+                        "utf8",
+                        "-B",
+                        "-c",
+                        probe,
+                        str(root),
+                        asset.id,
+                        boundary,
+                    ],
+                    cwd=Path(__file__).resolve().parents[1],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
                     timeout=12,
                 )
                 self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
