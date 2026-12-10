@@ -17,8 +17,10 @@ export function useSeries(id: string | undefined) {
   return useQuery({
     queryKey: keys.series(id ?? ''),
     enabled: !!id,
-    queryFn: async () =>
-      data(await api.GET('/api/series/{series_id}', { params: { path: { series_id: id! } } })),
+    queryFn: async ({ signal }) =>
+      data(
+        await api.GET('/api/series/{series_id}', { params: { path: { series_id: id! } }, signal }),
+      ),
   });
 }
 
@@ -51,6 +53,7 @@ export function usePatchSeries(id: string) {
         }),
       ),
     onSuccess: (series) => {
+      void qc.cancelQueries({ queryKey: keys.series(id), exact: true });
       qc.setQueryData(keys.series(id), series);
       qc.invalidateQueries({ queryKey: keys.seriesList() });
     },
@@ -174,7 +177,9 @@ function useEpisodeMutation<V>(episodeId: string, fn: (vars: V) => Promise<Episo
     onSuccess: (ep) => {
       // Cancellation is synchronous; yielding here can reorder concurrent success writes.
       void qc.cancelQueries({ queryKey: keys.episode(episodeId), exact: true });
-      qc.setQueryData(keys.episode(episodeId), ep);
+      qc.setQueryData<Episode>(keys.episode(episodeId), (current) =>
+        current && current.revision > ep.revision ? current : ep,
+      );
       qc.invalidateQueries({ queryKey: ['prompt', episodeId] });
       qc.invalidateQueries({ queryKey: keys.episodesOf(ep.series_id) });
     },

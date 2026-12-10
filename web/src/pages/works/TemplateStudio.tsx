@@ -66,6 +66,10 @@ export function TemplateStudio(props: {
   const info = props.templates.find((x) => x.id === selected);
   const builtin = !fresh && (info ? info.source !== 'user' : !savedAsUser);
   const tpl = edit ?? committed ?? stored.data ?? null;
+  const activeId = useRef(selected);
+  const activeFresh = useRef(fresh);
+  activeId.current = fresh ? (tpl?.id ?? selected) : selected;
+  activeFresh.current = fresh;
   const dirty = edit !== null;
 
   useEffect(() => {
@@ -155,6 +159,16 @@ export function TemplateStudio(props: {
     remove.mutate(info.id, {
       onSuccess: () => {
         const next = props.templates.find((x) => x.id !== info.id)?.id ?? 'mio-fit';
+        if (activeId.current !== info.id) {
+          if (activeFresh.current) {
+            // Keep the unsaved draft, but its Revert destination must still exist.
+            setSelected((current) => (current === info.id ? next : current));
+            props.onSaved(next);
+          } else {
+            props.onSaved(activeId.current);
+          }
+          return;
+        }
         setEdit(null);
         setCommitted(null);
         setSavedAsUser(false);
