@@ -57,12 +57,14 @@ export function TemplateStudio(props: {
   const [committed, setCommitted] = useState<AlbumTemplateDoc | null>(null);
   /** A brand-new template that is not in the library yet. */
   const [fresh, setFresh] = useState(false);
+  // Keep the successful import's ownership while the parent library query catches up.
+  const [savedAsUser, setSavedAsUser] = useState(false);
   const [tab, setTab] = useState<'design' | 'source'>('design');
   const stored = useAlbumTemplate(fresh ? null : selected);
   const save = useImportAlbumTemplate();
   const remove = useDeleteAlbumTemplate();
   const info = props.templates.find((x) => x.id === selected);
-  const builtin = !fresh && info?.source !== 'user';
+  const builtin = !fresh && (info ? info.source !== 'user' : !savedAsUser);
   const tpl = edit ?? committed ?? stored.data ?? null;
   const dirty = edit !== null;
 
@@ -86,11 +88,15 @@ export function TemplateStudio(props: {
     props.onClose();
   };
   const pick = async (id: string) => {
+    // The unsaved draft is already the active document; it is not a library
+    // entry that can be reloaded by id.
+    if (fresh && id === tpl?.id) return;
     if (id === selected && !fresh) return;
     if (!(await leave())) return;
     setEdit(null);
     setCommitted(null);
     setFresh(false);
+    setSavedAsUser(false);
     setSelected(id);
   };
   const copyOf = (base: AlbumTemplateDoc, title: string): AlbumTemplateDoc => ({
@@ -130,6 +136,7 @@ export function TemplateStudio(props: {
         setEdit(null);
         setCommitted(body);
         setFresh(false);
+        setSavedAsUser(true);
         setSelected(out.id);
         props.onSaved(out.id);
       },
@@ -150,6 +157,7 @@ export function TemplateStudio(props: {
         const next = props.templates.find((x) => x.id !== info.id)?.id ?? 'mio-fit';
         setEdit(null);
         setCommitted(null);
+        setSavedAsUser(false);
         setSelected(next);
         props.onSaved(next);
       },

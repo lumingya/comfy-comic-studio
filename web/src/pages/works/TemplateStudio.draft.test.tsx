@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TemplateStudio } from './TemplateStudio';
 import { mockFetch } from '../../test/utils';
+import { ConfirmHost } from '../../components/confirm';
+import i18n from '../../i18n';
 const clients: QueryClient[] = [];
 function client() {
   const q = new QueryClient({
@@ -198,3 +200,128 @@ it('PROBE reports a failed GET with cached template and offers retry', async () 
   await waitFor(() => expect(q.getQueryState(['album-templates', tpl.id])?.status).toBe('error'));
   expect(document.querySelector('.query-error')).not.toBeNull();
 });
+
+it('PROBE keeps a saved builtin copy user-owned before the parent list refreshes', async () => {
+  const reload = deferred<any>();
+  let gets = 0;
+  const submitted: any[] = [];
+  mockFetch({
+    'GET /api/album-templates/builtin': () => (++gets === 1 ? tpl : reload.promise),
+    'POST /api/album-templates': (body: unknown) => {
+      submitted.push(body);
+      return { ...(body as any), source: 'user' };
+    },
+  });
+  const q = client();
+  render(
+    <QueryClientProvider client={q}>
+      <TemplateStudio
+        templates={[{ ...tpl, id: 'builtin', layout_name: 'gallery', source: 'builtin' }]}
+        initialId="builtin"
+        preview={{ episodeId: undefined, lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  fireEvent.change(document.getElementById('et-title')!, { target: { value: 'first' } });
+  fireEvent.click(document.querySelector('.template-footer .primary')!);
+  await waitFor(() => expect(submitted).toHaveLength(1));
+  await waitFor(() => expect(gets).toBe(2));
+  await waitFor(() => expect(document.getElementById('et-title')).not.toBeDisabled());
+  fireEvent.change(document.getElementById('et-description')!, {
+    target: { value: 'second edit' },
+  });
+  fireEvent.click(document.querySelector('.template-footer .primary')!);
+  await waitFor(() => expect(submitted).toHaveLength(2));
+  expect(submitted[1].id).toBe(submitted[0].id);
+  expect(submitted[1]).toMatchObject({ title: 'first', description: 'second edit' });
+  await act(async () => reload.resolve({ ...tpl, id: submitted[0].id, title: 'first' }));
+  void q;
+});
+
+it('PROBE keeps an unsaved duplicate active when its draft row is clicked', async () => {
+  mockFetch({
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/album-templates': (body: unknown) => ({ ...(body as any), source: 'user' }),
+  });
+  const q = client();
+  render(
+    <QueryClientProvider client={q}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: undefined, lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={() => {}}
+      />
+      <ConfirmHost />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  fireEvent.click(document.querySelectorAll('.template-tools .ibtn')[0]!);
+  await waitFor(() => expect(document.querySelectorAll('.template-library-item')).toHaveLength(2));
+  const draft = document.querySelectorAll('.template-library-item')[1]!;
+  const draftTitle = draft.querySelector('strong')!.textContent;
+  fireEvent.click(draft);
+  expect(screen.queryByText(i18n.t('reader.studio.discardTitle'))).toBeNull();
+  expect(document.getElementById('et-title')).toHaveValue(draftTitle);
+});
+
+it.each(['duplicate', 'create'] as const)(
+  'PROBE preserves saved template ownership after %s and Revert while the library is stale',
+  async (action) => {
+    const base = { ...tpl, id: 'builtin' };
+    const submitted: any[] = [];
+    const routes: Record<string, unknown | ((body: unknown) => unknown)> = {
+      'GET /api/album-templates/builtin': base,
+      'POST /api/album-templates': (body: unknown) => {
+        const saved = { ...(body as any), source: 'user' };
+        submitted.push(body);
+        routes[`GET /api/album-templates/${saved.id}`] = saved;
+        return saved;
+      },
+    };
+    const calls = mockFetch(routes);
+    const q = client();
+    render(
+      <QueryClientProvider client={q}>
+        <TemplateStudio
+          templates={[{ ...base, layout_name: 'gallery', source: 'builtin' }]}
+          initialId="builtin"
+          preview={{ episodeId: undefined, lettered: false, captions: true }}
+          onSaved={() => {}}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+    fireEvent.change(document.getElementById('et-title')!, { target: { value: 'saved user' } });
+    fireEvent.click(document.querySelector('.template-footer .primary')!);
+    await waitFor(() => expect(submitted).toHaveLength(1));
+    const savedId = submitted[0].id;
+    await waitFor(() =>
+      expect(q.getQueryState(['album-templates', savedId])?.status).toBe('success'),
+    );
+
+    if (action === 'duplicate') {
+      fireEvent.click(document.querySelectorAll('.template-tools .ibtn')[0]!);
+    } else {
+      fireEvent.click(document.querySelector('.template-library-tools button')!);
+    }
+    await waitFor(() =>
+      expect(document.querySelectorAll('.template-library-item')).toHaveLength(2),
+    );
+    fireEvent.click(document.querySelector('.template-footer button')!);
+    await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('saved user'));
+    fireEvent.change(document.getElementById('et-description')!, {
+      target: { value: `${action} after revert` },
+    });
+    fireEvent.click(document.querySelector('.template-footer .primary')!);
+    await waitFor(() => expect(submitted).toHaveLength(2));
+    expect(submitted[1].id).toBe(savedId);
+    expect(submitted[1].description).toBe(`${action} after revert`);
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2);
+  },
+);
