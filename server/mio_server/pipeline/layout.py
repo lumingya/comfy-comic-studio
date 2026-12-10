@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import os
+from contextlib import closing
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -465,36 +466,57 @@ def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 
     ex0, ey0, ex1, ey1 = bubble_extent(p.box, p.kind, p.tail, ow)
     sx0, sy0 = math.floor(ex0), math.floor(ey0)
     sx1, sy1 = math.ceil(ex1), math.ceil(ey1)
-    sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
     if sx1 <= 0 or sy1 <= 0 or sx0 >= canvas.width or sy0 >= canvas.height:
         return
+    # Keep the high-resolution stamp bounded by the visible region. Bubble boxes can extend
+    # far beyond a strip slice; allocating their full bounds before clipping defeats paging.
+    # Retain Pillow's original rasterization for ordinary shapes: clipping its
+    # polygons before drawing can change their edge pixels. Only oversized stamps
+    # need the bounded path, with Lanczos support outside the final canvas.
+    ax0, ay0, ax1, ay1 = sx0, sy0, sx1, sy1
+    if (sx1 - sx0) * (sy1 - sy0) * scale**2 > 8_000_000:
+        guard = 3
+        ax0, ay0 = max(sx0, -guard), max(sy0, -guard)
+        ax1, ay1 = min(sx1, canvas.width + guard), min(sy1, canvas.height + guard)
+    sw, sh = max(1, ax1 - ax0), max(1, ay1 - ay0)
     base, inner, dots = _bubble_geometry(p.box, p.kind, p.tail, ow)
-    stamp = Image.new("RGBA", (sw * scale, sh * scale), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(stamp)
+    with closing(Image.new("RGBA", (sw * scale, sh * scale), (0, 0, 0, 0))) as stamp:
+        sd = ImageDraw.Draw(stamp)
 
-    def sc(pt):
-        return (pt[0] - sx0) * scale, (pt[1] - sy0) * scale
+        def sc(pt):
+            # Quantize before translating to preserve Pillow's truncation of the
+            # original nonnegative stamp coordinates when clipping makes them negative.
+            return (
+                math.floor((pt[0] - sx0) * scale) - (ax0 - sx0) * scale,
+                math.floor((pt[1] - sy0) * scale) - (ay0 - sy0) * scale,
+            )
 
-    white, black = (255, 255, 255, 255), (0, 0, 0, 255)
-    if base:
-        sd.polygon([sc(pt) for pt in base], fill=white, outline=black, width=ow * scale)
-    bx0, by0 = sc(p.box[:2])
-    bx1, by1 = sc(p.box[2:])
-    sd.ellipse((bx0, by0, bx1, by1), fill=white, outline=black, width=ow * scale)
-    if inner:
-        sd.polygon([sc(pt) for pt in inner], fill=white)
-    for px_, py_, r in dots:
-        cx_, cy_ = sc((px_, py_))
-        sr = r * scale
-        sd.ellipse(
-            (cx_ - sr, cy_ - sr, cx_ + sr, cy_ + sr), fill=white, outline=black, width=2 * scale
-        )
-    down = stamp.resize((sw, sh), Image.Resampling.LANCZOS)
-    cx0, cy0 = max(0, sx0), max(0, sy0)
-    cx1, cy1 = min(canvas.width, sx1), min(canvas.height, sy1)
-    if cx1 > cx0 and cy1 > cy0:
-        cropped = down.crop((cx0 - sx0, cy0 - sy0, cx1 - sx0, cy1 - sy0))
-        canvas.paste(cropped.convert("RGB"), (cx0, cy0), cropped)
+        white, black = (255, 255, 255, 255), (0, 0, 0, 255)
+        if base:
+            sd.polygon([sc(pt) for pt in base], fill=white, outline=black, width=ow * scale)
+        bx0, by0 = sc(p.box[:2])
+        bx1, by1 = sc(p.box[2:])
+        sd.ellipse((bx0, by0, bx1, by1), fill=white, outline=black, width=ow * scale)
+        if inner:
+            sd.polygon([sc(pt) for pt in inner], fill=white)
+        for px_, py_, r in dots:
+            cx_, cy_ = sc((px_, py_))
+            sr = r * scale
+            sd.ellipse(
+                (cx_ - sr, cy_ - sr, cx_ + sr, cy_ + sr),
+                fill=white,
+                outline=black,
+                width=2 * scale,
+            )
+        with closing(stamp.resize((sw, sh), Image.Resampling.LANCZOS)) as down:
+            cx0, cy0 = max(0, ax0), max(0, ay0)
+            cx1, cy1 = min(canvas.width, ax1), min(canvas.height, ay1)
+            if cx1 > cx0 and cy1 > cy0:
+                cropped = down.crop((cx0 - ax0, cy0 - ay0, cx1 - ax0, cy1 - ay0))
+                with closing(cropped):
+                    rgb = cropped.convert("RGB")
+                    with closing(rgb):
+                        canvas.paste(rgb, (cx0, cy0), cropped)
 
 
 def draw_bubble(
