@@ -37,6 +37,52 @@ class DripSocket:
 
 
 class WebSocketDeadlineTests(unittest.TestCase):
+    def test_connection_consumes_the_handshake_budget_before_send(self):
+        clock = [0.0]
+        sock = DripSocket([], clock)
+        sock.closed = False
+        sock.close = lambda: setattr(sock, "closed", True)
+
+        def connect(*_args, **_kwargs):
+            clock[0] = 4.0
+            return sock
+
+        with (
+            patch("time.monotonic", side_effect=lambda: clock[0]),
+            patch("socket.create_connection", side_effect=connect),
+            patch.object(sock, "sendall") as send,
+        ):
+            with self.assertRaises(TimeoutError):
+                WebSocket("ws://127.0.0.1/ws", timeout=3)
+        send.assert_not_called()
+        self.assertTrue(sock.closed)
+
+    def test_drip_handshake_has_one_deadline_and_closes_on_timeout(self):
+        clock = [0.0]
+        sock = DripSocket([b"X"] * 20, clock)
+        sock.closed = False
+        sock.close = lambda: setattr(sock, "closed", True)
+        with (
+            patch("time.monotonic", side_effect=lambda: clock[0]),
+            patch("socket.create_connection", return_value=sock),
+        ):
+            with self.assertRaises(TimeoutError):
+                WebSocket("ws://127.0.0.1/ws", timeout=3)
+        self.assertLessEqual(len(sock.reads), 3)
+        self.assertTrue(sock.closed)
+
+    def test_already_cancelled_run_never_connects_or_submits(self):
+        client = ComfyClient()
+        with (
+            patch("mio_server.comfy.client.WebSocket") as connect,
+            patch.object(client, "queue_prompt") as submit,
+        ):
+            with self.assertRaises(ComfyError) as caught:
+                client.run({}, cancelled=lambda: True)
+        self.assertEqual(caught.exception.kind, "canceled")
+        connect.assert_not_called()
+        submit.assert_not_called()
+
     def websocket(self, chunks, clock, on_read=lambda: None):
         ws = WebSocket.__new__(WebSocket)
         ws.sock = DripSocket(chunks, clock, on_read)

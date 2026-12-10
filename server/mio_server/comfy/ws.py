@@ -45,7 +45,8 @@ def encode_frame(opcode: int, payload: bytes, mask: bool = True, fin: bool = Tru
 
 
 class WebSocket:
-    def __init__(self, url: str, timeout: float = 30.0):
+    def __init__(self, url: str, timeout: float = 30.0, *, cancelled=None):
+        deadline = time.monotonic() + timeout
         parts = urlparse(url)
         if parts.scheme != "ws":
             raise WebSocketError(f"只支持 ws:// 地址：{url}")
@@ -60,26 +61,47 @@ class WebSocket:
             f"GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\n"
             f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
         )
-        self.sock.sendall(request.encode("ascii"))
-        head = self._read_until(b"\r\n\r\n").decode("latin-1")
-        status, *lines = head.split("\r\n")
-        if " 101 " not in status + " ":
+        try:
+            if cancelled and cancelled():
+                raise WebSocketError("握手已取消")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("WebSocket 握手超时")
+            self.sock.settimeout(remaining)
+            self.sock.sendall(request.encode("ascii"))
+            head = self._read_until(b"\r\n\r\n", deadline, cancelled).decode("latin-1")
+            self.sock.settimeout(timeout)
+            status, *lines = head.split("\r\n")
+            if " 101 " not in status + " ":
+                raise WebSocketError(f"握手失败：{status}")
+            headers = {
+                k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines if l)
+            }
+            expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+            if headers.get("sec-websocket-accept") != expected:
+                raise WebSocketError("握手校验失败（Sec-WebSocket-Accept 不匹配）")
+        except BaseException:
             self.sock.close()
-            raise WebSocketError(f"握手失败：{status}")
-        headers = {
-            k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines if l)
-        }
-        expected = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
-        if headers.get("sec-websocket-accept") != expected:
-            self.sock.close()
-            raise WebSocketError("握手校验失败（Sec-WebSocket-Accept 不匹配）")
+            raise
 
     def settimeout(self, seconds: float | None) -> None:
         self.sock.settimeout(seconds)
 
-    def _read_until(self, marker: bytes) -> bytes:
+    def _read_until(self, marker: bytes, deadline: float | None = None, cancelled=None) -> bytes:
         while marker not in self._buf:
-            chunk = self.sock.recv(4096)
+            if cancelled and cancelled():
+                raise WebSocketError("握手已取消")
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("WebSocket 握手超时")
+                self.sock.settimeout(min(remaining, 0.25) if cancelled else remaining)
+            try:
+                chunk = self.sock.recv(4096)
+            except TimeoutError:
+                if cancelled:
+                    continue
+                raise
             if not chunk:
                 raise WebSocketClosed("连接在握手时关闭")
             self._buf += chunk

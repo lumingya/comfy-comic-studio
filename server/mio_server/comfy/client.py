@@ -249,14 +249,18 @@ class ComfyClient:
         self._cancelled = cancelled or (lambda: False)
         started = time.monotonic()
         ws = None
+        if self._cancelled():
+            raise ComfyError("出图已停止", kind="canceled")
         try:
             ws_url = "ws" + self.base_url[4:] + f"/ws?clientId={self.client_id}"
-            ws = WebSocket(ws_url, timeout=10)
+            ws = WebSocket(ws_url, timeout=min(10, timeout), cancelled=self._cancelled)
         except (OSError, WebSocketError) as exc:
             emit({"type": "warning", "message": f"WebSocket 不可用，改为轮询：{exc}"})
         try:
             if self._cancelled():
                 raise ComfyError("出图已停止", kind="canceled")
+            if time.monotonic() - started >= timeout:
+                raise ComfyError("等待连接超时", kind="timeout")
             prompt_id = self.queue_prompt(graph)
             emit({"type": "queued", "prompt_id": prompt_id})
             if on_queued:
