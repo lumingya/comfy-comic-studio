@@ -148,6 +148,8 @@ class DiaryService:
             None. Background tasks are retained until plugin termination.
         """
         for key, state in await self.store.all():
+            if not self._allowed(state):
+                continue
             if state["phase"] in {"creating_storyboard", "delivering"}:
                 state["phase"] = "uncertain"
                 self._feedback(
@@ -1024,6 +1026,8 @@ class DiaryService:
                     async with self._lock(key):
                         state = await self.store.load(key)
                         if not state or state["phase"] == "uncertain":
+                            return
+                        if not self._allowed(state):
                             return
                         if state.get("job"):
                             waiting = await self._poll(key, state)
