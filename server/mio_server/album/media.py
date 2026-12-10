@@ -103,16 +103,48 @@ def _scrub_png(data: bytes) -> bytes:
 def _scrub_jpeg(data: bytes) -> bytes:
     # Drop APP1 (EXIF / XMP), APP13 (Photoshop / IPTC) and COM; keep JFIF, ICC (APP2) and Adobe (APP14).
     out, i = [data[:2]], 2
-    while i + 4 <= len(data) and data[i] == 0xFF:
-        marker = data[i + 1]
-        if marker == 0xDA:  # start of scan: the rest is entropy-coded image data
-            out.append(data[i:])
+    while i < len(data) and data[i] == 0xFF:
+        start = i
+        while i < len(data) and data[i] == 0xFF:
+            i += 1
+        if i >= len(data):
+            return data
+        marker = data[i]
+        i += 1
+        if marker == 0xD9:  # end of image
+            out.append(data[start:i])
             return b"".join(out)
-        (length,) = struct.unpack(">H", data[i + 2 : i + 4])
-        seg = data[i : i + 2 + length]
+        if marker == 0x01 or 0xD0 <= marker <= 0xD8:  # standalone markers
+            out.append(data[start:i])
+            continue
+        if i + 2 > len(data):
+            return data
+        (length,) = struct.unpack(">H", data[i : i + 2])
+        if length < 2 or i + length > len(data):
+            return data
+        seg = data[start : i + length]
         if marker not in (0xE1, 0xED, 0xFE):
             out.append(seg)
-        i += 2 + length
+        i += length
+        if marker == 0xDA:
+            # Progressive JPEGs resume marker segments between scans. Stuffed FF00
+            # bytes and restart markers remain part of the untouched entropy data.
+            scan_start = i
+            while i < len(data):
+                boundary = data.find(b"\xff", i)
+                if boundary < 0:
+                    return data
+                i = boundary + 1
+                while i < len(data) and data[i] == 0xFF:
+                    i += 1
+                if i >= len(data):
+                    return data
+                if data[i] == 0 or 0xD0 <= data[i] <= 0xD7:
+                    i += 1
+                    continue
+                out.append(data[scan_start:boundary])
+                i = boundary
+                break
     return data
 
 

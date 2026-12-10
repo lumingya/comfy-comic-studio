@@ -390,7 +390,8 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
         bounded = True
     try:
         strip.manual = ep.strip.manual
-        strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
+        strip.height = max(strip.height, ep.strip.height) if stale else ep.strip.height
+        strip.height = SP.content_height(strip)
         return RenderSnapshot(series, ep, strip, images, checkpoint, bounded=bounded)
     except BaseException:
         if isinstance(images, _PanelImages):

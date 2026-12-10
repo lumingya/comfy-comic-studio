@@ -276,9 +276,9 @@ def render_sfx(
 
 
 def sfx_box(text: str, font_path, size: int, style: LetterStyle, center, vertical=False):
-    im = render_sfx(text, font_path, size, style, vertical)
-    cx, cy = center
-    return (cx - im.width / 2, cy - im.height / 2, cx + im.width / 2, cy + im.height / 2)
+    with closing(render_sfx(text, font_path, size, style, vertical)) as im:
+        cx, cy = center
+        return (cx - im.width / 2, cy - im.height / 2, cx + im.width / 2, cy + im.height / 2)
 
 
 # ----------------------------------------------------------------------------- drawing

@@ -55,7 +55,8 @@ def render_snapshot(
         )
         strip.manual = ep.strip.manual
         resolve_lettering(series, ep, strip)
-        strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
+        strip.height = max(strip.height, ep.strip.height) if stale else ep.strip.height
+        strip.height = SP.content_height(strip)
         # Panel images add lettering after cropping the unchanged artwork.
         painted = strip.model_copy(update={"lettering": []}) if panel_images else strip
         return series, ep, strip, SP.render(series, ep, painted, scaled)

@@ -252,7 +252,7 @@ def layout(
             strip.lettering = auto_lettering(
                 series, episode, strip, boxes, scaled, faces or {}, style
             )
-        strip.height = content_height(strip)
+        strip.height = content_height(strip, style)
         return strip, scaled
     except BaseException:
         for image in scaled.values():
@@ -260,11 +260,23 @@ def layout(
         raise
 
 
-def content_height(strip: Strip) -> int:
+def content_height(strip: Strip, style: LY.Style | None = None) -> int:
     """Keep bottom lettering and moved panels above the ending, including speech tails."""
     bottoms = [b[3] for b in strip.panel_boxes.values()]
+    style = style or LY.Style(width=strip.width)
     for layer in strip.lettering:
         bottoms.append(layer.box[3])
+        if layer.kind == DialogueKind.sfx:
+            x0, y0, x1, y1 = layer.box
+            bounds = LT.sfx_box(
+                layer.text,
+                style.bold_path or style.font_path,
+                layer.font_size or style.font_size + 16,
+                layer.style or LT.preset_style(),
+                ((x0 + x1) / 2, (y0 + y1) / 2),
+                layer.vertical,
+            )
+            bottoms.append(bounds[3])
         if layer.tail_to:
             bottoms.append(layer.tail_to[1])
     return max(

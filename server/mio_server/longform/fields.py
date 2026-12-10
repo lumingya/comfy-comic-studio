@@ -16,7 +16,7 @@ FIELDS = [
     "episode.title, synopsis, base_prompt",
     "panel.description, lighting, tags, character action/expression/tags, dialogue text",
     "panel.overrides raw/append/negative prompts, string leaves of values and node_overrides",
-    "strip.lettering text",
+    "strip.lettering source_text (or manual text)",
 ]
 _IDENTIFIERS = {"id", "asset_id", "$asset", "take_id", "profile_id", "workflow_id"}
 _CHARACTER_TEXT = ("name", "description", "trigger", "tag_description", "appearance", "signature")
@@ -147,7 +147,7 @@ def text_fields(series: dict, episodes: list[dict]) -> Iterator[TextField]:
                 eid,
                 layer,
                 ("strip", "lettering", index),
-                ("text",),
+                ("source_text" if layer.get("source_text") is not None else "text",),
                 locked=layer["locked"] or layer["panel_id"] in locked_panels,
             )
 

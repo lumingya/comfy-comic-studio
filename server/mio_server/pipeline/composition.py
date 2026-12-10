@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 
 from ..models import Panel, Series
 from . import prompts as P
+from . import variables as V
 from .story import apply_variant, character_view
 
 POSITION_X = {"left": 0.26, "center": 0.5, "right": 0.74, "foreground": 0.5, "background": 0.5}
@@ -155,6 +156,8 @@ def area_value(box) -> dict:
 
 def region_prompt(series: Series, panel: Panel, index: int, dialect: str, variant=None) -> str:
     bible = apply_variant(series.bible, variant)
+    style = bible.style(variant.style_id if variant and variant.style_id else None)
+    table = V.table(series, panel, bible, style.id if style else None, variant)
     pc = panel.characters[index]
     ch = bible.character(pc.character_id)
     view = character_view(ch) if ch else {"tags": [], "gender": "", "name": pc.character_id}
@@ -163,10 +166,16 @@ def region_prompt(series: Series, panel: Panel, index: int, dialect: str, varian
     if dialect == "natural":
         parts = [P.display_name(view) if ch else pc.character_id, view.get("description", "")]
         parts += [", ".join(outfit), expression, pc.action]
-        return ", ".join(p for p in parts if p)
-    tags = P.count_tags([view["gender"]] if view.get("gender") else [])
-    tags += view["tags"] + outfit + list(pc.tags) + [t for t in (expression, pc.action) if t]
-    return ", ".join(P.escape_tag(t) for t in P.dedupe(tags))
+        expanded = V.expand_fields(tuple(parts), table)
+        result = ", ".join(p for p in expanded if p)
+    else:
+        tags = P.count_tags([view["gender"]] if view.get("gender") else [])
+        tags += view["tags"] + outfit + list(pc.tags) + [t for t in (expression, pc.action) if t]
+        expanded = V.expand_fields(tuple(tags), table)
+        result = ", ".join(P.escape_tag(t) for t in P.dedupe(expanded))
+    if len(result) > V.MAX_EXPANSION_CHARS:
+        raise ValueError("变量展开超过文本长度上限")
+    return result
 
 
 def pose_of(action: str) -> str:
