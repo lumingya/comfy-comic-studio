@@ -10,7 +10,6 @@ from pathlib import Path
 
 from fastapi import Request
 from fastapi.responses import FileResponse, Response
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
@@ -42,6 +41,15 @@ from .operations import Router as APIRouter
 from .uploads import multipart_uploads
 
 router = APIRouter(tags=["themes"])
+
+
+class _ThemeExportResponse(FileResponse):
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            shutil.rmtree(Path(self.path).parent, ignore_errors=True)
+
 
 SETTINGS_PAGE_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; "
@@ -139,11 +147,10 @@ def export_theme_package(ctx: Ctx, theme_id: str) -> Response:
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
-    return FileResponse(
+    return _ThemeExportResponse(
         package_path,
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{package_id}.zip"'},
-        background=BackgroundTask(shutil.rmtree, temporary, ignore_errors=True),
     )
 
 

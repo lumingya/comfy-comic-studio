@@ -63,18 +63,32 @@ class ExtensionAPI:
         return value
 
     def stop_services(self):
+        control_error = None
         for value in reversed(self._services):
-            close = getattr(value, "close", None)
-            if callable(close):
-                try:
+            try:
+                close = getattr(value, "close", None)
+                if callable(close):
                     close()
-                except Exception:
-                    self.log.exception("extension service close failed")
-            if self._ctx.extension_services.get(self.id) is value and not getattr(
-                value, "busy", False
-            ):
-                self._ctx.extension_services.pop(self.id, None)
+            except BaseException as exc:
+                self.log.exception("extension service close failed")
+                if not isinstance(exc, Exception) and control_error is None:
+                    control_error = exc
+            try:
+                if self._ctx.extension_services.get(self.id) is value and not getattr(
+                    value, "busy", False
+                ):
+                    self._ctx.extension_services.pop(self.id, None)
+            except BaseException as exc:
+                self.log.exception("extension service ownership cleanup failed")
+                # A broken status descriptor must not strand an owner after its
+                # cleanup handle is retired. A later activation can register anew.
+                if self._ctx.extension_services.get(self.id) is value:
+                    self._ctx.extension_services.pop(self.id, None)
+                if not isinstance(exc, Exception) and control_error is None:
+                    control_error = exc
         self._services.clear()
+        if control_error is not None:
+            raise control_error
 
     @operation_serialized
     def contribute(self, point: str, id: str, value: Any, *, title: str = "", **meta):

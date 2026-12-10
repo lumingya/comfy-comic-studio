@@ -277,14 +277,19 @@ class AppContext:
             if self._closing:
                 return
             self._closing = True
+            control_error = None
             try:
                 while self.closers:
                     try:
                         self.closers.pop()()
-                    except Exception:
+                    except BaseException as exc:
                         log.exception("close failed")
+                        if not isinstance(exc, Exception) and control_error is None:
+                            control_error = exc
             finally:
                 self._closing = False
+            if control_error is not None:
+                raise control_error
 
     def _register_builtins(self) -> None:
         from .comfy.contracts import register_builtins

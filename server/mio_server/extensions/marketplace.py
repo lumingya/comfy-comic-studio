@@ -92,20 +92,32 @@ class Catalog(BaseModel):
 def _download_to(url: str, limit: int, destination: Path, *, timeout=60) -> str:
     digest = hashlib.sha256()
     size = 0
-    with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-        with client.stream("GET", url) as response:
-            web_url(str(response.url))
-            response.raise_for_status()
-            length = response.headers.get("content-length", "")
-            if length.isdigit() and int(length) > limit:
-                raise ValueError("下载内容超过大小限制")
-            with destination.open("xb") as output:
-                for chunk in response.iter_bytes(chunk_size=1024 * 1024):
-                    size += len(chunk)
-                    if size > limit:
-                        raise ValueError("下载内容超过大小限制")
-                    output.write(chunk)
-                    digest.update(chunk)
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        for hop in range(21):
+            with client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response:
+                web_url(str(response.url))
+                if (
+                    response.headers.get("content-encoding", "identity").strip().lower()
+                    != "identity"
+                ):
+                    raise ValueError("encoded extension downloads are not supported")
+                if response.has_redirect_location:
+                    if hop == 20:
+                        raise ValueError("too many extension download redirects")
+                    url = web_url(str(response.url.join(response.headers["location"])))
+                    continue  # Close intermediate bodies without reading or decoding them.
+                response.raise_for_status()
+                length = response.headers.get("content-length", "")
+                if length.isdigit() and int(length) > limit:
+                    raise ValueError("下载内容超过大小限制")
+                with destination.open("xb") as output:
+                    for chunk in response.iter_bytes(chunk_size=1024 * 1024):
+                        size += len(chunk)
+                        if size > limit:
+                            raise ValueError("下载内容超过大小限制")
+                        output.write(chunk)
+                        digest.update(chunk)
+                break
     return digest.hexdigest()
 
 

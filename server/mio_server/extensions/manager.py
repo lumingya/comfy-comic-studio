@@ -315,11 +315,11 @@ class ExtensionManager:
         return None
 
     # --------------------------------------------------------------- state
-    def _save_state(self, ext_id: str, enabled: bool, pinned: str) -> None:
+    def _save_state(self, ext_id: str, enabled: bool, pinned: str, *, settings=None) -> None:
         from ..models import now_iso
         from ..settings import ExtensionState
 
-        settings = self.ctx.settings()
+        settings = self.ctx.settings() if settings is None else settings
         settings.extensions[ext_id] = ExtensionState(enabled=enabled, digest=pinned)
         settings.updated_at = now_iso()
         self.ctx.store.put_doc(settings)
@@ -337,20 +337,30 @@ class ExtensionManager:
             raise ExtensionError("扩展内容与确认时不一致，请刷新后重新确认")
         if ext_id in self.loaded:
             self.engine.ensure_executor_source_idle(f"ext:{ext_id}")
-        previous = self._state(ext_id)
-        self._save_state(ext_id, True, info.digest)
+        previous_settings = self.ctx.settings().model_copy(deep=True)
+        previous = previous_settings.extensions.get(ext_id)
+        previous_owner = self.loaded.get(ext_id)
+        self._save_state(
+            ext_id, True, info.digest, settings=previous_settings.model_copy(deep=True)
+        )
         try:
             success = self.load(ext_id, remember=True)
-        except Exception:
-            self._restore_state(ext_id, previous)
+        except BaseException:
+            # A new owner may already have committed before retiring the old one
+            # raises. Its reviewed pin must stay aligned with that live owner.
+            if self.loaded.get(ext_id) is previous_owner:
+                try:
+                    self._restore_state(ext_id, previous, settings=previous_settings)
+                except BaseException:
+                    log.exception("extension %s reviewed-state rollback failed", ext_id)
             raise
         if not success:
-            self._restore_state(ext_id, previous)
+            self._restore_state(ext_id, previous, settings=previous_settings)
         return self.info(ext_id)
 
-    def _restore_state(self, ext_id, previous):
+    def _restore_state(self, ext_id, previous, *, settings=None):
         """An activation error must not change the previous reviewed state."""
-        settings = self.ctx.settings()
+        settings = self.ctx.settings() if settings is None else settings
         if previous is None:
             settings.extensions.pop(ext_id, None)
         else:
@@ -450,21 +460,21 @@ class ExtensionManager:
             for name, value in list(sys.modules.items())
             if name == module_name or name.startswith(module_name + ".")
         }
-        for name in previous_modules:
-            sys.modules.pop(name, None)
         api = ExtensionAPI(ext_id, info.folder, self.ctx, digest=info.digest)
-        self.errors.pop(ext_id, None)
         loading = self.engine.catalog_loading
-        self.engine.catalog_loading = True
-        # Existing bytecode caches participate in the digest; stop imports from creating new
-        # cache files while extension code may perform lazy imports.
-        if not self._bytecode_policy:
-            _retain_source_only_imports()
-            self._bytecode_policy = True
-        if previous:
-            previous.api._enabled = False
-        self.ctx.registry.unregister_source(source)
+        activation_complete = False
         try:
+            for name in previous_modules:
+                sys.modules.pop(name, None)
+            self.errors.pop(ext_id, None)
+            self.engine.catalog_loading = True
+            # Existing caches participate in the digest; lazy imports must not add new ones.
+            if not self._bytecode_policy:
+                _retain_source_only_imports()
+                self._bytecode_policy = True
+            if previous:
+                previous.api._enabled = False
+            self.ctx.registry.unregister_source(source)
             if digest(info.folder) != info.digest:
                 raise ExtensionError("扩展内容在依赖检查前发生变化，请重新审阅后启用")
             ensure_requirements(info.folder)
@@ -480,10 +490,25 @@ class ExtensionManager:
                 # Keep trust I/O inside the same rollback boundary as activation. A failed
                 # snapshot must not retire the previous instance or publish a live new one.
                 remember_package(self.ctx.data_dir, info.folder, info.digest)
-        except Exception as exc:  # contain every failure: roll back what was registered
+            activation_complete = True
+            self.engine.catalog_loading = loading
+            self.engine.refresh_executor_jobs()
+            self.loaded[ext_id] = Loaded(api, module)
+            self.refresh_routes()
+        except BaseException as exc:  # roll back even process-control exceptions
             api._enabled = False
-            api.stop_services()
-            self._restore_source(source, snapshot)
+            if previous is None:
+                self.loaded.pop(ext_id, None)
+            else:
+                self.loaded[ext_id] = previous
+            cleanup_control = None
+            for restore in (api.stop_services, lambda: self._restore_source(source, snapshot)):
+                try:
+                    restore()
+                except BaseException as cleanup_error:
+                    log.exception("extension %s activation rollback cleanup failed", ext_id)
+                    if not isinstance(cleanup_error, Exception) and cleanup_control is None:
+                        cleanup_control = cleanup_error
             if previous:
                 previous.api._enabled = True
             if previous_service is not None:
@@ -497,15 +522,22 @@ class ExtensionManager:
             if not self.loaded:
                 _release_source_only_imports()
                 self._bytecode_policy = False
+            # Storage errors during executor refresh remain visible to the caller.
+            if activation_complete or not isinstance(exc, Exception):
+                raise
+            if cleanup_control is not None:
+                raise cleanup_control from exc
             return False
         finally:
             self.engine.catalog_loading = loading
-            self.engine.refresh_executor_jobs()
+        retirement_error = None
         if previous:
-            self._deactivate(ext_id, previous)
-        self.mounted.discard(ext_id)
-        self.loaded[ext_id] = Loaded(api, module)
-        self.refresh_routes()
+            try:
+                self._deactivate(ext_id, previous)
+            except BaseException as exc:
+                retirement_error = exc
+        if retirement_error is not None:
+            raise retirement_error
         return True
 
     @operation_serialized
@@ -517,10 +549,19 @@ class ExtensionManager:
         if not loaded:
             return
         loaded.api._enabled = False
-        self._deactivate(ext_id, loaded)
-        self.ctx.registry.unregister_source(loaded.api.source)
-        self.refresh_routes()
-        self.engine.refresh_executor_jobs()
+        first_error = None
+        for cleanup in (
+            lambda: self._deactivate(ext_id, loaded),
+            lambda: self.ctx.registry.unregister_source(loaded.api.source),
+            self.refresh_routes,
+            self.engine.refresh_executor_jobs,
+        ):
+            try:
+                cleanup()
+            except BaseException as exc:
+                log.exception("extension %s unload cleanup failed", ext_id)
+                if first_error is None:
+                    first_error = exc
         if not self.loaded and self._bytecode_policy:
             _release_source_only_imports()
             self._bytecode_policy = False
@@ -528,16 +569,26 @@ class ExtensionManager:
         for key in list(sys.modules):
             if key == name or key.startswith(name + "."):
                 sys.modules.pop(key, None)
+        if first_error is not None:
+            raise first_error
 
     @staticmethod
     def _deactivate(ext_id: str, loaded: Loaded) -> None:
-        loaded.api.stop_services()
-        deactivate = getattr(loaded.module, "deactivate", None)
-        if callable(deactivate):
-            try:
+        control_error = None
+        try:
+            loaded.api.stop_services()
+        except BaseException as exc:
+            control_error = exc
+        try:
+            deactivate = getattr(loaded.module, "deactivate", None)
+            if callable(deactivate):
                 deactivate()
-            except Exception:
-                log.exception("extension %s deactivate failed", ext_id)
+        except BaseException as exc:
+            log.exception("extension %s deactivate failed", ext_id)
+            if not isinstance(exc, Exception) and control_error is None:
+                control_error = exc
+        if control_error is not None:
+            raise control_error
 
     def _snapshot_source(self, source):
         """Preserve contribution objects and their original fallback order for rollback."""
@@ -560,7 +611,12 @@ class ExtensionManager:
 
     def _restore_source(self, source, snapshot):
         registry = self.ctx.registry
-        registry.unregister_source(source)
+        notification_error = None
+        try:
+            registry.unregister_source(source)
+        except BaseException as exc:
+            # Removal already happened; a listener must not prevent restoring the snapshot.
+            notification_error = exc
         contributions, handlers = snapshot
         with registry._lock:
             for point, key, index, item in contributions:
@@ -570,7 +626,13 @@ class ExtensionManager:
         with registry.hooks._lock:
             for name, index, handler in handlers:
                 registry.hooks._handlers.setdefault(name, []).insert(index, handler)
-        registry.emit("registry.changed", {"source": source, "restored": True})
+        try:
+            registry.emit("registry.changed", {"source": source, "restored": True})
+        except BaseException as exc:
+            if notification_error is None:
+                notification_error = exc
+        if notification_error is not None:
+            raise notification_error
 
     def _declarative(self, api: ExtensionAPI, manifest: Manifest) -> None:
         from ..album.templates import parse_template
@@ -628,16 +690,44 @@ class ExtensionManager:
     def refresh_routes(self):
         from ..api.extension_routes import refresh_extensions
 
-        for app, prefix, authenticate in self.apps:
-            refresh_extensions(app, prefix=prefix, authenticate=authenticate)
+        snapshots = [
+            (
+                app,
+                list(app.router.routes),
+                getattr(app.state, "extension_routes", []),
+                app.openapi_schema,
+            )
+            for app, _, _ in self.apps
+        ]
+        mounted = self.mounted.copy()
+        try:
+            self.mounted.clear()
+            for app, prefix, authenticate in self.apps:
+                refresh_extensions(app, prefix=prefix, authenticate=authenticate)
+        except BaseException:
+            for app, routes, extensions, schema in snapshots:
+                app.router.routes[:] = routes
+                app.state.extension_routes = extensions
+                app.openapi_schema = schema
+            self.mounted = mounted
+            raise
 
     def close(self):
-        for loaded in list(self.loaded.values()):
-            loaded.api._enabled = False
-            loaded.api.stop_services()
-        if self._bytecode_policy:
-            _release_source_only_imports()
-            self._bytecode_policy = False
+        control_error = None
+        try:
+            for loaded in list(self.loaded.values()):
+                loaded.api._enabled = False
+                try:
+                    loaded.api.stop_services()
+                except BaseException as exc:
+                    if control_error is None:
+                        control_error = exc
+        finally:
+            if self._bytecode_policy:
+                _release_source_only_imports()
+                self._bytecode_policy = False
+        if control_error is not None:
+            raise control_error
 
     # ------------------------------------------------------------- install
     @operation_serialized
