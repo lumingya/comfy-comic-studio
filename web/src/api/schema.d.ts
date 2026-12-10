@@ -5548,6 +5548,16 @@ export interface components {
             kind?: components["schemas"]["DialogueKind"];
             /** Text */
             text: string;
+            /**
+             * Source Text
+             * @description Original variable template for generated lettering; text is its preview.
+             */
+            source_text?: string | null;
+            /**
+             * Source Location Id
+             * @description Location identity for an automatically generated label.
+             */
+            source_location_id?: string | null;
             /** Speaker Id */
             speaker_id?: string | null;
             /** Box */
@@ -5591,6 +5601,16 @@ export interface components {
             kind: components["schemas"]["DialogueKind"];
             /** Text */
             text: string;
+            /**
+             * Source Text
+             * @description Original variable template for generated lettering; text is its preview.
+             */
+            source_text: string | null;
+            /**
+             * Source Location Id
+             * @description Location identity for an automatically generated label.
+             */
+            source_location_id: string | null;
             /** Speaker Id */
             speaker_id: string | null;
             /** Box */

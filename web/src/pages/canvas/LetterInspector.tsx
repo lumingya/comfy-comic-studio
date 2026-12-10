@@ -125,7 +125,11 @@ export function LetterInspector(props: {
         </button>
       </div>
       {letter.bridge_to ? <span className="chip">{t('canvas.bridge')}</span> : null}
-      <TextArea rows={3} value={letter.text} onChange={(text) => edit({ text })} />
+      <TextArea
+        rows={3}
+        value={letter.source_text ?? letter.text}
+        onChange={(text) => edit({ text, source_text: null, source_location_id: null })}
+      />
       <Field label={t('script.kind')}>
         <Select
           value={letter.kind}

@@ -22,6 +22,7 @@ from ..album.build import caption
 from ..storage import NotFound
 from . import episode_strip as ES
 from . import regions as R
+from .story import variant_series
 
 
 class ReadingPreview(BaseModel):
@@ -82,6 +83,7 @@ class ReadingCache:
             return entry
 
     def _build(self, ctx, series, ep, variant_id, width, revision):
+        series = variant_series(series, variant_id)
         adopted = [p for p in ep.ordered_panels() if ep.adopted(p.id, variant_id)]
         if not adopted:
             return ReadingEntry(

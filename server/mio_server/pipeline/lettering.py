@@ -168,6 +168,8 @@ def place_bridge(
         spec.get("speaker"),
         0.0,
         vertical,
+        spec.get("source_text"),
+        spec.get("source_location_id"),
     )
 
 

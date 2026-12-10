@@ -99,11 +99,21 @@ def _specs(
     """``(in_panel, bridges)`` bubble specs for one panel."""
     specs, bridges = [], []
     if panel.location_id and panel.location_id != prev_loc and names.get(panel.location_id):
-        specs.append({"kind": "caption", "text": names[panel.location_id], "speaker": None})
+        text = names[panel.location_id]
+        specs.append(
+            {
+                "kind": "caption",
+                "text": text,
+                "speaker": None,
+                "source_text": text.replace("{", "{{").replace("}", "}}"),
+                "source_location_id": panel.location_id,
+            }
+        )
     for d in panel.dialogues:
         spec = {
             "kind": d.kind.value,
             "text": V.display(d.text, values),
+            "source_text": d.text,
             "speaker": None if d.kind == DialogueKind.narration else d.speaker_id,
             "vertical": vertical and d.kind != DialogueKind.sfx,
         }
@@ -117,6 +127,8 @@ def _layer(q: LY.Placement, style: LY.Style, bridge_to: str | None = None) -> Le
         panel_id=q.panel,
         kind=kind,
         text=q.text,
+        source_text=q.source_text,
+        source_location_id=q.source_location_id,
         speaker_id=q.speaker,
         box=tuple(float(v) for v in q.box),
         tail_to=tuple(float(v) for v in q.tail) if q.tail else None,
@@ -225,17 +237,27 @@ def layout(
     strip = episode.strip.model_copy(deep=True)
     boxes, height = panel_geometry(episode, strip, set(images), title=bool(series.title))
     scaled = {}
-    for panel in episode.ordered_panels():
-        if panel.id in boxes:
-            x0, y0, x1, y1 = boxes[panel.id]
-            im = _crop(images[panel.id], (x1 - x0) / max(1, y1 - y0), strip.crops.get(panel.id))
-            scaled[panel.id] = im.resize((x1 - x0, y1 - y0), Image.LANCZOS)
-    strip.panel_boxes = {pid: tuple(float(v) for v in b) for pid, b in boxes.items()}
-    strip.height = height
-    if relayout_lettering:
-        strip.lettering = auto_lettering(series, episode, strip, boxes, scaled, faces or {}, style)
-    strip.height = content_height(strip)
-    return strip, scaled
+    try:
+        for panel in episode.ordered_panels():
+            if panel.id in boxes:
+                x0, y0, x1, y1 = boxes[panel.id]
+                im = _crop(images[panel.id], (x1 - x0) / max(1, y1 - y0), strip.crops.get(panel.id))
+                try:
+                    scaled[panel.id] = im.resize((x1 - x0, y1 - y0), Image.LANCZOS)
+                finally:
+                    im.close()
+        strip.panel_boxes = {pid: tuple(float(v) for v in b) for pid, b in boxes.items()}
+        strip.height = height
+        if relayout_lettering:
+            strip.lettering = auto_lettering(
+                series, episode, strip, boxes, scaled, faces or {}, style
+            )
+        strip.height = content_height(strip)
+        return strip, scaled
+    except BaseException:
+        for image in scaled.values():
+            image.close()
+        raise
 
 
 def content_height(strip: Strip) -> int:

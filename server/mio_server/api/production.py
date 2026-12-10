@@ -135,27 +135,39 @@ def layout_strip(
 ) -> Strip:
     ep = ctx.store.get_episode(episode_id)
     series = ctx.store.get_series(ep.series_id)
+    from ..pipeline.story import variant_series
+
+    series = variant_series(series, body.variant_id)
     images, faces = _adopted_images(ctx, ep, body.variant_id)
     if not images:
         raise ValueError("还没有采用任何一格的图片")
-    strip, _ = ctx.registry.invoke(
-        "layout",
-        body.layout_id,
-        series,
-        ep,
-        images,
-        faces,
-        relayout_lettering=body.relayout_lettering,
-    )
-    strip = Strip.model_validate(strip)
-    if body.relayout_lettering:
-        layers = ctx.hooks.filter("strip.lettering", strip.lettering, series=series, episode=ep)
-        if isinstance(layers, list):
-            strip.lettering = layers
-    ctx.store.update_episode(
-        episode_id, lambda e: setattr(e, "strip", strip), expected_revision=base_revision
-    )
-    return strip
+    scaled = {}
+    try:
+        strip, scaled = ctx.registry.invoke(
+            "layout",
+            body.layout_id,
+            series,
+            ep,
+            images,
+            faces,
+            relayout_lettering=body.relayout_lettering,
+        )
+        strip = Strip.model_validate(strip)
+        if body.relayout_lettering:
+            layers = ctx.hooks.filter("strip.lettering", strip.lettering, series=series, episode=ep)
+            if isinstance(layers, list):
+                strip.lettering = layers
+        from ..pipeline.lettering_text import resolve_lettering
+
+        resolve_lettering(series, ep, strip)
+        ctx.store.update_episode(
+            episode_id, lambda e: setattr(e, "strip", strip), expected_revision=base_revision
+        )
+        return strip
+    finally:
+        owned = {id(image): image for image in (*images.values(), *scaled.values())}
+        for image in owned.values():
+            image.close()
 
 
 @router.put("/episodes/{episode_id}/strip", response_model=Strip)

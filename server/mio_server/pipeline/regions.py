@@ -20,7 +20,8 @@ from . import episode_strip as ES
 from . import layout as LY
 from . import lettering as LT
 from . import strip as SP
-from . import variables as V
+from .lettering_text import resolve_lettering
+from .story import variant_series
 
 _panel_lettering_owner: ContextVar[object | None] = ContextVar(
     "mio_panel_lettering_owner", default=None
@@ -336,12 +337,9 @@ class RenderSnapshot:
 
 def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
     checkpoint()
-    series, ep = series.model_copy(deep=True), ep.model_copy(deep=True)
-    panels = {panel.id: panel for panel in ep.panels}
-    for layer in ep.strip.lettering:
-        panel = panels.get(layer.panel_id)
-        values = V.table(series, panel) if panel is not None else V.series_table(series)
-        layer.text = V.display(layer.text, values)
+    series = variant_series(series, variant_id).model_copy(deep=True)
+    ep = ep.model_copy(deep=True)
+    resolve_lettering(series, ep, ep.strip)
     assets, faces = {}, {}
     for panel in ep.ordered_panels():
         checkpoint()

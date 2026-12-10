@@ -171,6 +171,8 @@ export const episode: Episode = {
         panel_id: 'p0',
         kind: 'speech',
         text: '欢迎光临',
+        source_text: null,
+        source_location_id: null,
         speaker_id: 'char_a',
         box: [500, 220, 740, 320],
         tail_to: null,

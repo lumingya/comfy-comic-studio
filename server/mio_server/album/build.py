@@ -22,6 +22,7 @@ from ..models import DialogueKind, Episode, Series
 from ..pipeline import episode_strip as ES
 from ..pipeline import variables as V
 from ..pipeline.compiler import compile_panel
+from ..pipeline.story import variant_series
 from . import media as M
 from .render import Book, Frame
 
@@ -150,7 +151,7 @@ def episode_pages(
 ) -> tuple[Episode, Series, list[Page | None]]:
     """Encode a saved canvas partition, or original panels (None for missing originals)."""
     ep: Episode = ctx.store.get_episode(episode_id)
-    series: Series = ctx.store.get_series(ep.series_id)
+    series: Series = variant_series(ctx.store.get_series(ep.series_id), variant_id)
     pages = list(
         iter_episode_pages(
             ctx,
@@ -188,6 +189,7 @@ def iter_episode_pages(
     from ..pipeline.regions import prepare_snapshot
 
     stats = stats if stats is not None else M.Stats(profile)
+    series = variant_series(series, variant_id)
     present = any(ep.adopted(p.id, variant_id) for p in ep.panels)
     saved = lettered and mode != "panels" and has_composition(ep)
     prepared = (
@@ -297,7 +299,7 @@ def episode_book(
     spooled=None,
 ) -> Book:
     ep = ctx.store.get_episode(episode_id)
-    series = ctx.store.get_series(ep.series_id)
+    series = variant_series(ctx.store.get_series(ep.series_id), variant_id)
     pages = iter_episode_pages(
         ctx,
         series,

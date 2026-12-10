@@ -37,23 +37,33 @@ def render_snapshot(
     ctx, series: Series, ep: Episode, variant_id: str | None = None, *, panel_images: bool = False
 ):
     """Render one immutable pair of documents, shared by exports and cached reader previews."""
+    from .lettering_text import resolve_lettering
+    from .story import variant_series
+
+    series = variant_series(series, variant_id)
     images, faces = adopted_images(ctx, ep, variant_id)
     if not images:
         raise ValueError("还没有采用任何一格的图片")
-    stale = not ep.strip.panel_boxes or bool(set(images) - set(ep.strip.panel_boxes))
-    # Rendering must not silently reflow saved geometry after script/width edits. Only the
-    # explicit layout action does that. Missing adopted panels can still be laid out below it.
-    rendering = ep.model_copy(deep=True)
-    rendering.strip.manual = bool(ep.strip.panel_boxes)
-    strip, scaled = ctx.registry.invoke(
-        "layout", "strip.default", series, rendering, images, faces, relayout_lettering=stale
-    )
-    strip.manual = ep.strip.manual
-    strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
-    # Standalone panels add only their own lettering after extracting the unchanged artwork.
-    # A fully lettered strip would already contain fragments belonging to neighboring panels.
-    painted = strip.model_copy(update={"lettering": []}) if panel_images else strip
-    return series, ep, strip, SP.render(series, ep, painted, scaled)
+    scaled = {}
+    try:
+        stale = not ep.strip.panel_boxes or bool(set(images) - set(ep.strip.panel_boxes))
+        # Rendering preserves saved geometry; explicit layout is responsible for reflow.
+        rendering = ep.model_copy(deep=True)
+        rendering.strip.manual = bool(ep.strip.panel_boxes)
+        strip, scaled = ctx.registry.invoke(
+            "layout", "strip.default", series, rendering, images, faces, relayout_lettering=stale
+        )
+        strip.manual = ep.strip.manual
+        resolve_lettering(series, ep, strip)
+        strip.height = max(strip.height, ep.strip.height) if stale else SP.content_height(ep.strip)
+        # Panel images add lettering after cropping the unchanged artwork.
+        painted = strip.model_copy(update={"lettering": []}) if panel_images else strip
+        return series, ep, strip, SP.render(series, ep, painted, scaled)
+    finally:
+        # An extension layout may reuse its input images.
+        owned = {id(image): image for image in (*images.values(), *scaled.values())}
+        for image in owned.values():
+            image.close()
 
 
 def panel_lettering(strip, panel_id):

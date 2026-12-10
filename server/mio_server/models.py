@@ -520,6 +520,13 @@ class LetteringLayer(StrictModel):
     panel_id: str | None = None
     kind: DialogueKind = DialogueKind.speech
     text: str
+    source_text: str | None = Field(
+        default=None,
+        description="Original variable template for generated lettering; text is its preview.",
+    )
+    source_location_id: str | None = Field(
+        default=None, description="Location identity for an automatically generated label."
+    )
     speaker_id: str | None = None
     box: Box
     tail_to: tuple[float, float] | None = None

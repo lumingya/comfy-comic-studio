@@ -1,0 +1,367 @@
+"""Export text must follow the selected variant and survive saved layout round trips."""
+
+import io
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from PIL import Image
+
+from mio_server.album.build import episode_book
+from mio_server.api.production import LayoutRequest, layout_strip
+from mio_server.models import (
+    Character,
+    Dialogue,
+    Episode,
+    LetteringLayer,
+    Location,
+    Panel,
+    Series,
+    Take,
+    VariantSet,
+)
+from mio_server.pipeline import episode_strip, reading, regions, strip
+
+
+class ExportTextBoundariesTests(unittest.TestCase):
+    def test_layout_internal_error_closes_crops_and_scaled_before_return(self):
+        for entry in ("full", "api"):
+            with self.subTest(entry=entry):
+                self.setUp()
+                self.episode.strip.width = 320
+                self.panel.dialogues = [Dialogue(text="x" * 1_048_577)]
+                original_episode = self.episode.model_dump_json()
+                original_series = self.series.model_dump_json()
+                crops, scaled = [], []
+                real_crop, real_resize = strip._crop, Image.Image.resize
+
+                def capture_crop(*args, **kwargs):
+                    result = real_crop(*args, **kwargs)
+                    crops.append(result)
+                    return result
+
+                def capture_resize(image, *args, **kwargs):
+                    result = real_resize(image, *args, **kwargs)
+                    scaled.append(result)
+                    return result
+
+                retained = None
+                try:
+                    with (
+                        patch.object(strip, "_crop", side_effect=capture_crop),
+                        patch.object(Image.Image, "resize", new=capture_resize),
+                    ):
+                        try:
+                            if entry == "full":
+                                episode_strip.render_snapshot(
+                                    self.ctx, self.series, self.episode, "v"
+                                )
+                            else:
+                                layout_strip(
+                                    self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None
+                                )
+                        except ValueError as error:
+                            retained = error
+                    self.assertIsNotNone(retained)
+                    self.assertIsNotNone(retained.__traceback__)
+                    self.assertEqual(self.episode.model_dump_json(), original_episode)
+                    self.assertEqual(self.series.model_dump_json(), original_series)
+                    for kind, images in (("crop", crops), ("scaled", scaled)):
+                        self.assertTrue(images)
+                        for image in images:
+                            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                                image.getpixel((0, 0))
+                finally:
+                    for image in crops + scaled:
+                        image.close()
+
+    def setUp(self):
+        self.series = Series(title="Fixture", variables={"hero": "BASE"})
+        self.series.bible.characters = [Character(id="hero", name="Base", gender="male", age=24)]
+        self.series.variants = [
+            VariantSet(
+                id="v",
+                name="Variant",
+                variables={"hero": "VARIANT"},
+                characters={"hero": {"name": "Alternate"}},
+            )
+        ]
+        self.panel = Panel(
+            id="p", order=0, dialogues=[Dialogue(text="Hello {hero}", speaker_id="hero")]
+        )
+        self.panel.overrides.raw_prompt = "Art {hero}"
+        self.episode = Episode(
+            series_id=self.series.id,
+            title="Chapter {hero}",
+            synopsis="Synopsis {hero}",
+            order=0,
+            panels=[self.panel],
+            takes=[Take(panel_id="p", asset_id="variant-red", status="adopted", variant_id="v")],
+        )
+        payload = io.BytesIO()
+        with Image.new("RGB", (32, 32), "red") as image:
+            image.save(payload, "PNG")
+        self.reads = []
+
+        def read(asset_id):
+            self.reads.append(asset_id)
+            return payload.getvalue()
+
+        contribution = SimpleNamespace(value=strip.layout, invoke=lambda fn, *a, **kw: fn(*a, **kw))
+        self.ctx = SimpleNamespace(
+            assets=SimpleNamespace(read=read),
+            store=SimpleNamespace(
+                lock=threading.RLock(),
+                get_series=lambda _: self.series,
+                get_episode=lambda _: self.episode,
+                episode_summaries=lambda *a: ([], 1),
+            ),
+            registry=SimpleNamespace(
+                contribution=lambda *a: contribution,
+                invoke=lambda kind, name, *a, **kw: strip.layout(*a, **kw),
+            ),
+        )
+
+    def test_variant_album_uses_variant_text_and_character(self):
+        book = episode_book(self.ctx, self.episode.id, variant_id="v", lettered=False)
+        self.assertEqual(self.reads, ["variant-red"])
+        for actual, expected in (
+            (book.frames[0].caption, "Alternate：Hello VARIANT"),
+            (book.frames[0].prompt, "Art VARIANT"),
+            (book.synopsis, "Synopsis VARIANT"),
+            (book.story_title, "Chapter VARIANT"),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(actual, expected)
+
+    def test_variant_snapshot_expands_saved_template_with_variant_values(self):
+        saved = self.episode.strip
+        saved.width, saved.height, saved.manual = 640, 1000, True
+        saved.panel_boxes = {"p": (80, 180, 240, 340)}
+        saved.lettering = [
+            LetteringLayer(panel_id="p", text="Hello {hero}", box=(80, 180, 240, 300))
+        ]
+        with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as snapshot:
+            self.assertEqual(snapshot.images.assets["p"], "variant-red")
+            self.assertEqual(snapshot.strip.lettering[0].text, "Hello VARIANT")
+
+    def test_saved_auto_layout_preserves_escaped_variable_literal(self):
+        self.panel.dialogues = [Dialogue(text="Literal {{hero}}")]
+        with Image.new("RGB", (32, 32), "red") as source:
+            laid_out, scaled = strip.layout(self.series, self.episode, {"p": source})
+        try:
+            self.assertEqual(laid_out.lettering[0].text, "Literal {hero}")
+            self.episode.strip = laid_out
+            self.episode = Episode.model_validate(self.episode.model_dump())
+            with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as snapshot:
+                self.assertEqual(snapshot.strip.lettering[0].text, "Literal {hero}")
+        finally:
+            for image in scaled.values():
+                image.close()
+
+    def _save_layout(self):
+        self.episode.strip.width = 320
+        with Image.new("RGB", (32, 32), "red") as source:
+            laid_out, scaled = strip.layout(
+                self.series, self.episode, {panel.id: source for panel in self.episode.panels}
+            )
+        for image in scaled.values():
+            image.close()
+        self.episode.strip = laid_out
+        self.episode = Episode.model_validate_json(self.episode.model_dump_json())
+
+    def test_json_layout_templates_resolve_once_for_base_and_variant(self):
+        self.panel.dialogues = [Dialogue(text="Hello {hero}"), Dialogue(text="Literal {{hero}}")]
+        self.episode.takes.append(Take(panel_id="p", asset_id="base-red", status="adopted"))
+        self._save_layout()
+        sources = [layer.source_text for layer in self.episode.strip.lettering]
+        self.assertEqual(sources, ["Hello {hero}", "Literal {{hero}}"])
+        saved = self.episode.model_dump_json()
+        for variant, value in ((None, "BASE"), ("v", "VARIANT")):
+            for repeat in range(2):
+                with self.subTest(variant=variant, repeat=repeat):
+                    with regions.prepare_snapshot(
+                        self.ctx, self.series, self.episode, variant
+                    ) as snapshot:
+                        self.assertEqual(
+                            [layer.text for layer in snapshot.strip.lettering],
+                            [f"Hello {value}", "Literal {hero}"],
+                        )
+                        with snapshot.render_region((0, 0, 320, 400)) as image:
+                            self.assertEqual(image.size, (320, 400))
+                    self.assertEqual(self.episode.model_dump_json(), saved)
+
+    def test_bridge_and_location_literal_sources_survive_json(self):
+        self.series.bible.locations = [Location(id="loc", name="Room {hero}")]
+        self.panel.location_id = "loc"
+        self.panel.dialogues = [Dialogue(text="Bridge {{hero}} {hero}", bridge=True)]
+        self.episode.panels.append(Panel(id="next", order=1))
+        self.episode.takes.append(
+            Take(panel_id="next", asset_id="next-red", status="adopted", variant_id="v")
+        )
+        self._save_layout()
+        with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as snapshot:
+            self.assertEqual(
+                [layer.text for layer in snapshot.strip.lettering],
+                ["Room {hero}", "Bridge {hero} VARIANT"],
+            )
+            self.assertEqual(snapshot.strip.lettering[1].source_text, "Bridge {{hero}} {hero}")
+            self.assertEqual(snapshot.strip.lettering[1].bridge_to, "next")
+
+    def test_empty_source_is_authoritative_and_none_falls_back_to_text(self):
+        self.episode.strip.manual = True
+        self.episode.strip.panel_boxes = {"p": (0, 0, 160, 160)}
+        self.episode.strip.lettering = [
+            LetteringLayer(panel_id="p", text="stale", source_text="", box=(0, 0, 100, 60)),
+            LetteringLayer(panel_id="p", text="Hello {hero}", box=(0, 70, 100, 130)),
+        ]
+        self.episode = Episode.model_validate_json(self.episode.model_dump_json())
+        with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as snapshot:
+            self.assertEqual(
+                [layer.text for layer in snapshot.strip.lettering], ["", "Hello VARIANT"]
+            )
+
+    def test_reader_and_full_renderer_use_variant_saved_sources(self):
+        self.panel.dialogues = [Dialogue(text="Hello {hero}", speaker_id="hero")]
+        self._save_layout()
+        entry = reading.ReadingCache().get(self.ctx, self.episode.id, "v", 320)
+        self.assertEqual(entry.preview.captions["p"], "Alternate：Hello VARIANT")
+        self.assertEqual(entry.preview.display_captions["p"], "")
+        with Image.open(io.BytesIO(entry.images["p"])) as image:
+            self.assertGreater(image.width, 0)
+        _, _, rendered_strip, image = episode_strip.render_snapshot(
+            self.ctx, self.series, self.episode, "v"
+        )
+        try:
+            self.assertEqual(rendered_strip.lettering[0].text, "Hello VARIANT")
+            self.assertGreater(image.height, 0)
+        finally:
+            image.close()
+
+    def test_saved_location_caption_tracks_variant_name_with_literal_braces(self):
+        self.series.bible.locations = [Location(id="loc", name="Base {hero}")]
+        self.series.variants[0].locations = {"loc": {"name": "Alternate {hero}"}}
+        self.panel.location_id = "loc"
+        self.episode.takes.append(Take(panel_id="p", asset_id="base-red", status="adopted"))
+        self._save_layout()
+        original = self.episode.model_dump_json()
+        series_original = self.series.model_dump_json()
+        for variant, expected in ((None, "Base {hero}"), ("v", "Alternate {hero}")):
+            with self.subTest(variant=variant):
+                with regions.prepare_snapshot(
+                    self.ctx, self.series, self.episode, variant
+                ) as snapshot:
+                    self.assertEqual(snapshot.strip.lettering[0].text, expected)
+                    self.assertEqual(snapshot.strip.lettering[0].source_location_id, "loc")
+                self.assertEqual(self.episode.model_dump_json(), original)
+                self.assertEqual(self.series.model_dump_json(), series_original)
+
+    def test_layout_api_refreshes_preserved_lettering_preview(self):
+        for relayout in (False, True):
+            with self.subTest(relayout=relayout):
+                self.setUp()
+                self._save_layout()
+                layer = self.episode.strip.lettering[0]
+                layer.locked = True
+                original = self.episode.model_dump_json()
+                original_box = layer.box
+                stored = []
+                self.ctx.store.get_episode = lambda _: self.episode.model_copy(deep=True)
+
+                def update(_, apply, **kwargs):
+                    document = self.episode.model_copy(deep=True)
+                    apply(document)
+                    stored.append(document)
+
+                self.ctx.store.update_episode = update
+                self.ctx.hooks = SimpleNamespace(filter=lambda name, layers, **kw: layers)
+                result = layout_strip(
+                    self.ctx,
+                    self.episode.id,
+                    LayoutRequest(variant_id="v", relayout_lettering=relayout),
+                    base_revision=None,
+                )
+                self.assertEqual(result.lettering[0].box, original_box)
+                self.assertEqual(self.episode.model_dump_json(), original)
+                self.assertEqual(result.lettering[0].text, "Hello VARIANT")
+                self.assertEqual(stored[0].strip.lettering[0].text, "Hello VARIANT")
+
+    def test_full_renderer_closes_scaled_images_when_source_resolution_fails(self):
+        self._save_layout()
+        self.episode.strip.lettering[0].source_text = "x" * 1_048_577
+        scaled_images = []
+        real_layout = strip.layout
+
+        def capture_layout(kind, name, *args, **kwargs):
+            result, images = real_layout(*args, **kwargs)
+            scaled_images.extend(images.values())
+            return result, images
+
+        self.ctx.registry.invoke = capture_layout
+        retained = None
+        try:
+            episode_strip.render_snapshot(self.ctx, self.series, self.episode, "v")
+        except ValueError as error:
+            retained = error
+        self.assertIsNotNone(retained)
+        self.assertIsNotNone(retained.__traceback__)
+        self.assertTrue(scaled_images)
+        try:
+            for image in scaled_images:
+                with self.assertRaises(ValueError):
+                    image.getpixel((0, 0))
+        finally:
+            for image in scaled_images:
+                image.close()
+
+    def test_layout_api_closes_adopted_and_scaled_images_on_resolution_error(self):
+        self._save_layout()
+        self.ctx.hooks = SimpleNamespace(filter=lambda name, layers, **kw: layers)
+        self.episode.strip.lettering[0].source_text = "x" * 1_048_577
+        self.episode.strip.lettering[0].locked = True
+        captured = {}
+
+        def capture_layout(kind, name, series, episode, images, *args, **kwargs):
+            captured["adopted"] = list(images.values())
+            result, scaled = strip.layout(series, episode, images, *args, **kwargs)
+            captured["scaled"] = list(scaled.values())
+            return result, scaled
+
+        self.ctx.registry.invoke = capture_layout
+        retained = None
+        try:
+            layout_strip(self.ctx, self.episode.id, LayoutRequest(variant_id="v"), None)
+        except ValueError as error:
+            retained = error
+        self.assertIsNotNone(retained)
+        self.assertIsNotNone(retained.__traceback__)
+        try:
+            for kind in ("adopted", "scaled"):
+                self.assertTrue(captured[kind])
+                for image in captured[kind]:
+                    with self.subTest(kind=kind), self.assertRaises(ValueError):
+                        image.getpixel((0, 0))
+        finally:
+            for images in captured.values():
+                for image in images:
+                    image.close()
+
+    def test_full_renderer_supports_extension_returning_original_image_alias(self):
+        self._save_layout()
+        originals = []
+
+        def alias_layout(kind, name, series, episode, images, *args, **kwargs):
+            originals.extend(images.values())
+            return episode.strip.model_copy(deep=True), images
+
+        self.ctx.registry.invoke = alias_layout
+        _, _, _, rendered = episode_strip.render_snapshot(self.ctx, self.series, self.episode, "v")
+        try:
+            self.assertEqual(rendered.mode, "RGB")
+            self.assertEqual(rendered.getpixel((0, 0)), (255, 255, 255))
+            for image in originals:
+                with self.assertRaises(ValueError):
+                    image.getpixel((0, 0))
+        finally:
+            rendered.close()

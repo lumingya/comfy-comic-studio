@@ -30,6 +30,21 @@ from . import script as S
 ROMAN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
+def variant_series(series: Series, variant_id: str | None) -> Series:
+    """Project one variant's text and bible without changing the stored series."""
+    if variant_id is None:
+        return series
+    variant = next((value for value in series.variants if value.id == variant_id), None)
+    if variant is None:
+        raise ValueError("未知的变体")
+    bible = apply_variant(series.bible, variant).model_copy(deep=True)
+    if variant.style_id:
+        bible.styles.sort(key=lambda style: style.id != variant.style_id)
+    return series.model_copy(
+        update={"bible": bible, "variables": {**series.variables, **variant.variables}}
+    )
+
+
 def apply_variant(bible: Bible, variant: VariantSet | None) -> Bible:
     """Apply independent appearance, outfit-slot and location patches without mutating a bible."""
     if variant is None or not (variant.characters or variant.outfits or variant.locations):

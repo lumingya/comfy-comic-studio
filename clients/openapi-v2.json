@@ -5309,6 +5309,30 @@
       ],
       "title": "Panel Id"
      },
+     "source_location_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Location identity for an automatically generated label.",
+      "title": "Source Location Id"
+     },
+     "source_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Original variable template for generated lettering; text is its preview.",
+      "title": "Source Text"
+     },
      "speaker_id": {
       "anyOf": [
        {
@@ -5438,6 +5462,30 @@
       ],
       "title": "Panel Id"
      },
+     "source_location_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Location identity for an automatically generated label.",
+      "title": "Source Location Id"
+     },
+     "source_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Original variable template for generated lettering; text is its preview.",
+      "title": "Source Text"
+     },
      "speaker_id": {
       "anyOf": [
        {
@@ -5495,6 +5543,8 @@
      "panel_id",
      "kind",
      "text",
+     "source_text",
+     "source_location_id",
      "speaker_id",
      "box",
      "tail_to",

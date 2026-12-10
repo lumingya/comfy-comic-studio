@@ -80,6 +80,8 @@ class Placement:
     speaker: str | None = None
     face_overlap: float = 0.0
     vertical: bool = False
+    source_text: str | None = None
+    source_location_id: str | None = None
 
 
 @dataclass
@@ -404,6 +406,8 @@ def place_bubbles(
                 spec.get("speaker"),
                 round(overlap, 3),
                 vertical,
+                spec.get("source_text"),
+                spec.get("source_location_id"),
             )
         )
     return placed
