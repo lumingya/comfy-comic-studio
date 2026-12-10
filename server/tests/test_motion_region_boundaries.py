@@ -89,6 +89,106 @@ class MotionRegionBoundaries(unittest.TestCase):
                 full.close()
                 blank.close()
 
+    def test_opt_in_panel_render_matches_padded_lettering_and_tail_pixels(self):
+        ctx, series, ep, _ = self.fixture()
+        ep.strip.lettering = [
+            LetteringLayer(
+                panel_id="a",
+                text="LONG OWNED TEXT gyj",
+                font_size=80,
+                box=(130.5, 400.5, 390.5, 420.5),
+                tail_to=(520.5, 510.5),
+            )
+        ]
+        with R.prepare_snapshot(ctx, series, ep) as snapshot:
+            crop = ES.panel_crop_box(snapshot.strip, "a", include_rendered_bounds=True)
+            saved_crop = ES.panel_crop_box(snapshot.strip, "a")
+            actual = snapshot.render_panel_with_lettering("a")
+            padding = 320
+            padded = Image.new(
+                "RGB",
+                (snapshot.strip.width + padding * 2, snapshot.strip.height + padding * 2),
+                snapshot.strip.background,
+            )
+            reference = None
+            artwork = None
+            try:
+                self.assertEqual(actual.size, (crop[2] - crop[0], crop[3] - crop[1]))
+                box = tuple(map(round, snapshot.strip.panel_boxes["a"]))
+                artwork = snapshot.render_region(box, lettering=False)
+                padded.paste(artwork, (box[0] + padding, box[1] + padding))
+                for layer in ES.panel_lettering(snapshot.strip, "a"):
+                    LT.draw_layer(
+                        padded,
+                        ImageDraw.Draw(padded),
+                        R._shift(layer, -padding, -padding),
+                        snapshot.fonts,
+                        snapshot.style,
+                    )
+                reference = padded.crop(
+                    (
+                        crop[0] + padding,
+                        crop[1] + padding,
+                        crop[2] + padding,
+                        crop[3] + padding,
+                    )
+                )
+                self.assertEqual(actual.tobytes(), reference.tobytes())
+                outside_saved_crop = sum(
+                    actual.getpixel((x - crop[0], y - crop[1])) != (255, 255, 255)
+                    for y in range(crop[1], crop[3])
+                    for x in range(crop[0], crop[2])
+                    if not (
+                        saved_crop[0] <= x < saved_crop[2] and saved_crop[1] <= y < saved_crop[3]
+                    )
+                )
+                self.assertGreater(outside_saved_crop, 0)
+            finally:
+                actual.close()
+                padded.close()
+                if reference is not None:
+                    reference.close()
+                if artwork is not None:
+                    artwork.close()
+
+    def test_lettering_crop_context_is_scoped_to_its_snapshot(self):
+        ctx, series, ep, _ = self.fixture()
+        ep.strip.lettering = [
+            LetteringLayer(
+                panel_id="a",
+                text="LONG OWNED TEXT gyj",
+                font_size=80,
+                box=(130.5, 400.5, 390.5, 420.5),
+                tail_to=(520.5, 510.5),
+            )
+        ]
+        with (
+            R.prepare_snapshot(ctx, series, ep) as outer,
+            R.prepare_snapshot(ctx, series, ep) as other,
+        ):
+            normal_size = other.render_panel("a").size
+            crop = ES.panel_crop_box(outer.strip, "a", include_rendered_bounds=True)
+            expanded_size = (crop[2] - crop[0], crop[3] - crop[1])
+            nested_sizes = []
+            inside = [False]
+
+            def checkpoint():
+                if inside[0]:
+                    return
+                inside[0] = True
+                nested_sizes.append(other.render_panel("a").size)
+                nested_sizes.append(outer.render_panel("a").size)
+
+            outer.checkpoint = checkpoint
+            image = outer.render_panel_with_lettering("a")
+            try:
+                self.assertEqual(nested_sizes[0], normal_size)
+                self.assertEqual(nested_sizes[1], expanded_size)
+                self.assertEqual(image.size, expanded_size)
+                self.assertEqual(other.render_panel("a").size, normal_size)
+            finally:
+                image.close()
+
     def test_saved_lettering_resolves_variables_without_changing_source(self):
         ctx, series, ep, _ = self.fixture()
         ep.strip.lettering = [

@@ -22,7 +22,9 @@ from . import lettering as LT
 from . import strip as SP
 from . import variables as V
 
-_expand_panel_lettering: ContextVar[bool] = ContextVar("mio_expand_panel_lettering", default=False)
+_panel_lettering_owner: ContextVar[object | None] = ContextVar(
+    "mio_panel_lettering_owner", default=None
+)
 
 
 def _noop():
@@ -303,15 +305,15 @@ class RenderSnapshot:
         stored in the episode.  Motion exports use the opt-in helper below when
         they need room for lettering that overhangs the panel.
         """
-        return self._render_panel(panel_id, expand_lettering=_expand_panel_lettering.get())
+        return self._render_panel(panel_id, expand_lettering=_panel_lettering_owner.get() is self)
 
     def render_panel_with_lettering(self, panel_id):
         """Render a standalone panel with room for rendered lettering."""
-        token = _expand_panel_lettering.set(True)
+        token = _panel_lettering_owner.set(self)
         try:
             return self.render_panel(panel_id)
         finally:
-            _expand_panel_lettering.reset(token)
+            _panel_lettering_owner.reset(token)
 
     def _render_panel(self, panel_id, *, expand_lettering):
         box = tuple(map(round, self.strip.panel_boxes[panel_id]))
