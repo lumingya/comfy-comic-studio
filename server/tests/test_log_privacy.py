@@ -1,11 +1,17 @@
 """The supported query-token handshake must not retain credentials in server logs."""
 
 import asyncio
+import io
+import json
 import logging
+import socket
+import threading
+import time
 from types import SimpleNamespace
 
 import uvicorn
 from uvicorn.logging import AccessFormatter
+from websockets.legacy.client import connect
 
 from mio_server.log_privacy import QueryCredentialFilter
 
@@ -13,6 +19,68 @@ from .api_harness import ApiCase
 
 
 class WebSocketLogPrivacyTests(ApiCase):
+    def test_real_debug_handshake_keeps_bearer_usable_without_logging_it(self):
+        issued = self.ok(
+            self.client.post("/api/tokens", json={"name": "fixture", "scopes": ["read"]}), 201
+        )
+        secret = issued["token"]
+        stream = io.StringIO()
+        handler = logging.StreamHandler(stream)
+        logger = logging.getLogger("uvicorn.error")
+        levels = {
+            name: logging.getLogger(name).level
+            for name in ("uvicorn.error", "uvicorn.access", "uvicorn.asgi")
+        }
+        logger.addHandler(handler)
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        server = uvicorn.Server(
+            uvicorn.Config(self.client.app, log_config=None, log_level="debug", lifespan="off")
+        )
+        thread = threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(server.started)
+
+            async def handshake():
+                async with connect(
+                    f"ws://127.0.0.1:{port}/api/v2/ws/jobs",
+                    extra_headers={"Authorization": "Bearer " + secret},
+                ) as ws:
+                    return json.loads(await ws.recv())["type"]
+
+            self.assertEqual(asyncio.run(handshake()), "hello")
+            output = stream.getvalue()
+            self.assertIn("authorization: Bearer <redacted>", output)
+            self.assertNotIn(secret, output)
+        finally:
+            server.should_exit = True
+            thread.join(5)
+            sock.close()
+            logger.removeHandler(handler)
+            for name, level in levels.items():
+                logging.getLogger(name).setLevel(level)
+        self.assertFalse(thread.is_alive())
+
+    def test_debug_handshake_redacts_bearer_headers_with_split_log_arguments(self):
+        secret = "synthetic-header-credential-fixture"
+        for message, arguments in (
+            ("< %s: %s", ("authorization", "Bearer " + secret)),
+            ("< Authorization: Bearer %s", (secret,)),
+            ("< AUTHORIZATION: bearer " + secret, ()),
+        ):
+            with self.subTest(message=message):
+                record = logging.LogRecord(
+                    "uvicorn.error", logging.DEBUG, __file__, 1, message, arguments, None
+                )
+                QueryCredentialFilter().filter(record)
+                self.assertNotIn(secret, record.getMessage())
+                self.assertIn("<redacted>", record.getMessage())
+
     def test_http_access_formatter_preserves_structured_arguments(self):
         secret = "synthetic-http-credential-fixture"
         record = logging.LogRecord(

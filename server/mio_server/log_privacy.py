@@ -5,6 +5,7 @@ import re
 from urllib.parse import unquote_plus
 
 _QUERY_VALUE = re.compile(r"([?&])([^=&\s\"]+)=([^&\s\"]*)")
+_BEARER_HEADER = re.compile(r"(\bauthorization\s*:\s*bearer\s+)[^\s]+", re.IGNORECASE)
 
 
 class QueryCredentialFilter(logging.Filter):
@@ -22,6 +23,12 @@ class QueryCredentialFilter(logging.Filter):
             record.args = tuple(clean(value) for value in record.args)
         elif isinstance(record.args, dict):
             record.args = {key: clean(value) for key, value in record.args.items()}
+        # WebSocket DEBUG diagnostics split header names and values across arguments.
+        # Flatten only these header records; access formatters still need their tuple.
+        message = record.getMessage()
+        if _BEARER_HEADER.search(message):
+            record.msg = _BEARER_HEADER.sub(r"\1<redacted>", message)
+            record.args = ()
         return True
 
 
