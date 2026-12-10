@@ -209,7 +209,9 @@ class Checkpoints:
             db.execute(
                 "UPDATE episodes SET deleted_at = ? WHERE series_id = ?", (now_iso(), series_id)
             )
-            self.store.save_series(checkpoint.snapshot.series.model_copy(deep=True))
+            self.store.save_series(
+                checkpoint.snapshot.series.model_copy(deep=True), include_deleted=True
+            )
             existing = {episode.id for episode in current.episodes}
             for saved in checkpoint.snapshot.episodes:
                 episode = saved.model_copy(deep=True)

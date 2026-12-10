@@ -60,11 +60,9 @@ class Trash:
             yield
 
     def _restore_series(self, series_id: str) -> None:
-        series = self.store.get_series(series_id, include_deleted=True)
-        if not series.deleted_at:
-            return
-        series.deleted_at = None
-        self.store.save_series(series)
+        self.store.update_series(
+            series_id, lambda series: setattr(series, "deleted_at", None), include_deleted=True
+        )
 
     # ---------------------------------------------------------------- episode
     def delete_episode(self, episode_id: str) -> None:

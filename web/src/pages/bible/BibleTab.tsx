@@ -75,7 +75,7 @@ export default function BibleTab() {
     if (autosave.busy()) return;
     setBible(series.bible);
     setVariables(series.variables ?? {});
-  }, [series.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [series.revision, autosave.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edit = (next: (b: Bible) => Bible) => {
     setBible(next);

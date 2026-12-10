@@ -11957,6 +11957,13 @@
       "title": "Presets",
       "type": "array"
      },
+     "revision": {
+      "default": 0,
+      "description": "Monotonic persisted commit revision.",
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
      "status": {
       "$ref": "#/components/schemas/SeriesStatus",
       "default": "draft"
@@ -11992,6 +11999,7 @@
     },
     "required": [
      "id",
+     "revision",
      "title",
      "subtitle",
      "status",
@@ -12134,6 +12142,13 @@
       "title": "Presets",
       "type": "array"
      },
+     "revision": {
+      "default": 0,
+      "description": "Monotonic persisted commit revision.",
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
      "status": {
       "$ref": "#/components/schemas/SeriesStatus",
       "default": "draft"
@@ -12175,6 +12190,7 @@
     },
     "required": [
      "id",
+     "revision",
      "title",
      "subtitle",
      "status",
@@ -19149,7 +19165,7 @@
   },
   "/episodes/{episode_id}/strip": {
    "put": {
-    "description": "Hand edits from the canvas (moved / resized lettering, crops, boxes).",
+    "description": "Save canvas geometry and text edits.\n\nEditing a preview while retaining its sources takes manual ownership of the text.\nWithout base_revision, an unchanged preview retains the persisted sources so replaying\nthe same PUT cannot restore stale provenance. Source-only edits require base_revision.",
     "operationId": "save_strip",
     "parameters": [
      {

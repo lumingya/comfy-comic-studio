@@ -807,6 +807,7 @@ class GenerationSnapshot(GenerationOptions):
 
 class Series(StrictModel):
     id: str = Field(default_factory=lambda: new_id("series"))
+    revision: int = Field(default=0, ge=0, description="Monotonic persisted commit revision.")
     title: str
     subtitle: str = ""
     status: SeriesStatus = SeriesStatus.draft

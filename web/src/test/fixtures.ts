@@ -3,6 +3,7 @@ import type { Episode, Job, Panel, Series, Take } from '../api/types';
 const T = '2026-09-01T10:00:00';
 
 export const series: Series = {
+  revision: 0,
   id: 'ser_1',
   title: '雨夜便利店',
   subtitle: '第一季',

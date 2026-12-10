@@ -503,7 +503,11 @@ export interface paths {
         get?: never;
         /**
          * Save Strip
-         * @description Hand edits from the canvas (moved / resized lettering, crops, boxes).
+         * @description Save canvas geometry and text edits.
+         *
+         *     Editing a preview while retaining its sources takes manual ownership of the text.
+         *     Without base_revision, an unchanged preview retains the persisted sources so replaying
+         *     the same PUT cannot restore stale provenance. Source-only edits require base_revision.
          */
         put: operations["save_strip_api_episodes__episode_id__strip_put"];
         post?: never;
@@ -7431,6 +7435,12 @@ export interface components {
         Series: {
             /** Id */
             id: string;
+            /**
+             * Revision
+             * @description Monotonic persisted commit revision.
+             * @default 0
+             */
+            revision: number;
             /** Title */
             title: string;
             /**
@@ -7491,6 +7501,12 @@ export interface components {
         SeriesCard: {
             /** Id */
             id: string;
+            /**
+             * Revision
+             * @description Monotonic persisted commit revision.
+             * @default 0
+             */
+            revision: number;
             /** Title */
             title: string;
             /**

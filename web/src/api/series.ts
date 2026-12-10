@@ -5,6 +5,10 @@ import type { Episode, EpisodeSummary, Page, Panel, PromptPreview, Series } from
 
 const PAGE = 50;
 
+function newestSeries(current: Series | undefined, incoming: Series): Series {
+  return current && (current.revision ?? 0) > (incoming.revision ?? 0) ? current : incoming;
+}
+
 // ------------------------------------------------------------------ series
 export function useSeriesList(deleted = false) {
   return useQuery({
@@ -17,6 +21,8 @@ export function useSeries(id: string | undefined) {
   return useQuery({
     queryKey: keys.series(id ?? ''),
     enabled: !!id,
+    structuralSharing: (current, incoming) =>
+      newestSeries(current as Series | undefined, incoming as Series),
     queryFn: async ({ signal }) =>
       data(
         await api.GET('/api/series/{series_id}', { params: { path: { series_id: id! } }, signal }),
@@ -54,7 +60,7 @@ export function usePatchSeries(id: string) {
       ),
     onSuccess: (series) => {
       void qc.cancelQueries({ queryKey: keys.series(id), exact: true });
-      qc.setQueryData(keys.series(id), series);
+      qc.setQueryData<Series>(keys.series(id), (current) => newestSeries(current, series));
       qc.invalidateQueries({ queryKey: keys.seriesList() });
     },
   });

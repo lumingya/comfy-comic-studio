@@ -231,6 +231,7 @@ class SQLiteStore:
 
     @staticmethod
     def _insert_series(db, series: Series) -> None:
+        series.revision = 0
         db.execute(
             """INSERT INTO series(id, title, subtitle, status, created_at, updated_at, deleted_at, payload_json)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -351,9 +352,20 @@ class SQLiteStore:
             s.pop("any", None)
         return stats
 
-    def save_series(self, series: Series) -> Series:
+    def save_series(self, series: Series, *, include_deleted: bool = False) -> Series:
         series.updated_at = now_iso()
         with self.tx() as db:
+            # Acquire the SQLite writer before reading a revision; independent
+            # store connections must not both upgrade an older read snapshot.
+            db.execute("UPDATE series SET id = id WHERE id = ?", (series.id,))
+            row = db.execute(
+                "SELECT payload_json, deleted_at FROM series WHERE id = ?", (series.id,)
+            ).fetchone()
+            if row is None or (row["deleted_at"] is not None and not include_deleted):
+                raise NotFound(f"series not found: {series.id}")
+            # Restored historical documents and competing connections must be
+            # ordered by committed storage state, independently of wall time.
+            series.revision = json.loads(row["payload_json"]).get("revision", 0) + 1
             cur = db.execute(
                 """UPDATE series SET title = ?, subtitle = ?, status = ?, updated_at = ?, deleted_at = ?,
                    payload_json = ? WHERE id = ?""",
@@ -371,11 +383,16 @@ class SQLiteStore:
             raise NotFound(f"series not found: {series.id}")
         return series
 
-    def update_series(self, series_id: str, fn: Callable[[Series], None]) -> Series:
-        with self.lock:
-            series = self.get_series(series_id)
+    def update_series(
+        self, series_id: str, fn: Callable[[Series], None], *, include_deleted: bool = False
+    ) -> Series:
+        with self.tx() as db:
+            db.execute("UPDATE series SET id = id WHERE id = ?", (series_id,))
+            series = self.get_series(series_id, include_deleted=include_deleted)
             fn(series)
-            return self.save_series(Series.model_validate(series.model_dump()))
+            return self.save_series(
+                Series.model_validate(series.model_dump()), include_deleted=include_deleted
+            )
 
     def delete_series(self, series_id: str) -> None:
         """Hard delete (purge).  The API moves things to the trash first, see :mod:`trash`."""

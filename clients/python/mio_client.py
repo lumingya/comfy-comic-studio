@@ -631,7 +631,7 @@ class MioClient(_Base):
     ) -> Any:
         """PUT /episodes/{episode_id}/strip — Save Strip.
 
-        Hand edits from the canvas (moved / resized lettering, crops, boxes).
+        Save canvas geometry and text edits.
         """
         return self._request(
             "PUT",
