@@ -558,6 +558,8 @@ class JobEngine(
     def resolve(self, job_id: str, idx: int, action: str, result: dict | None = None) -> dict:
         """Resolve uncertain work; ``resubmit`` explicitly confirms retrying this item only."""
         with self.lock:
+            if (job_id, idx) in self.running:
+                raise JobConflict("the original worker is still running")
             pending = self._pending_delivery(job_id, idx)
         if pending:
             if action == "reconcile":
