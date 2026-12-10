@@ -288,7 +288,7 @@ class ComfyClient:
                 return self._run(graph, output_nodes, on_event, timeout, on_queued, cancelled)
         except HttpStopped as exc:
             raise ComfyError(
-                str(exc), kind="interrupted" if exc.cancelled else "connection_lost"
+                str(exc), kind="canceled" if exc.cancelled else "interrupted"
             ) from None
 
     def _run(self, graph, output_nodes, on_event, timeout, on_queued, cancelled):

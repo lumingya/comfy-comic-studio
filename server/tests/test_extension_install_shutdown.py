@@ -202,7 +202,9 @@ class ExtensionInstallPublishFailureTests(unittest.TestCase):
                     with self.subTest("files"):
                         self.assertTrue((target / "main.py").exists())
                         if (target / "main.py").exists():
-                            self.assertEqual((target / "main.py").read_text(), old_main)
+                            self.assertEqual(
+                                (target / "main.py").read_text(encoding="utf-8"), old_main
+                            )
                     with self.subTest("lazy import"):
                         try:
                             result = owner.module.lazy()

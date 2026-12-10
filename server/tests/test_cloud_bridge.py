@@ -208,6 +208,7 @@ class CloudRequestSafetyTests(unittest.TestCase):
         assets.read.return_value = png()
         executor = cloud_jobs.CloudExecutor(assets, lambda: client, mock.Mock())
         ctx = mock.Mock()
+        ctx.cancelled.return_value = False
         ctx.input = {"mode": "edit", "image": "image", "instruction": "blue sky"}
         with self.assertRaises(ExecError) as caught:
             executor.execute(ctx)
