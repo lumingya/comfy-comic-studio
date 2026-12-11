@@ -290,6 +290,209 @@ def retirement_fixture():
             mgr.close()
 
 
+class ExtensionModuleLifetimeTests(unittest.TestCase):
+    SOURCE = """
+import sys
+import threading
+stop = threading.Event()
+worker = None
+calls = 0
+def activate(mio):
+    global worker, context
+    context = mio.internal
+    context.modules.append(sys.modules[__name__])
+    worker = threading.Thread(target=stop.wait, daemon=False)
+    worker.start()
+    if context.activation_error: raise context.activation_error
+def deactivate():
+    global calls
+    calls += 1
+    from .cleanup import run
+    run(context, stop, worker)
+"""
+
+    def test_failed_activate_retires_module_resources_and_preserves_original_error(self):
+        cases = (
+            (RuntimeError("activate"), False),
+            (RuntimeError("activate"), True),
+            (SystemExit(23), True),
+            (KeyboardInterrupt(), True),
+            (asyncio.CancelledError("activate"), True),
+        )
+        for error, failing_cleanup in cases:
+            with (
+                self.subTest(error=type(error).__name__, failing_cleanup=failing_cleanup),
+                retirement_fixture() as (ctx, mgr, folder),
+            ):
+                ctx.modules = []
+                ctx.activation_error = error
+                (folder / "main.py").write_text(self.SOURCE, encoding="utf-8")
+                (folder / "cleanup.py").write_text(
+                    "def run(ctx, stop, worker):\n"
+                    "    stop.set()\n    worker.join(2)\n"
+                    + ("    raise SystemExit(99)\n" if failing_cleanup else ""),
+                    encoding="utf-8",
+                )
+                try:
+                    if isinstance(error, Exception) and not failing_cleanup:
+                        self.assertEqual(
+                            mgr.enable("demo", mgr.info("demo").digest).status, "error"
+                        )
+                    else:
+                        expected = SystemExit if isinstance(error, Exception) else type(error)
+                        with self.assertRaises(expected) as caught:
+                            mgr.enable("demo", mgr.info("demo").digest)
+                        if isinstance(error, Exception):
+                            self.assertEqual(caught.exception.code, 99)
+                            self.assertIs(caught.exception.__cause__, error)
+                        else:
+                            self.assertIs(caught.exception, error)
+                    module = ctx.modules[0]
+                    self.assertEqual(module.calls, 1)
+                    self.assertFalse(module.worker.is_alive())
+                    self.assertNotIn("demo", mgr.loaded)
+                    mgr.close()
+                    self.assertEqual(module.calls, 1)
+                    self.assertFalse(any(n.startswith("mio_ext_demo.") for n in sys.modules))
+                finally:
+                    for module in ctx.modules:
+                        module.stop.set()
+                        module.worker.join(2)
+
+    def test_replacement_retirement_imports_its_own_generation(self):
+        with retirement_fixture() as (ctx, mgr, folder):
+            ctx.modules = []
+            (folder / "main.py").write_text(self.SOURCE, encoding="utf-8")
+            (folder / "cleanup.py").write_text(
+                "def run(ctx, stop, worker):\n"
+                "    ctx.events.append('old cleanup')\n"
+                "    stop.set()\n    worker.join(2)\n",
+                encoding="utf-8",
+            )
+            try:
+                mgr.enable("demo", mgr.info("demo").digest)
+                old = ctx.modules[0]
+                (folder / "main.py").write_text(
+                    "def activate(mio):\n    global context\n    context = mio.internal\n"
+                    "def deactivate():\n    from .cleanup import run\n    run(context)\n",
+                    encoding="utf-8",
+                )
+                (folder / "cleanup.py").write_text(
+                    "def run(ctx): ctx.events.append('new cleanup')\n", encoding="utf-8"
+                )
+                self.assertEqual(mgr.enable("demo", mgr.info("demo").digest).status, "active")
+                self.assertEqual(ctx.events, ["old cleanup"])
+                self.assertFalse(old.worker.is_alive())
+                self.assertNotIn(old.__name__, sys.modules)
+                mgr.close()
+                self.assertEqual(ctx.events, ["old cleanup", "new cleanup"])
+                self.assertEqual(old.calls, 1)
+                self.assertFalse(any(n.startswith("mio_ext_demo.") for n in sys.modules))
+            finally:
+                for module in ctx.modules:
+                    module.stop.set()
+                    module.worker.join(2)
+
+    def test_rollback_preserves_prior_generation_child_imported_during_activation(self):
+        source = """
+import threading
+def activate(mio):
+    global context, worker
+    context = mio.internal
+    def import_child():
+        if not context.begin_import.wait(2): return
+        try:
+            from .child import SINGLETON
+            context.first_singleton = SINGLETON
+        except BaseException as error:
+            context.worker_error = error
+        finally:
+            context.import_finished.set()
+    worker = threading.Thread(target=import_child, daemon=False)
+    worker.start()
+def read():
+    from .child import SINGLETON
+    return SINGLETON
+def deactivate():
+    context.begin_import.set()
+    worker.join(2)
+"""
+        candidate = """
+import sys
+def activate(mio):
+    context = mio.internal
+    context.candidate_module = sys.modules[__name__]
+    from .candidate_child import SINGLETON
+    context.begin_import.set()
+    if not context.import_finished.wait(2): raise TimeoutError('old import did not finish')
+    raise context.activation_error
+"""
+        for stage in ("activate", "requirements"):
+            for error in (RuntimeError("candidate failed"), SystemExit(27)):
+                with (
+                    self.subTest(stage=stage, error=type(error).__name__),
+                    retirement_fixture() as (ctx, mgr, folder),
+                ):
+                    ctx.begin_import = threading.Event()
+                    ctx.import_finished = threading.Event()
+                    ctx.worker_error = None
+                    (folder / "main.py").write_text(source, encoding="utf-8")
+                    (folder / "child.py").write_text("SINGLETON = object()\n", encoding="utf-8")
+                    mgr.enable("demo", mgr.info("demo").digest)
+                    old = mgr.loaded["demo"]
+                    prior_state = ctx.settings().extensions
+                    child_name = old.module.__name__ + ".child"
+                    self.assertNotIn(child_name, sys.modules)
+
+                    def fail_requirements(_folder):
+                        ctx.begin_import.set()
+                        if not ctx.import_finished.wait(2):
+                            raise TimeoutError("old import did not finish")
+                        raise error
+
+                    if stage == "activate":
+                        (folder / "main.py").write_text(candidate, encoding="utf-8")
+                        (folder / "candidate_child.py").write_text(
+                            "SINGLETON = object()\n", encoding="utf-8"
+                        )
+                    ctx.activation_error = error
+                    injection = (
+                        patch(
+                            "mio_server.extensions.manager.ensure_requirements",
+                            side_effect=fail_requirements,
+                        )
+                        if stage == "requirements"
+                        else nullcontext()
+                    )
+                    try:
+                        with injection:
+                            if isinstance(error, Exception):
+                                mgr.enable("demo", mgr.info("demo").digest)
+                            else:
+                                with self.assertRaises(type(error)) as caught:
+                                    mgr.enable("demo", mgr.info("demo").digest)
+                                self.assertIs(caught.exception, error)
+                        self.assertTrue(ctx.import_finished.is_set())
+                        self.assertIsNone(ctx.worker_error)
+                        self.assertIs(mgr.loaded["demo"], old)
+                        self.assertTrue(old.api.active)
+                        self.assertEqual(ctx.settings().extensions, prior_state)
+                        self.assertIs(sys.modules.get("mio_ext_demo"), old.module)
+                        self.assertTrue(child_name in sys.modules, child_name)
+                        self.assertIs(old.module.read(), ctx.first_singleton)
+                        if stage == "activate":
+                            candidate_name = ctx.candidate_module.__name__
+                            self.assertFalse(
+                                any(
+                                    name == candidate_name or name.startswith(candidate_name + ".")
+                                    for name in sys.modules
+                                )
+                            )
+                    finally:
+                        ctx.begin_import.set()
+                        old.module.worker.join(2)
+
+
 class ExtensionRetirementRecoveryTests(unittest.TestCase):
     def assert_unloaded(self, ctx, mgr):
         self.assertEqual(mgr.loaded, {})

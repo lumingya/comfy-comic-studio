@@ -465,18 +465,15 @@ class ExtensionManager:
             self.engine.ensure_executor_source_idle(source)
         snapshot = self._snapshot_source(source)
         module_name = f"mio_ext_{ext_id}"
-        previous_modules = {
-            name: value
-            for name, value in list(sys.modules.items())
-            if name == module_name or name.startswith(module_name + ".")
-        }
+        previous_module = sys.modules.get(module_name)
         api = ExtensionAPI(ext_id, info.folder, self.ctx, digest=info.digest)
         loading = self.engine.catalog_loading
         activation_complete = False
         module = None
         try:
-            for name in previous_modules:
-                sys.modules.pop(name, None)
+            # Keep the previous generation importable until its resources are retired.
+            # Only the public alias changes; relative imports use activation namespaces.
+            sys.modules.pop(module_name, None)
             self.errors.pop(ext_id, None)
             self.engine.catalog_loading = True
             # Existing caches participate in the digest; lazy imports must not add new ones.
@@ -507,6 +504,7 @@ class ExtensionManager:
             self.loaded[ext_id] = Loaded(api, module)
             self.refresh_routes()
         except BaseException as exc:  # roll back even process-control exceptions
+            module = module or getattr(api, "_activation_module", None)
             api._enabled = False
             if previous is None:
                 self.loaded.pop(ext_id, None)
@@ -527,10 +525,17 @@ class ExtensionManager:
                 previous.api._enabled = True
             if previous_service is not None:
                 self.ctx.extension_services[ext_id] = previous_service
-            for name in list(sys.modules):
-                if name == module_name or name.startswith(module_name + "."):
-                    sys.modules.pop(name, None)
-            sys.modules.update(previous_modules)
+            # The old generation may import children while candidate activation runs.
+            # Roll back only this candidate, preserving the old generation's live tree.
+            candidate_name = getattr(module, "__name__", "")
+            if candidate_name.startswith(module_name + "."):
+                for name in list(sys.modules):
+                    if name == candidate_name or name.startswith(candidate_name + "."):
+                        sys.modules.pop(name, None)
+            if previous_module is None:
+                sys.modules.pop(module_name, None)
+            else:
+                sys.modules[module_name] = previous_module
             self.errors[ext_id] = f"{type(exc).__name__}: {exc}"
             log.exception("extension %s failed to load", ext_id)
             if not self.loaded:
@@ -545,6 +550,7 @@ class ExtensionManager:
                 raise
             return False
         finally:
+            api.__dict__.pop("_activation_module", None)
             self.engine.catalog_loading = loading
         retirement_error = None
         if previous:
@@ -552,6 +558,12 @@ class ExtensionManager:
                 self._deactivate(ext_id, previous)
             except BaseException as exc:
                 retirement_error = exc
+            finally:
+                previous_name = getattr(previous.module, "__name__", "")
+                if previous_name.startswith(module_name + "."):
+                    for name in list(sys.modules):
+                        if name == previous_name or name.startswith(previous_name + "."):
+                            sys.modules.pop(name, None)
         if retirement_error is not None:
             raise retirement_error
         return True
@@ -683,7 +695,8 @@ class ExtensionManager:
         # installation publishes another package or rolls a failed publish back.
         code = ensure_package_snapshot(self.ctx.data_dir, api.folder, api.digest)
         path = inside(code, manifest.main or "")
-        name = f"mio_ext_{api.id}"
+        alias = f"mio_ext_{api.id}"
+        name = f"{alias}._activation_{api.activation_id.replace('-', '_')}"
         spec = importlib.util.spec_from_file_location(
             name, path, submodule_search_locations=[str(path.parent)]
         )
@@ -691,17 +704,17 @@ class ExtensionManager:
             raise ExtensionError(f"无法加载 {manifest.main}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
-        try:
-            # Timestamp-based bytecode caches may describe different reviewed bytes after a
-            # same-second, same-length edit. Compile the entry point we actually hashed.
-            exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
-            activate = getattr(module, "activate", None)
-            if not callable(activate):
-                raise ExtensionError(f"{manifest.main} 缺少 activate(mio) 函数")
-            activate(api)
-        except BaseException:
-            sys.modules.pop(name, None)
-            raise
+        sys.modules[alias] = module
+        # Hand the module to rollback before executing any package code: activate itself
+        # can fail after allocating resources that only module.deactivate can release.
+        api._activation_module = module
+        # Timestamp-based bytecode caches may describe different reviewed bytes after a
+        # same-second, same-length edit. Compile the entry point we actually hashed.
+        exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+        activate = getattr(module, "activate", None)
+        if not callable(activate):
+            raise ExtensionError(f"{manifest.main} 缺少 activate(mio) 函数")
+        activate(api)
         return module
 
     def routers(self):
