@@ -152,19 +152,21 @@ export default function ScriptTab() {
 
   // Delete, land on the neighbour, and offer Undo (the panel's takes are kept server-side, so
   // re-adding it with the same id brings its images back).
-  const deletePanel = (snapshot: Panel) => {
+  const deletePanel = async (snapshot: Panel) => {
     const index = panels.findIndex((p) => p.id === snapshot.id);
     const before = panels[index - 1]?.id ?? null;
     const neighbour = panels[index + 1]?.id ?? before;
-    remove.mutate(snapshot.id!, {
-      onSuccess: () => {
-        if (snapshot.id === selectedId) select(neighbour);
-        toast(t('script.panelDeleted', { n: index + 1 }), {
-          action: { label: t('common.undo'), onClick: () => restorePanel(snapshot, before) },
-        });
-      },
-      onError: toastError,
-    });
+    try {
+      await remove.mutateAsync(snapshot.id!);
+      if (snapshot.id === selectedId) select(neighbour);
+      toast(t('script.panelDeleted', { n: index + 1 }), {
+        action: { label: t('common.undo'), onClick: () => restorePanel(snapshot, before) },
+      });
+      return true;
+    } catch (error) {
+      toastError(error);
+      return false;
+    }
   };
 
   const restorePanel = async (snapshot: Panel, before: string | null) => {

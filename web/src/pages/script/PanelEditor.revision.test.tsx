@@ -34,7 +34,7 @@ function mount(initial: Episode, respond: (body: unknown) => unknown) {
         panel={value.panels[0]}
         series={series}
         index={0}
-        onDelete={() => undefined}
+        onDelete={async () => false}
       />
     );
   }

@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
+import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
 import { useDuplicatePanel, usePatchPanel } from '../../api/series';
 import {
@@ -89,10 +91,11 @@ export function PanelEditor(props: {
   series: Series;
   panel: Panel;
   index: number;
-  onDelete: (snapshot: Panel) => void;
+  onDelete: (snapshot: Panel) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const { episode, series } = props;
+  const queryClient = useQueryClient();
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
   const patch = usePatchPanel(episode.id!);
@@ -105,8 +108,15 @@ export function PanelEditor(props: {
   const nodeOverrides = parseOverrides(nodeText);
   const promptRef = useRef<HTMLDivElement>(null);
   const [repairName, setRepairName] = useState<string | null>(null);
+  const deleting = useRef<Promise<boolean> | null>(null);
 
   const autosave = useAutosave(async () => {
+    // A successful DELETE can unmount this editor before its promise continuation runs.
+    // Gate timer/manual/unmount saves on the outcome so they never PATCH a deleted panel.
+    if (deleting.current && (await deleting.current)) return;
+    // List/context/batch deletions remove the panel from the cache before unmounting us.
+    const cached = queryClient.getQueryData<Episode>(keys.episode(episode.id!));
+    if (cached && !cached.panels.some((panel) => panel.id === draft.id)) return;
     if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));
     const { id, order: _order, ...changes } = panelSnapshot(draft, nodeText);
     const saved = await patch.mutateAsync({
@@ -116,6 +126,20 @@ export function PanelEditor(props: {
     });
     draftRevision.current = saved.revision;
   });
+
+  const deletePanel = async () => {
+    if (deleting.current) return;
+    const snapshot = panelSnapshot(draft, nodeText);
+    const pending = Promise.resolve().then(() => props.onDelete(snapshot));
+    deleting.current = pending;
+    try {
+      if (await pending) autosave.discard();
+    } catch (error) {
+      toastError(error);
+    } finally {
+      if (deleting.current === pending) deleting.current = null;
+    }
+  };
 
   // Server-side changes (undo, another tab) replace the draft unless edits are pending.
   useEffect(() => {
@@ -430,10 +454,7 @@ export function PanelEditor(props: {
               className="btn ghost icon sm danger"
               title={t('script.deletePanel')}
               aria-label={t('script.deletePanel')}
-              onClick={() => {
-                autosave.discard();
-                props.onDelete(panelSnapshot(draft, nodeText));
-              }}
+              onClick={() => void deletePanel()}
             >
               <Trash2 size={14} />
             </button>
