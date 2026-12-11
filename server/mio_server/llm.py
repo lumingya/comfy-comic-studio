@@ -290,7 +290,10 @@ class Client:
     def _wait_turn(self) -> None:
         if self.pace <= 0:
             return
-        with self._pace_lock:
+        while not self._pace_lock.acquire(blocking=False):
+            HTTP.wait(0.02)
+        try:
+            HTTP.check()
             deadline = self._last_request + self.pace
             while True:
                 now = time.monotonic()
@@ -301,6 +304,8 @@ class Client:
                 # Sleep may return before the monotonic clock reaches the deadline.
                 # Recheck under the shared lock before admitting the next request.
                 HTTP.wait(delay)
+        finally:
+            self._pace_lock.release()
 
     def _post(self, path: str, payload: dict, timeout: float | None) -> dict:
         from .http_operation import HttpStopped, operation
