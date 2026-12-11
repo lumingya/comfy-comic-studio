@@ -310,6 +310,25 @@ def layer_lines(layer: LetteringLayer, font, style) -> tuple[list[str], bool]:
     return LY.wrap(layer.text, font, max(40, x1 - x0 - pad)), False
 
 
+def _check_text_masks(lines, font, vertical):
+    """Bound Pillow's actual glyph masks, which are allocated before canvas clipping.
+
+    Horizontal text draws a line at once; vertical text draws one glyph at a time.
+    Reuse the SFX pixel/side budget without imposing a font-size limit on sparse glyphs.
+    The two extra pixels cover fractional-origin rounding in FreeType's mask sizing.
+    """
+    fragments = (
+        (ch for line in lines for ch in line)
+        if vertical
+        else (part for line in lines for part in line.split("\n"))
+    )
+    for fragment in fragments:
+        left, top, right, bottom = font.getbbox(fragment)
+        width, height = right - left + 2, bottom - top + 2
+        if width > MAX_SFX_SIDE or height > MAX_SFX_SIDE or width * height > MAX_SFX_PIXELS:
+            raise ValueError("文字渲染超过尺寸上限")
+
+
 def layer_bounds(
     layer: LetteringLayer, fonts: dict, style, *, pad: float = 4.0
 ) -> tuple[tuple[float, float, float, float], tuple[int, int, float, float] | None]:
@@ -374,6 +393,7 @@ def draw_layer(
     if font is not LY.font_for(layer.kind.value, fonts):
         fonts = {**fonts, {"caption": "caption"}.get(layer.kind.value, "text"): font}
     lines, vertical = layer_lines(layer, font, style)
+    _check_text_masks(lines, font, vertical)
     q = LY.Placement(
         layer.panel_id or "",
         layer.kind.value,

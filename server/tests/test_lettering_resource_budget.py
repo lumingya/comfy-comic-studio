@@ -3,14 +3,62 @@
 import unittest
 from unittest.mock import patch
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-from mio_server.models import LetterStyle
+from mio_server.models import LetteringLayer, LetterStyle
 from mio_server.pipeline import layout as LY
 from mio_server.pipeline import lettering as LT
 
 
 class LetteringResourceBudgetTests(unittest.TestCase):
+    def test_manual_text_rejects_oversized_masks_before_rasterization(self):
+        style = LY.Style()
+        fonts = {
+            "text": LY.load_font(style.font_path, style.font_size),
+            "caption": LY.load_font(style.bold_path, style.caption_size),
+        }
+        for vertical in (False, True):
+            for kind in ("speech", "thought", "narration", "caption"):
+                layer = LetteringLayer(
+                    text="W",
+                    kind=kind,
+                    box=(0, 0, 800, 100),
+                    font_size=10000,
+                    vertical=vertical,
+                )
+                with self.subTest(kind=kind, vertical=vertical), Image.new("RGB", (800, 100)) as im:
+                    with patch.object(
+                        ImageFont.FreeTypeFont,
+                        "getmask2",
+                        side_effect=AssertionError("glyph allocation reached"),
+                    ):
+                        with self.assertRaisesRegex(ValueError, "上限"):
+                            LT.draw_layer(im, ImageDraw.Draw(im), layer, fonts, style)
+
+    def test_unbroken_horizontal_word_cannot_allocate_an_unbounded_line_mask(self):
+        style = LY.Style()
+        fonts = {"text": LY.load_font(style.font_path, style.font_size)}
+        layer = LetteringLayer(text="W" * 2000, box=(0, 0, 800, 100))
+        with Image.new("RGB", (800, 100)) as im:
+            with patch.object(
+                ImageFont.FreeTypeFont,
+                "getmask2",
+                side_effect=AssertionError("glyph allocation reached"),
+            ):
+                with self.assertRaisesRegex(ValueError, "上限"):
+                    LT.draw_layer(im, ImageDraw.Draw(im), layer, fonts, style)
+
+    def test_large_sparse_glyph_is_accepted_when_its_actual_mask_fits(self):
+        style = LY.Style()
+        fonts = {"text": LY.load_font(style.font_path, style.font_size)}
+        layer = LetteringLayer(text=".", box=(0, 0, 800, 100), font_size=5000)
+        with Image.new("RGB", (800, 100)) as im:
+            with patch.object(
+                ImageFont.FreeTypeFont, "getmask2", side_effect=RuntimeError("rasterizer reached")
+            ):
+                with self.assertRaisesRegex(RuntimeError, "rasterizer reached"):
+                    LT.draw_layer(im, ImageDraw.Draw(im), layer, fonts, style)
+
     def test_failure_closes_buffers_even_while_traceback_is_retained(self):
         allocated = []
         original_new = Image.new
