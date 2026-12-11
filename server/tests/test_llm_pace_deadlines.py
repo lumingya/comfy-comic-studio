@@ -3,10 +3,13 @@
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mio_server import http_operation as HTTP
 from mio_server.llm import Client
+from mio_server.pipeline import cloud_request as CR
+from mio_server.pipeline.providers import ImageChannel, build
+from mio_server.settings import AppSettings, LLMSettings, llm_factory
 
 
 class ObservedLock:
@@ -32,8 +35,8 @@ class ObservedLock:
 class PaceDeadlineTests(unittest.TestCase):
     def check_contention(self, *, cancel):
         client = Client(pace=60)
-        client._last_request = time.monotonic()
-        lock = client._pace_lock = ObservedLock()
+        client._pacing.last_request = time.monotonic()
+        lock = client._pacing.lock = ObservedLock()
         lock.lock.acquire()
         canceled, done = threading.Event(), threading.Event()
         outcome = []
@@ -77,11 +80,68 @@ class PaceDeadlineTests(unittest.TestCase):
 
     def test_deadline_releases_owned_pacing_lock(self):
         client = Client(pace=60)
-        client._last_request = time.monotonic()
+        client._pacing.last_request = time.monotonic()
         with self.assertRaises(HTTP.HttpStopped):
             with HTTP.operation(0.05):
                 client._wait_turn()
-        acquired = client._pace_lock.acquire(blocking=False)
+        acquired = client._pacing.lock.acquire(blocking=False)
         if acquired:
-            client._pace_lock.release()
+            client._pacing.lock.release()
         self.assertTrue(acquired, "Expired pacing wait retained its lock")
+
+
+class SharedPaceTests(unittest.TestCase):
+    def assert_spaced(self, clients, expected):
+        clock = [100.0]
+        admitted = []
+
+        def wait(delay):
+            clock[0] += delay
+
+        with (
+            patch("mio_server.llm.time.monotonic", side_effect=lambda: clock[0]),
+            patch.object(HTTP, "wait", side_effect=wait),
+        ):
+            for client in clients:
+                client._wait_turn()
+                admitted.append(clock[0])
+        self.assertEqual(admitted, expected)
+
+    def test_bound_requests_and_original_share_admission_time(self):
+        client = Client(pace=2)
+        request = CR.freeze_request(client, {"prompt": "fixture"}, models=("first",))
+        first, second = CR.bind_request(client, request), CR.bind_request(client, request)
+        self.assert_spaced([first, second, client], [100, 102, 104])
+        self.assertEqual(client._pacing.last_request, 104)
+
+    def test_factory_clients_and_channel_copies_share_workspace_pace(self):
+        store = Mock()
+        store.get_doc.return_value = AppSettings(
+            llm=LLMSettings(pace=2, api_key="fixture-old", image_models=["old"])
+        )
+        factory = llm_factory(store)
+        first = factory()
+        channel = ImageChannel(
+            id="fixture",
+            kind="chat_image",
+            base_url="https://fixture.invalid/v1",
+            api_key="fixture-channel",
+            model="channel-model",
+        )
+        backend = build(channel, factory)
+        request = CR.freeze_request(backend, {"prompt": "fixture"})
+        bound = CR.bind_request(backend, request)
+        store.get_doc.return_value = AppSettings(
+            llm=LLMSettings(pace=3, api_key="fixture-new", image_models=["new"])
+        )
+        second = factory()
+        self.assertIsNot(first, second)
+        self.assertEqual((first.api_key, second.api_key), ("fixture-old", "fixture-new"))
+        self.assertEqual((first.image_models, second.image_models), (("old",), ("new",)))
+        self.assertEqual(
+            (bound.api_key, bound.image_models), ("fixture-channel", ("channel-model",))
+        )
+        self.assertEqual(first.base_url, second.base_url)
+        self.assertNotEqual(bound.base_url, first.base_url)
+        # Current configuration controls the next interval, including after a hot update.
+        self.assert_spaced([first, bound, second], [100, 102, 105])

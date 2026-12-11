@@ -224,6 +224,12 @@ class _ImageRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+@dataclass
+class _PacingState:
+    lock: object = field(default_factory=threading.Lock)
+    last_request: float = 0.0
+
+
 class Client:
     def __init__(
         self,
@@ -243,8 +249,8 @@ class Client:
         # minimum seconds between requests, across threads: the proxy drives one web account and
         # bursts get it throttled (429 cooldown / Cloudflare challenge)
         self.pace = float(os.environ.get("MIO_LLM_PACE", "0")) if pace is None else pace
-        self._pace_lock = threading.Lock()
-        self._last_request = 0.0
+        # Frozen request clients are shallow copies: lock and timestamp must stay together.
+        self._pacing = _PacingState()
         self._nonce_lock = threading.Lock()
         self._prompt_nonce = 0
         from .http_operation import HTTPHandler, HTTPSHandler
@@ -290,22 +296,23 @@ class Client:
     def _wait_turn(self) -> None:
         if self.pace <= 0:
             return
-        while not self._pace_lock.acquire(blocking=False):
+        pacing = self._pacing
+        while not pacing.lock.acquire(blocking=False):
             HTTP.wait(0.02)
         try:
             HTTP.check()
-            deadline = self._last_request + self.pace
+            deadline = pacing.last_request + self.pace
             while True:
                 now = time.monotonic()
                 delay = deadline - now
                 if delay <= 0:
-                    self._last_request = now
+                    pacing.last_request = now
                     return
                 # Sleep may return before the monotonic clock reaches the deadline.
                 # Recheck under the shared lock before admitting the next request.
                 HTTP.wait(delay)
         finally:
-            self._pace_lock.release()
+            pacing.lock.release()
 
     def _post(self, path: str, payload: dict, timeout: float | None) -> dict:
         from .http_operation import HttpStopped, operation

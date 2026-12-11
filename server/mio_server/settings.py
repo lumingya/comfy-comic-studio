@@ -327,4 +327,13 @@ def image_backend(
 
 
 def llm_factory(store) -> Callable[[], L.Client]:
-    return lambda: ConfiguredClient(load(store).llm)
+    # The workspace's single pace setting applies across freshly configured clients and
+    # image channels, even when credentials/endpoints change. Keep no credential registry.
+    pacing = L._PacingState()
+
+    def create():
+        client = ConfiguredClient(load(store).llm)
+        client._pacing = pacing
+        return client
+
+    return create
