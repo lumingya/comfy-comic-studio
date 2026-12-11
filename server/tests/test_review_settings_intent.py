@@ -1,10 +1,42 @@
 """Settings field intentions merge inside the write transaction, never a stale whole list."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from threading import Barrier
+from types import SimpleNamespace
+from unittest import TestCase
 from unittest.mock import patch
 
+from mio_server import settings as SET
+from mio_server.api.system import get_settings, patch_settings
+from mio_server.storage import NotFound, SQLiteStore
+
 from .api_harness import ApiCase
+
+
+class InitialSettingsRevisionTests(TestCase):
+    def test_initial_revision_is_stable_without_persisting_settings_on_read(self):
+        store = SQLiteStore(":memory:")
+        self.addCleanup(store.close)
+        ctx = SimpleNamespace(store=store, settings=lambda: SET.load(store))
+        with patch("mio_server.models.datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+            first = get_settings(ctx)
+            clock.now.return_value = datetime(2026, 1, 2, tzinfo=timezone.utc)
+            second = get_settings(ctx)
+            self.assertEqual(first["write_revision"], second["write_revision"])
+            self.assertEqual(first["updated_at"], second["updated_at"])
+            with self.assertRaises(NotFound):
+                store.get_doc("settings", "app")
+            saved = patch_settings(
+                ctx, {"trash_days": 90, "expected_revision": first["write_revision"]}
+            )
+            clock.now.return_value = datetime(2026, 1, 3, tzinfo=timezone.utc)
+            latest = get_settings(ctx)
+        self.assertEqual(latest, saved)
+        self.assertEqual(latest["trash_days"], 90)
+        self.assertEqual(latest["updated_at"], "2026-01-02T00:00:00+00:00")
+        self.assertNotEqual(latest["write_revision"], first["write_revision"])
 
 
 class SettingsIntentTests(ApiCase):

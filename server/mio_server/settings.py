@@ -25,6 +25,8 @@ PROTECTED = {"extensions", "api_tokens", "id", "name", "write_revision"}
 # Masked credentials cannot serve as comparison values. This process-local keyed digest
 # makes a stale private value detectable without exposing a stable hash of any credential.
 _WRITE_REVISION_KEY = secrets.token_bytes(32)
+# Unsaved defaults need a stable revision without persisting settings during reads.
+_INITIAL_UPDATED_AT = now_iso()
 
 
 class LLMSettings(StrictModel):
@@ -92,7 +94,7 @@ def load(store) -> AppSettings:
     try:
         return store.get_doc("settings", "app")
     except NotFound:
-        return AppSettings()
+        return AppSettings(updated_at=_INITIAL_UPDATED_AT)
 
 
 def public(settings: AppSettings) -> dict:
