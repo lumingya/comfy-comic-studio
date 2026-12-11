@@ -76,13 +76,13 @@ def _assert_dependencies_idle(root):
         raise DependencyUncertainError("上次依赖安装尚未确认结束，已停止启动并保留恢复记录")
 
 
-def _finish_dependencies(root, attempt):
+def _finish_dependencies(root, expected):
     path = _dependency_record(root)
     try:
         record = json.loads(path.read_text("utf-8"))
     except FileNotFoundError:
         return  # The guardian may have completed while its host was exiting.
-    if record != {"schema": 1, "attempt": attempt, "root": str(root)}:
+    if record != expected:
         raise DependencyUncertainError("依赖安装记录不匹配，已保留恢复记录")
     path.unlink()
     _sync(path.parent)
@@ -841,8 +841,27 @@ def _dependency_guardian(root, attempt, kind):
         value = json.loads(record.read_text("utf-8"))
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         raise DependencyUncertainError("缺少有效的依赖安装记录，已停止安装") from exc
-    if value != {"schema": 1, "attempt": attempt, "root": str(root)}:
+    authorization = value.get("authorization") if isinstance(value, dict) else None
+    if (
+        not isinstance(authorization, str)
+        or len(authorization) != 64
+        or value
+        != {
+            "schema": 2,
+            "attempt": attempt,
+            "root": str(root),
+            "kind": kind,
+            "authorization": authorization,
+        }
+    ):
         raise DependencyUncertainError("依赖安装记录不匹配，已停止安装")
+    # Only the leased parent receives this one-use secret. The public marker and
+    # command line cannot authorize another guardian for the same active attempt.
+    if sys.stdin.isatty():
+        raise DependencyUncertainError("缺少父进程安装授权，已停止安装")
+    secret = sys.stdin.buffer.read(33)
+    if len(secret) != 32 or hashlib.sha256(secret).hexdigest() != authorization:
+        raise DependencyUncertainError("父进程安装授权不匹配，已停止安装")
     if kind == "venv":
         command = [sys.executable, "-m", "venv", str(root / ".venv")]
     elif kind == "bootstrap":
@@ -857,7 +876,7 @@ def _dependency_guardian(root, attempt, kind):
         code = _mac_install(command, root, os.environ)
     else:
         raise DependencyUncertainError("当前平台无法确认安装子进程退出，已停止安装")
-    _finish_dependencies(root, attempt)
+    _finish_dependencies(root, value)
     return 0 if code == 0 else 1
 
 
@@ -865,12 +884,20 @@ def _run_installation(root: Path, kind: str, *, build_web: bool = False) -> None
     root = Path(root).resolve()
     with installation_lease(root), _runtime_exclusive(root):
         attempt = uuid.uuid4().hex
-        atomic_json(_dependency_record(root), {"schema": 1, "attempt": attempt, "root": str(root)})
+        secret = os.urandom(32)
+        atomic_json(
+            _dependency_record(root),
+            {
+                "schema": 2,
+                "attempt": attempt,
+                "root": str(root),
+                "kind": kind,
+                "authorization": hashlib.sha256(secret).hexdigest(),
+            },
+        )
         key = os.path.normcase(str(_path_identity(root)))
         with _owners_guard:
-            streams = [_owners[key][2]]
-            if key in _idle_owners:
-                streams.append(_idle_owners[key][2])
+            streams = [_owners[key][2], _idle_owners[key][2]]
         options = {}
         if os.name == "nt":
             import msvcrt
@@ -900,6 +927,7 @@ def _run_installation(root: Path, kind: str, *, build_web: bool = False) -> None
                     "PYTHONUTF8": "1",
                 },
                 check=False,
+                input=secret,
                 **options,
             )
         finally:

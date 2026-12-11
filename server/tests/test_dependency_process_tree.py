@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import signal
@@ -30,6 +31,91 @@ class DependencyProcessTreeTests(unittest.TestCase):
         with self.assertRaises(host.DependencyUncertainError):
             host._dependency_guardian(self.root, "no-active-attempt", "bootstrap")
         self.assertFalse(marker.exists())
+
+    def test_guardian_rejects_active_attempt_without_inherited_leases(self):
+        marker = self.root / "guardian-ran"
+        (self.root / "server/bootstrap.py").write_text(
+            f"from pathlib import Path\nPath({str(marker)!r}).touch()\n", encoding="utf-8"
+        )
+        with host.installation_lease(self.root), host._runtime_exclusive(self.root):
+            record = self.root / ".mio-update/dependency-active.json"
+            original = json.dumps({"schema": 1, "attempt": "live-attempt", "root": str(self.root)})
+            record.write_text(original, encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(self.root / "mio_update_bootstrap.py"),
+                    "__dependency_guardian",
+                    "live-attempt",
+                    "bootstrap",
+                ],
+                cwd=self.root,
+                capture_output=True,
+                input=b"",
+                timeout=10,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(marker.exists(), "unleased guardian ran the installer")
+            self.assertEqual(record.read_text(encoding="utf-8"), original)
+
+    def test_guardian_requires_parent_secret_and_matching_operation(self):
+        marker = self.root / "guardian-ran"
+        (self.root / "server/bootstrap.py").write_text(
+            f"from pathlib import Path\nPath({str(marker)!r}).touch()\n", encoding="utf-8"
+        )
+        secret = os.urandom(32)
+        with host.installation_lease(self.root), host._runtime_exclusive(self.root):
+            record = self.root / ".mio-update/dependency-active.json"
+            original = json.dumps(
+                {
+                    "schema": 2,
+                    "attempt": "live-attempt",
+                    "root": str(self.root),
+                    "kind": "bootstrap",
+                    "authorization": hashlib.sha256(secret).hexdigest(),
+                }
+            )
+            record.write_text(original, encoding="utf-8")
+            for supplied, kind in (
+                (b"", "bootstrap"),
+                (b"wrong", "bootstrap"),
+                (bytes(32), "bootstrap"),
+                (secret + b"extra", "bootstrap"),
+                (secret, "venv"),
+            ):
+                with self.subTest(size=len(supplied), kind=kind):
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            str(self.root / "mio_update_bootstrap.py"),
+                            "__dependency_guardian",
+                            "live-attempt",
+                            kind,
+                        ],
+                        cwd=self.root,
+                        input=supplied,
+                        capture_output=True,
+                        timeout=10,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(marker.exists())
+                    self.assertFalse((self.root / ".venv").exists())
+                    self.assertEqual(record.read_text(encoding="utf-8"), original)
+
+    def test_guardian_preserves_replaced_marker_after_installer_finishes(self):
+        process = self.start_held_prepare()
+        try:
+            record = self.root / ".mio-update/dependency-active.json"
+            original = json.loads(record.read_text(encoding="utf-8"))
+            original["authorization"] = "0" * 64
+            replacement = json.dumps(original)
+            record.write_text(replacement, encoding="utf-8")
+            (self.root / "held-release").touch()
+            process.wait(timeout=10)
+            self.assertNotEqual(process.returncode, 0)
+            self.assertEqual(record.read_text(encoding="utf-8"), replacement)
+        finally:
+            self.clean_held_prepare(process)
 
     @unittest.skipUnless(os.name == "nt", "real Windows launcher venv bootstrap")
     def test_active_dependency_marker_prevents_initial_venv_creation(self):
@@ -274,6 +360,15 @@ class DependencyProcessTreeTests(unittest.TestCase):
             self.stop_fixture_process(actual_host)
             process.wait(timeout=5)
             self.assertTrue(self.process_alive(guardian))
+            # Probe the OS leases directly: a marker-only refusal would not prove
+            # the guardian retained the inherited handles after its parent exited.
+            for path, readonly in (
+                (self.root / ".mio-update/lock", False),
+                (self.root / "start.sh", True),
+            ):
+                with self.subTest(lease=path.name), self.assertRaises(OSError):
+                    with host._lease_stream(path, readonly=readonly, shared=True):
+                        pass
             with self.assertRaises(host.RecoveryError):
                 with host.installation_lease(self.root):
                     pass
