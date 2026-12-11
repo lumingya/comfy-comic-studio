@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
+from anyio import CancelScope
 from fastapi import Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from .. import bundle as B
 from .. import settings as SET
@@ -17,7 +21,7 @@ from ..models import now_iso
 from ..pipeline.providers import public_cloud_adapter
 from ..storage import Conflict
 from .deps import Ctx
-from .library import BINARY_BODY, binary_responses, read_body
+from .library import BINARY_BODY, binary_responses
 from .operations import Router as APIRouter
 
 router = APIRouter(tags=["system"])
@@ -129,11 +133,44 @@ def export_bundle(ctx: Ctx, series_id: str) -> FileResponse:
     return ctx.exports.response("source", {"series_id": series_id})
 
 
+async def _finish_bundle_io(callback, *args):
+    """Keep caller-owned files alive until their worker exits, including cancellation."""
+    worker = asyncio.create_task(run_in_threadpool(callback, *args))
+    try:
+        return await asyncio.shield(worker)
+    except asyncio.CancelledError:
+        # AnyIO cancellation is level-triggered. Shield its scope while draining;
+        # explicit Task.cancel() can still arrive repeatedly, so shield every await.
+        with CancelScope(shield=True):
+            while not worker.done():
+                try:
+                    await asyncio.shield(worker)
+                except asyncio.CancelledError:
+                    continue
+                except Exception:
+                    break
+            if not worker.cancelled():
+                worker.exception()  # Consume failures; the original cancellation wins.
+        raise
+
+
 @router.post("/bundles", status_code=status.HTTP_201_CREATED, openapi_extra=BINARY_BODY)
 async def import_bundle(ctx: Ctx, request: Request) -> dict:
     """Raw request body = the ``.mio.zip`` file."""
-    data = await read_body(request, MAX_BUNDLE, "压缩包超过 1 GB")
-    return B.import_series(ctx.store, ctx.assets, data)
+    with tempfile.TemporaryFile() as upload:
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_BUNDLE:
+                raise ValueError("压缩包超过 1 GB")
+            for start in range(0, len(chunk), B.COPY_CHUNK):
+                await _finish_bundle_io(
+                    upload.write, memoryview(chunk)[start : start + B.COPY_CHUNK]
+                )
+        if not size:
+            raise ValueError("请求体为空")
+        upload.seek(0)
+        return await _finish_bundle_io(B.import_series, ctx.store, ctx.assets, upload)
 
 
 # ------------------------------------------------------------------ legacy

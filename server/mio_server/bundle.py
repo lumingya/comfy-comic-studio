@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import lzma
+import tempfile
 import zipfile
 import zlib
 from pathlib import Path
@@ -33,6 +34,9 @@ VERSION = 1
 MAX_ENTRIES = 20000
 MAX_UNPACKED = 4 * 1024**3  # zip-bomb guard: total uncompressed bytes
 MAX_ARCHIVE_BYTES = 1024**3  # same policy for source downloads and bundle uploads
+MAX_JSON_BYTES = 64 * 1024**2
+MAX_TOTAL_JSON_BYTES = 128 * 1024**2
+COPY_CHUNK = 1024 * 1024
 
 
 class BundleError(ValueError):
@@ -134,6 +138,7 @@ def write_series(snapshot, assets, path, *, checkpoint=lambda: None, progress=la
         raise BundleError("作品包文件过多或解压后超过 4 GB")
     output = Path(path)
     done = 0
+    json_bytes = 0
     try:
         checkpoint()
         progress(0, total)
@@ -144,6 +149,9 @@ def write_series(snapshot, assets, path, *, checkpoint=lambda: None, progress=la
             for name, document in documents():
                 checkpoint()
                 data = json.dumps(document, ensure_ascii=False, indent=1).encode("utf-8")
+                json_bytes += len(data)
+                if len(data) > MAX_JSON_BYTES or json_bytes > MAX_TOTAL_JSON_BYTES:
+                    raise BundleError("作品包 JSON 文档超过大小上限")
                 unpacked += len(data)
                 if unpacked > MAX_UNPACKED:
                     raise BundleError("作品包解压后超过 4 GB")
@@ -196,21 +204,24 @@ def export_series(store, assets, series_id: str) -> bytes:
         return path.read_bytes()
 
 
-def import_series(store, assets, data: bytes) -> dict:
+def import_series(store, assets, data) -> dict:
+    """Import bytes, a path, or a caller-owned seekable binary file."""
     # Nested writes roll back visible albums, recipes and asset metadata together.
     with store.tx():
         return _import_series(store, assets, data)
 
 
-def _import_series(store, assets, data: bytes) -> dict:
+def _import_series(store, assets, data) -> dict:
     try:
-        z = zipfile.ZipFile(io.BytesIO(data))
+        z = zipfile.ZipFile(io.BytesIO(data) if isinstance(data, bytes) else data)
     except (zipfile.BadZipFile, OSError, ValueError):
         raise BundleError("不是有效的 .mio.zip 文件") from None
     with z:
 
         def read_member(name):
             try:
+                if z.getinfo(name).file_size > MAX_JSON_BYTES:
+                    raise BundleError("作品包 JSON 文档超过大小上限")
                 return z.read(name)
             except (
                 KeyError,
@@ -225,12 +236,31 @@ def _import_series(store, assets, data: bytes) -> dict:
                 raise BundleError("压缩包缺少必需文件或文件已损坏") from None
 
         names = z.namelist()
-        if len(names) > MAX_ENTRIES or any(
-            n.startswith("/") or ".." in n.split("/") for n in names
+        if (
+            len(names) > MAX_ENTRIES
+            or len(names) != len(set(names))
+            or any(n.startswith("/") or ".." in n.split("/") for n in names)
         ):
             raise BundleError("压缩包里的路径不安全或文件过多")
         if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
             raise BundleError("压缩包解压后超过 4 GB")
+        json_members = [
+            info
+            for info in z.infolist()
+            if info.filename == "manifest.json"
+            or info.filename == "series.json"
+            or (
+                any(
+                    info.filename.startswith(group + "/")
+                    for group in ("episodes", "profiles", "workflows")
+                )
+                and info.filename.endswith(".json")
+            )
+        ]
+        if any(info.file_size > MAX_JSON_BYTES for info in json_members) or (
+            sum(info.file_size for info in json_members) > MAX_TOTAL_JSON_BYTES
+        ):
+            raise BundleError("作品包 JSON 文档超过大小上限")
         try:
             manifest = json.loads(read_member("manifest.json"))
         except (KeyError, ValueError):
@@ -247,12 +277,31 @@ def _import_series(store, assets, data: bytes) -> dict:
         bad = []
         for name in names:
             if name.startswith("assets/") and not name.endswith("/"):
-                blob = read_member(name)
                 sha = name.split("/")[-1].split(".")[0]
-                if hashlib.sha256(blob).hexdigest() != sha:
-                    bad.append(name)
-                    continue
-                assets.put(blob, source="bundle")
+                try:
+                    with z.open(name) as member, tempfile.TemporaryFile() as staged:
+                        digest, size = hashlib.sha256(), 0
+                        while chunk := member.read(COPY_CHUNK):
+                            size += len(chunk)
+                            if size > z.getinfo(name).file_size:
+                                raise BundleError("作品包素材超过声明大小")
+                            digest.update(chunk)
+                            staged.write(chunk)
+                        if digest.hexdigest() != sha:
+                            bad.append(name)
+                            continue
+                        staged.seek(0)
+                        assets.put_file(staged, source="bundle")
+                except (
+                    zipfile.BadZipFile,
+                    RuntimeError,
+                    NotImplementedError,
+                    EOFError,
+                    OSError,
+                    lzma.LZMAError,
+                    zlib.error,
+                ):
+                    raise BundleError("压缩包素材已损坏或无法读取") from None
         workflows = [
             WorkflowDoc.model_validate_json(read_member(name))
             for name in names

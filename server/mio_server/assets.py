@@ -28,16 +28,162 @@ MIME_EXT = {
     "application/octet-stream": "bin",
 }
 PIL_MIME = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif"}
+MEDIA_HEADER_BUDGET = 1024 * 1024
+
+
+class _HeaderReader:
+    """Keep every Pillow header read and its cumulative input bounded.
+
+    Preserve the caller's file ownership. A plugin that needs more than the header
+    budget fails explicitly rather than silently changing an existing asset's type.
+    """
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.remaining = MEDIA_HEADER_BUDGET
+
+    def read(self, size=-1):
+        if size is None or size < 0:
+            position = self.stream.tell()
+            self.stream.seek(0, os.SEEK_END)
+            size = self.stream.tell() - position
+            self.stream.seek(position)
+        if size > self.remaining:
+            raise ValueError("asset media header exceeds the probing byte limit")
+        data = self.stream.read(size)
+        self.remaining -= len(data)
+        return data
+
+    def readinto(self, buffer):
+        data = self.read(len(buffer))
+        buffer[: len(data)] = data
+        return len(data)
+
+    def readline(self, size=-1):
+        limit = self.remaining if size is None or size < 0 else size
+        if limit > self.remaining or limit == 0:
+            raise ValueError("asset media header exceeds the probing byte limit")
+        data = self.stream.readline(limit)
+        self.remaining -= len(data)
+        if len(data) == limit and not data.endswith(b"\n"):
+            raise ValueError("asset media header exceeds the probing byte limit")
+        return data
+
+    def seek(self, *args):
+        return self.stream.seek(*args)
+
+    def tell(self):
+        return self.stream.tell()
+
+    def close(self):
+        pass
+
+
+def _webp_dimensions(header, size):
+    """Dimensions from a large WebP's fixed RIFF and VP8/VP8L/VP8X headers.
+
+    Pixel/animation decoding is reserved for decode=True verification. Small WebP
+    files continue through Pillow so malformed and truncated data retain its behavior.
+    """
+    if len(header) < 30 or header[:4] != b"RIFF" or header[8:12] != b"WEBP":
+        return None
+    end = int.from_bytes(header[4:8], "little") + 8
+    chunk_size = int.from_bytes(header[16:20], "little")
+    if end > size or end < 30 or chunk_size + 20 > end:
+        return None
+    kind, body = header[12:16], header[20:]
+    if kind == b"VP8X" and chunk_size == 10 and not (body[0] & 0xC1) and body[1:4] == b"\0\0\0":
+        return 1 + int.from_bytes(body[4:7], "little"), 1 + int.from_bytes(body[7:10], "little")
+    if kind == b"VP8L" and chunk_size >= 5 and body[0] == 0x2F:
+        bits = int.from_bytes(body[1:5], "little")
+        if bits >> 29 == 0:
+            return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
+    if kind == b"VP8 " and chunk_size >= 10 and not (body[0] & 1) and body[3:6] == b"\x9d\x01\x2a":
+        width = int.from_bytes(body[6:8], "little") & 0x3FFF
+        height = int.from_bytes(body[8:10], "little") & 0x3FFF
+        if width and height:
+            return width, height
+    return None
+
+
+def _sniff_file(stream) -> tuple[str, int | None, int | None]:
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(0)
+    header = stream.read(30)
+    # Pillow reads a 16-byte prefix before WebP's whole-file read.
+    if size + 16 > MEDIA_HEADER_BUDGET and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        dimensions = _webp_dimensions(header, size)
+        if dimensions is not None:
+            Image._decompression_bomb_check(dimensions)
+            return "image/webp", *dimensions
+        # An invalid fixed header is not an image. Do not pass it to WebP's whole-file decoder.
+        return "application/octet-stream", None, None
+    stream.seek(0)
+    formats = ["WEBP"] if header[:4] == b"RIFF" and header[8:12] == b"WEBP" else None
+    if size > MEDIA_HEADER_BUDGET:
+        # Avoid speculative generic plugins reading an arbitrary large binary/JSON
+        # as a text image. Identified formats retain strict probing failures.
+        Image.init()
+        formats = [
+            name
+            for name, (_, accept) in Image.OPEN.items()
+            if accept is not None and accept(header)
+        ]
+        if not formats:
+            # Plugins without an accept predicate are speculative. Probe a bounded
+            # prefix independently so their text readers cannot consume arbitrary
+            # assets. This preserves legacy PCD/IM/TGA metadata with ordinary headers.
+            stream.seek(0)
+            prefix = stream.read(MEDIA_HEADER_BUDGET)
+            generic = [name for name, (_, accept) in Image.OPEN.items() if accept is None]
+            try:
+                with Image.open(io.BytesIO(prefix), formats=generic) as image:
+                    return (
+                        PIL_MIME.get(image.format or "", "application/octet-stream"),
+                        image.width,
+                        image.height,
+                    )
+            except (UnidentifiedImageError, OSError):
+                return (
+                    "application/json"
+                    if header[:1] in (b"{", b"[")
+                    else "application/octet-stream",
+                    None,
+                    None,
+                )
+    try:
+        with Image.open(_HeaderReader(stream), formats=formats) as image:
+            return (
+                PIL_MIME.get(image.format or "", "application/octet-stream"),
+                image.width,
+                image.height,
+            )
+    except (UnidentifiedImageError, OSError):
+        if size > MEDIA_HEADER_BUDGET and formats:
+            # A permissive accept predicate (for example CUR on a TGA header)
+            # may match and then reject. Preserve the legacy generic fallback.
+            stream.seek(0)
+            prefix = stream.read(MEDIA_HEADER_BUDGET)
+            generic = [name for name, (_, accept) in Image.OPEN.items() if accept is None]
+            try:
+                with Image.open(io.BytesIO(prefix), formats=generic) as image:
+                    return (
+                        PIL_MIME.get(image.format or "", "application/octet-stream"),
+                        image.width,
+                        image.height,
+                    )
+            except (UnidentifiedImageError, OSError):
+                pass
+        return (
+            ("application/json" if header[:1] in (b"{", b"[") else "application/octet-stream"),
+            None,
+            None,
+        )
 
 
 def sniff(data: bytes) -> tuple[str, int | None, int | None]:
-    try:
-        with Image.open(io.BytesIO(data)) as im:
-            return PIL_MIME.get(im.format or "", "application/octet-stream"), im.width, im.height
-    except (UnidentifiedImageError, OSError):
-        if data[:1] in (b"{", b"["):
-            return "application/json", None, None
-        return "application/octet-stream", None, None
+    return _sniff_file(io.BytesIO(data))
 
 
 class AssetStore:
@@ -144,6 +290,12 @@ class AssetStore:
                 digest.update(chunk)
         if size != asset.size or digest.hexdigest() != asset.id:
             return False
+        if not decode:
+            with target.open("rb") as source:
+                actual = _sniff_file(source)
+            if actual != (asset.mime, asset.width, asset.height):
+                raise ValueError("result artifact media metadata does not match its bytes")
+            return True
         try:
             with Image.open(target) as image:
                 if decode:
@@ -221,8 +373,39 @@ class AssetStore:
     def put(self, data: bytes, source: str = "", filename: str = "") -> Asset:
         return self.publish(self.describe(data, source, filename), data, validate_image=False)
 
+    def put_file(self, stream, source: str = "", filename: str = "") -> Asset:
+        """Publish a seekable binary file without retaining all bytes or decoding pixels.
+
+        The caller owns the file. Hashing, safe staging, verification and registration
+        follow the same publication chain as put(); the file must remain immutable.
+        """
+        stream.seek(0)
+        digest, size = hashlib.sha256(), 0
+        while chunk := stream.read(1024 * 1024):
+            size += len(chunk)
+            digest.update(chunk)
+        mime, width, height = _sniff_file(stream)
+        asset = self.manifest(
+            Asset(
+                id=digest.hexdigest(),
+                mime=mime,
+                size=size,
+                width=width,
+                height=height,
+                source=source,
+                filename=filename[:200],
+            )
+        )
+        target = self._safe_path(asset)
+        with self.store.lock, self._lock:
+            if not self._verify(asset, decode=False):
+                stream.seek(0)
+                self._write(target, stream)
+            self._verify(asset, decode=False)
+            return self._register(asset)
+
     @staticmethod
-    def _write(target: Path, data: bytes) -> None:
+    def _write(target: Path, data) -> None:
         regular_path_metadata(target, directory=False, missing=True)
         target.parent.mkdir(parents=True, exist_ok=True)
         staging = target.with_name(f".{target.name}.publishing")
@@ -243,7 +426,11 @@ class AssetStore:
                 raise ValueError("result staging file must be a single owned regular file")
             os.ftruncate(descriptor, 0)
             with os.fdopen(descriptor, "wb", closefd=False) as fh:
-                fh.write(data)
+                if hasattr(data, "read"):
+                    while chunk := data.read(1024 * 1024):
+                        fh.write(chunk)
+                else:
+                    fh.write(data)
                 fh.flush()
                 os.fsync(fh.fileno())
         finally:
