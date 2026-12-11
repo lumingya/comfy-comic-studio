@@ -32,10 +32,26 @@ FORMAT = "mio.bundle"
 VERSION = 1
 MAX_ENTRIES = 20000
 MAX_UNPACKED = 4 * 1024**3  # zip-bomb guard: total uncompressed bytes
+MAX_ARCHIVE_BYTES = 1024**3  # same policy for source downloads and bundle uploads
 
 
 class BundleError(ValueError):
     pass
+
+
+class _BoundedArchiveOutput:
+    """Check every ZIP write, including member headers and the final central directory."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def write(self, data):
+        if self.stream.tell() + len(data) > MAX_ARCHIVE_BYTES:
+            raise BundleError("作品包超过 1 GB，无法回导；请拆分作品后导出")
+        return self.stream.write(data)
 
 
 def _profile_ids(series: Series, episodes: list[Episode]) -> set[str]:
@@ -121,7 +137,10 @@ def write_series(snapshot, assets, path, *, checkpoint=lambda: None, progress=la
     try:
         checkpoint()
         progress(0, total)
-        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        with (
+            output.open("w+b") as stream,
+            zipfile.ZipFile(_BoundedArchiveOutput(stream), "w", zipfile.ZIP_DEFLATED) as archive,
+        ):
             for name, document in documents():
                 checkpoint()
                 data = json.dumps(document, ensure_ascii=False, indent=1).encode("utf-8")
@@ -153,6 +172,8 @@ def write_series(snapshot, assets, path, *, checkpoint=lambda: None, progress=la
                             target.write(chunk)
                     if size != asset["size"] or digest.hexdigest() != aid:
                         raise BundleError(f"作品包素材内容已变更：{aid}")
+                except BundleError:
+                    raise
                 except (NotFound, OSError, ValueError):
                     raise BundleError(f"作品包缺少或无法读取素材：{aid}") from None
                 done += 1

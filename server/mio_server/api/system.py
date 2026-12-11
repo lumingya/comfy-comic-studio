@@ -21,7 +21,7 @@ from .library import BINARY_BODY, binary_responses, read_body
 from .operations import Router as APIRouter
 
 router = APIRouter(tags=["system"])
-MAX_BUNDLE = 1024 * 1024 * 1024
+MAX_BUNDLE = B.MAX_ARCHIVE_BYTES
 
 
 class LegacyRequest(BaseModel):
