@@ -226,6 +226,8 @@ class JobEngine(
             raise JobConflict("tasks cannot be submitted while extension activation is in progress")
         if not items:
             raise JobError("a job needs at least one item")
+        if idempotency_key == "":
+            idempotency_key = None
         prerequisites = validate_dag(items)
         snapshot = snapshot or {}
         body = {

@@ -131,6 +131,18 @@ class EngineTests(unittest.TestCase):
                 "demo", [ItemSpec(input={"prompt": "other"})], {"v": 1}, idempotency_key="k1"
             )
 
+    def test_empty_idempotency_keys_are_absent_but_whitespace_keys_are_preserved(self):
+        engine = self.make(autostart=False)
+        first = engine.submit("demo", items(1), idempotency_key="")
+        second = engine.submit("demo", items(1), idempotency_key="")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertIsNone(first["idempotency_key"])
+        self.assertIsNone(second["idempotency_key"])
+        keyed = engine.submit("demo", items(1), idempotency_key=" ")
+        retry = engine.submit("demo", items(1), idempotency_key=" ")
+        self.assertEqual(keyed["id"], retry["id"])
+        self.assertEqual(keyed["idempotency_key"], " ")
+
     def test_safe_failure_is_not_retried_and_limit_pauses(self):
         engine = self.make()
 
