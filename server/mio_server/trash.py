@@ -148,8 +148,18 @@ class Trash:
         for item in self.list()["items"]:
             if item["deleted_at"] and _parse(item["deleted_at"]) < limit:
                 try:
-                    self.purge(item["kind"], item["id"])
-                    purged += 1
+                    with self._guard(item["kind"], item["id"]), self.store.tx():
+                        get = (
+                            self.store.get_series
+                            if item["kind"] == "series"
+                            else self.store.get_episode
+                        )
+                        current = get(item["id"], include_deleted=True)
+                        # The listing is advisory: restore/re-delete can restart retention
+                        # before this operation acquires the guard and transaction.
+                        if current.deleted_at and _parse(current.deleted_at) < limit:
+                            self._purge(item["kind"], item["id"])
+                            purged += 1
                 except (NotFound, JobConflict):
                     pass  # Missing or busy work is retried by a later expiry pass.
         return purged
