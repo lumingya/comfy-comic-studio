@@ -42,12 +42,22 @@ class _HeaderReader:
         self.stream = stream
         self.remaining = MEDIA_HEADER_BUDGET
 
+    def _available(self):
+        position = self.stream.tell()
+        self.stream.seek(0, os.SEEK_END)
+        available = max(0, self.stream.tell() - position)
+        self.stream.seek(position)
+        return available
+
     def read(self, size=-1):
+        available = self._available()
         if size is None or size < 0:
-            position = self.stream.tell()
-            self.stream.seek(0, os.SEEK_END)
-            size = self.stream.tell() - position
-            self.stream.seek(position)
+            size = available
+        else:
+            # Malformed image headers may declare gigabyte chunks in a tiny
+            # physical file. Preserve normal short reads without passing that
+            # declared size to the source or treating it as an actual allocation.
+            size = min(size, available)
         if size > self.remaining:
             raise ValueError("asset media header exceeds the probing byte limit")
         data = self.stream.read(size)
@@ -60,12 +70,16 @@ class _HeaderReader:
         return len(data)
 
     def readline(self, size=-1):
-        limit = self.remaining if size is None or size < 0 else size
-        if limit > self.remaining or limit == 0:
+        available = self._available()
+        if not available or size == 0:
+            return b""
+        requested = available if size is None or size < 0 else min(size, available)
+        limit = min(requested, self.remaining)
+        if limit == 0:
             raise ValueError("asset media header exceeds the probing byte limit")
         data = self.stream.readline(limit)
         self.remaining -= len(data)
-        if len(data) == limit and not data.endswith(b"\n"):
+        if len(data) == limit and requested > limit and not data.endswith(b"\n"):
             raise ValueError("asset media header exceeds the probing byte limit")
         return data
 

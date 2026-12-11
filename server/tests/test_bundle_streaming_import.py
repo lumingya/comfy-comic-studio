@@ -197,6 +197,8 @@ class BundleStreamingImportTests(unittest.TestCase):
         result = subprocess.run(
             [
                 sys.executable,
+                "-X",
+                "utf8",
                 "-c",
                 (
                     "import sys; from pathlib import Path; "
@@ -207,6 +209,8 @@ class BundleStreamingImportTests(unittest.TestCase):
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            cwd=Path(__file__).resolve().parents[1],
             timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
