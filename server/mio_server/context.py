@@ -217,6 +217,7 @@ class AppContext:
         startup.callback(ctx.webhooks.close)
         ctx.webhooks.attach(ctx.hooks)
         ctx.extensions = ExtensionManager(ctx)
+        startup.callback(ctx.extensions.close)
         ctx.extensions.load_all()
         # Registering executors precedes their layout/exporter dependencies.
         engine.refresh_executor_jobs()
