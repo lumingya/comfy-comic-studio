@@ -7,6 +7,9 @@ Writes ``releases/mio-studio-<version>.zip`` (reproducible: sorted entries, fixe
 ``releases/mio-release.json``.  The manifest is signed when a key is given (``--key-file`` or the
 ``MIO_RELEASE_KEY`` environment variable, 64 hex chars); without one it is written unsigned and
 the in-app updater will refuse it — users can still download the zip by hand.
+
+Run from a clean, committed Git source checkout. Program files use Git's tracked allowlist;
+only the freshly built ``web/dist`` and checksum-verified shipped data are discovered separately.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import zipfile
 from datetime import datetime, timezone
@@ -25,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
 
 from mio_server import __version__  # noqa: E402
+from mio_server.private_store import regular_path  # noqa: E402
 from mio_server.update.manifest import SCHEMA, sign_manifest  # noqa: E402
 
 REPO = "https://github.com/lumingya/comfy-comic-studio"
@@ -51,7 +56,20 @@ SKIP_PARTS = {
     ".git",
     ".env",
 }
-SKIP_SUFFIXES = {".pyc", ".pyo"}
+SKIP_SUFFIXES = {
+    ".pyc",
+    ".pyo",
+    ".key",
+    ".pem",
+    ".token",
+    ".log",
+    ".tmp",
+    ".temp",
+    ".bak",
+    ".swp",
+    ".swo",
+}
+SKIP_NAMES = {"secrets.json", "provider-keys.json"}
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
 
 
@@ -59,7 +77,9 @@ def include_release_file(relative: Path, *, entry: str) -> bool:
     """Select a release file by its repository-relative path, without accessing the filesystem."""
     return (
         not (set(relative.parts) & SKIP_PARTS)
-        and relative.suffix not in SKIP_SUFFIXES
+        and relative.suffix.lower() not in SKIP_SUFFIXES
+        and relative.name.lower() not in SKIP_NAMES
+        and not relative.name.endswith("~")
         and not relative.name.startswith(".env.")
         and not (entry == "extensions" and (".test." in relative.name or ".spec." in relative.name))
     )
@@ -76,28 +96,70 @@ def shipped_manifest(data: Path) -> dict:
     return module.require_verified_distribution(data)
 
 
-def files() -> list[Path]:
+def release_entry(name: str) -> str | None:
+    return next((entry for entry in INCLUDE if name == entry or name.startswith(entry + "/")), None)
+
+
+def git_source_files() -> set[str]:
+    """Require a clean, committed source allowlist; never discover local files for release."""
+
+    def git(*args: str) -> bytes:
+        try:
+            return subprocess.run(
+                ["git", "-C", str(ROOT), *args], check=True, capture_output=True
+            ).stdout
+        except (OSError, subprocess.CalledProcessError):
+            raise ValueError(
+                "Build releases from a clean Git checkout with a committed HEAD"
+            ) from None
+
+    if Path(os.fsdecode(git("rev-parse", "--show-toplevel").strip())).resolve() != ROOT.resolve():
+        raise ValueError("Release source must be the Git repository root")
+    tracked = {os.fsdecode(name) for name in git("ls-files", "-z").split(b"\0") if name}
+    changed = git("diff", "--name-only", "HEAD", "-z", "--").split(b"\0")
+    for raw in changed:
+        name = os.fsdecode(raw)
+        entry = release_entry(name)
+        if name == "data/distribution.json" or (
+            entry and include_release_file(Path(name), entry=entry)
+        ):
+            raise ValueError(
+                "Release source contains uncommitted program changes; use a clean Git checkout"
+            )
+    return tracked
+
+
+def files(*, source_files: set[str] | None = None) -> list[Path]:
+    """Select release files; the CLI supplies Git sources, isolated test fixtures may omit them."""
     # Runtime data must never be discovered recursively; edited seed files fail closed.
     data = ROOT / "data"
     manifest = shipped_manifest(data)
     out = [data / "distribution.json", *(data / name for name in manifest["files"])]
+    if source_files is not None and any(
+        path.relative_to(ROOT).as_posix() not in source_files for path in out
+    ):
+        raise ValueError("Shipped data must be tracked in the release source checkout")
     for entry in INCLUDE:
         path = ROOT / entry
-        if path.is_file():
-            out.append(path)
-            continue
-        for item in sorted(path.rglob("*")):
+        if source_files is not None and entry != "web/dist":
+            candidates = (
+                ROOT / name for name in sorted(source_files) if release_entry(name) == entry
+            )
+        else:
+            candidates = [path] if path.is_file() else sorted(path.rglob("*"))
+        for item in candidates:
             rel = item.relative_to(ROOT)
             if item.is_file() and include_release_file(rel, entry=entry):
+                regular_path(item, directory=False, missing=False, root=ROOT)
                 out.append(item)
     return sorted(out, key=lambda p: p.relative_to(ROOT).as_posix())
 
 
-def build_zip(target: Path, version: str) -> None:
+def build_zip(target: Path, version: str, *, source_files: set[str] | None = None) -> None:
     top = f"mio-studio-{version}"
     manifest_path = ROOT / "data/distribution.json"
     manifest_bytes = manifest_path.read_bytes()
-    paths = files()
+    paths = files() if source_files is None else files(source_files=source_files)
     if manifest_path.read_bytes() != manifest_bytes:
         raise ValueError("Shipped data manifest changed while packaging")
     checksums = json.loads(manifest_bytes)["files"]
@@ -144,12 +206,16 @@ def main() -> int:
         raise SystemExit(f"tag {args.tag} does not match version v{version}")
     if not (ROOT / "web" / "dist" / "index.html").is_file():
         raise SystemExit("web/dist is missing — run: npm --prefix web run build")
+    try:
+        source_files = git_source_files()
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     name = f"mio-studio-{version}.zip"
     archive = out / name
-    build_zip(archive, version)
+    build_zip(archive, version, source_files=source_files)
     data = archive.read_bytes()
     manifest = {
         "schema": SCHEMA,

@@ -7,10 +7,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
 from . import shipped_data_fixture
+from .release_fixture import write_release_seed
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 
@@ -60,6 +62,141 @@ finally:
 
 
 class ReleaseDataToolsTests(unittest.TestCase):
+    def commit_release_sources(self, root, names):
+        init_test_repository(root)
+        subprocess.run(
+            ["git", "-C", str(root), "add", "--", *names], check=True, capture_output=True
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "commit",
+                "-m",
+                "release sources",
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    def test_release_allowlist_excludes_local_files_and_keeps_generated_ui(self):
+        release = load_module("build_release.py", "mio_release_allowlist_test")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shipped = write_release_seed(root)
+            sources = {
+                "server/mio_server/__init__.py": b"committed source",
+                "extensions/example/page/dist/app.js": b"committed extension build",
+                "README.md": b"installation instructions",
+            }
+            for name, raw in sources.items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+            self.commit_release_sources(root, [*sources, "data"])
+            local_files = (
+                "server/mio_server/provider-local.json",
+                "clients/accidental-config.json",
+                "extensions/example/session.txt",
+                "extensions/example/page/dist/copied-secret.json",
+                "server/local.key",
+                "server/certificate.pem",
+                "server/access.token",
+                "server/diagnostic.log",
+                "server/temp.tmp",
+                "server/config.bak",
+                "web/dist/secrets.json",
+                "web/dist/provider-keys.json",
+                "web/dist/.env.local",
+                "web/dist/access.token",
+            )
+            for name in (*local_files, "web/dist/index.html", "web/dist/assets/app.js"):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"local content")
+            archive_path = root / "release.zip"
+            with patch.object(release, "ROOT", root):
+                source_files = release.git_source_files()
+                release.build_zip(archive_path, "test", source_files=source_files)
+            with zipfile.ZipFile(archive_path) as archive:
+                contents = {name.removeprefix("mio-studio-test/") for name in archive.namelist()}
+                self.assertEqual(
+                    contents,
+                    {
+                        *sources,
+                        "data/distribution.json",
+                        *("data/" + name for name in shipped),
+                        "web/dist/index.html",
+                        "web/dist/assets/app.js",
+                    },
+                )
+                for name, raw in sources.items():
+                    self.assertEqual(archive.read("mio-studio-test/" + name), raw)
+
+    def test_release_refuses_uncommitted_program_changes(self):
+        release = load_module("build_release.py", "mio_release_dirty_test")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "server/mio_server/__init__.py"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"committed")
+            self.commit_release_sources(root, [source.relative_to(root).as_posix()])
+            with patch.object(release, "ROOT", root):
+                for staged in (False, True):
+                    with self.subTest(staged=staged):
+                        source.write_bytes(b"unreviewed local changes")
+                        if staged:
+                            subprocess.run(
+                                ["git", "-C", str(root), "add", "--", str(source)],
+                                check=True,
+                                capture_output=True,
+                            )
+                        with self.assertRaisesRegex(ValueError, "uncommitted program changes"):
+                            release.git_source_files()
+
+    def test_release_sources_require_a_committed_repository_root(self):
+        release = load_module("build_release.py", "mio_release_git_root_test")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(release, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "clean Git checkout"):
+                    release.git_source_files()
+                init_test_repository(root)
+                with self.assertRaisesRegex(ValueError, "committed HEAD"):
+                    release.git_source_files()
+            nested = root / "nested"
+            nested.mkdir()
+            with patch.object(release, "ROOT", nested):
+                with self.assertRaisesRegex(ValueError, "repository root"):
+                    release.git_source_files()
+
+    def test_release_rejects_untracked_distribution_files(self):
+        release = load_module("build_release.py", "mio_release_distribution_allowlist_test")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shipped = write_release_seed(root)
+            with patch.object(release, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "Shipped data must be tracked"):
+                    release.files(source_files={"data/distribution.json"})
+                source_files = {"data/distribution.json", *("data/" + name for name in shipped)}
+                self.assertEqual(len(release.files(source_files=source_files)), len(shipped) + 1)
+
+    def test_release_rejects_uncommitted_distribution_manifest(self):
+        release = load_module("build_release.py", "mio_release_dirty_distribution_test")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_release_seed(root)
+            self.commit_release_sources(root, ["data"])
+            (root / "data/distribution.json").write_bytes(b"uncommitted manifest")
+            with patch.object(release, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "uncommitted program changes"):
+                    release.git_source_files()
+
     def test_git_init_failure_preserves_exception_and_redacts_diagnostics(self):
         root = Path("diagnostic-repository")
         secrets = (
