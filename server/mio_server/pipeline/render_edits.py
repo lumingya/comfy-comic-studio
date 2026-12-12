@@ -11,6 +11,7 @@ from itertools import groupby
 
 from .. import imaging
 from ..comfy.compile import asset_value
+from ..image_reference_policy import validate_reference_count
 from ..jobs import COMFY, LOCAL, ItemSpec
 from ..models import Episode, Take, parse_ratio
 from ..queue import default_window
@@ -48,6 +49,12 @@ class EditsMixin:
                 request["options"] = deepcopy(channel["options"])
                 if seed is not None:
                     request["options"]["seed"] = seed
+            try:
+                validate_reference_count(
+                    request["kind"], request["model"], len(request["requested"]["refs"])
+                )
+            except ValueError as exc:
+                raise RenderError(str(exc)) from None
             return request
         except LookupError as exc:
             if allow_missing:

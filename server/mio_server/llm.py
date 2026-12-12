@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 from . import http_operation as HTTP
 from .cloud_options import SECRET_OPTION_NAME
+from .image_reference_policy import validate_reference_count
 
 DEFAULT_BASE = os.environ.get("MIO_LLM_BASE", "http://127.0.0.1:5104/v1")
 TEXT_MODELS = ("gemini-3.7-flash", "gpt-5.2")
@@ -530,6 +531,10 @@ class Client:
         models = models or ((IMAGE_MULTI + IMAGE_SINGLE) if len(refs) > 1 else IMAGE_SINGLE)
         failures = []
         for model in models:
+            try:
+                validate_reference_count("chat_image", model, len(refs))
+            except ValueError as exc:
+                raise LLMError(str(exc), retryable=False, sent=False) from None
             use = refs
             content = [{"type": "text", "text": prompt}] + [
                 image_part(r, max_side=1024) for r in use
