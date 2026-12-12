@@ -33,9 +33,12 @@ beforeEach(() => {
     })),
   };
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-function mount() {
+function mount(route = '/workshop/presets') {
   const calls = mockFetch({
     'GET /api/workshop': () => workshop,
     'GET /api/creation-kits': [],
@@ -50,7 +53,7 @@ function mount() {
   });
   client.setQueryData(workshopKey, workshop);
   const router = createMemoryRouter([{ path: '/workshop/presets', element: <PresetsTab /> }], {
-    initialEntries: ['/workshop/presets'],
+    initialEntries: [route],
   });
   render(
     <QueryClientProvider client={client}>
@@ -61,6 +64,51 @@ function mount() {
 }
 
 describe('preset editing across library and variable controls', () => {
+  it('opens the library and saves edits when browser storage cannot be read', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    const calls = mount();
+    fireEvent.change(await screen.findByLabelText('first hero'), {
+      target: { value: 'saved without browser storage' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加变量' }));
+    await waitFor(() =>
+      expect(workshop.presets[0].entries[0].value).toBe('saved without browser storage'),
+    );
+    expect(workshop.presets[0].entries).toHaveLength(3);
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('keeps the selected preset editable and saved when browser storage writes fail', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    const calls = mount();
+    fireEvent.change(await screen.findByLabelText('当前预设'), { target: { value: 'second' } });
+    fireEvent.change(screen.getByLabelText('second hero'), {
+      target: { value: 'saved second hero' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '添加变量' }));
+    await waitFor(() => expect(workshop.presets[1].entries[0].value).toBe('saved second hero'));
+    expect(screen.getByLabelText('当前预设')).toHaveValue('second');
+    expect(workshop.presets[0].entries).toHaveLength(2);
+    expect(workshop.presets[1].entries).toHaveLength(3);
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('creates and selects a preset from the new-preset link when storage writes fail', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    const calls = mount('/workshop/presets?new=1');
+    await waitFor(() => expect(workshop.presets).toHaveLength(3));
+    const created = workshop.presets[2];
+    expect(screen.getByLabelText('当前预设')).toHaveValue(created.id);
+    expect(screen.getByLabelText('角色名 / 提示词')).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('keeps rapid field edits when moving selected variables, and preserves the other preset', async () => {
     const untouched = structuredClone(workshop.presets[1]);
     const calls = mount();

@@ -9,6 +9,22 @@ import { toast, toastError } from '../../components/toast';
 import { pickJsonFiles, presetFromFile } from './files';
 
 const pickKey = (seriesId: string) => `mio.workshop.preset.${seriesId}`;
+function readPick(seriesId: string): string {
+  try {
+    return localStorage.getItem(pickKey(seriesId)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberPick(seriesId: string, id: string) {
+  try {
+    localStorage.setItem(pickKey(seriesId), id);
+  } catch {
+    // Only the selection is a browser preference; presets still save to the workspace.
+  }
+}
+
 function blankPreset(title: string): Preset {
   const people = { id: localId('group'), title: '主角与服装' };
   const visual = { id: localId('group'), title: '画风与场景' };
@@ -41,7 +57,7 @@ export function usePresetLibrary(workshop: Series) {
   const draft = useAutoDraft(workshop.presets, (next) => save.mutateAsync(next), 700);
   const kitId = workshop.kind === 'kit' ? workshop.id : undefined;
   const presets = draft.value;
-  const [pick, setPick] = useState(() => localStorage.getItem(pickKey(workshop.id)) ?? '');
+  const [pick, setPick] = useState(() => readPick(workshop.id));
   // ?new=1 (help drawer / 开箱检查 「新建预设」): add a blank preset once and select it.
   const [params, setParams] = useSearchParams();
   const newHandled = useRef(false);
@@ -65,7 +81,7 @@ export function usePresetLibrary(workshop: Series) {
     draft.change(next);
     void draft.flushAll().catch(toastError);
     setPick(p.id!);
-    localStorage.setItem(pickKey(workshop.id), p.id!);
+    rememberPick(workshop.id, p.id!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presets, params]);
   const commit = (next: Preset[] | ((previous: Preset[]) => Preset[]), now = false) => {
@@ -75,7 +91,7 @@ export function usePresetLibrary(workshop: Series) {
   const current = presets.find((p) => p.id === pick) ?? presets[0];
   const choose = (id: string) => {
     setPick(id);
-    localStorage.setItem(pickKey(workshop.id), id);
+    rememberPick(workshop.id, id);
   };
   const update = (fn: (p: Preset) => Preset, now = false) =>
     commit((previous) => previous.map((p) => (p.id === current?.id ? fn(p) : p)), now);
