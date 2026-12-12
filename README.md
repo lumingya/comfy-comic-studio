@@ -6,9 +6,9 @@ Mio 是一间本地优先的漫画工作室。从分镜、出图、挑图，到�
 
 先打开随包短篇《雨停以后，信会抵达》，读一读，再从自己的第一幕开始。
 
-[开始使用](#开始使用) · [离线教程](#随时翻阅的教程) · [扩展与开放接口](#按需扩展) · [路线图](docs/ROADMAP.md)
+[开始使用](#开始使用) · [离线教程](#随时翻阅的教程) · [扩展与开放接口](#按需扩展) · [路线图](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/ROADMAP.md)
 
-独立官网与免安装流程演示位于 [`site/`](site/README.md)：可切换精选画册风格、展开预设变量及查看节点映射。演示使用随包示例，不连接生图服务。官网的设计依据见[视觉方向](docs/DESIGN_DIRECTION.md)，部署步骤见[官网说明](site/README.md)。
+独立官网与免安装流程演示位于 [`site/`](https://github.com/lumingya/comfy-comic-studio/tree/main/site)：可切换精选画册风格、展开预设变量及查看节点映射。演示使用随包示例，不连接生图服务。官网的设计依据见[视觉方向](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/DESIGN_DIRECTION.md)，部署步骤见[官网说明](https://github.com/lumingya/comfy-comic-studio/blob/main/site/README.md)。
 
 ## 创作的四件好事
 
@@ -65,6 +65,20 @@ flowchart LR
 
 首次启动会联网安装依赖，之后打开 [本机工作室](http://127.0.0.1:8788)。请保留启动终端；只关闭浏览器不会停止服务。若启动遇到问题，运行 `start.bat --check`（macOS / Linux：`./start.sh --check`）可先检查依赖与应用配置。
 
+解压后保持目录完整，不要只移动启动脚本。更新前先导出工作区备份；换到新目录时可通过「设置 → 数据与备份」恢复，或启动时用 `--data` 指向原工作区。关闭终端后，重新运行同一目录的启动脚本即可继续编辑。
+
+### 熟悉 ComfyUI，第一次使用 Mio
+
+1. 在画册集打开示例《雨停以后，信会抵达》，先体验阅读与导出；阅读示例不需要生图服务。
+2. 本地出图：在「工作流与 API 配置」保存 ComfyUI 地址，导入 **API 格式**工作流，依次检查连接、检查工作流，再试生成。云端出图：在同页「云端 API」保存渠道，创建任务时直接选择它，无需配置本地工作流或高级方案。
+3. 在分镜工坊写幕与台词，在预设工坊填写 `{变量}`；创建生成任务时选择分镜、预设和出图来源，检查展开后的提示词，再明确开始。
+4. 放大候选核对结果，点击采用后进入阅读与排版。重画会保留旧图，只有再次采用才替换阅读画面。
+5. 分享用离线 HTML；继续创作用可编辑源文件 `.mio.zip`。重新启动后到生成任务或画册集继续，作品不依赖浏览器偏好存储。
+
+聊天接口反代选择 `chat_image`，服务地址填写提供方的 Base URL（通常带 `/v1`），请求使用 `/chat/completions`；模型名按服务提供值填写。`gpt-image-2.6-flare` 在 Mio 中最多使用 10 张手动或跨幕参考图，编辑原图也计入；自动参考仍默认精选四张。超限会在提交前提示减少图片，不会静默丢图。服务返回能力上限为空表示未知，实际支持以该渠道验证结果为准。连接成功或获取到模型不等于出图成功；候选应能正常显示，并可在重新打开作品后找到。
+
+生成失败先查看任务详情；连接失败可修正地址后明确重试。已发送但结果不明或图片无法解码的任务会等待核对，先检查服务端结果再决定下一步，避免重复生成。
+
 ### 从源码运行
 
 需要 Python 3.11+ 与 Node.js 20+。在仓库根目录执行：
@@ -77,7 +91,22 @@ npm --prefix web run build
 
 macOS / Linux 将最后一行换成 `./start.sh`。开发界面时另开终端运行 `npm --prefix web run dev`；Vite 会将 API 与 WebSocket 请求代理到本机的 8788 端口。
 
-运行数据默认保存在 `server/data/runtime/v3`，可用 `--data` 参数或 `MIO_V3_DATA` 环境变量指定其他目录。开发前请读 [AGENTS.md](AGENTS.md)，并运行 `python tools/protect_local_data.py`，避免把本机改写的示例数据提交到仓库。
+运行数据默认保存在 `server/data/runtime/v3`，可用 `--data` 参数或 `MIO_V3_DATA` 环境变量指定其他目录。开发前请读 [AGENTS.md](https://github.com/lumingya/comfy-comic-studio/blob/main/AGENTS.md)，并运行 `python tools/protect_local_data.py`，避免把本机改写的示例数据提交到仓库。
+
+### 从源码准备发行包
+
+在干净、已有提交的 Git 源码目录中构建，保持前后端版本一致，并使用提交中的随包数据：
+
+```powershell
+python -m pip install -r server/requirements.txt
+npm ci --prefix web
+npm --prefix web run build
+python tools/build_release.py --out releases
+```
+
+`releases/` 会得到 `mio-studio-<版本>.zip`、对应 `.sha256` 校验文件和 `mio-release.json` 更新清单。打包器只收录已跟踪源码、构建后的界面和校验通过的随包数据，发行范围内有未提交修改时会停止。没有签名密钥时，ZIP 可手动解压安装，未签名更新清单不会用于应用内升级。构建不会上传文件或创建发布版本。
+
+先在新目录解压，按「下载发布包」步骤启动，核对示例、自己的短篇、选图、导出和重启后继续编辑，再交付安装包。
 
 ### 在自己的局域网里访问
 
@@ -95,7 +124,7 @@ macOS / Linux 将最后一行换成 `./start.sh`。开发界面时另开终端�
 
 ## 把作品妥善留下
 
-**分享作品**用画册导出；**保留可编辑内容**用源文件或创作套装；**保护整个工作区**用「设置 → 数据与备份」。工作区备份可先预检，再明确安排下次启动恢复，恢复前会保护当前内容。默认备份去除已配置的服务凭据，模型和外部服务需要另外保管。步骤与范围见[备份与恢复](docs/WORKSPACE_BACKUPS.md)。
+**分享作品**用画册导出；**保留可编辑内容**用源文件或创作套装；**保护整个工作区**用「设置 → 数据与备份」。工作区备份可先预检，再明确安排下次启动恢复，恢复前会保护当前内容。默认备份去除已配置的服务凭据，模型和外部服务需要另外保管。步骤与范围见[备份与恢复](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/WORKSPACE_BACKUPS.md)。
 
 「设置 → 关于与更新」可浏览发布版本、阅读更新日志，并选择升级或回退。更新包通过 **Ed25519 签名与 SHA-256 校验**后暂存，下次用启动脚本安装；安装失败会回滚，个人数据保留。没有可信签名时不会安装，Git 开发目录也不会被发布包覆盖。
 
@@ -105,28 +134,28 @@ macOS / Linux 将最后一行换成 `./start.sh`。开发界面时另开终端�
 
 扩展在「扩展市场 / 已安装」中管理，支持文件夹与 ZIP 导入。启用前审阅来源和内容摘要，停用后即可回到简洁基座。独立主题在「设置 → 外观与阅读」管理；扩展代码、主题资源与私人数据分别保存。卸载扩展默认保留数据，可明确选择同时删除。
 
-| 想做什么                         | 从这里开始                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| 安装与管理扩展                   | [扩展市场说明](docs/EXTENSION_MARKET.md)                                              |
-| 使用可选 AI 聊天与项目操作       | [AI 辅助扩展](extensions/ai-assist/README.md)                                         |
-| 换一套纸面、色彩与媒体主题       | [主题包说明](docs/THEME_PACKAGES.md)                                                  |
-| 编写面板、模板、出图渠道或导出器 | [扩展 SDK](server/mio_server/extensions/README.md) · [独立示例](examples/extensions/) |
-| 从其他应用或脚本编排创作         | [开放 API v2、Python 客户端与 Webhook](clients/README.md)                             |
-| 检查扩展包与协议                 | [CTK 与诊断](docs/EXTENSION_PLATFORM_CTK.md)                                          |
-| 理解实现与已验证的范围           | [架构详解](架构详解.md) · [验收索引](docs/EXTENSIBILITY_ACCEPTANCE.md)                |
+| 想做什么                         | 从这里开始                                                                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 安装与管理扩展                   | [扩展市场说明](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/EXTENSION_MARKET.md)                                                                                        |
+| 使用可选 AI 聊天与项目操作       | [AI 辅助扩展](extensions/ai-assist/README.md)                                                                                                                                            |
+| 换一套纸面、色彩与媒体主题       | [主题包说明](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/THEME_PACKAGES.md)                                                                                            |
+| 编写面板、模板、出图渠道或导出器 | [扩展 SDK](server/mio_server/extensions/README.md) · [独立示例](https://github.com/lumingya/comfy-comic-studio/tree/main/examples/extensions)                                            |
+| 从其他应用或脚本编排创作         | [开放 API v2、Python 客户端与 Webhook](clients/README.md)                                                                                                                                |
+| 检查扩展包与协议                 | [CTK 与诊断](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/EXTENSION_PLATFORM_CTK.md)                                                                                    |
+| 理解实现与已验证的范围           | [架构详解](https://github.com/lumingya/comfy-comic-studio/blob/main/架构详解.md) · [验收索引](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/EXTENSIBILITY_ACCEPTANCE.md) |
 
 新节点、新渠道与专业工具通过扩展契约接入。接口面向通用外部调用，不要求绑定某个机器人或自动化平台。
 
 官方可选专业工作台已随包提供，安装后仍需审阅摘要并明确启用：
 
-| 扩展                                               | 能力                           |
-| -------------------------------------------------- | ------------------------------ |
-| [单格精修](extensions/panel-retouch/README.md)     | 支持键盘的蒙版修图、外扩与指令编辑 |
+| 扩展                                               | 能力                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------- |
+| [单格精修](extensions/panel-retouch/README.md)     | 支持键盘的蒙版修图、外扩与指令编辑                                         |
 | [质检与挑图](extensions/qa-review/README.md)       | VLM 评审、台词契合度、逐格复核与显式采纳；无台词或参考图仍评构图与画面质量 |
-| [成品精修](extensions/finalize-studio/README.md)   | 已采用草稿的批量精修与回退     |
-| [变体工坊](extensions/variant-workshop/README.md)  | 角色、服装、场景、画风四轴组合与比较 |
-| [剧本助手](extensions/script-assistant/README.md)  | 剧本和节奏建议的逐项审阅       |
-| [动态漫工作台](extensions/motion-studio/README.md) | 镜头、转场、配音试听与离线导出 |
+| [成品精修](extensions/finalize-studio/README.md)   | 已采用草稿的批量精修与回退                                                 |
+| [变体工坊](extensions/variant-workshop/README.md)  | 角色、服装、场景、画风四轴组合与比较                                       |
+| [剧本助手](extensions/script-assistant/README.md)  | 剧本和节奏建议的逐项审阅                                                   |
+| [动态漫工作台](extensions/motion-studio/README.md) | 镜头、转场、配音试听与离线导出                                             |
 
 六个工作台都是独立、默认停用的可选扩展。普通面板页面运行在受限 iframe 中；含 Python 或受信工作区代码的扩展拥有应用权限，启用前应审阅来源与内容摘要。到「扩展 → 已安装」审阅摘要并启用，再从具体话的「扩展」菜单打开；打开面板不会提交生成任务。停用会撤除入口和后续请求，已提交任务需另行停止。包内容改变后须重新审阅；异常时用 `MIO_SAFE_MODE=1` 启动可跳过全部扩展。[离线教程](server/mio_server/manual/chapters/zh/start.html#optional-workspaces)列有逐项操作步骤。
 
@@ -138,17 +167,17 @@ macOS / Linux 将最后一行换成 `./start.sh`。开发界面时另开终端�
 
 ## 仓库一览
 
-| 目录                                                | 内容                                      |
-| --------------------------------------------------- | ----------------------------------------- |
-| [`server/`](server/)                                | Python 后端、任务引擎、创作管线与离线手册 |
-| [`web/`](web/)                                      | React 创作界面                            |
-| [`clients/`](clients/)                              | 开放接口快照、生成的客户端与集成示例      |
-| [`extensions/`](extensions/) · [`themes/`](themes/) | 独立分发的扩展与主题                      |
-| [`examples/extensions/`](examples/extensions/)      | 可安装的开发示例                          |
-| [`data/`](data/)                                    | 随包画册、分镜与预设                      |
-| [`tools/`](tools/)                                  | 校验、打包与发布工具                      |
-| [`next/`](next/) · [`docs/`](docs/)                 | 技术验证、路线图与设计说明                |
+| 目录                                                                                                                                                | 内容                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| [`server/`](server/)                                                                                                                                | Python 后端、任务引擎、创作管线与离线手册 |
+| [`web/`](web/)                                                                                                                                      | React 创作界面                            |
+| [`clients/`](clients/)                                                                                                                              | 开放接口快照、生成的客户端与集成示例      |
+| [`extensions/`](extensions/) · [`themes/`](themes/)                                                                                                 | 独立分发的扩展与主题                      |
+| [`examples/extensions/`](https://github.com/lumingya/comfy-comic-studio/tree/main/examples/extensions)                                              | 可安装的开发示例                          |
+| [`data/`](data/)                                                                                                                                    | 随包画册、分镜与预设                      |
+| [`tools/`](https://github.com/lumingya/comfy-comic-studio/tree/main/tools)                                                                          | 校验、打包与发布工具                      |
+| [`next/`](https://github.com/lumingya/comfy-comic-studio/tree/main/next) · [`docs/`](https://github.com/lumingya/comfy-comic-studio/tree/main/docs) | 技术验证、路线图与设计说明                |
 
-项目仍处于早期阶段，计划与待办见[路线图](docs/ROADMAP.md)。`main` 维护当前版本，旧版 Mio 3.2 源码保留在 Git 标签 `legacy-v3.2`。
+项目仍处于早期阶段，计划与待办见[路线图](https://github.com/lumingya/comfy-comic-studio/blob/main/docs/ROADMAP.md)。`main` 维护当前版本，旧版 Mio 3.2 源码保留在 Git 标签 `legacy-v3.2`。
 
 [MIT License](LICENSE)
