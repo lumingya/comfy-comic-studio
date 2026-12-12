@@ -8,11 +8,47 @@ Only definitive rejections (4xx other than 408/429) or connection refusals are p
 
 from __future__ import annotations
 
+import io
+import warnings
+
+from PIL import Image
+
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..jobs import ExecError, ItemContext
 from . import cloud_request as CR
 from .cloud import CloudRenderer
+
+
+def _validate_image_output(data: bytes) -> None:
+    """Validate cloud pixels before recording a successful publication intent."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            formats = ("PNG", "JPEG", "WEBP", "GIF")
+            with Image.open(io.BytesIO(data), formats=formats) as image:
+                image.verify()
+            # Header/CRC verification alone does not decode JPEG pixels or later GIF frames.
+            with Image.open(io.BytesIO(data), formats=formats) as image:
+                pixels = 0
+                for index in range(getattr(image, "n_frames", 1)):
+                    image.seek(index)
+                    pixels += image.width * image.height
+                    if pixels > (Image.MAX_IMAGE_PIXELS or 89_478_485):
+                        raise ValueError("result image exceeds the decoding pixel limit")
+                    image.load()
+    except (
+        OSError,
+        ValueError,
+        SyntaxError,
+        Image.DecompressionBombWarning,
+        Image.DecompressionBombError,
+    ):
+        raise ExecError(
+            "渠道返回的图片无法完整解码，未保存为候选。请先核对渠道结果，再决定是否重试。",
+            kind="cloud_image_invalid",
+            sent=True,
+        ) from None
 
 
 class CloudExecutor:
@@ -105,6 +141,7 @@ class CloudExecutor:
             # 429 after the client's own retries: the channel is throttling (legacy 服务限流).
             kind = "rate_limited" if exc.status == 429 else "cloud_error"
             raise ExecError(str(exc), kind=kind, sent=sent) from None
+        _validate_image_output(data)
         asset = self.assets.describe(data, source=f"cloud:{meta.get('model')}")
         actual = meta.get("request")
         if not actual and request:
