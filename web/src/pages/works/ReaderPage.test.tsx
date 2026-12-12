@@ -25,9 +25,14 @@ const geometry = {
 };
 let metadata = geometry;
 
-function mount(mode = 'single', layout = 'webtoon', suffix = '', episodeFailure?: Response) {
-  localStorage.setItem('mio.reader.mode', mode);
-  localStorage.setItem('mio.reader.layout', layout);
+function mount(
+  mode: string | null = 'single',
+  layout: string | null = 'webtoon',
+  suffix = '',
+  episodeFailure?: Response,
+) {
+  if (mode !== null) localStorage.setItem('mio.reader.mode', mode);
+  if (layout !== null) localStorage.setItem('mio.reader.layout', layout);
   const calls = mockFetch({
     'GET /api/series/ser_1': series,
     'GET /api/series/ser_1/episodes': () => {
@@ -99,6 +104,33 @@ afterEach(() => {
 });
 
 describe('saved reading composition', () => {
+  it('reads the saved composition and changes reading modes when browser storage is disabled', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    mount(null, null);
+    expect(await screen.findByAltText('第 1 格')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '连续' }));
+    expect(await screen.findByAltText('保存后的条漫，包含裁切、留白与嵌字')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '单页' }));
+    expect(await screen.findByAltText('第 1 格')).toBeInTheDocument();
+  });
+
+  it('recovers an unavailable reading template when its replacement cannot be remembered', async () => {
+    localStorage.setItem('mio.reader.look', 'no-longer-installed');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    const { calls } = mount(null, null);
+    expect(await screen.findByTitle('展示模板预览')).toBeInTheDocument();
+    expect(calls.find((call) => call.url === '/api/export/album')?.body).toMatchObject({
+      template_id: 'export-monograph',
+    });
+  });
+
   it('turns one short mobile panel per key and lets manual scrolling take over', async () => {
     const count = 120;
     const panels = Array.from({ length: count }, (_, i) => ({

@@ -8,6 +8,7 @@ import { usePageTitle } from '../../app/title';
 import { gallerySearch } from '../../app/navigation';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useUI } from '../../app/ui-store';
+import { browserStorage } from '../../app/browserStorage';
 import { pickAdopted } from '../canvas/adopted';
 import type { EpisodeContext } from '../episode/EpisodePage';
 import { useExportDraft } from './presentation';
@@ -55,15 +56,17 @@ export function useReaderController() {
   const epId = params.get('ep') ?? items[0]?.id;
   const episode = useEpisode(epId);
   const savedLayout = hasSavedReadingLayout(episode.data?.strip);
-  const [mode, setMode] = useState<ReadingMode>(() => readingMode(localStorage.getItem(MODE_KEY)));
+  const [mode, setMode] = useState<ReadingMode>(() =>
+    readingMode(browserStorage.getItem(MODE_KEY)),
+  );
   const storeLayout = useUI((s) => s.defaultReaderMode);
   const [layout, setLayout] = useState<NativeLayout>(() => {
-    const stored = localStorage.getItem(LAYOUT_KEY);
+    const stored = browserStorage.getItem(LAYOUT_KEY);
     return nativeLayout(stored || storeLayout);
   });
   const stage = stageMode(layout, mode);
   const [pickedLook, setLook] = useState<string>(() => {
-    const saved = localStorage.getItem(LOOK_KEY) || NATIVE;
+    const saved = browserStorage.getItem(LOOK_KEY) || NATIVE;
     return OLD_LOOKS[saved] ?? saved;
   });
   const templates = useAlbumTemplates();
@@ -76,7 +79,7 @@ export function useReaderController() {
   useEffect(() => {
     if (templates.isSuccess && look !== pickedLook) {
       setLook(look);
-      localStorage.setItem(LOOK_KEY, look);
+      browserStorage.setItem(LOOK_KEY, look);
     }
   }, [look, pickedLook, templates.isSuccess]);
   const [draft, setDraft] = useExportDraft();
@@ -279,15 +282,15 @@ export function useReaderController() {
 
   const setModeSaved = (m: ReadingMode) => {
     setMode(m);
-    localStorage.setItem(MODE_KEY, m);
+    browserStorage.setItem(MODE_KEY, m);
   };
   const setLayoutSaved = (l: NativeLayout) => {
     setLayout(l);
-    localStorage.setItem(LAYOUT_KEY, l);
+    browserStorage.setItem(LAYOUT_KEY, l);
   };
   const setLookSaved = (l: string) => {
     setLook(l);
-    localStorage.setItem(LOOK_KEY, l);
+    browserStorage.setItem(LOOK_KEY, l);
   };
   const cur = pages[current];
   const native = look === NATIVE || !epId;

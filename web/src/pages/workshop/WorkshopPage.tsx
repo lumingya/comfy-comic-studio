@@ -26,6 +26,7 @@ import { Icon } from '../../app/icons';
 import { useRecents } from '../../app/recents';
 import { usePageTitle } from '../../app/title';
 import { useAutoDraft } from '../../app/useAutoDraft';
+import { browserStorage } from '../../app/browserStorage';
 import { SaveState } from '../../components/SaveState';
 import { toast, toastError } from '../../components/toast';
 import { Loading } from '../../components/ui';
@@ -509,18 +510,18 @@ function Synopsis({
   const migrate = useRef({ savedBase, draft });
   useEffect(() => {
     const key = basePromptKey(episodeId);
-    const local = localStorage.getItem(key);
+    const local = browserStorage.getItem(key);
     if (local === null) return;
     const { savedBase: current, draft: save } = migrate.current;
     if (!current && local.trim()) {
       save.change((old) => ({ ...old, base_prompt: local }));
       void save
         .flushAll()
-        .then(() => localStorage.removeItem(key))
+        .then(() => browserStorage.removeItem(key))
         .catch(toastError);
       return;
     }
-    localStorage.removeItem(key);
+    browserStorage.removeItem(key);
   }, [episodeId]);
   return (
     <details className="story-synopsis">

@@ -49,6 +49,50 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it('keeps export choices and submits an export when browser preferences cannot be saved', async () => {
+  const calls = mockFetch(routes);
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('Storage is disabled', 'SecurityError');
+  });
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage is full', 'QuotaExceededError');
+  });
+  function Harness() {
+    const [settings, update] = useExportDraft();
+    return (
+      <PresentationDrawer
+        open
+        onClose={vi.fn()}
+        templates={[{ id: 'export-monograph', title: 'Monograph', description: '' }]}
+        infos={[]}
+        look="export-monograph"
+        native="mio-fit"
+        onLook={vi.fn()}
+        draft={settings}
+        onDraft={update}
+        layout="webtoon"
+        onLayout={vi.fn()}
+        seriesId="series"
+        episodes={[{ id: 'episode', title: 'Episode' }]}
+        episodeId="episode"
+        title="Album"
+        lettered
+        onPlatform={vi.fn()}
+      />
+    );
+  }
+  renderWithProviders(<Harness />);
+  const consent = screen.getByRole('checkbox', { name: t('exportUi.includeSourceData') });
+  fireEvent.click(consent);
+  expect(consent).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: t('common.export') }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('exportUi.started')));
+  expect(calls.find((call) => call.url === '/api/export/jobs/album')?.body).toMatchObject({
+    include_source_data: true,
+    template_id: 'export-monograph',
+  });
+});
+
 it('never restores or stores source-data consent in saved export preferences or platform presets', async () => {
   mockFetch(routes);
   localStorage.setItem(

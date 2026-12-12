@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
+import { browserStorage } from '../../app/browserStorage';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
 export const PROFILES: Profile[] = ['auto', 'clean', 'publish', 'archive'];
@@ -52,7 +53,7 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
   const fallback = useSettings().data?.signature ?? '';
   const [draft, setDraft] = useState<StoredDraft>(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+      const stored = JSON.parse(browserStorage.getItem(DRAFT_KEY) || '{}');
       return { ...DEFAULT_DRAFT, ...stored, signature: null, includeSourceData: false };
     } catch {
       return { ...DEFAULT_DRAFT, signature: null };
@@ -63,7 +64,7 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
       const next = { ...d, ...patch };
       if (patch.captions !== undefined) next.captionPreference = patch.captions;
       const { signature: _signature, includeSourceData: _sourceData, ...kept } = next;
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
+      browserStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
       return next;
     });
   return [

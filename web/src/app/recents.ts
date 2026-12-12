@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { browserStorage } from './browserStorage';
 
 /** An episode the user opened, remembered for the rail's "Recent" list. */
 export interface RecentEpisode {
@@ -37,6 +38,6 @@ export const useRecents = create<RecentsState>()(
       visit: (item) => set({ items: pushRecent(get().items, { ...item, at: Date.now() }) }),
       forget: (id) => set({ items: get().items.filter((r) => r.id !== id) }),
     }),
-    { name: 'mio.recents', version: 1 },
+    { name: 'mio.recents', version: 1, storage: createJSONStorage(() => browserStorage) },
   ),
 );

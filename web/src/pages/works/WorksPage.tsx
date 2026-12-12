@@ -11,6 +11,7 @@ import { Icon } from '../../app/icons';
 import { useSelection } from '../../app/selection';
 import { gallerySearch } from '../../app/navigation';
 import { useUI } from '../../app/ui-store';
+import { browserStorage } from '../../app/browserStorage';
 import { ContextMenu, useContextMenu } from '../../components/ContextMenu';
 import { toast, toastError } from '../../components/toast';
 import { Empty } from '../../components/ui';
@@ -220,9 +221,9 @@ export default function WorksPage() {
   useEffect(() => {
     if (menu.state?.payload.ids.some((id) => !bookIds.includes(id))) menu.close();
   }, [bookIds, menu.state, menu.close]);
-  const [hintSeen, setHintSeen] = useState(() => localStorage.getItem(HINT_KEY) === 'seen');
+  const [hintSeen, setHintSeen] = useState(() => browserStorage.getItem(HINT_KEY) === 'seen');
   const seeHint = () => {
-    localStorage.setItem(HINT_KEY, 'seen');
+    browserStorage.setItem(HINT_KEY, 'seen');
     setHintSeen(true);
   };
   useEffect(() => {

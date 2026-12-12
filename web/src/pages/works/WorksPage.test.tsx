@@ -47,7 +47,30 @@ describe('WorksPage', () => {
   beforeEach(() =>
     useUI.setState({ worksView: 'grid', starred: [], shelfSort: 'createdAt', shelfOrder: [] }),
   );
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('opens and sorts albums and dismisses its hint when browser preferences are unavailable', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    mockFetch({ 'GET /api/series': items, 'GET /api/update': {}, 'GET /api/jobs': [] });
+    renderWithProviders(<WorksPage />);
+    expect(await screen.findByText('雨夜便利店')).toBeInTheDocument();
+    const hint = document.querySelector('.multiselect-hint')!;
+    expect(hint).toBeInTheDocument();
+    fireEvent.click(within(hint as HTMLElement).getByRole('button'));
+    expect(document.querySelector('.multiselect-hint')).toBeNull();
+    fireEvent.change(screen.getByLabelText('画册排序'), { target: { value: 'totalSteps' } });
+    expect(useUI.getState().shelfSort).toBe('totalSteps');
+    expect(screen.getByText('Night Shift')).toBeInTheDocument();
+  });
 
   it('narrows the grid from the search box and offers to clear an empty result', async () => {
     mockFetch({ 'GET /api/series': items, 'GET /api/update': {}, 'GET /api/jobs': [] });

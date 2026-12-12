@@ -57,7 +57,10 @@ beforeEach(() => {
     synopsis: 'kit synopsis',
   };
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const routes = (extra: Record<string, unknown> = {}) => ({
   'GET /api/workshop': () => workshop,
@@ -129,6 +132,38 @@ function mount(path = '/workshop/presets?kit=kit') {
 }
 
 describe('workshop creation-kit sources', () => {
+  it('opens and saves a storyboard when browser preferences cannot be read or written', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    fireEvent.change(document.getElementById('workshop-outline')!, {
+      target: { value: 'saved despite disabled browser storage' },
+    });
+    fireEvent.blur(document.getElementById('workshop-outline')!);
+    await waitFor(() => expect(board.synopsis).toBe('saved despite disabled browser storage'));
+    expect(screen.getByRole('textbox', { name: '分幕名称' })).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('keeps a migrated base prompt saved even when removing its browser copy fails', async () => {
+    board.base_prompt = '';
+    localStorage.setItem('mio.basePrompt.kit_board', 'remembered prompt');
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Storage is disabled', 'SecurityError');
+    });
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    await waitFor(() => expect(board.base_prompt).toBe('remembered prompt'));
+    expect(document.getElementById('workshop-base-prompt')).toHaveValue('remembered prompt');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('cancels a storyboard rename with Escape and returns focus without saving', async () => {
     const calls = mockFetch(routes());
     mount('/workshop/story/kit_board?kit=kit');

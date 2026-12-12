@@ -10,6 +10,7 @@ import { toast, toastError } from '../../components/toast';
 import { Field, Modal, Select, TextInput } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
+import { browserStorage } from '../../app/browserStorage';
 import { AlbumSourceDataOption } from './ExportOptions';
 
 /** Legacy 画册名称 limit (organize.js saveBookNames). */
@@ -102,12 +103,8 @@ export function RenameBooks(props: {
 
 /** The template the reader last used (ReaderPage keeps it here; mio-fit is not an HTML one). */
 const lastLook = () => {
-  try {
-    const look = localStorage.getItem('mio.reader.look') ?? '';
-    return look && look !== 'mio-fit' ? look : 'export-monograph';
-  } catch {
-    return 'export-monograph';
-  }
+  const look = browserStorage.getItem('mio.reader.look') ?? '';
+  return look && look !== 'mio-fit' ? look : 'export-monograph';
 };
 
 type BatchFormat = 'html' | 'pdf' | 'zip' | 'source' | 'kit';

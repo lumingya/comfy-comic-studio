@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { browserStorage } from './browserStorage';
 import { migrateChoice, SYSTEM, type ThemeChoice, type ThemeMode } from './theme';
 import type { NativeLayout } from '../pages/works/readingStage';
 
@@ -158,6 +159,7 @@ export const useUI = create<UIState>()(
     }),
     {
       name: 'mio.ui',
+      storage: createJSONStorage(() => browserStorage),
       version: 3,
       partialize: (s) => ({
         theme: s.theme,
