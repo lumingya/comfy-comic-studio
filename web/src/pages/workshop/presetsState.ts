@@ -54,7 +54,19 @@ function blankPreset(title: string): Preset {
 export function usePresetLibrary(workshop: Series) {
   const { t } = useTranslation();
   const save = useSavePresets(workshop.id);
-  const draft = useAutoDraft(workshop.presets, (next) => save.mutateAsync(next), 700);
+  const baseline = useRef(workshop.presets);
+  const draft = useAutoDraft(
+    workshop.presets,
+    async (next) => {
+      const saved = await save.mutateAsync({ presets: next, expected_presets: baseline.current });
+      baseline.current = saved.presets;
+    },
+    700,
+  );
+  useEffect(() => {
+    // A refreshed query must not authorize overwriting changes a dirty editor never saw.
+    if (!draft.busy()) baseline.current = workshop.presets;
+  }, [workshop.presets, draft.busy]);
   const kitId = workshop.kind === 'kit' ? workshop.id : undefined;
   const presets = draft.value;
   const [pick, setPick] = useState(() => readPick(workshop.id));

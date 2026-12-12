@@ -30,15 +30,15 @@ function withBindings<T extends { presets: Preset[] }>(series: T): T {
   return { ...series, presets: series.presets.map((p) => ({ ...p, bindings: p.bindings ?? [] })) };
 }
 
-/** Save the preset library (the whole list, like the legacy autosave). */
+/** Replace only the preset library version that this editor actually read. */
 export function useSavePresets(workshopId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (presets: Preset[]) =>
+    mutationFn: async (body: { presets: Preset[]; expected_presets: Preset[] }) =>
       data(
         await api.PATCH('/api/series/{series_id}', {
           params: { path: { series_id: workshopId! } },
-          body: { presets } as never,
+          body,
         }),
       ),
     onSuccess: (saved) => {

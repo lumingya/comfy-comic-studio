@@ -899,6 +899,9 @@ class SeriesPatch(StrictModel):
     default_profile_id: str | None = None
     cover_asset_id: str | None = None
     presets: list[Preset] | None = None
+    expected_presets: list[Preset] | None = Field(
+        default=None, description="Preset library read by the editor; reject a stale replacement."
+    )
     concurrency: int | None = Field(default=None, ge=1, le=128)
 
 

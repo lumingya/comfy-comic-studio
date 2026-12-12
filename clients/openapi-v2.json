@@ -12283,6 +12283,21 @@
       ],
       "title": "Default Profile Id"
      },
+     "expected_presets": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Preset-Input"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Preset library read by the editor; reject a stale replacement.",
+      "title": "Expected Presets"
+     },
      "presets": {
       "anyOf": [
        {

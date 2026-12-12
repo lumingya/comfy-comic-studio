@@ -7615,6 +7615,11 @@ export interface components {
             cover_asset_id?: string | null;
             /** Presets */
             presets?: components["schemas"]["Preset-Input"][] | null;
+            /**
+             * Expected Presets
+             * @description Preset library read by the editor; reject a stale replacement.
+             */
+            expected_presets?: components["schemas"]["Preset-Input"][] | null;
             /** Concurrency */
             concurrency?: number | null;
         };

@@ -140,9 +140,15 @@ def get_series(ctx: Ctx, series_id: str) -> Series:
 
 @router.patch("/series/{series_id}", response_model=Series)
 def patch_series(ctx: Ctx, series_id: str, payload: SeriesPatch) -> Series:
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude={"expected_presets"})
+    if payload.expected_presets is not None and "presets" not in changes:
+        raise ValueError("expected_presets requires a preset library replacement")
 
     def apply(series: Series) -> None:
+        if payload.expected_presets is not None and series.presets != payload.expected_presets:
+            raise Conflict(
+                "预设已在另一处修改。本页未保存的内容仍保留，请先复制修改，再重新载入核对。"
+            )
         for key in changes:
             setattr(series, key, getattr(payload, key))
 
