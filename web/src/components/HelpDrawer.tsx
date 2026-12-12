@@ -590,7 +590,6 @@ function QuickStartBody() {
   const service = checks.find((check) => check.id === 'service')!;
   const workflow = checks.find((check) => check.id === 'workflow')!;
   const material = checks.find((check) => check.id === 'material')!;
-  const trial = checks.find((check) => check.id === 'trial')!;
   const book = (books.data ?? []).find((b) => (b.adopted_count ?? 0) > 0);
   const hasOpenedSample = (() => {
     try {
@@ -612,13 +611,8 @@ function QuickStartBody() {
     id: 'workflow',
     title: t('guide.quick.onboarding.workflowTitle'),
     intro: t('guide.quick.onboarding.workflowIntro'),
-    detail: `${workflow.detail} · ${trial.detail}`,
-    state:
-      workflow.state === 'checking' || trial.state === 'checking'
-        ? 'checking'
-        : workflow.state === 'done' && trial.state === 'done'
-          ? 'done'
-          : 'todo',
+    detail: workflow.detail,
+    state: workflow.state,
     action: t('guide.quick.onboarding.testImage'),
     run: () => navigate('/workshop/assembly?new=1'),
   };
