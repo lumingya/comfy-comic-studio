@@ -2,10 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { assetUrl } from '../api/client';
 import { useCreateEpisode, useEpisodes, useSeriesList } from '../api/series';
-import { useWorkflows } from '../api/system';
 import { useBoardVariables, useWorkshop } from '../api/workshop';
 import { toastError } from '../components/toast';
-import { useRenderRoute } from './renderRoute';
+import { useSetupRoute } from './setupRoute';
 import { useRecents } from './recents';
 
 export type CheckState = 'done' | 'todo' | 'checking';
@@ -19,6 +18,7 @@ export interface SetupCheck {
   /** `stay`: acts in place (a connection test), so the drawer / quick start stays open. */
   fix?: { label: string; run: () => void; stay?: boolean };
   image?: string;
+  to?: string;
 }
 
 /** 新建分镜: a blank storyboard in 创作工坊, opened right away. */
@@ -43,9 +43,9 @@ export function useNewStory() {
 export function useSetupChecks(): SetupCheck[] {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const workflows = useWorkflows();
   const ws = useWorkshop();
-  const route = useRenderRoute(undefined, ws.data?.default_profile_id, ws.isPending);
+  const route = useSetupRoute(ws.data?.default_profile_id, ws.isPending);
+  const workflows = route.workflows;
   const boards = useEpisodes(ws.data?.id);
   const books = useSeriesList();
   const recents = useRecents((s) => s.items);
@@ -59,16 +59,20 @@ export function useSetupChecks(): SetupCheck[] {
     ...presets.flatMap((p) => p.entries.map((e) => e.key)),
   ]);
   const missing = vars.filter((v) => !defined.has(v)).map((v) => `{${v}}`);
+  const profile = route.source.profile;
   const stages =
     (route.kind === 'hybrid'
-      ? route.profile?.final.length
-        ? route.profile.final
-        : route.profile?.draft.slice(1)
-      : route.profile?.draft
+      ? profile?.final.length
+        ? profile.final
+        : profile?.draft.slice(1)
+      : profile?.draft
     )?.filter((stage) => stage.enabled) ?? [];
   const validWorkflows =
-    stages.length > 0 &&
-    stages.every((stage) => workflows.data?.some((workflow) => workflow.id === stage.workflow_id));
+    !!route.source.workflow ||
+    (stages.length > 0 &&
+      stages.every((stage) =>
+        workflows.data?.some((workflow) => workflow.id === stage.workflow_id),
+      ));
   const made = [...(books.data ?? [])]
     .filter((b) => (b.adopted_count ?? 0) > 0)
     .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))[0];
@@ -80,6 +84,7 @@ export function useSetupChecks(): SetupCheck[] {
     title: t(`${c}.service`),
     state: serviceDone ? 'done' : route.state === 'checking' ? 'checking' : 'todo',
     detail: `${route.summary} · ${route.detail}`,
+    to: route.to,
     fix: serviceDone
       ? undefined
       : {
@@ -115,7 +120,8 @@ export function useSetupChecks(): SetupCheck[] {
         ? undefined
         : {
             label: t('route.configure'),
-            run: () => navigate('/engine?tab=profiles'),
+            run: () =>
+              navigate(route.source.profile ? '/engine?tab=profiles' : '/engine?tab=workflows'),
           },
   };
   return [

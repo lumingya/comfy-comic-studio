@@ -12,7 +12,7 @@ export function resolveProfile(
   return { id, profile: profiles.find((profile) => profile.id === id) };
 }
 
-export function resolveCloud(profile: RenderProfile, settings: AppSettings) {
+export function resolveCloud(profile: Pick<RenderProfile, 'cloud_channel'>, settings: AppSettings) {
   const id = profile.cloud_channel || settings.image_channel || '';
   const channel = settings.image_channels?.find((value) => value.id === id);
   // The chat-image fallback is available without a named channel. Saved configuration
@@ -26,13 +26,18 @@ export function resolveCloud(profile: RenderProfile, settings: AppSettings) {
 
 export type RouteState = ComfyState | 'configured' | 'missing' | 'unchecked';
 
+type RouteProfile = Pick<
+  RenderProfile,
+  'id' | 'name' | 'cloud_shape' | 'cloud_refine' | 'cloud_channel' | 'instances' | 'candidates'
+>;
+
 /** Shared by setup, assembly and the panel editor. Never sends a paid request. */
 export function useRenderRoute(
   override?: string | null,
   fallback?: string | null,
   waiting = false,
   probeLocal = true,
-  taskProfile?: RenderProfile | null,
+  taskProfile?: RouteProfile | null,
 ) {
   const { t } = useTranslation();
   const profiles = useProfiles();

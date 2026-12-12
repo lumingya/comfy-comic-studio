@@ -7,7 +7,7 @@ import { useJobs } from '../api/jobs';
 import { useEpisodes, useSeriesList } from '../api/series';
 import { useSettings, useWorkflows } from '../api/system';
 import { useWorkshop } from '../api/workshop';
-import { useRenderRoute } from '../app/renderRoute';
+import { useSetupRoute } from '../app/setupRoute';
 import { setQuickStartDismissed } from '../app/onboarding';
 import { useUI } from '../app/ui-store';
 import { Icon, type IconName } from '../app/icons';
@@ -330,7 +330,7 @@ function useDiagnostics(page: HelpPage, checks: SetupCheck[]) {
   const workflows = useWorkflows();
   const books = useSeriesList();
   const ws = useWorkshop();
-  const route = useRenderRoute(undefined, ws.data?.default_profile_id, ws.isPending);
+  const route = useSetupRoute(ws.data?.default_profile_id, ws.isPending);
   const boards = useEpisodes(ws.data?.id);
   const settings = useSettings();
   const jobs = useJobs(undefined, true);
@@ -348,7 +348,7 @@ function useDiagnostics(page: HelpPage, checks: SetupCheck[]) {
       matchMedia?.('(pointer:coarse)')?.matches ? d('touch') : d('mouse'),
     ].join(' · ')}`,
     `${d('browser')}：${navigator.userAgent}`,
-    `${d('service')}（${t('ws.assemble.profileDefault')}）：${route.summary} · ${t(`route.state.${route.state}`)} · ${route.detail}`,
+    `${d('service')}：${route.summary} · ${t(`route.state.${route.state}`)} · ${route.detail}`,
     `${d('workflows')}：${(workflows.data ?? []).map((w) => w.name).join('、') || '—'}`,
     `${d('shelf')}：${settings.data?.collection_title || '—'} · ${t('guide.diag.shelfValue', {
       books: books.data?.length ?? 0,
@@ -606,7 +606,7 @@ function QuickStartBody() {
     detail: service.detail,
     state: service.state,
     action: service.fix?.label ?? t('guide.quick.onboarding.openService'),
-    run: service.fix?.run ?? (() => navigate('/engine?tab=instances')),
+    run: service.fix?.run ?? (() => navigate(service.to ?? '/engine?tab=instances')),
   };
   const workflowStep = {
     id: 'workflow',

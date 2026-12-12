@@ -429,8 +429,11 @@ describe('every route mounts with API data', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     fireEvent.click(screen.getByRole('button', { name: '开箱检查' }));
     const help = await screen.findByRole('dialog', { name: '装配与队列' });
-    expect(within(help).getByText(/此处检查工坊默认配置/)).toBeInTheDocument();
-    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/health'))).toBe(true));
+    expect(within(help).getByText(/此处检查已保存的工作流、云端渠道/)).toBeInTheDocument();
+    await within(help.querySelector<HTMLElement>('[data-check="service"]')!).findByText(
+      /主力图像服务.*尚未验证真实服务可用性/,
+    );
+    expect(calls.some((call) => call.url.endsWith('/health'))).toBe(false);
   });
 
   it('home: the legacy landing with the setup checklist', async () => {
@@ -595,7 +598,9 @@ describe('every route mounts with API data', () => {
     expect(within(drawer).getByText(/任务加入后处于待命状态/)).toBeInTheDocument();
     expect(within(drawer).getByText('开箱检查')).toBeInTheDocument();
     expect(
-      await within(drawer).findByText('出图配置不存在或无法读取：profile_default'),
+      await within(drawer).findByText(
+        '导入 ComfyUI 工作流，或添加云端图像渠道后，即可创建生成任务。',
+      ),
     ).toBeInTheDocument();
     // The storyboard uses {天气}, which no preset defines.
     expect(

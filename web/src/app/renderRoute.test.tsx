@@ -5,6 +5,7 @@ import {
   configInstance,
   configProfile,
   configSettings,
+  configSummary,
   configurationRoutes,
 } from '../test/configuration';
 import { episode, series } from '../test/fixtures';
@@ -13,6 +14,7 @@ import { GenerateStage } from '../pages/script/GenerateStage';
 import AssembleDialog from '../pages/workshop/AssembleDialog';
 import { resolveCloud, resolveProfile, useRenderRoute } from './renderRoute';
 import { useSetupChecks } from './setup';
+import { setupSource } from './setupRoute';
 
 const cloud: RenderProfile = {
   ...configProfile,
@@ -153,6 +155,72 @@ describe('render routes', () => {
     expect(screen.getByTestId('service')).toHaveTextContent('尚未验证真实服务可用性');
     expect(screen.getByTestId('workflow')).toHaveTextContent('done: 纯云端不需要');
     expect(calls.some((call) => call.url.endsWith('/health'))).toBe(false);
+  });
+
+  it('recognizes a direct chat-image channel without asking for an advanced profile or ComfyUI', async () => {
+    const calls = mockFetch({
+      ...base(),
+      'GET /api/workshop': { ...workshop, default_profile_id: null },
+      'GET /api/profiles': [configProfile],
+      'GET /api/instances': { instances: [configInstance] },
+      'GET /api/settings': {
+        ...configSettings,
+        image_channels: [
+          {
+            ...configSettings.image_channels![1],
+            label: 'Flare 本机代理',
+            base_url: 'http://127.0.0.1:5104/v1',
+            model: 'gpt-image-2.6-flare',
+          },
+        ],
+      },
+    });
+    renderWithProviders(<Checks />);
+    await waitFor(() => expect(screen.getByTestId('service')).toHaveTextContent('done:'));
+    expect(screen.getByTestId('service')).toHaveTextContent('Flare 本机代理');
+    expect(screen.getByTestId('service')).toHaveTextContent('尚未验证真实服务可用性');
+    expect(screen.getByTestId('workflow')).toHaveTextContent('done: 纯云端不需要');
+    expect(calls.some((call) => call.url.endsWith('/health'))).toBe(false);
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+  });
+
+  it('recognizes a saved direct workflow while still requiring a reachable ComfyUI', async () => {
+    const calls = mockFetch({
+      ...base(),
+      'GET /api/workshop': { ...workshop, default_profile_id: null },
+      'GET /api/profiles': [],
+      'GET /api/workflows': [configSummary],
+      'GET /api/settings': { ...configSettings, image_channels: [] },
+    });
+    renderWithProviders(<Checks />);
+    await waitFor(() => expect(screen.getByTestId('workflow')).toHaveTextContent('done:'));
+    expect(screen.getByTestId('workflow')).toHaveTextContent(configSummary.name);
+    expect(screen.getByTestId('service')).toHaveTextContent('todo:');
+    expect(screen.getByTestId('service')).toHaveTextContent('没有可用的 ComfyUI 实例');
+    expect(screen.queryByText(/出图配置不存在/)).toBeNull();
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+  });
+
+  it('preserves an explicit advanced profile selection and its missing identity', () => {
+    expect(setupSource([configProfile, cloud], [configSummary], configSettings, cloud.id)).toEqual({
+      profile: cloud,
+    });
+    expect(setupSource([configProfile], [configSummary], configSettings, 'deleted')).toEqual({
+      profile: undefined,
+    });
+  });
+
+  it('guides a workspace without sources to daily configuration instead of an advanced profile', async () => {
+    mockFetch({
+      ...base(),
+      'GET /api/workshop': { ...workshop, default_profile_id: null },
+      'GET /api/profiles': [],
+      'GET /api/settings': { ...configSettings, image_channels: [] },
+    });
+    renderWithProviders(<Checks />);
+    await waitFor(() => expect(screen.getByTestId('service')).toHaveTextContent('todo:'));
+    expect(screen.getByTestId('service')).toHaveTextContent('导入 ComfyUI 工作流');
+    expect(screen.queryByText(/profile_default/)).toBeNull();
   });
 
   it('shows cloud panel overrides on a local work and local overrides on a cloud work', async () => {

@@ -6,6 +6,8 @@ export const routeZh = {
     '此配置通过 API 启用了本地精修，需要 ComfyUI。改选纯云端会关闭自动精修，保留阶段设置。',
   chatFallback: '文本连接的图像模型',
   chooseProfile: '选择出图配置',
+  chooseSource: '选择工作流或云端渠道',
+  missingSource: '导入 ComfyUI 工作流，或添加云端图像渠道后，即可创建生成任务。',
   checking: '正在读取出图配置…',
   missingProfile: '出图配置不存在或无法读取：{{id}}',
   missingChannel: '请完善出图渠道：{{id}}',
@@ -14,7 +16,8 @@ export const routeZh = {
   configuredHint: '「{{name}}」已配置；尚未验证真实服务可用性。',
   localHint: '使用 {{name}}',
   localUnchecked: '尚未检查此配置的本地连接。',
-  checklistScope: '此处检查工坊默认配置；每次生成以选中的出图配置及分幕设置为准。',
+  checklistScope:
+    '此处检查已保存的工作流、云端渠道或工坊默认方案；每次生成以所选来源及分幕设置为准。',
   configure: '检查出图配置',
   panelOverrides: '部分分幕单独指定了出图配置，生成时优先使用分幕设置。',
   workflowTitle: '出图配置与工作流',
@@ -41,6 +44,9 @@ export const routeEn = {
     'This API-configured profile uses local refinement and needs ComfyUI. Choosing cloud only turns automatic refinement off while preserving its stages.',
   chatFallback: 'Image model on the text connection',
   chooseProfile: 'Choose a render profile',
+  chooseSource: 'Choose a workflow or cloud channel',
+  missingSource:
+    'Import a ComfyUI workflow or add a cloud image channel to create a generation task.',
   checking: 'Loading render configuration…',
   missingProfile: 'Render profile is missing or unavailable: {{id}}',
   missingChannel: 'Complete the image channel configuration: {{id}}',
@@ -50,7 +56,7 @@ export const routeEn = {
   localHint: 'Using {{name}}',
   localUnchecked: 'Local connections for this profile have not been checked.',
   checklistScope:
-    'This checks the workshop default. Each generation uses its selected profile and panel overrides.',
+    'This checks saved workflows, cloud channels or the workshop default profile. Each generation uses its selected source and panel overrides.',
   configure: 'Check render configuration',
   panelOverrides:
     'Some panels select their own render profile, which takes priority when generating.',
