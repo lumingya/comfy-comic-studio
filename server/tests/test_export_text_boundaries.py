@@ -19,6 +19,7 @@ from mio_server.models import (
     Panel,
     Series,
     Take,
+    TakeStatus,
     VariantSet,
 )
 from mio_server.pipeline import episode_strip, reading, regions, strip
@@ -271,6 +272,130 @@ class ExportTextBoundariesTests(unittest.TestCase):
         ):
             with self.subTest(expected=expected):
                 self.assertEqual(actual, expected)
+
+    def test_model_take_suppresses_auto_layers_and_captions_after_rewriting_dialogue(self):
+        self.episode.takes[0].parameter_snapshot = {
+            "lettering_mode": "model",
+            "lettering_texts": ["Hello VARIANT"],
+        }
+        self.episode.takes.append(Take(panel_id="p", asset_id="base-red", status="adopted"))
+        self.panel.dialogues = [Dialogue(text="Changed {hero}", kind="narration")]
+        self.episode.lettering_mode = "local"
+        self.panel.lettering_mode = "local"
+        for saved in (False, True):
+            if saved:
+                self._save_layout()
+                self.episode.strip.lettering[0].locked = True
+                self.episode.strip.lettering.append(
+                    LetteringLayer(panel_id="p", text="Hand drawn", box=(16, 180, 260, 230))
+                )
+            with self.subTest(saved=saved):
+                cache = reading.ReadingCache()
+                variant = cache.get(self.ctx, self.episode.id, "v", 320).preview
+                self.assertEqual(variant.captions["p"], "")
+                self.assertEqual(variant.display_captions["p"], "")
+                base = cache.get(self.ctx, self.episode.id, None, 320).preview
+                self.assertEqual(base.captions["p"], "Changed BASE")
+                with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as snapshot:
+                    self.assertEqual(
+                        [layer.text for layer in snapshot.strip.lettering],
+                        ["Hand drawn"] if saved else [],
+                    )
+                for lettered, deduplicate in ((True, False), (True, True), (False, False)):
+                    frame = episode_book(
+                        self.ctx,
+                        self.episode.id,
+                        variant_id="v",
+                        lettered=lettered,
+                        deduplicate_captions=deduplicate,
+                    ).frames[0]
+                    self.assertEqual(frame.caption, "")
+                    self.assertEqual(frame.source_caption, "Changed VARIANT")
+
+    def test_model_layout_keeps_hand_drawn_layers_even_after_repeated_source_resolution(self):
+        self.episode.takes[0].parameter_snapshot = {"lettering_mode": "model"}
+        self._bind_edit_store()
+        self.episode.strip.lettering = [
+            LetteringLayer(panel_id="p", text="Added {hero}", box=(16, 180, 270, 230)),
+            LetteringLayer(
+                panel_id="p", text="Old", source_text="Old", locked=True, box=(16, 230, 270, 280)
+            ),
+        ]
+        for relayout in (True, False, True):
+            current = layout_strip(
+                self.ctx,
+                self.episode.id,
+                LayoutRequest(variant_id="v", relayout_lettering=relayout),
+                None,
+            )
+            self.assertEqual([layer.text for layer in current.lettering], ["Added VARIANT", "Old"])
+            self.assertTrue(current.lettering[0].manual_text)
+        _, _, rendered, image = episode_strip.render_snapshot(
+            self.ctx, self.series, self.episode, "v"
+        )
+        with image:
+            self.assertEqual([layer.text for layer in rendered.lettering], ["Added VARIANT"])
+        self.assertEqual(self.episode.takes[0].variant_id, "v")
+
+    def test_model_adoption_temporarily_hides_locked_groups_without_deleting_their_geometry(self):
+        self._bind_edit_store()
+        self.episode.panels.append(Panel(id="next", order=1))
+        self.episode.takes.append(
+            Take(panel_id="next", status="adopted", asset_id="blue", variant_id="v")
+        )
+        group = [
+            LetteringLayer(
+                panel_id="p",
+                kind="caption",
+                text="Saved",
+                source_text="Saved",
+                locked=True,
+                box=(9, 188, 209, 251),
+            ),
+            LetteringLayer(
+                panel_id="p",
+                bridge_to="next",
+                text="Hello VARIANT",
+                source_text="Hello {hero}",
+                box=(30, 411, 256, 455),
+                tail_to=(45, 405),
+            ),
+        ]
+        self.episode.strip.lettering = group
+        self.episode.takes.append(
+            Take(
+                panel_id="p",
+                asset_id="ink",
+                variant_id="v",
+                parameter_snapshot={"lettering_mode": "model"},
+            )
+        )
+        original = [layer.model_dump() for layer in group]
+        for relayout in (False, True):
+            with self.subTest(relayout=relayout):
+                local, _, ink = self.episode.takes
+                local.status, ink.status = TakeStatus.candidate, TakeStatus.adopted
+                request = LayoutRequest(variant_id="v", relayout_lettering=relayout)
+                updated = layout_strip(self.ctx, self.episode.id, request, None)
+                self.assertEqual([layer.model_dump() for layer in updated.lettering], original)
+                self.assertEqual(
+                    [layer.model_dump() for layer in self.episode.strip.lettering], original
+                )
+                with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as hidden:
+                    self.assertEqual(hidden.strip.lettering, [])
+                _, _, rendered, image = episode_strip.render_snapshot(
+                    self.ctx, self.series, self.episode, "v"
+                )
+                with image:
+                    self.assertEqual(rendered.lettering, [])
+                local, _, ink = self.episode.takes
+                local.status, ink.status = TakeStatus.adopted, TakeStatus.candidate
+                with regions.prepare_snapshot(self.ctx, self.series, self.episode, "v") as visible:
+                    self.assertEqual(
+                        [layer.model_dump() for layer in visible.strip.lettering], original
+                    )
+                again = layout_strip(self.ctx, self.episode.id, request, None)
+                self.assertEqual([layer.model_dump() for layer in again.lettering], original)
 
     def test_variant_snapshot_expands_saved_template_with_variant_values(self):
         saved = self.episode.strip

@@ -48,18 +48,18 @@ def render_snapshot(
     try:
         stale = not ep.strip.panel_boxes or bool(set(images) - set(ep.strip.panel_boxes))
         # Rendering preserves saved geometry; explicit layout is responsible for reflow.
-        rendering = ep.model_copy(deep=True)
+        rendering = SP.for_layout(ep, variant_id)
         rendering.strip.manual = bool(ep.strip.panel_boxes)
         strip, scaled = ctx.registry.invoke(
             "layout", "strip.default", series, rendering, images, faces, relayout_lettering=stale
         )
         strip.manual = ep.strip.manual
-        resolve_lettering(series, ep, strip)
+        resolve_lettering(series, ep, strip, variant_id)
         strip.height = max(strip.height, ep.strip.height) if stale else ep.strip.height
         strip.height = SP.content_height(strip)
         # Panel images add lettering after cropping the unchanged artwork.
         painted = strip.model_copy(update={"lettering": []}) if panel_images else strip
-        return series, ep, strip, SP.render(series, ep, painted, scaled)
+        return series, ep, strip, SP.render(series, rendering, painted, scaled)
     finally:
         # An extension layout may reuse its input images.
         owned = {id(image): image for image in (*images.values(), *scaled.values())}

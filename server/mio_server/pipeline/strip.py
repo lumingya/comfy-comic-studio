@@ -22,9 +22,20 @@ from . import backdrop as BD
 from . import layout as LY
 from . import lettering as LT
 from . import variables as V
+from .lettering_text import manual_layer, model_lettered_panels, visible_layers
 
 TITLE_SPACE = 170
 END_SPACE = 220
+
+
+def for_layout(episode: Episode, variant_id: str | None = None) -> Episode:
+    """Project the requested takes onto the layout's default selection, on a copy."""
+    rendering = episode.model_copy(deep=True)
+    if variant_id is not None:
+        rendering.takes = [take for take in rendering.takes if take.variant_id == variant_id]
+        for take in rendering.takes:
+            take.variant_id = None
+    return rendering
 
 
 def _crop(im: Image.Image, ratio: float, crop: tuple | None) -> Image.Image:
@@ -160,11 +171,18 @@ def auto_lettering(
     fonts = _fonts(style)
     # Placement skips the whole source panel once a layer is locked. Preserve its other
     # layers too, including bubbles bridging to the next (independently laid out) panel.
+    model_panels = model_lettered_panels(episode)
     locked_panels = {
         layer.panel_id for layer in strip.lettering if layer.locked and layer.panel_id is not None
     }
-    kept = [layer for layer in strip.lettering if layer.locked or layer.panel_id in locked_panels]
-    occupied = [tuple(l.box) for l in kept]
+    kept = [
+        layer
+        for layer in strip.lettering
+        if layer.panel_id in locked_panels
+        or layer.panel_id is None
+        or (layer.panel_id in model_panels and manual_layer(layer))
+    ]
+    occupied = [tuple(l.box) for l in visible_layers(kept, model_panels)]
     out = list(kept)
     vertical = strip.text_direction == "vertical"
     prev_bottom, prev_loc = TITLE_SPACE - style.gutter, None
@@ -172,6 +190,9 @@ def auto_lettering(
     panels = [p for p in episode.ordered_panels() if p.id in boxes]
     for i, panel in enumerate(panels):
         box = boxes[panel.id]
+        if panel.id in model_panels:
+            prev_bottom, prev_loc = box[3], panel.location_id or prev_loc
+            continue
         specs, bridges = _specs(panel, names, prev_loc, vertical, V.table(series, panel))
         panel_faces = LT.faces_for(panel, faces.get(panel.id))
         free = panel.id not in locked_panels
@@ -256,7 +277,8 @@ def layout(
             strip.lettering = auto_lettering(
                 series, episode, strip, boxes, scaled, faces or {}, style
             )
-        strip.height = content_height(strip, style)
+        visible = visible_layers(strip.lettering, model_lettered_panels(episode))
+        strip.height = content_height(strip.model_copy(update={"lettering": visible}), style)
         return strip, scaled
     except BaseException:
         for image in scaled.values():
@@ -311,7 +333,7 @@ def render(
             canvas.paste(im, box[:2])
         if panel.width_mode == PanelWidth.inset:
             draw.rectangle(box, outline="black", width=3)
-    for layer in strip.lettering:
+    for layer in visible_layers(strip.lettering, model_lettered_panels(episode)):
         LT.draw_layer(canvas, draw, layer, fonts, style)
     if (
         not strip.rasterized

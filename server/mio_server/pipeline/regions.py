@@ -339,7 +339,7 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
     checkpoint()
     series = variant_series(series, variant_id).model_copy(deep=True)
     ep = ep.model_copy(deep=True)
-    resolve_lettering(series, ep, ep.strip)
+    resolve_lettering(series, ep, ep.strip, variant_id)
     assets, faces = {}, {}
     for panel in ep.ordered_panels():
         checkpoint()
@@ -356,7 +356,7 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
     if not assets:
         raise ValueError("还没有采用任何一格的图片")
     stale = not ep.strip.panel_boxes or bool(set(assets) - set(ep.strip.panel_boxes))
-    rendering = ep.model_copy(deep=True)
+    rendering = SP.for_layout(ep, variant_id)
     rendering.strip.manual = bool(ep.strip.panel_boxes)
     layout = ctx.registry.contribution("layout", "strip.default")
     if layout.value is not SP.layout:

@@ -150,9 +150,16 @@ class ReadingCache:
                     width=page_width,
                     height=page_height,
                     panel_boxes=boxes,
-                    captions={p.id: caption(series, p) for p in adopted},
+                    captions={
+                        p.id: caption(series, p, take=ep.adopted(p.id, variant_id)) for p in adopted
+                    },
                     display_captions={
-                        p.id: caption(series, p, strip if snapshot is not None else None)
+                        p.id: caption(
+                            series,
+                            p,
+                            strip if snapshot is not None else None,
+                            take=ep.adopted(p.id, variant_id),
+                        )
                         for p in adopted
                     },
                 ),
