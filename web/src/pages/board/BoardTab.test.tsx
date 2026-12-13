@@ -95,6 +95,18 @@ describe('candidate board updates', () => {
     },
   );
 
+  it('includes locked panels in the safety check for an all-panel request', () => {
+    ep.takes = [];
+    ep.panels[1].locked = true;
+    pending.p1 = [{ jobId: 'old', idx: 0, state: 'uncertain', label: '', variantId: null }];
+    renderWithProviders(<BoardTab />);
+    const all = screen.getByRole('button', { name: '全部生成' });
+    expect(all).toBeDisabled();
+    fireEvent.click(all);
+    expect(actions.render).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '补齐缺图的格（2）' })).toBeEnabled();
+  });
+
   it('waits for active item details before allowing another submission', () => {
     checking = true;
     ep.takes = [];

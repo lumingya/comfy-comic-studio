@@ -243,7 +243,7 @@ export default function BoardTab() {
         </button>
         <button
           className="btn primary"
-          disabled={rendering || checking || panels.some((p) => !p.locked && occupied(p.id))}
+          disabled={rendering || checking || panels.some((p) => occupied(p.id))}
           onClick={() => run(null)}
         >
           <Play size={15} /> {t('board.renderAll')}
