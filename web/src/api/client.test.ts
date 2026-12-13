@@ -79,13 +79,18 @@ describe('api client', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
-  it('saves a small source ZIP from the first GET without a second native transfer', async () => {
+  it.each([
+    "attachment; filename*=UTF-8''book.mio.zip",
+    'attachment; filename="book.mio.zip"',
+    'attachment; filename=book.mio.zip',
+    "attachment; filename=generic.zip; filename*=UTF-8''book.mio.zip",
+  ])('saves a small source ZIP from the first GET using %s', async (disposition) => {
     const createObjectURL = vi.fn(() => 'blob:source');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
     const response = new Response('PK12', {
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': "attachment; filename*=UTF-8''book.mio.zip",
+        'Content-Disposition': disposition,
         'Content-Length': '4',
       },
     });
@@ -96,7 +101,7 @@ describe('api client', () => {
     ) {
       clicks.push([this.href, this.download]);
     });
-    await downloadFile('/api/export/jobs/job_1/file', 'fallback.zip');
+    await downloadFile('/api/export/jobs/job_1/file', '导出 · book');
     expect(calls).toHaveLength(1);
     expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ size: 4 }));
     expect(clicks).toEqual([['blob:source', 'book.mio.zip']]);

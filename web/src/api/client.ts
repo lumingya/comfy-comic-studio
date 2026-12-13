@@ -154,8 +154,10 @@ export async function downloadPost(
 
 function responseFilename(response: Response, fallbackName: string): string {
   const header = response.headers.get('content-disposition') ?? '';
-  const match = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  return match ? decodeURIComponent(match[1]) : fallbackName;
+  const encoded = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) return decodeURIComponent(encoded[1]);
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(header);
+  return plain?.[1] || plain?.[2]?.trim() || fallbackName;
 }
 
 async function saveResponse(
