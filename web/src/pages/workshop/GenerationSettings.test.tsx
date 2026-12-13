@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GenerationOptions } from '../../api/workshop';
@@ -108,7 +108,7 @@ describe('generation controls', () => {
     );
   });
 
-  it('retries starting an existing preset preview without creating another album', async () => {
+  it('locks the submitting preview and retries a failed start without another album', async () => {
     const workshop = {
       ...series,
       id: 'ws',
@@ -116,13 +116,20 @@ describe('generation controls', () => {
       presets: [{ id: 'p', title: 'Watercolor', groups: [], bindings: [], entries: [] }],
     };
     let starts = 0;
+    let rejectStart!: () => void;
+    const queue = new Promise<void>((resolve) => {
+      rejectStart = resolve;
+    });
     const calls = mockFetch(
       configurationRoutes({
         'GET /api/workshop': workshop,
         'GET /api/series': [],
         'POST /api/workshop/preview': { series, episode },
-        'POST /api/workshop/queue/start': () =>
-          ++starts === 1 ? { fault: '无法保存生成队列' } : {},
+        'POST /api/workshop/queue/start': async () => {
+          if (++starts !== 1) return {};
+          await queue;
+          return { fault: '无法保存生成队列' };
+        },
       }),
     );
     renderWithProviders(<PresetsTab />, '/workshop/presets');
@@ -135,12 +142,30 @@ describe('generation controls', () => {
     const start = screen.getByRole('button', { name: '开始生成' });
     await waitFor(() => expect(start).toBeEnabled());
     fireEvent.click(start);
+    await waitFor(() => expect(starts).toBe(1));
+    const dialog = screen.getByRole('dialog', { name: '预设独立试绘' });
+    const cancel = within(dialog).getByRole('button', { name: '取消' });
+    const dismiss = within(dialog).getByRole('button', { name: '关闭' });
+    expect(start).toBeDisabled();
+    expect(start).toHaveTextContent('正在提交');
+    expect(cancel).toBeDisabled();
+    expect(dismiss).toBeDisabled();
+    expect(screen.getByLabelText('画面描述')).toBeDisabled();
+    fireEvent.click(cancel);
+    fireEvent.click(dismiss);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(dialog).toBeInTheDocument();
+    rejectStart();
     await waitFor(() => {
       expect(starts).toBe(1);
       expect(start).toBeEnabled();
     });
+    expect(cancel).toBeEnabled();
+    expect(dismiss).toBeEnabled();
+    expect(screen.getByLabelText('画面描述')).toBeEnabled();
     fireEvent.click(start);
     await waitFor(() => expect(starts).toBe(2));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(calls.filter((call) => call.url === '/api/workshop/preview')).toHaveLength(1);
   });
 

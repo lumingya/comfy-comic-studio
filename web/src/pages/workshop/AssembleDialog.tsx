@@ -55,7 +55,11 @@ export default function AssembleDialog({
   const queue = useQueueAction();
   const [mode, setMode] = useState<'wizard' | 'canvas'>('wizard');
   const [design, setDesign] = useState<CanvasDesign>(EMPTY_DESIGN);
-  const [busy, setBusy] = useState(false);
+  const [submission, setSubmission] = useState<'start' | 'later' | null>(null);
+  const busy = submission !== null;
+  const startLabel = t(
+    submission === 'start' ? 'config.workflow.trial.pending' : 'ws.generation.start',
+  );
   const [step, setStep] = useState(0);
   const [story, setStory] = useState(initialStory ?? '');
   const [generation, setGeneration] = useState<GenerationOptions>();
@@ -132,8 +136,8 @@ export default function AssembleDialog({
   const toggle = (id: string) =>
     setChosen(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const submit = async (start: boolean) => {
-    if (!storyReady) return;
-    setBusy(true);
+    if (!storyReady || busy) return;
+    setSubmission(start ? 'start' : 'later');
     try {
       const made = await assemble.mutateAsync({ ...request, idempotency_key: intentKey });
       if (start) {
@@ -146,7 +150,7 @@ export default function AssembleDialog({
     } catch (error) {
       toastError(error);
     } finally {
-      setBusy(false);
+      setSubmission(null);
     }
   };
   const close = () => {
@@ -158,7 +162,7 @@ export default function AssembleDialog({
   };
   /** Canvas mode uses the same settings and queue as the guided form. */
   const submitCanvas = async (start: boolean) => {
-    if (!canvasReady) return;
+    if (!canvasReady || busy) return;
     let tasks;
     try {
       tasks = canvasTasks(design, {
@@ -169,7 +173,7 @@ export default function AssembleDialog({
       toastError(e);
       return;
     }
-    setBusy(true);
+    setSubmission(start ? 'start' : 'later');
     let done = 0;
     try {
       for (const [i, task] of tasks.entries()) {
@@ -199,7 +203,7 @@ export default function AssembleDialog({
         edges: design.edges.filter((x) => left.some((n) => n.id === x.story)),
       });
     } finally {
-      setBusy(false);
+      setSubmission(null);
     }
   };
   const environment = (
@@ -228,21 +232,28 @@ export default function AssembleDialog({
       className="modal-wide assembly-designer"
       data-mode={mode}
       aria-labelledby="modal-title"
+      aria-busy={busy}
       onCancel={(e) => {
         if (!ownCancel(e)) return;
         e.preventDefault();
-        close();
+        if (!busy) close();
       }}
     >
       <header className="modal-head">
         <div className="grow">
           <h2 id="modal-title">{t('ws.queue.new')}</h2>
         </div>
-        <button type="button" className="ibtn" aria-label={t('ws.close')} onClick={close}>
+        <button
+          type="button"
+          className="ibtn"
+          aria-label={t('ws.close')}
+          disabled={busy}
+          onClick={close}
+        >
           ✕
         </button>
       </header>
-      <div className="modal-body">
+      <div className="modal-body" inert={busy}>
         <div className="designer-toolbar">
           <div className="field creation-kit-source">
             <label className="label" htmlFor="designer-source">
@@ -283,6 +294,7 @@ export default function AssembleDialog({
                 type="button"
                 className={`btn ${mode === m ? 'active' : 'ghost'}`}
                 aria-pressed={mode === m}
+                disabled={busy}
                 onClick={() => {
                   setMode(m);
                 }}
@@ -408,6 +420,7 @@ export default function AssembleDialog({
                         <input
                           id="designer-title"
                           value={name}
+                          disabled={busy}
                           maxLength={120}
                           placeholder={t('ws.assemble.albumNameHint')}
                           onChange={(e) => setTitle(e.target.value)}
@@ -482,7 +495,7 @@ export default function AssembleDialog({
             : t('ws.assemble.stepOf', { n: step + 1, total: STEPS.length })}
         </span>
         <span className="grow" />
-        <button type="button" className="btn ghost" onClick={close}>
+        <button type="button" className="btn ghost" disabled={busy} onClick={close}>
           {t('ws.cancel')}
         </button>
         {mode === 'canvas' || step === STEPS.length - 1 ? (
@@ -494,7 +507,7 @@ export default function AssembleDialog({
             }
             onClick={() => void (mode === 'canvas' ? submitCanvas(false) : submit(false))}
           >
-            {t('ws.generation.later')}
+            {t(submission === 'later' ? 'config.workflow.trial.pending' : 'ws.generation.later')}
           </button>
         ) : null}
         {mode === 'canvas' ? (
@@ -506,10 +519,10 @@ export default function AssembleDialog({
             onClick={() => void submitCanvas(true)}
           >
             <Icon name="plus" />
-            {t('ws.generation.start')}
+            {startLabel}
           </button>
         ) : step > 0 ? (
-          <button type="button" className="btn" onClick={() => setStep(step - 1)}>
+          <button type="button" className="btn" disabled={busy} onClick={() => setStep(step - 1)}>
             <Icon name="arrow" className="is-back" />
             {t('ws.assemble.prev')}
           </button>
@@ -540,7 +553,7 @@ export default function AssembleDialog({
             onClick={() => void submit(true)}
           >
             <Icon name="plus" />
-            {t('ws.generation.start')}
+            {startLabel}
           </button>
         )}
       </div>

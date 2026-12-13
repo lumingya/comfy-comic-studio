@@ -182,6 +182,7 @@ export function Modal(props: {
   id?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  closeDisabled?: boolean;
   onCloseAutoFocus?: ComponentProps<typeof Dialog.Content>['onCloseAutoFocus'];
   title: ReactNode;
   description?: ReactNode;
@@ -193,7 +194,12 @@ export function Modal(props: {
   // Inside an open modal <dialog> (the reader, …) a portal to <body> would sit behind it.
   const host = useTopDialog(props.open);
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog.Root
+      open={props.open}
+      onOpenChange={(open) => {
+        if (open || !props.closeDisabled) props.onOpenChange(open);
+      }}
+    >
       <Dialog.Portal container={host}>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
@@ -203,7 +209,11 @@ export function Modal(props: {
         >
           <header className="dialog-head">
             <Dialog.Close asChild>
-              <button className="btn ghost icon sm dialog-close" aria-label={t('common.close')}>
+              <button
+                className="btn ghost icon sm dialog-close"
+                aria-label={t('common.close')}
+                disabled={props.closeDisabled}
+              >
                 <X size={16} />
               </button>
             </Dialog.Close>

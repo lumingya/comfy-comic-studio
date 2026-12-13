@@ -207,16 +207,30 @@ describe('assembly image service selection', () => {
 
 describe('assembly review and durable retry intent', () => {
   it.each(['wizard', 'canvas'] as const)(
-    'retains a %s task when queue start returns a notice and retries the same intent',
+    'locks %s through assembly and queue start, then unlocks for the same retry on failure',
     async (mode) => {
       let starts = 0;
       const close = vi.fn();
+      let finishAssembly!: () => void;
+      let rejectStart!: () => void;
+      const assembly = new Promise<void>((resolve) => {
+        finishAssembly = resolve;
+      });
+      const queue = new Promise<void>((resolve) => {
+        rejectStart = resolve;
+      });
       const calls = mockFetch({
         ...routes(),
         'POST /api/workshop/assemble/preview': preview,
-        'POST /api/workshop/assemble': { series, episode },
-        'POST /api/workshop/queue/start': () =>
-          ++starts === 1 ? { notices: { [series.id]: '工作流缺少节点' } } : {},
+        'POST /api/workshop/assemble': async () => {
+          await assembly;
+          return { series, episode };
+        },
+        'POST /api/workshop/queue/start': async () => {
+          if (++starts !== 1) return {};
+          await queue;
+          return { notices: { [series.id]: '工作流缺少节点' } };
+        },
       });
       renderWithProviders(<AssembleDialog onClose={close} />);
       await screen.findByRole('option', { name: /Story/ });
@@ -233,10 +247,36 @@ describe('assembly review and durable retry intent', () => {
       }
       const start = screen.getByRole('button', { name: '开始生成' });
       fireEvent.click(start);
+      const dialog = screen.getByRole('dialog');
+      const cancel = screen.getByRole('button', { name: '取消' });
+      const dismiss = screen.getByRole('button', { name: '关闭' });
+      const checkLocked = () => {
+        expect(start).toHaveTextContent('正在提交');
+        expect(start).toBeDisabled();
+        expect(cancel).toBeDisabled();
+        expect(dismiss).toBeDisabled();
+        expect(dialog.querySelector('.modal-body')).toHaveAttribute('inert');
+        fireEvent.click(cancel);
+        fireEvent.click(dismiss);
+        expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
+        expect(close).not.toHaveBeenCalled();
+      };
+      checkLocked();
+      if (mode === 'wizard') {
+        expect(screen.getByRole('button', { name: '上一步' })).toBeDisabled();
+        expect(screen.getByLabelText('画册名称')).toBeDisabled();
+      }
+      finishAssembly();
+      await waitFor(() => expect(starts).toBe(1));
+      checkLocked();
+      rejectStart();
       await waitFor(() => {
         expect(starts).toBe(1);
         expect(start).toBeEnabled();
       });
+      expect(cancel).toBeEnabled();
+      expect(dismiss).toBeEnabled();
+      expect(dialog.querySelector('.modal-body')).not.toHaveAttribute('inert');
       expect(close).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       if (mode === 'canvas') expect(screen.getAllByLabelText('输出画册名称')).toHaveLength(1);

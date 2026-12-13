@@ -111,6 +111,7 @@ export function PreviewDialog({
     <Modal
       id="preset-preview-dialog"
       open
+      closeDisabled={busy}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -118,7 +119,7 @@ export function PreviewDialog({
       description={t('ws.presets.previewDesc')}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </button>
           <button
@@ -128,7 +129,7 @@ export function PreviewDialog({
             disabled={!prompt.trim() || !generationKey(generation) || !readyToStart || busy}
           >
             <Icon name="plus" />
-            {t('ws.generation.start')}
+            {t(busy ? 'config.workflow.trial.pending' : 'ws.generation.start')}
           </button>
         </>
       }
@@ -136,6 +137,8 @@ export function PreviewDialog({
       <form
         id="preset-preview-form"
         className="preset-preview-form"
+        inert={busy}
+        aria-busy={busy}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -150,6 +153,7 @@ export function PreviewDialog({
             autoFocus
             rows={5}
             value={prompt}
+            disabled={busy}
             onChange={(e) => setPrompt(e.target.value)}
           />
           <p className="help">{t('ws.presets.previewPromptHelp')}</p>
