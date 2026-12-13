@@ -190,9 +190,8 @@ class ExportService:
                 refs.append(contribution_ref(exporter))
             preset = self.ctx.registry.get("slice_preset", options.get("preset", "webtoon"))
             snapshot["preset"] = asdict(X.with_quality(preset, options.get("quality")))
-        elif kind == "album":
-            refs.append(contribution_ref(find_contribution(self.ctx.registry, "exporter", "album")))
-            template = options.get("template")
+        elif kind == "album" or (kind == "portable" and options.get("template_id")):
+            template = options.get("template") if kind == "album" else None
             template = (
                 T.parse_template(template)
                 if template
@@ -200,6 +199,16 @@ class ExportService:
                     "album_template", options.get("template_id", "export-monograph")
                 )
             )
+            if not template.edition:
+                if kind == "portable":
+                    raise ValueError("此模板仅支持 HTML，PDF 和图片包需要支持整页出版的模板")
+                refs.append(
+                    contribution_ref(find_contribution(self.ctx.registry, "exporter", "album"))
+                )
+            elif not any(
+                ep.adopted(p.id, options.get("variant_id")) for ep in episodes for p in ep.panels
+            ):
+                raise ValueError("没有可导出的格，请先采用图片")
             snapshot["template"] = template.model_dump(mode="json")
         elif kind != "portable":
             raise ValueError("未知导出类型")
@@ -391,6 +400,10 @@ class ExportService:
             elif kind == "strip":
                 mime, filename = self._strip(ctx, snapshot, path, checkpoint, progress)
                 headers = {}
+            elif snapshot.get("template", {}).get("edition"):
+                from .album.edition_export import write_edition
+
+                mime, filename, headers = write_edition(ctx, snapshot, path, checkpoint, progress)
             elif kind == "portable":
                 mime, filename, headers = self._portable(ctx, opts, path, checkpoint, progress)
             else:

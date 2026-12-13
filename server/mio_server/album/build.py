@@ -2,7 +2,8 @@
 
 Saved geometry/lettering uses full-width bands in visual order. Without a saved composition,
 or with ``lettered=False``, original adopted images are never automatically ratio-cropped.
-The explicit internal ``panels`` mode serves standalone panel/reader contracts.
+The internal panel modes produce standalone artwork. Editions also retain manual
+lettering in the gutters and typeset dialogue on artwork without a saved canvas.
 """
 
 from __future__ import annotations
@@ -18,10 +19,12 @@ from pathlib import Path
 
 from PIL import Image
 
+from ..album_interchange import MAX_IMAGE_PIXELS
 from ..models import DialogueKind, Episode, Series
 from ..pipeline import episode_strip as ES
 from ..pipeline import variables as V
 from ..pipeline.compiler import compile_panel
+from ..pipeline.lettering_text import model_lettered
 from ..pipeline.story import variant_series
 from . import media as M
 from .render import Book, Frame
@@ -48,6 +51,7 @@ class Page:
     source_region: tuple[int, int, int, int] | None = None
     composition: dict | None = None
     source_caption: str | None = None
+    model_lettered: bool = False
 
 
 def palette(im: Image.Image, n: int = 3) -> list[str]:
@@ -70,13 +74,17 @@ def display_name(series: Series, values: dict[str, str] | None = None) -> str:
     return cast or V.display(str(series.variables.get("character") or ""), values).strip()
 
 
-def caption(series: Series, panel, embedded_strip=None) -> str:
+def caption(series: Series, panel, embedded_strip=None, *, take=None) -> str:
     """Dialogue not already visible in this panel's image, when a composition is supplied.
 
     Match whole normalized lines only. SFX and another panel's text cannot consume a dialogue
     line. Standalone panel images preserve owned lettering beyond the artwork's edge.
-    Keep the full caption by omitting the strip.
+    Omit both the take and strip to collect the full dialogue for editable source data.
     """
+    if model_lettered(take):
+        # Imported bands may include a separate local subtitle alongside model lettering.
+        remaining = take.parameter_snapshot.get("album_caption")
+        return remaining if isinstance(remaining, str) else ""
     names = {c.id: c.name for c in series.bible.characters}
     values = V.table(series, panel)
 
@@ -121,12 +129,22 @@ def _source_caption(series, panel, current):
     return source.caption if source and current == source.mapped_caption else current
 
 
-def _positive(series, episode, panel):
-    current = compile_panel(series, episode, panel, dialect="tags", seed=0).positive
+def _positive(series, episode, panel, take=None):
+    """Keep the published artwork's own prompt, including an intentionally blank one."""
+    if take is not None:
+        prompt = take.parameter_snapshot.get("prompt")
+        if isinstance(prompt, str):
+            return prompt
+        if take.cloud_request is not None:
+            return take.cloud_request.requested.prompt
     source = panel.album_source
     if source and panel.overrides.raw_prompt == source.mapped_prompt:
         return source.prompt
-    return current
+    if model_lettered(take):
+        # Never rebuild a missing model prompt from lines written after the image was made.
+        return ""
+    # Imported artwork and placeholders may have no generation record.
+    return compile_panel(series, episode, panel, dialect="tags", seed=0).positive
 
 
 def _frame_name(panel, fallback):
@@ -134,6 +152,43 @@ def _frame_name(panel, fallback):
     if source:
         return source.name if panel.description == source.mapped_description else panel.description
     return fallback
+
+
+def _edition_layout(ctx, ep, variant_id, checkpoint):
+    """Prepare local typesetting on a copy at the adopted artwork's aspect ratio."""
+    local = []
+    for panel in ep.panels:
+        take = ep.adopted(panel.id, variant_id)
+        if take and not model_lettered(take) and (panel.dialogues or panel.location_id):
+            local.append((panel.id, take))
+    if not local:
+        return None
+    layout = ep.model_copy(deep=True)
+    panels = {panel.id: panel for panel in layout.panels}
+    for pid, take in local:
+        checkpoint()
+        asset = ctx.store.get_asset(take.asset_id)
+        if asset.width and asset.height and 0.1 <= asset.width / asset.height <= 10:
+            panels[pid].aspect_ratio = f"{asset.width}:{asset.height}"
+            layout.strip.crops[pid] = (0, 0, 1, 1)
+    return layout
+
+
+def _assign_edition_layers(snapshot):
+    """Give each detached caption one owner on the temporary canvas, even in a gutter."""
+    strip = snapshot.strip
+    boxes = {p.id: strip.panel_boxes[p.id] for p in snapshot.panels}
+    for layer in strip.lettering:
+        if layer.panel_id in boxes or not boxes:
+            continue
+        x = (layer.box[0] + layer.box[2]) / 2
+        y = (layer.box[1] + layer.box[3]) / 2
+
+        def distance(pid):
+            left, top, right, bottom = boxes[pid]
+            return max(left - x, 0, x - right) ** 2 + max(top - y, 0, y - bottom) ** 2
+
+        layer.panel_id = min(boxes, key=distance)
 
 
 def episode_pages(
@@ -191,10 +246,14 @@ def iter_episode_pages(
     stats = stats if stats is not None else M.Stats(profile)
     series = variant_series(series, variant_id)
     present = any(ep.adopted(p.id, variant_id) for p in ep.panels)
-    saved = lettered and mode != "panels" and has_composition(ep)
+    composed = has_composition(ep)
+    saved = lettered and mode not in ("panels", "edition") and composed
+    layout = ep if saved or (mode in ("panels", "edition") and lettered and present) else None
+    if mode == "edition" and layout is not None and not composed:
+        layout = _edition_layout(ctx, ep, variant_id, checkpoint)
     prepared = (
-        prepare_snapshot(ctx, series, ep, variant_id, checkpoint=checkpoint)
-        if saved or (mode == "panels" and lettered and present)
+        prepare_snapshot(ctx, series, layout, variant_id, checkpoint=checkpoint)
+        if layout is not None
         else nullcontext(None)
     )
     with prepared as snapshot:
@@ -204,6 +263,7 @@ def iter_episode_pages(
             for i, box in enumerate(band_regions(snapshot), start=1):
                 checkpoint()
                 captions, source_captions, prompts, included = [], [], [], []
+                contains_model_text = False
                 for panel in panels:
                     if panel.id not in remaining:
                         continue
@@ -215,12 +275,17 @@ def iter_episode_pages(
                         included.append(panel)
                         full_caption = caption(series, panel)
                         source_captions.append(_source_caption(series, panel, full_caption))
-                        captions.append(
-                            caption(series, panel, snapshot.strip)
-                            if deduplicate_captions
-                            else full_caption
-                        )
-                        prompts.append(_positive(series, ep, panel))
+                        take = ep.adopted(panel.id, variant_id)
+                        if model_lettered(take):
+                            contains_model_text = True
+                            captions.append(caption(series, panel, take=take))
+                        else:
+                            captions.append(
+                                caption(series, panel, snapshot.strip)
+                                if deduplicate_captions
+                                else full_caption
+                            )
+                        prompts.append(_positive(series, ep, panel, take))
                 with snapshot.render_region(box) as im:
                     data, mime = M.process(
                         profile, original=None, image=im, stats=stats, max_width=max_width
@@ -245,16 +310,29 @@ def iter_episode_pages(
                         source_region=box,
                         composition=metadata(snapshot),
                         source_caption="　".join(filter(None, source_captions)),
+                        model_lettered=contains_model_text,
                     )
             return
+        if mode == "edition" and snapshot:
+            _assign_edition_layers(snapshot)
         for i, panel in enumerate(ep.ordered_panels(), start=1):
             checkpoint()
             take = ep.adopted(panel.id, variant_id)
             if take is None:
                 yield None
                 continue
-            original = None if snapshot else ctx.assets.read(take.asset_id)
-            if snapshot:
+            render = snapshot is not None and (
+                mode != "edition" or composed or any(ES.panel_lettering(snapshot.strip, panel.id))
+            )
+            original = None if render else ctx.assets.read(take.asset_id)
+            if render and mode == "edition":
+                left, top, right, bottom = ES.panel_crop_box(
+                    snapshot.strip, panel.id, include_rendered_bounds=True
+                )
+                if (right - left) * (bottom - top) > MAX_IMAGE_PIXELS:
+                    raise ValueError("文字与画面之间的留白超出整页导出尺寸，请调整画布上的文字位置")
+                image = snapshot.render_panel_with_lettering(panel.id)
+            elif render:
                 image = snapshot.render_panel(panel.id)
             else:
                 with Image.open(io.BytesIO(original)) as source:
@@ -265,20 +343,25 @@ def iter_episode_pages(
                 )
                 with Image.open(io.BytesIO(data)) as encoded:
                     width, height = encoded.size
-                prompt = _positive(series, ep, panel)
+                prompt = _positive(series, ep, panel, take)
                 full_caption = caption(series, panel)
                 page = Page(
                     data=data,
                     mime=mime,
                     name=_frame_name(panel, f"第 {i} 格"),
-                    caption=caption(series, panel, snapshot.strip)
-                    if snapshot and deduplicate_captions
-                    else full_caption,
+                    caption=caption(series, panel, take=take)
+                    if model_lettered(take)
+                    else (
+                        caption(series, panel, snapshot.strip)
+                        if snapshot and deduplicate_captions
+                        else full_caption
+                    ),
                     prompt=prompt,
                     width=width,
                     height=height,
                     palette=palette(im),
                     source_caption=_source_caption(series, panel, full_caption),
+                    model_lettered=model_lettered(take),
                 )
             yield page
 
@@ -350,6 +433,7 @@ def episode_book(
                 palette=page.palette,
                 source_region=page.source_region,
                 source_caption=page.source_caption,
+                model_lettered=page.model_lettered,
             )
         )
     # Text outside the panels uses the album's variables too: a synopsis written in the workshop

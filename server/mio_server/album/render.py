@@ -66,6 +66,7 @@ class Frame:
     palette: list[str] = field(default_factory=list)
     source_region: tuple[int, int, int, int] | None = None
     source_caption: str | None = None
+    model_lettered: bool = False
 
 
 @dataclass
@@ -126,12 +127,7 @@ def render_album(
     if not books or not any(b.frames for b in books):
         raise ValueError("没有可导出的格，请先采用图片")
     if opts.include_source_data:
-        if (
-            len(books) > interchange.MAX_BOOKS
-            or sum(len(b.frames) for b in books) > interchange.MAX_FRAMES
-        ):
-            raise ValueError("album exceeds the book or frame count limit")
-        _check_source_assets(books, _spooled, _checkpoint)
+        check_source_assets(books, _spooled, _checkpoint)
     o = tpl.options
     theme = opts.theme_color or o.accent
     if not HEX.match(theme):
@@ -252,8 +248,13 @@ def _check_html_size(size: int) -> None:
         raise ValueError("album exceeds the HTML byte limit")
 
 
-def _check_source_assets(books, spooled, checkpoint):
+def check_source_assets(books, spooled, checkpoint):
     """Use the importer's image contract without retaining another encoded album."""
+    if (
+        len(books) > interchange.MAX_BOOKS
+        or sum(len(b.frames) for b in books) > interchange.MAX_FRAMES
+    ):
+        raise ValueError("album exceeds the book or frame count limit")
     images = {frame.image for book in books for frame in book.frames if frame.image}
     interchange.enforce_asset_limits(len(images), 0)
     seen, sizes, total = set(), {}, 0
@@ -295,15 +296,19 @@ def _check_source_assets(books, spooled, checkpoint):
                     raise ValueError("album frame dimensions do not match its image")
 
 
-def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) -> str:
-    has_edition_heading = "data-mio-curated-edition" in tpl.html
-    nonce = secrets.token_hex(12)
-    csp = (
+def reader_csp(nonce: str) -> str:
+    return (
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; '
         f"style-src 'unsafe-inline'; font-src data:; script-src 'nonce-{nonce}'; "
         "connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; "
         "form-action 'none';\">"
     )
+
+
+def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) -> str:
+    has_edition_heading = "data-mio-curated-edition" in tpl.html
+    nonce = secrets.token_hex(12)
+    csp = reader_csp(nonce)
     extra = (
         BASE_STYLE
         + runtime_css()
@@ -327,7 +332,9 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) 
         )
         + ("" if opts.show_captions else "[data-cc-caption]{display:none!important}")
     )
-    tail = f'<script nonce="{nonce}">{runtime()}</script>' + _metadata(books, assets, tagged, opts)
+    tail = f'<script nonce="{nonce}">{runtime()}</script>' + album_metadata(
+        books, assets, tagged, opts
+    )
     prefix = tpl.html[: shell.head_start]
     if not shell.has_doctype:
         prefix = "<!DOCTYPE html>\n" + prefix.removeprefix("\ufeff")
@@ -346,13 +353,15 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) 
     )
 
 
-def _metadata(books, assets, tagged, opts) -> str:
+def album_metadata(books, assets, tagged, opts) -> str:
     payload = {"schema": "mio.album-html.v1", "books": []}
     for book in books:
         steps = []
         for i, f in enumerate(book.frames):
             entry = {"stepIndex": i, "name": f.name}
             entry["caption"] = f.caption if opts.show_captions else ""
+            if f.model_lettered:
+                entry["captionWithoutModelText"] = entry["caption"]
             if opts.show_prompts:
                 entry["prompt"] = f.prompt
             if f.width and f.height:
@@ -380,6 +389,8 @@ def _metadata(books, assets, tagged, opts) -> str:
                 }
                 if frame.width is not None:
                     entry["width"] = frame.width
+                if frame.model_lettered:
+                    entry["captionWithoutModelText"] = frame.caption
                 if frame.height is not None:
                     entry["height"] = frame.height
                 if frame.source_region is not None:
@@ -419,6 +430,11 @@ def write_album(tpl, books, path, opts, spooled, *, checkpoint=lambda: None):
     No complete episode's encoded images or base64 document is held in memory.
     """
     document = render_album(tpl, books, opts, _spooled=spooled, _checkpoint=checkpoint)
+    write_spooled_document(document, path, opts, spooled, checkpoint)
+
+
+def write_spooled_document(document, path, opts, spooled, checkpoint):
+    """Replace local image tokens in either reader without buffering the encoded album."""
     pattern = re.compile("|".join(re.escape(token) for token in spooled)) if spooled else None
     if opts.include_source_data:
         size = _utf8_size(document)

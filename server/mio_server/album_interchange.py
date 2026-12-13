@@ -42,6 +42,9 @@ class Composition(AlbumModel):
 class AlbumFrame(AlbumModel):
     name: str = ""
     caption: str = ""
+    # A saved band can merge model-lettered panels with other panels. Empty means
+    # the whole caption is in the pixels. None marks ordinary locally lettered art.
+    caption_without_model_text: str | None = Field(default=None, alias="captionWithoutModelText")
     prompt: str = ""
     width: int | None = Field(default=None, gt=0)
     height: int | None = Field(default=None, gt=0)

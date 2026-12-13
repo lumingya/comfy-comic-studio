@@ -29,6 +29,8 @@ function mountAlbumLightbox(
 ) {
   const pictures = frames.filter(({ image }) => source(image));
   if (!pictures.length) return null;
+  const browse =
+    body.dataset.layout !== "edition" || body.dataset.mioBrowseEnabled === "true";
   let selected = 0;
   let returnFocus;
   let overflow;
@@ -54,7 +56,8 @@ function mountAlbumLightbox(
   const caption = element("figcaption");
   viewport.append(preview);
   figure.append(viewport, caption);
-  dialog.append(close, zoom, previous, figure, next);
+  if (browse) dialog.append(close, zoom, previous, figure, next);
+  else dialog.append(close, zoom, figure);
   body.append(dialog);
 
   function setZoom(enabled) {
@@ -73,8 +76,8 @@ function mountAlbumLightbox(
     caption.textContent = body.hasAttribute("data-mio-immersive")
       ? ""
       : panel.querySelector("[data-cc-caption]")?.textContent.trim() || "";
-    previous.disabled = selected === 0;
-    next.disabled = selected === pictures.length - 1;
+    previous.disabled = !browse || selected === 0;
+    next.disabled = !browse || selected === pictures.length - 1;
     const rtl = body.dataset.mioDirection === "rtl";
     previous.textContent = rtl ? "›" : "‹";
     next.textContent = rtl ? "‹" : "›";
@@ -85,6 +88,7 @@ function mountAlbumLightbox(
     setZoom(false);
   }
   function move(direction) {
+    if (!browse) return;
     const target = Math.max(
       0,
       Math.min(pictures.length - 1, selected + direction),

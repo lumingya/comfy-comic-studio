@@ -27,6 +27,7 @@ from mio_server.models import (
     Strip,
     Take,
 )
+from mio_server.pipeline.reading import ReadingCache
 
 from .api_harness import ApiCase
 
@@ -262,6 +263,98 @@ class AlbumSourceExportApiTests(ApiCase):
             "show_captions": False,
             "show_prompts": False,
         }
+
+    def test_model_text_never_turns_into_a_second_caption_on_html_round_trip(self):
+        def mark_model(episode):
+            episode.adopted("first").parameter_snapshot = {"lettering_mode": "model"}
+            episode.strip.lettering = []
+
+        self.ctx.store.update_episode(self.episode.id, mark_model)
+        for lettered, source in ((False, False), (False, True), (True, True)):
+            with self.subTest(merged_band=lettered, include_source=source):
+                options = {
+                    **self.options,
+                    "show_captions": True,
+                    "include_source_data": source,
+                    "lettered": lettered,
+                }
+                expected = "Second full caption" if lettered else ""
+                document = self.ok(self.client.post("/api/export/album", json=options)).text
+                data = metadata(document)
+                self.assertEqual(data["books"][0]["album"]["steps"][0]["caption"], expected)
+                if not source:
+                    self.assertNotIn("First full caption", document)
+                else:
+                    frame = data["sourceData"]["books"][0]["frames"][0]
+                    self.assertIn("First full caption", frame["caption"])
+                    self.assertEqual(frame["captionWithoutModelText"], expected)
+                imported = self.ok(
+                    self.client.post(
+                        "/api/imports/album-html",
+                        content=document.encode("utf-8"),
+                        headers={"Content-Type": "application/octet-stream"},
+                    ),
+                    201,
+                )
+                episode = self.ctx.store.get_episode(imported["episode_ids"][0])
+                panel = episode.ordered_panels()[0]
+                take = episode.adopted(panel.id)
+                self.assertEqual(take.parameter_snapshot["lettering_mode"], "model")
+                if source:
+                    self.assertIn("First full caption", panel.dialogues[0].text)
+                preview = ReadingCache().get(self.ctx, episode.id, None, 320).preview
+                self.assertEqual(preview.captions[panel.id], expected)
+                self.assertEqual(preview.display_captions[panel.id], expected)
+                options["episode_ids"] = [episode.id]
+                again = self.ok(self.client.post("/api/export/album", json=options)).text
+                repeated = metadata(again)["books"][0]["album"]["steps"][0]
+                self.assertEqual(repeated["caption"], expected)
+
+    def test_show_prompts_uses_adopted_snapshot_and_ignores_broken_new_draft(self):
+        published = "夜色中的街角\n对白气泡：「明天见！」"
+
+        def revise(episode):
+            episode.lettering_mode = "model"
+            episode.adopted("first").parameter_snapshot = {
+                "prompt": published,
+                "lettering_mode": "model",
+                "lettering_texts": ["明天见！"],
+            }
+            episode.adopted("second").parameter_snapshot = {"prompt": ""}
+            episode.panel("first").dialogues = [Dialogue(text="未发布的新台词")]
+            episode.panel("first").overrides.raw_prompt = "未发布的画面 refer_image(99)"
+            episode.panel("second").overrides.raw_prompt = "另一份未发布草稿"
+            episode.strip.lettering = []
+
+        self.ctx.store.update_episode(self.episode.id, revise)
+        with mock.patch.object(build, "compile_panel", side_effect=AssertionError("read draft")):
+            for lettered in (True, False):
+                with self.subTest(lettered=lettered):
+                    options = {
+                        **self.options,
+                        "lettered": lettered,
+                        "show_prompts": True,
+                        "show_captions": False,
+                        "include_source_data": False,
+                    }
+                    document = self.ok(self.client.post("/api/export/album", json=options)).text
+                    self.assertNotIn("未发布", document)
+                    self.assertNotIn("sourceData", document)
+                    steps = metadata(document)["books"][0]["album"]["steps"]
+                    self.assertEqual(steps[0]["prompt"].rstrip(), published)
+                    if not lettered:
+                        self.assertEqual(steps[1]["prompt"], "")
+                    archive = self.ok(
+                        self.client.post(
+                            "/api/export/portable",
+                            json={
+                                "episode_ids": [self.episode.id],
+                                "format": "zip",
+                                "lettered": lettered,
+                            },
+                        )
+                    )
+                    self.assertTrue(archive.content.startswith(b"PK"))
 
     def test_opt_in_hidden_deduplicated_projection_compiles_each_panel_once(self):
         with mock.patch.object(build, "compile_panel", wraps=build.compile_panel) as compiled:

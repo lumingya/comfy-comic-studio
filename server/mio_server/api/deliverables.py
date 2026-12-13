@@ -42,7 +42,7 @@ class EpisodeDeliverables(StrictModel):
 
 class DeliverableRequest(StrictModel):
     format: Format = "html"
-    template_id: str | None = Field(default=None, min_length=1, max_length=100)
+    template_id: str | None = Field(default=None, min_length=1, max_length=64)
     variant_id: str | None = Field(default=None, min_length=1, max_length=256)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=160)
 
@@ -104,8 +104,8 @@ def export_episode_deliverable(
     ctx: Ctx, episode_id: str, body: DeliverableRequest, response: Response
 ) -> DeliverableExport:
     """Submit a frozen export. Use its job ID with the existing job and file routes."""
-    if body.template_id is not None and body.format != "html":
-        raise ValueError("template_id is only supported for HTML export")
+    if body.template_id is not None and body.format == "png":
+        raise ValueError("长图不使用画册模板")
     if body.format == "html":
         kind = "album"
         options = AlbumExport(
@@ -122,7 +122,10 @@ def export_episode_deliverable(
     else:
         kind = "portable"
         options = PortableExport(
-            episode_ids=[episode_id], format=body.format, variant_id=body.variant_id
+            episode_ids=[episode_id],
+            format=body.format,
+            variant_id=body.variant_id,
+            template_id=body.template_id,
         ).model_dump()
     key = f"deliverable:{body.idempotency_key}" if body.idempotency_key else None
     job = ctx.exports.submit(kind, options, key, require_complete=True)

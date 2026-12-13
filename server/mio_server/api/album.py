@@ -59,6 +59,12 @@ class AlbumExport(BaseModel):
 class PortableExport(BaseModel):
     episode_ids: list[str] = Field(min_length=1, max_length=50)
     format: Literal["zip", "pdf"] = "zip"
+    template_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description="Use this template's fixed edition pages. Omit for the original panel or canvas export.",
+    )
     variant_id: str | None = None
     lettered: bool = Field(
         default=True,
@@ -130,5 +136,5 @@ def export_album(ctx: Ctx, body: AlbumExport) -> Response:
     responses=binary_responses("application/zip", "application/pdf"),
 )
 def export_portable(ctx: Ctx, body: PortableExport) -> Response:
-    """Write panel images to a ZIP or PDF without retaining every decoded page."""
+    """Write edition pages, panel images or canvas bands to a ZIP or PDF."""
     return ctx.exports.response("portable", body.model_dump())

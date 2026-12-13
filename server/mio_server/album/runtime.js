@@ -229,7 +229,11 @@
     const focused = document.activeElement?.closest("[data-cc-frame]");
     if (isPaged()) show(animate, direction);
     else updateChrome();
-    if (focused?.hidden) frames[current].image?.focus({ preventScroll: true });
+    if (focused?.hidden) {
+      const frame = frames[current];
+      const focus = frame.panel.querySelector("[data-mio-zoom]") || frame.image;
+      focus?.focus({ preventScroll: true });
+    }
     const target = isPaged()
       ? frames[current].entry.pages
       : frames[current].panel;
@@ -327,16 +331,27 @@
     result?.catch(() => {});
   }
 
-  lightbox = mountAlbumLightbox(
-    body,
-    frames,
-    frameName,
-    imageSource,
-    reducedMotion,
-    wake,
-    element,
-    button,
-  );
+  // A printed page can contain several independent artworks. Navigation and
+  // thumbnails follow the pages, while the lightbox follows the artwork.
+  const pictures =
+    layout === "edition"
+      ? [...body.querySelectorAll("[data-mio-art]")].map((panel) => ({
+          panel,
+          image: panel.querySelector("img[src]"),
+        }))
+      : frames;
+  if (layout !== "edition" || body.dataset.mioZoomEnabled === "true") {
+    lightbox = mountAlbumLightbox(
+      body,
+      pictures,
+      (index) => pictures[index].image?.alt || "第 " + (index + 1) + " 幕",
+      imageSource,
+      reducedMotion,
+      wake,
+      element,
+      button,
+    );
+  }
   updateMode(mode);
   show(false);
   wake();
@@ -413,7 +428,7 @@
       wake();
       const touch = event.touches[0];
       const interactive = event.target?.closest?.(
-        ".mio-controls,.mio-tray,button,a,input",
+        ".mio-controls,.mio-tray,button:not([data-mio-zoom]),a,input",
       );
       swipe =
         touch &&

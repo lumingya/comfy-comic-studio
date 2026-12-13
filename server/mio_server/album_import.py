@@ -339,6 +339,12 @@ def _documents(book: A.SourceBook, images: dict[str, EmbeddedImage]):
         )
         image = images[frame.image.key] if frame.image else None
         if image:
+            snapshot = {}
+            if frame.caption_without_model_text is not None:
+                snapshot = {
+                    "lettering_mode": "model",
+                    "album_caption": frame.caption_without_model_text,
+                }
             if 0.1 <= image.width / image.height <= 10:
                 panel.aspect_ratio = f"{image.width}:{image.height}"
             episode.takes.append(
@@ -347,6 +353,7 @@ def _documents(book: A.SourceBook, images: dict[str, EmbeddedImage]):
                     asset_id=image.digest,
                     status="adopted",
                     stage="final",
+                    parameter_snapshot=snapshot,
                     width=image.width,
                     height=image.height,
                 )
