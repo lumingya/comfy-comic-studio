@@ -11,6 +11,7 @@ import json
 
 from ..models import Episode, new_id, now_iso
 from ..storage import Conflict, NotFound
+from .episode import episode_changes, episode_target
 from .models import (
     Checkpoint,
     CheckpointCreate,
@@ -35,8 +36,9 @@ def content_of(document) -> dict:
 
 
 class Checkpoints:
-    def __init__(self, ctx):
+    def __init__(self, ctx, episode_id: str | None = None):
         self.ctx, self.store = ctx, ctx.store
+        self.episode_id = episode_id
         with self.store.tx() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS work_checkpoints (
@@ -50,6 +52,12 @@ class Checkpoints:
 
     def snapshot(self, series_id: str) -> WorkSnapshot:
         with self.store.lock:
+            if self.episode_id is not None:
+                series = self.store.get_series(series_id)
+                episode = self.store.get_episode(self.episode_id)
+                if episode.series_id != series_id:
+                    raise NotFound("该话不属于当前作品")
+                return WorkSnapshot(series=series, episodes=[episode], episode_id=episode.id)
             series = self.store.get_series(series_id, include_deleted=True)
             episodes = [
                 Episode.model_validate_json(row["payload_json"])
@@ -74,8 +82,9 @@ class Checkpoints:
             CheckpointSummary.model_validate_json(row["summary_json"])
             for row in self.store._rows(
                 "SELECT summary_json FROM work_checkpoints WHERE series_id = ? "
+                "AND json_extract(summary_json, '$.episode_id') IS ? "
                 "ORDER BY created_at DESC, rowid DESC",
-                (series_id,),
+                (series_id, self.episode_id),
             )
         ]
 
@@ -87,8 +96,15 @@ class Checkpoints:
         if not rows:
             raise NotFound(f"checkpoint not found: {checkpoint_id}")
         checkpoint = Checkpoint.model_validate_json(rows[0]["payload_json"])
+        if checkpoint.episode_id != self.episode_id:
+            raise NotFound(f"checkpoint not found: {checkpoint_id}")
         if (
             checkpoint.id != checkpoint_id
+            or checkpoint.snapshot.episode_id != self.episode_id
+            or (
+                self.episode_id is not None
+                and [episode.id for episode in checkpoint.snapshot.episodes] != [self.episode_id]
+            )
             or checkpoint.series_id != series_id
             or checkpoint.snapshot.series.id != series_id
             or checkpoint.head != head_of(checkpoint.snapshot)
@@ -107,6 +123,7 @@ class Checkpoints:
         checkpoint = Checkpoint(
             id=new_id("checkpoint"),
             series_id=snapshot.series.id,
+            episode_id=self.episode_id,
             name=name,
             created_at=now_iso(),
             kind=kind,
@@ -136,10 +153,20 @@ class Checkpoints:
             snapshot = self.snapshot(series_id)
             if request.expected_head and request.expected_head != head_of(snapshot):
                 raise Conflict("work changed; read its head and retry checkpoint creation")
-            self._validate(snapshot)
+            self.validate(snapshot)
             return self._save(snapshot, request.name)
 
-    def _validate(self, snapshot: WorkSnapshot) -> None:
+    def protect_episode(self, series_id: str, name: str) -> Checkpoint:
+        """Capture the live chapter inside the caller's guarded restore transaction."""
+        if self.episode_id is None:
+            raise ValueError("episode protection requires an episode ID")
+        with self.store.tx():
+            current = self.snapshot(series_id)
+            self.validate(current)
+            return self._save(current, name[:160], "pre_restore")
+
+    def validate(self, snapshot: WorkSnapshot) -> None:
+        """Reject missing assets and invalid references before saving or restoring a draft."""
         errors = validate_references(snapshot, self.store)
         missing = sorted(aid for aid in assets_for(snapshot) if not self.ctx.assets.exists(aid))
         if errors or missing:
@@ -151,16 +178,28 @@ class Checkpoints:
         with self.store.lock:
             checkpoint = self.get(series_id, checkpoint_id)
             current = self.snapshot(series_id)
+            target_snapshot = (
+                episode_target(current, checkpoint.snapshot)
+                if self.episode_id is not None
+                else checkpoint.snapshot
+            )
             old = {episode.id: episode for episode in current.episodes}
-            target = {episode.id: episode for episode in checkpoint.snapshot.episodes}
-            errors = validate_references(checkpoint.snapshot, self.store)
-            missing = sorted(aid for aid in checkpoint.asset_ids if not self.ctx.assets.exists(aid))
+            target = {episode.id: episode for episode in target_snapshot.episodes}
+            errors = validate_references(target_snapshot, self.store)
+            missing = sorted(
+                aid for aid in assets_for(target_snapshot) if not self.ctx.assets.exists(aid)
+            )
             preview = CheckpointPreview(
                 checkpoint_id=checkpoint.id,
                 series_id=series_id,
                 current_head=head_of(current),
                 target_head=checkpoint.head,
-                series_changed=content_of(current.series) != content_of(checkpoint.snapshot.series),
+                series_changed=content_of(current.series) != content_of(target_snapshot.series),
+                episode_changes=(
+                    episode_changes(old[self.episode_id], target[self.episode_id])
+                    if self.episode_id is not None
+                    else None
+                ),
                 added_episode_ids=sorted(target.keys() - old.keys()),
                 changed_episode_ids=sorted(
                     eid
@@ -196,7 +235,23 @@ class Checkpoints:
             current = self.snapshot(series_id)
             if expected_head != head_of(current):
                 raise Conflict("work changed since preview; preview again before restoring")
-            self._validate(checkpoint.snapshot)
+            if self.episode_id is not None:
+                target = episode_target(current, checkpoint.snapshot)
+                self.validate(target)
+                self.validate(current)
+                protection = self._save(current, f"恢复前 · {checkpoint.name}"[:160], "pre_restore")
+                self.store.save_episode(
+                    target.episodes[0], expected_revision=current.episodes[0].revision
+                )
+                return CheckpointRestored(
+                    checkpoint_id=checkpoint_id,
+                    series_id=series_id,
+                    head=self.head(series_id),
+                    pre_restore_checkpoint=self.summary(protection),
+                    restored_episode_ids=[self.episode_id],
+                    trashed_episode_ids=[],
+                )
+            self.validate(checkpoint.snapshot)
             target_ids = {episode.id for episode in checkpoint.snapshot.episodes}
             for eid in target_ids:
                 rows = db.execute("SELECT series_id FROM episodes WHERE id = ?", (eid,)).fetchall()
@@ -249,8 +304,9 @@ class Checkpoints:
     def delete(self, series_id: str, checkpoint_id: str) -> None:
         with self.store.tx() as db:
             result = db.execute(
-                "DELETE FROM work_checkpoints WHERE id = ? AND series_id = ?",
-                (checkpoint_id, series_id),
+                "DELETE FROM work_checkpoints WHERE id = ? AND series_id = ? "
+                "AND json_extract(summary_json, '$.episode_id') IS ?",
+                (checkpoint_id, series_id, self.episode_id),
             )
             if result.rowcount != 1:
                 raise NotFound(f"checkpoint not found: {checkpoint_id}")

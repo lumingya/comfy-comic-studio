@@ -16,13 +16,14 @@ import './checkpoints.css';
 
 interface Props {
   seriesId: string;
+  episodeId?: string;
   title?: string;
   onClose: () => void;
 }
 
 /** Works, workshop libraries and imported kits share the same checkpoint contract. */
 export function CheckpointDialog(props: Props) {
-  return <CheckpointForm key={props.seriesId} {...props} />;
+  return <CheckpointForm key={JSON.stringify([props.seriesId, props.episodeId])} {...props} />;
 }
 
 function RestorePreview({ preview }: { preview: CheckpointPreview }) {
@@ -33,18 +34,37 @@ function RestorePreview({ preview }: { preview: CheckpointPreview }) {
     { key: 'removed', ids: preview.removed_episode_ids },
   ];
   const noChanges = !preview.series_changed && groups.every((group) => !group.ids.length);
+  const changes = preview.episode_changes;
   return (
     <section className="checkpoint-preview" aria-label={t('recovery.previewTitle')}>
       <h3>{t('recovery.previewTitle')}</h3>
-      <p>{t(preview.series_changed ? 'recovery.seriesChanged' : 'recovery.seriesUnchanged')}</p>
-      <dl className="checkpoint-counts">
-        {groups.map((group) => (
-          <div key={group.key}>
-            <dt>{t(`recovery.${group.key}`)}</dt>
-            <dd>{group.ids.length}</dd>
-          </div>
-        ))}
-      </dl>
+      {changes ? (
+        <>
+          {changes.added || changes.removed || changes.changed || changes.selections ? (
+            <p>{t('recovery.episodeSummary', changes)}</p>
+          ) : null}
+          {changes.title ? <p>{t('recovery.episodeTitleChanged')}</p> : null}
+          {changes.synopsis ? <p>{t('recovery.synopsisChanged')}</p> : null}
+          {changes.base_prompt ? <p>{t('recovery.basePromptChanged')}</p> : null}
+          {changes.lettering_mode ? <p>{t('recovery.letteringModeChanged')}</p> : null}
+          {changes.layout ? <p>{t('recovery.layoutChanged')}</p> : null}
+          {!noChanges && !Object.values(changes).some(Boolean) ? (
+            <p>{t('recovery.otherEpisodeChanges')}</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <p>{t(preview.series_changed ? 'recovery.seriesChanged' : 'recovery.seriesUnchanged')}</p>
+          <dl className="checkpoint-counts">
+            {groups.map((group) => (
+              <div key={group.key}>
+                <dt>{t(`recovery.${group.key}`)}</dt>
+                <dd>{group.ids.length}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
       {noChanges ? <p className="small muted">{t('recovery.noChanges')}</p> : null}
       {preview.active_job_ids.length ? (
         <p className="notice warn">
@@ -67,7 +87,7 @@ function RestorePreview({ preview }: { preview: CheckpointPreview }) {
       !preview.reference_errors.length ? (
         <p className="notice warn">{t('recovery.blocked')}</p>
       ) : null}
-      {groups.some((group) => group.ids.length) ||
+      {(!changes && groups.some((group) => group.ids.length)) ||
       preview.active_job_ids.length ||
       preview.missing_asset_ids.length ||
       preview.reference_errors.length ? (
@@ -108,12 +128,12 @@ function RestorePreview({ preview }: { preview: CheckpointPreview }) {
   );
 }
 
-function CheckpointForm({ seriesId, title, onClose }: Props) {
+function CheckpointForm({ seriesId, episodeId, title, onClose }: Props) {
   const { t, i18n } = useTranslation();
-  const list = useCheckpoints(seriesId);
-  const create = useCreateCheckpoint(seriesId);
-  const restore = useRestoreCheckpoint(seriesId);
-  const remove = useDeleteCheckpoint(seriesId);
+  const list = useCheckpoints(seriesId, episodeId);
+  const create = useCreateCheckpoint(seriesId, episodeId);
+  const restore = useRestoreCheckpoint(seriesId, episodeId);
+  const remove = useDeleteCheckpoint(seriesId, episodeId);
   const [name, setName] = useState('');
   const [selected, setSelected] = useState('');
   const [preview, setPreview] = useState<CheckpointPreview | null>(null);
@@ -161,7 +181,7 @@ function CheckpointForm({ seriesId, title, onClose }: Props) {
     setAction('preview');
     try {
       await flushEditors();
-      setPreview(await previewCheckpoint(seriesId, checkpoint.id));
+      setPreview(await previewCheckpoint(seriesId, checkpoint.id, episodeId));
     } catch (failure) {
       setError(failure);
     } finally {
@@ -209,8 +229,15 @@ function CheckpointForm({ seriesId, title, onClose }: Props) {
     <Modal
       open
       size="lg"
-      title={title ? t('recovery.titleFor', { title }) : t('recovery.title')}
-      description={t('recovery.intro')}
+      title={
+        episodeId
+          ? [t('recovery.episodeTitle'), title].filter(Boolean).join(' · ')
+          : title
+            ? t('recovery.titleFor', { title })
+            : t('recovery.title')
+      }
+      description={t(episodeId ? 'recovery.episodeIntro' : 'recovery.intro')}
+      closeDisabled={busy}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}
@@ -326,7 +353,9 @@ function CheckpointForm({ seriesId, title, onClose }: Props) {
           <>
             <RestorePreview preview={report} />
             <div className="checkpoint-restore">
-              <p className="small muted">{t('recovery.protectHint')}</p>
+              <p className="small muted">
+                {t(episodeId ? 'recovery.episodeProtection' : 'recovery.protectHint')}
+              </p>
               <button
                 type="button"
                 className="btn primary"

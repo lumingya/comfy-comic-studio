@@ -8,6 +8,8 @@ from typing import Any
 from fastapi import Query, status
 from pydantic import BaseModel, Field, field_validator
 
+from ..checkpoints import Checkpoints
+from ..checkpoints.models import WorkSnapshot
 from ..longform.common import (
     check_reference_variables,
     panel_reference_ids,
@@ -31,7 +33,7 @@ from ..models import (
 from ..pipeline import assistant as A
 from ..pipeline import variables as V
 from ..pipeline.compiler import preview as prompt_preview
-from ..pipeline.panel_refs import DIRECTIVE, PREFIX, choices
+from ..pipeline.panel_refs import DIRECTIVE, PREFIX, choices, validate_graph
 from ..pipeline.story import apply_variant
 from ..storage import Conflict, NotFound
 from .deps import Ctx
@@ -81,6 +83,7 @@ class PanelImport(BaseModel):
 
 class PanelRestore(BaseModel):
     revision: int
+    expected_revision: int | None = Field(default=None, ge=0)
 
 
 class GenerateEpisode(BaseModel):
@@ -148,6 +151,14 @@ def patch_series(ctx: Ctx, series_id: str, payload: SeriesPatch) -> Series:
             raise Conflict(
                 "预设已在另一处修改。本页未保存的内容仍保留，请先复制修改，再重新载入核对。"
             )
+        if payload.variables is not None and series.preset_sources:
+            authored = set(series.preset_input_keys)
+            authored.update(
+                key
+                for key, value in payload.variables.items()
+                if series.variables.get(key) != value
+            )
+            series.preset_input_keys = sorted(authored)
         for key in changes:
             setattr(series, key, getattr(payload, key))
 
@@ -223,6 +234,7 @@ def create_episode(ctx: Ctx, series_id: str, payload: EpisodeCreate) -> Episode:
         order=order,
         synopsis=payload.synopsis,
         base_prompt=payload.base_prompt,
+        lettering_mode=payload.lettering_mode,
     )
     return ctx.store.create_episode(episode)
 
@@ -434,20 +446,30 @@ def panel_history(ctx: Ctx, episode_id: str, panel_id: str) -> list[dict]:
     """Earlier saved versions of one panel (newest first, unchanged saves collapsed)."""
     ctx.store.get_episode(episode_id)
     out: list[dict] = []
-    last: str | None = None
-    for revision, created_at, snapshot in ctx.store.episode_snapshots(episode_id):
-        panel = snapshot.panel(panel_id)
-        if panel is None:
-            continue
-        fingerprint = panel.model_dump_json(exclude={"order"})
+    last = None
+    for snapshot in ctx.store.panel_snapshots(episode_id, panel_id):
+        panel = snapshot.panel
+        fingerprint = (
+            panel.model_dump(exclude={"order"}),
+            snapshot.take_id,
+            snapshot.asset_id,
+            snapshot.lettering,
+        )
         if fingerprint == last:
-            out[-1]["revision"] = revision  # same content: report the oldest revision it held
+            # Report the earliest save of this state, with its own timestamp and panel order.
+            out[-1].update(
+                revision=snapshot.revision,
+                created_at=snapshot.created_at,
+                panel=panel.model_dump(),
+            )
             continue
         last = fingerprint
         out.append(
             {
-                "revision": revision,
-                "created_at": created_at,
+                "revision": snapshot.revision,
+                "created_at": snapshot.created_at,
+                "asset_id": snapshot.asset_id,
+                "lettering_count": len(snapshot.lettering),
                 "shot": panel.shot,
                 "description": panel.description,
                 "prompt": panel.overrides.append_prompt,
@@ -458,30 +480,129 @@ def panel_history(ctx: Ctx, episode_id: str, panel_id: str) -> list[dict]:
     return out
 
 
+def _restore_selection(ep: Episode, older: Episode, panel_id: str) -> None:
+    """Only the primary selection is shown in history. Keep variants and later takes intact."""
+    saved = older.adopted(panel_id)
+    if saved:
+        existing = ep.take(saved.id)
+        if not saved.asset_id or (
+            existing
+            and (
+                existing.asset_id != saved.asset_id
+                or existing.panel_id != panel_id
+                or existing.variant_id is not None
+            )
+        ):
+            raise Conflict("历史采用图与当前素材冲突")
+        if existing is None:
+            ep.takes.append(saved)
+        else:
+            existing.status = TakeStatus.adopted
+    for take in ep.takes:
+        if (
+            take.panel_id == panel_id
+            and take.variant_id is None
+            and take.status == TakeStatus.adopted
+            and (saved is None or take.id != saved.id)
+        ):
+            take.status = TakeStatus.candidate
+
+
+def _restore_lettering(ep: Episode, older: Episode, panel_id: str) -> None:
+    saved = [layer for layer in older.strip.lettering if layer.panel_id == panel_id]
+    current = ep.strip.lettering
+    taken = {layer.id for layer in current if layer.panel_id != panel_id}
+    for layer in saved:
+        if layer.id in taken:
+            raise Conflict("历史文字图层标识与当前排版冲突")
+        taken.add(layer.id)
+
+    # Letter positions are absolute canvas coordinates. Follow the current panel on the strip.
+    before = older.strip.panel_boxes.get(panel_id)
+    after = ep.strip.panel_boxes.get(panel_id)
+    if before and after:
+        dx, dy = after[0] - before[0], after[1] - before[1]
+        for layer in saved:
+            x0, y0, x1, y1 = layer.box
+            layer.box = (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+            if layer.tail_to:
+                layer.tail_to = (layer.tail_to[0] + dx, layer.tail_to[1] + dy)
+
+    # Reuse the panel's layer slots, preserving the stacking order of unrelated layers.
+    replacements = iter(saved)
+    layers = []
+    insert_at = len(current)
+    for layer in current:
+        if layer.panel_id != panel_id:
+            layers.append(layer)
+            continue
+        replacement = next(replacements, None)
+        if replacement:
+            layers.append(replacement)
+        insert_at = len(layers)
+    layers[insert_at:insert_at] = replacements
+    ep.strip.lettering = layers
+
+
+def _check_restored_references(series: Series, ep: Episode, restored: Panel) -> None:
+    """Check the restored panel's reachable graph, including already adopted references."""
+    panels = {p.id: p for p in ep.panels}
+    try:
+        for variant in [None, *series.variants]:
+            pending = [restored.id]
+            edges = {}
+            while pending:
+                pid = pending.pop()
+                if pid in edges:
+                    continue
+                refs, _ = choices(series, ep, panels[pid], variant)
+                edges[pid] = tuple(ref.owner[6:] for ref in refs if ref.owner.startswith("panel:"))
+                pending.extend(edges[pid])
+            validate_graph(edges)
+    except ValueError as exc:
+        raise Conflict(str(exc)) from None
+
+
 @router.post("/episodes/{episode_id}/panels/{panel_id}/restore", response_model=Episode)
 def restore_panel(ctx: Ctx, episode_id: str, panel_id: str, payload: PanelRestore) -> Episode:
-    """Put the panel back to how it was at ``revision`` (position and id stay)."""
-    older = next(
-        (s for r, _, s in ctx.store.episode_snapshots(episode_id) if r == payload.revision), None
-    )
-    then = older.panel(panel_id) if older else None
-    if then is None:
-        raise NotFound(f"no saved version {payload.revision} of panel {panel_id}")
-
-    def apply(ep: Episode) -> None:
+    """Restore a draft, its selected image and text layers at the panel's current position."""
+    with ctx.engine.operation_guard({episode_id}), ctx.store.tx():
+        ep = ctx.store.get_episode(episode_id)
+        if payload.expected_revision is not None and ep.revision != payload.expected_revision:
+            raise Conflict("本话已修改，请重新查看历史版本再回退")
         panel = ep.panel(panel_id)
         if panel is None:
             raise NotFound(f"panel not found: {panel_id}")
-        restored = then.model_copy(deep=True)
-        check_reference_variables(ctx.store.get_series(ep.series_id), older, restored)
-        if panel_reference_ids(older, restored) - {p.id for p in ep.panels}:
+        snapshot = ctx.store.episode_snapshot(episode_id, payload.revision)
+        if snapshot is None:
+            raise NotFound(f"no saved version {payload.revision} of panel {panel_id}")
+        _, older = snapshot
+        if (
+            older.id != ep.id
+            or older.series_id != ep.series_id
+            or older.revision != payload.revision
+        ):
+            raise Conflict("历史版本不属于当前话或版本号不匹配")
+        restored = older.panel(panel_id)
+        if restored is None:
+            raise NotFound(f"no saved version {payload.revision} of panel {panel_id}")
+        series = ctx.store.get_series(ep.series_id)
+        check_reference_variables(series, older, restored)
+        sources = panel_reference_ids(older, restored)
+        original_ids = {p.id: p.id for p in older.panels}
+        if sources - original_ids.keys() or sources - {p.id for p in ep.panels}:
             raise Conflict("historical panel references a panel that no longer exists")
-        remap_panel_references(older, restored, {p.id: p.id for p in older.panels})
-        ep.panels[ep.panels.index(panel)] = _merged(
-            panel, restored.model_dump(exclude={"id", "order"})
-        )
-
-    return ctx.store.update_episode(episode_id, apply)
+        remap_panel_references(older, restored, original_ids)
+        checkpoints = Checkpoints(ctx, episode_id)
+        checkpoints.protect_episode(ep.series_id, f"回退第 {panel.order + 1} 幕前")
+        restored.order = panel.order
+        ep.panels[ep.panels.index(panel)] = restored
+        _restore_selection(ep, older, panel_id)
+        _restore_lettering(ep, older, panel_id)
+        if sources:
+            _check_restored_references(series, ep, restored)
+        checkpoints.validate(WorkSnapshot(series=series, episodes=[ep], episode_id=episode_id))
+        return ctx.store.save_episode(ep, expected_revision=ep.revision)
 
 
 @router.delete("/episodes/{episode_id}/panels/{panel_id}", response_model=Episode)
@@ -543,7 +664,19 @@ def panel_prompt(ctx: Ctx, episode_id: str, panel_id: str, variant_id: str | Non
     profile = ctx.render.profile(
         panel.overrides.profile_id or (variant.profile_id if variant else None), series
     )
-    preview = prompt_preview(series, ep, panel, variant, profile=profile, references=refs)
+    channel = None
+    if profile.cloud_shape and not profile.cloud_recipe:
+        from ..pipeline.cloud_request import freeze_request
+
+        try:
+            choice = freeze_request(ctx.render.cloud_backend(profile.cloud_channel), {})
+            channel = {k: choice[k] for k in ("kind", "model")}
+        except LookupError:
+            pass
+    preview = prompt_preview(
+        series, ep, panel, variant, profile=profile, references=refs, channel=channel
+    )
+    preview["dialect"] = profile.dialect
     preview["references"] = [ref.to_json() for ref in refs]
     for ref in preview["references"]:
         # Binding placeholders belong to queued tasks, never to the HTTP asset endpoint.

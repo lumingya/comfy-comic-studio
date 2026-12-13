@@ -10,6 +10,7 @@ from ..models import Episode, Series, StrictModel
 class WorkSnapshot(StrictModel):
     series: Series
     episodes: list[Episode]
+    episode_id: str | None = None
 
 
 class CheckpointCreate(StrictModel):
@@ -27,6 +28,7 @@ class CheckpointCreate(StrictModel):
 class CheckpointSummary(StrictModel):
     id: str
     series_id: str
+    episode_id: str | None = None
     name: str
     created_at: str
     kind: Literal["manual", "pre_restore"]
@@ -54,6 +56,7 @@ class CheckpointPreview(StrictModel):
     reference_errors: list[str]
     active_job_ids: list[str]
     can_restore: bool
+    episode_changes: dict[str, int] | None = None
 
 
 class CheckpointRestore(StrictModel):

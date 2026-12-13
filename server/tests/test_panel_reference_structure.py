@@ -42,7 +42,7 @@ class PanelReferenceStructureTests(unittest.TestCase):
                     Take(
                         id="history-take",
                         panel_id="d",
-                        asset_id="previous-image",
+                        asset_id=self.ctx.assets.put(b"previous-image").id,
                         parameter_snapshot={"prompt": "refer_image(2)", "panel_id": "b"},
                     )
                 ],

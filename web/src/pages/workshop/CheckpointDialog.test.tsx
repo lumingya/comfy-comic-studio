@@ -16,6 +16,7 @@ afterEach(() => vi.unstubAllGlobals());
 const currentHead = 'a'.repeat(64);
 const targetHead = 'b'.repeat(64);
 const saved: CheckpointSummary = {
+  episode_id: null,
   id: 'cp_first',
   series_id: 'work',
   name: 'First draft',
@@ -27,6 +28,7 @@ const saved: CheckpointSummary = {
   asset_count: 5,
 };
 const preview: CheckpointPreview = {
+  episode_changes: null,
   checkpoint_id: 'cp_first',
   series_id: 'work',
   current_head: currentHead,
@@ -62,6 +64,73 @@ const restored = {
 };
 
 describe('creative checkpoints', () => {
+  it('retains chapter scope across creation, preview, restore and list refresh', async () => {
+    const calls = mockFetch(
+      routes({
+        [`GET ${base}`]: [
+          { ...saved, episode_id: 'e8', episode_count: 1, deleted_episode_count: 0 },
+        ],
+        [`POST ${base}`]: { ...saved, episode_id: 'e8' },
+        [`GET ${base}/cp_first/preview`]: {
+          ...preview,
+          episode_changes: { added: 1, removed: 3, changed: 2, selections: 1, layout: 1 },
+          removed_episode_ids: [],
+          added_episode_ids: [],
+          series_changed: false,
+        },
+        [`POST ${base}/cp_first/restore`]: restored,
+      }),
+    );
+    renderWithProviders(
+      <CheckpointDialog seriesId="work" episodeId="e8" title="第八话" onClose={vi.fn()} />,
+    );
+    await userEvent.type(screen.getByLabelText('存档名称'), 'Later');
+    await userEvent.click(screen.getByRole('button', { name: '保存当前状态' }));
+    await screen.findByText('已保存「First draft」。');
+    await userEvent.click(screen.getByRole('button', { name: '预览恢复变化' }));
+    expect(
+      await screen.findByText('新增 1 幕，移除 3 幕，改动 2 幕，切换 1 张采用图。'),
+    ).toBeVisible();
+    expect(screen.getByText('本话排版也会恢复。')).toBeVisible();
+    expect(screen.queryByText(/移入回收站/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '恢复到此存档' }));
+    await screen.findByText(/原状态保存在/);
+    expect(calls.every(({ url }) => url.endsWith('?episode_id=e8'))).toBe(true);
+    expect(calls.find(({ url }) => url.includes('/restore?'))?.body).toEqual({
+      expected_head: currentHead,
+    });
+  });
+  it.each([
+    ['title', '将恢复存档中的本话标题。'],
+    ['synopsis', '将恢复存档中的本话梗概。'],
+    ['base_prompt', '将恢复存档中的起手模板。'],
+    ['lettering_mode', '将恢复存档中的整话排字方式。'],
+  ])('discloses an episode-only change to %s', async (field, description) => {
+    mockFetch(
+      routes({
+        [`GET ${base}`]: [{ ...saved, episode_id: 'e8' }],
+        [`GET ${base}/cp_first/preview`]: {
+          ...preview,
+          series_changed: false,
+          added_episode_ids: [],
+          removed_episode_ids: [],
+          changed_episode_ids: ['e8'],
+          episode_changes: {
+            added: 0,
+            removed: 0,
+            changed: 0,
+            selections: 0,
+            layout: 0,
+            [field]: 1,
+          },
+        },
+      }),
+    );
+    renderWithProviders(<CheckpointDialog seriesId="work" episodeId="e8" onClose={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: '预览恢复变化' }));
+    expect(await screen.findByText(description)).toBeVisible();
+    expect(screen.queryByText(/新增 0 幕/)).toBeNull();
+  });
   it('saves only after drafts finish and guards creation with the current work head', async () => {
     let release!: () => void;
     vi.mocked(flushEditors).mockImplementationOnce(

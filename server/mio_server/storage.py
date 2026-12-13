@@ -16,14 +16,14 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator, TypeVar
+from typing import Callable, Iterator, NamedTuple, TypeVar
 
 from pydantic import BaseModel
 
 from .album.templates import AlbumTemplate
 from .auth import ApiToken
 from .collection_models import CollectionLibrary
-from .models import Episode, Series, WorkshopQueue, now_iso
+from .models import Episode, Panel, Series, WorkshopQueue, now_iso
 from .render_models import Asset, ComfyInstance, RenderProfile, WorkflowDoc
 from .settings import AppSettings
 from .themes import Theme
@@ -124,6 +124,15 @@ def _episode_summary(payload_json: str) -> dict:
         "revision": payload.get("revision"),
         "synopsis": payload.get("synopsis"),
     }
+
+
+class PanelSnapshot(NamedTuple):
+    revision: int
+    created_at: str
+    panel: Panel
+    take_id: str | None
+    asset_id: str | None
+    lettering: list[dict]
 
 
 class SQLiteStore:
@@ -579,6 +588,54 @@ class SQLiteStore:
             (r["revision"], r["created_at"], Episode.model_validate_json(r["payload_json"]))
             for r in rows
         ]
+
+    def episode_snapshot(self, episode_id: str, revision: int) -> tuple[str, Episode] | None:
+        """Read one saved episode state by its composite key without decoding its history."""
+        rows = self._rows(
+            "SELECT created_at, payload_json FROM episode_snapshots "
+            "WHERE episode_id = ? AND revision = ?",
+            (episode_id, revision),
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return row["created_at"], Episode.model_validate_json(row["payload_json"])
+
+    def panel_snapshots(self, episode_id: str, panel_id: str) -> Iterator[PanelSnapshot]:
+        """Project one panel, its primary selection and its layers before decoding in Python."""
+        rows = self._rows(
+            """
+            SELECT s.revision, s.created_at, p.value AS panel,
+                   (SELECT json_extract(t.value, '$.id', '$.asset_id')
+                      FROM json_each(s.payload_json, '$.takes') AS t
+                     WHERE json_extract(t.value, '$.panel_id') = ?2
+                       AND json_extract(t.value, '$.variant_id') IS NULL
+                       AND json_extract(t.value, '$.status') = 'adopted'
+                     LIMIT 1) AS selection,
+                   (SELECT json_group_array(json(l.value))
+                      FROM json_each(s.payload_json, '$.strip.lettering') AS l
+                     WHERE json_extract(l.value, '$.panel_id') = ?2) AS lettering
+              FROM episode_snapshots AS s
+              JOIN episodes AS e ON e.id = s.episode_id
+              JOIN json_each(s.payload_json, '$.panels') AS p
+             WHERE s.episode_id = ?1 AND json_extract(p.value, '$.id') = ?2
+               AND json_extract(s.payload_json, '$.id') = e.id
+               AND json_extract(s.payload_json, '$.series_id') = e.series_id
+               AND json_extract(s.payload_json, '$.revision') = s.revision
+             ORDER BY s.revision DESC
+            """,
+            (episode_id, panel_id),
+        )
+        for row in rows:
+            take_id, asset_id = json.loads(row["selection"]) if row["selection"] else (None, None)
+            yield PanelSnapshot(
+                row["revision"],
+                row["created_at"],
+                Panel.model_validate_json(row["panel"]),
+                take_id,
+                asset_id,
+                json.loads(row["lettering"]),
+            )
 
     def update_episode(
         self,

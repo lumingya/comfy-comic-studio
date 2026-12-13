@@ -1,4 +1,19 @@
 export const recoveryZh = {
+  continueEditing: '继续创作',
+  episodeTitle: '本话存档',
+  episodeIntro: '保存本话分镜、候选图、采用图和排版。恢复时保留其他话和作品设定。',
+  episodeProtection: '恢复前会自动保存本话当前稿。后来生成的图片保留为候选。',
+  episodeSummary:
+    '新增 {{added}} 幕，移除 {{removed}} 幕，改动 {{changed}} 幕，切换 {{selections}} 张采用图。',
+  layoutChanged: '本话排版也会恢复。',
+  episodeTitleChanged: '将恢复存档中的本话标题。',
+  synopsisChanged: '将恢复存档中的本话梗概。',
+  basePromptChanged: '将恢复存档中的起手模板。',
+  letteringModeChanged: '将恢复存档中的整话排字方式。',
+  otherEpisodeChanges: '本话的其他资料将恢复为存档版本。',
+  panelProtection: '会先保存本话当前稿，再恢复这一幕的分镜、采用图和排版。',
+  panelLetters: '{{count}} 个文字图层',
+  panelPreview: '这版的采用图',
   title: '创作存档',
   titleFor: '创作存档 · {{title}}',
   intro:
@@ -41,6 +56,24 @@ export const recoveryZh = {
 };
 
 export const recoveryEn = {
+  continueEditing: 'Continue editing',
+  episodeTitle: 'Episode checkpoints',
+  episodeIntro:
+    'Save this episode’s panels, takes, selections and layout. Other episodes and work settings stay unchanged.',
+  episodeProtection:
+    'The current episode will be saved first. Later images remain available as candidates.',
+  episodeSummary:
+    'Add {{added}} panels, remove {{removed}}, change {{changed}} and switch {{selections}} image selections.',
+  layoutChanged: 'The episode layout will also be restored.',
+  episodeTitleChanged: 'The saved episode title will replace the current title.',
+  synopsisChanged: 'The saved synopsis will replace the current synopsis.',
+  basePromptChanged: 'The episode’s base prompt will revert to the saved version.',
+  letteringModeChanged: 'The episode’s lettering mode will revert to the saved setting.',
+  otherEpisodeChanges: 'Other episode details will revert to the saved version.',
+  panelProtection:
+    'The current episode is saved first. This panel’s script, image selection and layout will then be restored.',
+  panelLetters: '{{count}} text layers',
+  panelPreview: 'Selected image in this revision',
   title: 'Creative checkpoints',
   titleFor: 'Creative checkpoints · {{title}}',
   intro:
