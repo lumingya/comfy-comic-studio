@@ -102,7 +102,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_every_builtin_renders_offline_and_safely(self):
         templates = builtin_templates()
-        self.assertEqual(len(templates), 7)
+        self.assertEqual(len(templates), 10)
         for tpl in templates:
             with self.subTest(tpl.id):
                 doc = render_album(tpl, books(), AlbumOptions(show_prompts=True, signature="Mio"))
@@ -127,11 +127,20 @@ class TemplateTests(unittest.TestCase):
             "export-monograph": ("gallery", "双栏作品铭牌", "典藏画集 · Monograph"),
             "export-nocturne": ("cinema", "影展字幕", "暗房放映 · Nocturne"),
             "export-folio": ("folio", "中缝光影", "精装对页 · Folio"),
+            "export-tideline": ("gallery", "一页一图", "海盐札记 · Tideline"),
+            "export-color-issue": ("editorial", "独立漫画刊", "赤字刊 · Color Issue"),
+            "export-blue-hour": ("cinema", "海玻璃色刻度", "蓝时 · Blue Hour"),
         }
         templates = {template.id: template for template in builtin_templates()}
         self.assertEqual(
             set(templates),
-            {*expected, "mio-fit", "export-seamless", "export-zine", "export-contact-sheet"},
+            {
+                *expected,
+                "mio-fit",
+                "export-seamless",
+                "export-zine",
+                "export-contact-sheet",
+            },
         )
         for template_id, (layout, marker, title) in expected.items():
             with self.subTest(template_id):

@@ -223,6 +223,9 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
                 "export-folio",
                 "export-zine",
                 "export-contact-sheet",
+                "export-tideline",
+                "export-color-issue",
+                "export-blue-hour",
             },
         )
         template = templates[0]

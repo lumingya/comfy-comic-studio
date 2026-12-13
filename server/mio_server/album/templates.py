@@ -3,6 +3,7 @@
 The format is the legacy one (``formatVersion: 1``) so old template files import unchanged:
 an HTML document with ``{{variables}}``, exactly one ``{{#books}}…{{/books}}`` loop containing
 exactly one ``{{#frames}}…{{/frames}}`` loop, and ``{{image}}`` inside the frame loop.
+An optional pixel layout drives paged exports. Layout-only templates receive a minimal HTML shell.
 Templates are inert: ``<script>`` is refused (the exported file only runs Mio's own reader under
 a nonce CSP), and custom runtime scripts from old templates are ignored.
 """
@@ -15,9 +16,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .document import document_shell
+from .edition import EditionSpec
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LAYOUTS = {
@@ -33,6 +35,17 @@ LAYOUTS = {
     "chromatic": "CHROMATIC 长卷",
 }
 BUILTIN_DIR = Path(__file__).resolve().parent / "builtin"
+_EDITION_SHELL = (
+    '<!DOCTYPE html><html><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    "<title>{{collectionTitle}}</title>"
+    "<style>body{margin:0;background:{{background}};color:{{textColor}}}"
+    "article{margin:auto;max-width:{{contentWidth}}px}figure{margin:0}"
+    "img{display:block;margin:auto;max-width:100%;height:auto}</style></head>"
+    "<body>{{#books}}<article data-cc-book><main data-cc-pages>{{#frames}}"
+    '<figure data-cc-frame><img class="cc-image" src="{{image}}" alt="{{name}}"></figure>'
+    "{{/frames}}</main></article>{{/books}}</body></html>"
+)
 
 
 class TemplateError(ValueError):
@@ -89,8 +102,16 @@ class AlbumTemplate(BaseModel):
         "chromatic",
     ] = "webtoon"
     options: TemplateOptions = Field(default_factory=TemplateOptions)
+    edition: EditionSpec | None = None
     html: str = Field(max_length=400_000)
     assets: dict[str, str] = Field(default_factory=dict, description="{{asset:key}} data URLs")
+
+    @model_validator(mode="before")
+    @classmethod
+    def edition_shell(cls, data):
+        if isinstance(data, dict) and "html" not in data and data.get("edition") is not None:
+            return {**data, "html": _EDITION_SHELL}
+        return data
 
     @field_validator("html")
     @classmethod
@@ -151,5 +172,6 @@ def summary(tpl: AlbumTemplate, source: str) -> dict:
         "layout": tpl.layout,
         "layout_name": LAYOUTS[tpl.layout],
         "options": tpl.options.model_dump(),
+        "edition": tpl.edition.model_dump() if tpl.edition else None,
         "source": source,
     }

@@ -1,0 +1,132 @@
+{
+  "id": "export-blue-hour",
+  "title": "蓝时 · Blue Hour",
+  "description": "墨蓝展页与海玻璃色刻度，左近景和右侧双镜头逐页换位，末页随余图变换构图。",
+  "author": "Mio",
+  "version": "4.0.0",
+  "layout": "cinema",
+  "options": {
+    "accent": "#8bc9c3",
+    "background": "#101b21",
+    "paper": "#17272d",
+    "text": "#e8efed",
+    "width": 1280,
+    "gap": 48,
+    "radius": 0,
+    "font": "sans"
+  },
+  "edition": {
+    "width": 2400,
+    "height": 1800,
+    "paper": "#101c2b",
+    "actions": ["reorder"],
+    "pages": [
+      {
+        "paper": "#101c2b",
+        "frames": [
+          {"x": 88, "y": 184, "width": 1390, "height": 1394, "focal_x": 100},
+          {"x": 1564, "y": 184, "width": 748, "height": 674, "focal_x": 0, "focal_y": 100},
+          {"x": 1564, "y": 904, "width": 748, "height": 674, "focal_x": 0, "focal_y": 0}
+        ],
+        "partials": [
+          {
+            "frames": [
+              {"x": 88, "y": 184, "width": 2224, "height": 1394}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 88, "y": 211, "width": 1076, "height": 1258, "focal_x": 100, "focal_y": 0},
+              {"x": 1236, "y": 305, "width": 1076, "height": 1273, "focal_x": 0, "focal_y": 100}
+            ]
+          }
+        ],
+        "lines": [
+          {"x1": 88, "y1": 82, "x2": 226, "y2": 82, "width": 9, "color": "#9fe2de"},
+          {"x1": 246, "y1": 82, "x2": 285, "y2": 82, "width": 9, "color": "#466177"},
+          {"x1": 88, "y1": 1641, "x2": 2312, "y2": 1641, "width": 2, "color": "#466177"},
+          {"x1": 88, "y1": 1632, "x2": 88, "y2": 1651, "width": 3, "color": "#9fe2de"},
+          {"x1": 2312, "y1": 1632, "x2": 2312, "y2": 1651, "width": 3, "color": "#9fe2de"},
+          {"x1": 957, "y1": 1625, "x2": 957, "y2": 1657, "width": 3, "color": "#9fe2de"},
+          {"x1": 984, "y1": 1634, "x2": 984, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1011, "y1": 1634, "x2": 1011, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1038, "y1": 1634, "x2": 1038, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1065, "y1": 1634, "x2": 1065, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1092, "y1": 1634, "x2": 1092, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1119, "y1": 1625, "x2": 1119, "y2": 1657, "width": 3, "color": "#466177"},
+          {"x1": 1146, "y1": 1634, "x2": 1146, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1173, "y1": 1634, "x2": 1173, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1200, "y1": 1634, "x2": 1200, "y2": 1648, "width": 3, "color": "#9fe2de"},
+          {"x1": 1227, "y1": 1634, "x2": 1227, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1254, "y1": 1634, "x2": 1254, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1281, "y1": 1625, "x2": 1281, "y2": 1657, "width": 3, "color": "#466177"},
+          {"x1": 1308, "y1": 1634, "x2": 1308, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1335, "y1": 1634, "x2": 1335, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1362, "y1": 1634, "x2": 1362, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1389, "y1": 1634, "x2": 1389, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1416, "y1": 1634, "x2": 1416, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1443, "y1": 1625, "x2": 1443, "y2": 1657, "width": 3, "color": "#9fe2de"}
+        ],
+        "labels": [
+          {"field": "title", "x": 321, "y": 41, "width": 1658, "height": 83, "size": 52, "color": "#e6f0fa", "font": "sans", "align": "left"},
+          {"field": "episode_title", "x": 88, "y": 1671, "width": 2012, "height": 73, "size": 37, "color": "#9fe2de", "font": "sans", "align": "left"},
+          {"field": "number", "x": 2082, "y": 30, "width": 230, "height": 108, "size": 69, "color": "#9fe2de", "font": "sans", "align": "right"}
+        ]
+      },
+      {
+        "paper": "#101d31",
+        "frames": [
+          {"x": 88, "y": 184, "width": 748, "height": 674, "focal_x": 100, "focal_y": 100},
+          {"x": 88, "y": 904, "width": 748, "height": 674, "focal_x": 100, "focal_y": 0},
+          {"x": 922, "y": 184, "width": 1390, "height": 1394, "focal_x": 0}
+        ],
+        "partials": [
+          {
+            "frames": [
+              {"x": 88, "y": 184, "width": 2224, "height": 1394}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 88, "y": 211, "width": 1076, "height": 1258, "focal_x": 100, "focal_y": 0},
+              {"x": 1236, "y": 305, "width": 1076, "height": 1273, "focal_x": 0, "focal_y": 100}
+            ]
+          }
+        ],
+        "lines": [
+          {"x1": 88, "y1": 82, "x2": 226, "y2": 82, "width": 9, "color": "#9fe2de"},
+          {"x1": 246, "y1": 82, "x2": 285, "y2": 82, "width": 9, "color": "#466177"},
+          {"x1": 88, "y1": 1641, "x2": 2312, "y2": 1641, "width": 2, "color": "#466177"},
+          {"x1": 88, "y1": 1632, "x2": 88, "y2": 1651, "width": 3, "color": "#9fe2de"},
+          {"x1": 2312, "y1": 1632, "x2": 2312, "y2": 1651, "width": 3, "color": "#9fe2de"},
+          {"x1": 957, "y1": 1625, "x2": 957, "y2": 1657, "width": 3, "color": "#9fe2de"},
+          {"x1": 984, "y1": 1634, "x2": 984, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1011, "y1": 1634, "x2": 1011, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1038, "y1": 1634, "x2": 1038, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1065, "y1": 1634, "x2": 1065, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1092, "y1": 1634, "x2": 1092, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1119, "y1": 1625, "x2": 1119, "y2": 1657, "width": 3, "color": "#466177"},
+          {"x1": 1146, "y1": 1634, "x2": 1146, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1173, "y1": 1634, "x2": 1173, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1200, "y1": 1634, "x2": 1200, "y2": 1648, "width": 3, "color": "#9fe2de"},
+          {"x1": 1227, "y1": 1634, "x2": 1227, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1254, "y1": 1634, "x2": 1254, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1281, "y1": 1625, "x2": 1281, "y2": 1657, "width": 3, "color": "#466177"},
+          {"x1": 1308, "y1": 1634, "x2": 1308, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1335, "y1": 1634, "x2": 1335, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1362, "y1": 1634, "x2": 1362, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1389, "y1": 1634, "x2": 1389, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1416, "y1": 1634, "x2": 1416, "y2": 1648, "width": 3, "color": "#466177"},
+          {"x1": 1443, "y1": 1625, "x2": 1443, "y2": 1657, "width": 3, "color": "#9fe2de"}
+        ],
+        "labels": [
+          {"field": "title", "x": 321, "y": 41, "width": 1658, "height": 83, "size": 52, "color": "#e6f0fa", "font": "sans", "align": "left"},
+          {"field": "episode_title", "x": 88, "y": 1671, "width": 2012, "height": 73, "size": 37, "color": "#9fe2de", "font": "sans", "align": "left"},
+          {"field": "number", "x": 2082, "y": 30, "width": 230, "height": 108, "size": 69, "color": "#9fe2de", "font": "sans", "align": "right"}
+        ]
+      }
+    ]
+  },
+  "html": "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{{collectionTitle}}</title><style>\n:root{color-scheme:dark;--accent:{{themeColor}};--paper:{{paperColor}};--ink:{{textColor}};--canvas:{{background}};--line:color-mix(in srgb,var(--accent) 24%,transparent)}\n*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#31515a 0,transparent 48%),var(--canvas);color:var(--ink);font-family:{{bodyFont}};-webkit-font-smoothing:antialiased}figure{margin:0}h1,h2,p{overflow-wrap:anywhere}p{white-space:pre-line}h1,h2{font-weight:400}::selection{background:var(--accent);color:#101b21}\n.book{max-width:{{contentWidth}}px;margin:0 auto;padding:clamp(24px,5vw,62px) clamp(16px,4vw,54px) 130px}.edition-heading{max-width:58em;margin:0 auto clamp(32px,5vw,62px);padding:6px 0 0 clamp(18px,3vw,38px);border-left:3px solid var(--accent)}.mastline{display:flex;justify-content:space-between;gap:14px;color:var(--accent);font:9px/1.8 ui-monospace,monospace;letter-spacing:.14em}.edition-heading h1{margin:22px 0 12px;font-size:clamp(32px,5vw,62px);font-weight:500;line-height:1.18;letter-spacing:.01em;text-wrap:balance}.chapter-header{margin-top:0!important;text-align:left!important;color:var(--accent)!important;font:10px/1.7 system-ui,sans-serif!important;letter-spacing:.12em!important}.synopsis{max-width:42em;margin:16px 0 0;color:color-mix(in srgb,var(--ink) 68%,transparent);font-size:13px;line-height:1.9}.signature{margin:15px 0 0;color:var(--accent);font:10px/1.8 ui-monospace,monospace}\n.pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:{{panelGap}}px;align-items:stretch}.frame{position:relative;display:flex;flex-direction:column;min-width:0;padding:clamp(14px,2vw,24px);background:linear-gradient(155deg,color-mix(in srgb,var(--paper) 95%,white),var(--paper));border:1px solid var(--line);box-shadow:0 18px 55px #0003}.frame:nth-child(4n+1){margin-top:0}.frame:nth-child(4n+2){margin-top:clamp(38px,6vw,72px)}.frame:nth-child(4n+3){margin-top:clamp(22px,4vw,46px)}.art{position:relative;display:grid;place-items:center;min-height:120px;flex:1;padding:clamp(8px,1.4vw,16px);background:color-mix(in srgb,var(--canvas) 45%,var(--paper));border:1px solid #ffffff0a}.art:after{content:\"\";position:absolute;inset:5px;border:1px solid color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none}.cc-image{position:relative;z-index:1;display:block;width:auto;height:auto;max-width:100%;max-height:none;object-fit:contain;margin:auto;cursor:zoom-in}.cc-image:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.caption{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}.number{color:var(--accent);font:10px/1.8 ui-monospace,monospace;font-variant-numeric:tabular-nums}.caption h2{margin:0;font-size:12px;font-weight:600;line-height:1.7;letter-spacing:.04em}.caption-text{grid-column:2;margin:0;color:color-mix(in srgb,var(--ink) 73%,transparent);font-size:12px;line-height:1.9}.palette{grid-column:2;display:flex;gap:5px;margin-top:7px}.palette i{width:8px;height:8px;flex:none;opacity:.74}.prompt{grid-column:1/-1;overflow-wrap:anywhere;white-space:pre-wrap;font:10px/1.7 ui-monospace,monospace;opacity:.6}.image-note{grid-column:1/-1;margin-top:4px;color:var(--accent);font:9px/1.7 system-ui,sans-serif}.colophon{margin-top:42px;padding-top:14px;border-top:1px solid var(--line);color:var(--accent);text-align:right;font:9px/1.8 ui-monospace,monospace;letter-spacing:.09em}\n@media(max-width:680px){.book{padding:20px 12px 110px}.edition-heading{margin:0 8px 26px;padding-left:16px}.pages{grid-template-columns:1fr;gap:18px}.frame:nth-child(n){margin:0;padding:12px}.art{min-height:0;padding:8px}.caption{margin-top:12px}.synopsis{font-size:12px}}\n@media print{body{background:#fff;color:#172126}.book{max-width:none;margin:0;padding:0}.edition-heading{break-after:avoid}.frame{break-inside:avoid;box-shadow:none;background:#f4f7f4}.frame:nth-child(n){margin-top:0}.colophon{margin-top:20px}}\n@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}\n</style></head><body>{{#books}}<article class=\"book blue-hour\" data-cc-book data-mio-curated-edition><header class=\"edition-heading\"><div class=\"mastline\"><span>BLUE HOUR / MIO EDITION</span><span>{{date}}</span></div><h1>{{title}}</h1><p class=\"synopsis\">{{synopsis}}</p><p class=\"signature\">{{signature}}</p></header><main class=\"pages\" data-cc-pages>{{#frames}}<figure class=\"frame\" data-cc-frame><div class=\"art\"><img class=\"cc-image\" src=\"{{image}}\" alt=\"{{name}}\" loading=\"lazy\" decoding=\"async\"></div><figcaption class=\"caption\" data-cc-caption><span class=\"number\">{{number}} / {{total}}</span><div><h2>{{name}}</h2><p class=\"caption-text\">{{caption}}</p><div class=\"palette\" aria-hidden=\"true\"><i style=\"background:{{palette1}}\"></i><i style=\"background:{{palette2}}\"></i><i style=\"background:{{palette3}}\"></i></div></div><pre class=\"prompt\" data-cc-prompt>{{prompt}}</pre><small class=\"image-note\">{{imageNote}}</small></figcaption></figure>{{/frames}}</main><footer class=\"colophon\">{{title}} · {{panelCount}} FRAMES · BLUE HOUR</footer></article>{{/books}}</body></html>",
+  "assets": {}
+}

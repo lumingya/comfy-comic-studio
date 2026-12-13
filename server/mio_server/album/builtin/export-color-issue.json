@@ -1,0 +1,112 @@
+{
+  "id": "export-color-issue",
+  "title": "赤字刊 · Color Issue",
+  "description": "朱砂、墨黑与奶油纸的独立漫画刊。每页四幅画面分列四角，尾页按余图数重新编排。",
+  "author": "Mio",
+  "version": "4.0.0",
+  "layout": "editorial",
+  "options": {
+    "accent": "#db583f",
+    "background": "#f0ece4",
+    "paper": "#fffdf7",
+    "text": "#272321",
+    "width": 1180,
+    "gap": 24,
+    "radius": 0,
+    "font": "sans"
+  },
+  "edition": {
+    "width": 2160,
+    "height": 2880,
+    "paper": "#fffaf0",
+    "actions": ["reorder"],
+    "pages": [
+      {
+        "frames": [
+          {"x": 94, "y": 203, "width": 967, "height": 1266, "focal_x": 100, "focal_y": 100},
+          {"x": 1099, "y": 203, "width": 967, "height": 1266, "focal_x": 0, "focal_y": 100},
+          {"x": 94, "y": 1507, "width": 967, "height": 1266, "focal_x": 100, "focal_y": 0},
+          {"x": 1099, "y": 1507, "width": 967, "height": 1266, "focal_x": 0, "focal_y": 0}
+        ],
+        "partials": [
+          {
+            "frames": [
+              {"x": 94, "y": 203, "width": 1972, "height": 2570}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 94, "y": 203, "width": 967, "height": 2570, "focal_x": 100},
+              {"x": 1099, "y": 203, "width": 967, "height": 2570, "focal_x": 0}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 94, "y": 203, "width": 967, "height": 2570, "focal_x": 100},
+              {"x": 1099, "y": 203, "width": 967, "height": 1266, "focal_x": 0, "focal_y": 100},
+              {"x": 1099, "y": 1507, "width": 967, "height": 1266, "focal_x": 0, "focal_y": 0}
+            ]
+          }
+        ],
+        "lines": [
+          {"x1": 94, "y1": 63, "x2": 147, "y2": 63, "width": 20, "color": "#d73824"},
+          {"x1": 94, "y1": 96, "x2": 147, "y2": 96, "width": 20, "color": "#d73824"},
+          {"x1": 94, "y1": 129, "x2": 147, "y2": 129, "width": 20, "color": "#d73824"},
+          {"x1": 94, "y1": 179, "x2": 2066, "y2": 179, "width": 5, "color": "#241f1c"},
+          {"x1": 94, "y1": 2809, "x2": 2066, "y2": 2809, "width": 4, "color": "#241f1c"},
+          {"x1": 94, "y1": 2809, "x2": 324, "y2": 2809, "width": 15, "color": "#d73824"}
+        ],
+        "labels": [
+          {"field": "title", "x": 180, "y": 34, "width": 1122, "height": 123, "size": 74, "color": "#241f1c", "font": "bold", "align": "left"},
+          {"field": "episode_title", "x": 1340, "y": 45, "width": 511, "height": 113, "size": 41, "color": "#241f1c", "font": "sans", "align": "right"},
+          {"field": "number", "x": 1878, "y": 33, "width": 188, "height": 125, "size": 98, "color": "#d73824", "font": "bold", "align": "right"}
+        ]
+      }
+    ],
+    "landscape_pages": [
+      {
+        "frames": [
+          {"x": 180, "y": 183, "width": 1241, "height": 916, "focal_x": 100, "focal_y": 100},
+          {"x": 1459, "y": 183, "width": 1241, "height": 916, "focal_x": 0, "focal_y": 100},
+          {"x": 180, "y": 1137, "width": 1241, "height": 916, "focal_x": 100, "focal_y": 0},
+          {"x": 1459, "y": 1137, "width": 1241, "height": 916, "focal_x": 0, "focal_y": 0}
+        ],
+        "partials": [
+          {
+            "frames": [
+              {"x": 180, "y": 183, "width": 2520, "height": 1870}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 180, "y": 183, "width": 1241, "height": 1870, "focal_x": 100},
+              {"x": 1459, "y": 183, "width": 1241, "height": 1870, "focal_x": 0}
+            ]
+          },
+          {
+            "frames": [
+              {"x": 180, "y": 183, "width": 1241, "height": 1870, "focal_x": 100},
+              {"x": 1459, "y": 183, "width": 1241, "height": 916, "focal_x": 0, "focal_y": 100},
+              {"x": 1459, "y": 1137, "width": 1241, "height": 916, "focal_x": 0, "focal_y": 0}
+            ]
+          }
+        ],
+        "lines": [
+          {"x1": 180, "y1": 43, "x2": 233, "y2": 43, "width": 20, "color": "#d73824"},
+          {"x1": 180, "y1": 76, "x2": 233, "y2": 76, "width": 20, "color": "#d73824"},
+          {"x1": 180, "y1": 109, "x2": 233, "y2": 109, "width": 20, "color": "#d73824"},
+          {"x1": 180, "y1": 159, "x2": 2700, "y2": 159, "width": 5, "color": "#241f1c"},
+          {"x1": 180, "y1": 2089, "x2": 2700, "y2": 2089, "width": 4, "color": "#241f1c"},
+          {"x1": 180, "y1": 2089, "x2": 410, "y2": 2089, "width": 15, "color": "#d73824"}
+        ],
+        "labels": [
+          {"field": "title", "x": 266, "y": 14, "width": 1396, "height": 123, "size": 74, "color": "#241f1c", "font": "bold", "align": "left"},
+          {"field": "episode_title", "x": 1700, "y": 25, "width": 785, "height": 113, "size": 41, "color": "#241f1c", "font": "sans", "align": "right"},
+          {"field": "number", "x": 2512, "y": 13, "width": 188, "height": 125, "size": 98, "color": "#d73824", "font": "bold", "align": "right"}
+        ]
+      }
+    ]
+  },
+  "html": "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{{collectionTitle}}</title><style>\n:root{--accent:{{themeColor}};--paper:{{paperColor}};--ink:{{textColor}};--canvas:{{background}};--rule:color-mix(in srgb,var(--ink) 18%,transparent)}\n*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--canvas);color:var(--ink);font-family:{{bodyFont}};-webkit-font-smoothing:antialiased}figure{margin:0}h1,h2,p{overflow-wrap:anywhere}p{white-space:pre-line}::selection{background:var(--accent);color:var(--paper)}\n.book{max-width:{{contentWidth}}px;margin:0 auto;padding:clamp(16px,3vw,40px) clamp(14px,3vw,38px) 120px}.edition-heading{position:relative;overflow:hidden;margin:0 0 clamp(28px,5vw,58px);padding:clamp(22px,4vw,52px);color:var(--paper);background:var(--ink)}.edition-heading:after{content:\"\";position:absolute;right:-8vw;bottom:-18vw;width:38vw;height:38vw;min-width:220px;min-height:220px;border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);border-radius:50%;box-shadow:0 0 0 26px color-mix(in srgb,var(--accent) 8%,transparent),0 0 0 52px color-mix(in srgb,var(--accent) 5%,transparent);pointer-events:none}.mastline{position:relative;z-index:1;display:flex;justify-content:space-between;gap:16px;padding-bottom:12px;border-bottom:1px solid color-mix(in srgb,var(--paper) 28%,transparent);color:var(--accent);font:10px/1.6 ui-monospace,monospace;letter-spacing:.12em}.edition-heading h1{position:relative;z-index:1;max-width:12ch;margin:clamp(28px,5vw,62px) 0 16px;font-size:clamp(42px,9vw,104px);font-weight:800;line-height:.98;letter-spacing:-.07em;text-wrap:balance}.chapter-header{position:relative;z-index:1;margin:0!important;color:var(--accent)!important;text-align:left!important;font:10px/1.7 system-ui,sans-serif!important;letter-spacing:.1em!important}.synopsis{position:relative;z-index:1;max-width:38em;margin:22px 0 0;color:color-mix(in srgb,var(--paper) 78%,transparent);font-size:13px;line-height:1.9}.signature{position:relative;z-index:1;display:inline-block;margin:18px 0 0;padding:5px 9px;color:var(--ink);background:var(--accent);font:10px/1.5 system-ui,sans-serif}\n.pages{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:{{panelGap}}px;align-items:start}.frame{position:relative;min-width:0;padding:12px;background:var(--paper);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 8px 20px #2723210d}.frame:nth-child(3n+1){grid-column:span 7}.frame:nth-child(3n+2){grid-column:span 5;margin-top:clamp(36px,6vw,74px)}.frame:nth-child(3n){grid-column:span 12;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(150px,.65fr);align-items:center;gap:clamp(14px,2.4vw,30px);padding:clamp(12px,2vw,24px);background:var(--ink);color:var(--paper)}.art{min-width:0;padding:clamp(8px,1.6vw,18px);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}.cc-image{display:block;width:auto;height:auto;max-width:100%;max-height:none;object-fit:contain;margin:0 auto;cursor:zoom-in}.cc-image:focus-visible{outline:2px solid var(--accent);outline-offset:4px}.caption{display:grid;grid-template-columns:32px minmax(0,1fr);gap:4px 12px;margin-top:12px;padding-top:11px;border-top:2px solid var(--accent)}.frame:nth-child(3n) .caption{grid-template-columns:1fr;margin:0;padding:0;border:0}.number{color:var(--accent);font:700 10px/1.8 ui-monospace,monospace;font-variant-numeric:tabular-nums}.caption h2{margin:0;font-size:13px;font-weight:650;line-height:1.6}.caption-text{grid-column:2;margin:2px 0 0;font-size:12px;line-height:1.8;opacity:.74}.frame:nth-child(3n) .caption-text{grid-column:1;font-size:clamp(13px,1.5vw,18px);line-height:1.9}.palette{display:flex;gap:5px;grid-column:2;margin-top:5px}.palette i{width:8px;height:8px;flex:none}.prompt{grid-column:1/-1;overflow-wrap:anywhere;white-space:pre-wrap;font:10px/1.7 ui-monospace,monospace;opacity:.62}.image-note{grid-column:1/-1;margin-top:5px;font:10px/1.6 system-ui,sans-serif;opacity:.65}.colophon{display:flex;justify-content:space-between;gap:16px;margin-top:38px;padding-top:12px;border-top:1px solid var(--rule);font:9px/1.7 ui-monospace,monospace;letter-spacing:.08em}\n@media(max-width:680px){.book{padding:12px 12px 100px}.edition-heading{padding:24px 20px;margin-bottom:24px}.edition-heading h1{margin-top:34px}.pages{grid-template-columns:1fr;gap:18px}.frame:nth-child(n){grid-column:1;margin:0}.frame:nth-child(3n){grid-template-columns:1fr;gap:12px}.frame:nth-child(3n) .caption{padding-top:12px;border-top:1px solid color-mix(in srgb,var(--paper) 24%,transparent)}.frame:nth-child(3n) .caption-text{font-size:13px}.mastline{font-size:9px}}\n@media print{body{background:#fff;color:#211e1c}.book{max-width:none;margin:0;padding:0}.edition-heading{break-after:avoid}.frame{break-inside:avoid;box-shadow:none}.frame:nth-child(n){margin-top:0}.frame:nth-child(3n){background:#272321!important;color:#fff}.colophon{margin-top:20px}}\n@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}\n</style></head><body>{{#books}}<article class=\"book color-issue\" data-cc-book data-mio-curated-edition><header class=\"edition-heading\"><div class=\"mastline\"><span>MIO / COLOR ISSUE</span><span>{{date}}</span></div><h1>{{title}}</h1><p class=\"synopsis\">{{synopsis}}</p><p class=\"signature\">{{signature}}</p></header><main class=\"pages\" data-cc-pages>{{#frames}}<figure class=\"frame\" data-cc-frame><div class=\"art\"><img class=\"cc-image\" src=\"{{image}}\" alt=\"{{name}}\" loading=\"lazy\" decoding=\"async\"></div><figcaption class=\"caption\" data-cc-caption><span class=\"number\">{{number}} / {{total}}</span><div><h2>{{name}}</h2><p class=\"caption-text\">{{caption}}</p><div class=\"palette\" aria-hidden=\"true\"><i style=\"background:{{palette1}}\"></i><i style=\"background:{{palette2}}\"></i><i style=\"background:{{palette3}}\"></i></div></div><pre class=\"prompt\" data-cc-prompt>{{prompt}}</pre><small class=\"image-note\">{{imageNote}}</small></figcaption></figure>{{/frames}}</main><footer class=\"colophon\"><span>{{title}}</span><span>{{panelCount}} FRAMES · MIO PRESS</span></footer></article>{{/books}}</body></html>",
+  "assets": {}
+}
