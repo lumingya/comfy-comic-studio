@@ -571,7 +571,7 @@ class MioClient(_Base):
     def panel_prompt(self, episode_id: str, panel_id: str, *, variant_id: Any | None = None) -> Any:
         """GET /episodes/{episode_id}/panels/{panel_id}/prompt — Panel Prompt.
 
-        Compiled prompt in both dialects plus the automatically chosen reference images.
+        Compiled prompt in both dialects and ordered reference slots.
         """
         return self._request(
             "GET",

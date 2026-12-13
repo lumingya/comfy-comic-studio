@@ -82,7 +82,8 @@ def choices(series, episode, panel, variant=None, *, selected=None):
             continue
         source = ref.owner[6:]
         if source == panel.id:
-            raise ValueError(f"第 {panel.order + 1} 幕不能引用自身")
+            number = next(i for i, p in enumerate(episode.ordered_panels(), 1) if p.id == source)
+            raise ValueError(f"第 {number} 幕不能引用自身")
         if episode.panel(source) is None:
             raise ValueError(f"跨幕参考分幕不存在：{source}")
         adopted = episode.adopted(source, variant.id if variant else None)

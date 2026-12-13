@@ -31,8 +31,7 @@ from ..models import (
 from ..pipeline import assistant as A
 from ..pipeline import variables as V
 from ..pipeline.compiler import preview as prompt_preview
-from ..pipeline.panel_refs import DIRECTIVE
-from ..pipeline.refs import select_references
+from ..pipeline.panel_refs import DIRECTIVE, PREFIX, choices
 from ..pipeline.story import apply_variant
 from ..storage import Conflict, NotFound
 from .deps import Ctx
@@ -530,25 +529,27 @@ def duplicate_panel(ctx: Ctx, episode_id: str, panel_id: str) -> Episode:
 
 @router.get("/episodes/{episode_id}/panels/{panel_id}/prompt")
 def panel_prompt(ctx: Ctx, episode_id: str, panel_id: str, variant_id: str | None = None) -> dict:
-    """Compiled prompt in both dialects plus the automatically chosen reference images."""
+    """Compiled prompt in both dialects and ordered reference slots.
+
+    Pending references have an empty asset_id and a panel:<id> owner.
+    """
     ep = ctx.store.get_episode(episode_id)
     series = ctx.store.get_series(ep.series_id)
     panel = ep.panel(panel_id)
     if panel is None:
         raise NotFound(f"panel not found: {panel_id}")
     variant = next((v for v in series.variants if v.id == variant_id), None)
-    refs = [
-        r.to_json()
-        for r in select_references(
-            apply_variant(series.bible, variant),
-            panel,
-            style_id=variant.style_id if variant else None,
-        )
-    ]
+    refs, _ = choices(series, ep, panel, variant)
     profile = ctx.render.profile(
         panel.overrides.profile_id or (variant.profile_id if variant else None), series
     )
-    return {**prompt_preview(series, ep, panel, variant, profile=profile), "references": refs}
+    preview = prompt_preview(series, ep, panel, variant, profile=profile, references=refs)
+    preview["references"] = [ref.to_json() for ref in refs]
+    for ref in preview["references"]:
+        # Binding placeholders belong to queued tasks, never to the HTTP asset endpoint.
+        if ref["asset_id"].startswith(PREFIX):
+            ref.update(asset_id="", reason="等待参考幕采用图片")
+    return preview
 
 
 # ------------------------------------------------------------------- takes

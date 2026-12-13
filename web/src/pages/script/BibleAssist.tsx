@@ -44,7 +44,7 @@ export function BibleAssist({
         </label>
       ) : null}
       <ReferencePreview
-        episodeId={episode.id!}
+        episode={episode}
         panelId={panel.id!}
         series={series}
         beforeOpen={beforePreview}

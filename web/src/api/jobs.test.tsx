@@ -28,6 +28,7 @@ const roots = {
   jobs: keys.jobs(),
   job: keys.job('job_1'),
   episode: keys.episode('ep_1'),
+  prompt: keys.prompt('ep_1', 'p2'),
   episodes: keys.episodes('series_1'),
   series: keys.series('series_1'),
   queue: keys.queue,

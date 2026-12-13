@@ -304,9 +304,11 @@ def preview(
     variant: VariantSet | None = None,
     *,
     profile: RenderProfile | None = None,
+    references: list[RefChoice] | None = None,
 ) -> dict:
     """Both dialects side by side, using the same profile defaults as generation."""
     options = {
+        "references": references,
         "base_width": profile.base_width if profile and not profile.cloud_shape else None,
         "quality": profile.quality_tags if profile else None,
         "negative": profile.negative_tags if profile else None,

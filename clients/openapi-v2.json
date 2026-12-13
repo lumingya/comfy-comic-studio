@@ -18679,7 +18679,7 @@
   },
   "/episodes/{episode_id}/panels/{panel_id}/prompt": {
    "get": {
-    "description": "Compiled prompt in both dialects plus the automatically chosen reference images.",
+    "description": "Compiled prompt in both dialects and ordered reference slots.\n\nPending references have an empty asset_id and a panel:<id> owner.",
     "operationId": "panel_prompt",
     "parameters": [
      {

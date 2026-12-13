@@ -384,7 +384,7 @@ export function PanelEditor(props: {
       </Group>
 
       <Group title={t('script.preview')} open>
-        <PromptPreview episodeId={episode.id!} panelId={draft.id!} series={series} />
+        <PromptPreview episode={episode} panelId={draft.id!} series={series} />
       </Group>
     </aside>
   );
@@ -557,7 +557,7 @@ export function PanelEditor(props: {
           <div className="editor-label">
             <span>{t('classic.editor.cast')}</span>
             <ReferencePreview
-              episodeId={episode.id!}
+              episode={episode}
               panelId={draft.id!}
               series={series}
               beforeOpen={() => flushDraft(autosave)}

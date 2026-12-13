@@ -118,7 +118,16 @@ const REFRESH = new Set([
 
 /** Item outcomes (`_finish` in jobs/runtime.py emits the item's new state as the event type). */
 const ITEM_DONE = new Set(['complete', 'failed', 'uncertain', 'canceled', 'skipped']);
-const SYNC_KEYS = new Set(['jobs', 'job', 'episode', 'episodes', 'series', keys.queue[0]]);
+// Auto-adoption can bind a pending reference in another panel's open prompt preview.
+const SYNC_KEYS = new Set([
+  'jobs',
+  'job',
+  'episode',
+  'episodes',
+  'series',
+  'prompt',
+  keys.queue[0],
+]);
 const EVENT_REFRESH_DELAY = 75;
 
 function clearLive(jobId?: string, idx?: number) {

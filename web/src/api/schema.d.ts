@@ -346,7 +346,9 @@ export interface paths {
         };
         /**
          * Panel Prompt
-         * @description Compiled prompt in both dialects plus the automatically chosen reference images.
+         * @description Compiled prompt in both dialects and ordered reference slots.
+         *
+         *     Pending references have an empty asset_id and a panel:<id> owner.
          */
         get: operations["panel_prompt_api_episodes__episode_id__panels__panel_id__prompt_get"];
         put?: never;

@@ -262,7 +262,10 @@ const en: Widen<Dict> = {
     seed: 'Fixed seed',
     nodeOverrides: 'Node overrides (JSON Pointer → value)',
     preview: 'Compiled prompt',
-    references: 'Auto references',
+    references: 'Reference images · {{count}}',
+    referencePanel: 'Panel {{number}}',
+    referencePending: 'Waiting for a pick',
+    referenceHint: 'Adopt an image for this panel first or generate both panels together.',
     unresolved: 'Undefined variables: {{names}}',
     selectPanel: 'Pick a panel on the left to edit it',
     shots: {

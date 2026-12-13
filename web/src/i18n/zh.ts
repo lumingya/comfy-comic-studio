@@ -255,7 +255,10 @@ const zh = {
     seed: '固定种子',
     nodeOverrides: '节点覆盖（JSON Pointer → 值）',
     preview: '编译结果',
-    references: '自动参考图',
+    references: '参考图 · {{count}} 张',
+    referencePanel: '第 {{number}} 幕',
+    referencePending: '等待采用',
+    referenceHint: '请先采用这一幕的图片，或与当前幕一起生成。',
     unresolved: '未定义的变量：{{names}}',
     selectPanel: '从左侧选一格开始编辑',
     shots: {

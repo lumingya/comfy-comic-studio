@@ -96,8 +96,9 @@ class ImageReferencePolicyTests(Harness):
         profile = self.configure()
         self.references(1, "p02")
         self.references(11, "p03")
+        self.store.update_episode(self.episode.id, lambda ep: setattr(ep.panel("p03"), "order", 90))
         with mock.patch.object(L.Client, "_post") as post:
-            with self.assertRaisesRegex(RenderError, "10.*11"):
+            with self.assertRaisesRegex(RenderError, "第 4 幕.*10.*11"):
                 self.render.render(self.episode.id, ["p02", "p03"], profile_id=profile.id)
         post.assert_not_called()
         self.assertEqual(self.engine.list(), [])

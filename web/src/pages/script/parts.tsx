@@ -1,11 +1,12 @@
 import { copyText } from '../../app/clipboard';
 import { Copy, Link2, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { assetUrl } from '../../api/client';
+import { QueryError } from '../../app/errors';
 import { usePrompt } from '../../api/series';
 import {
   DIALOGUE_KINDS,
   type Dialogue,
+  type Episode,
   type PanelCharacter,
   type PromptSource,
   type Series,
@@ -14,6 +15,7 @@ import type { KnownVariables, PromptSources } from '../workshop/PromptSurface';
 import { PromptSurface } from '../workshop/PromptSurface';
 import { toast, toastError } from '../../components/toast';
 import { Loading, Select, TagInput, TextInput } from '../../components/ui';
+import { ReferenceCards } from './ReferencePreview';
 
 export function CastEditor(props: {
   value: PanelCharacter[];
@@ -202,15 +204,16 @@ function TagChips(props: {
 
 /**
  * What will actually be sent: every tag coloured by the field / rule that produced it (so a
- * stray "no humans" or "upper body" is explained), both dialects, and the auto-mounted references.
+ * stray "no humans" or "upper body" is explained), both dialects, and ordered references.
  */
-export function PromptPreview(props: { episodeId: string; panelId: string; series?: Series }) {
+export function PromptPreview(props: { episode: Episode; panelId: string; series: Series }) {
   const { t } = useTranslation();
-  const q = usePrompt(props.episodeId, props.panelId);
+  const q = usePrompt(props.episode.id!, props.panelId);
   if (q.isLoading) return <Loading />;
+  if (q.isError) return <QueryError error={q.error} onRetry={q.refetch} />;
   if (!q.data) return null;
   const p = q.data;
-  const characters = new Map(props.series?.bible.characters.map((c) => [c.id, c.name]) ?? []);
+  const characters = new Map(props.series.bible.characters.map((c) => [c.id, c.name]));
   const nameOf = (source: string) => {
     const [kind, id] = source.split(':');
     const base = t(`script.sources.${kind}`);
@@ -275,19 +278,12 @@ export function PromptPreview(props: { episodeId: string; panelId: string; serie
         <pre className="prompt-box">{p.natural.positive}</pre>
       </details>
       {p.references.length ? (
-        <>
-          <div className="small soft">{t('script.references')}</div>
-          <div className="ref-strip small">
-            {p.references.map((r) => (
-              <figure key={r.slot} className="ref-card mini" title={r.reason}>
-                <img src={assetUrl(r.asset_id, 160)} alt={r.role} />
-                <figcaption className="muted">
-                  #{r.slot} {r.owner} · {r.role}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </>
+        <ReferenceCards
+          references={p.references}
+          episode={props.episode}
+          series={props.series}
+          compact
+        />
       ) : null}
     </div>
   );

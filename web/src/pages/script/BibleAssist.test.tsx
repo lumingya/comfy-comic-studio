@@ -10,6 +10,7 @@ import { FrameVariablePreview } from '../workshop/FrameVariablePreview';
 import { biblePromptSources } from './biblePrompts';
 import { CastPicker } from './CastPicker';
 import { PanelVariableFix } from './PanelVariableFix';
+import { PromptPreview } from './parts';
 import { ReferencePreview } from './ReferencePreview';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -96,7 +97,7 @@ describe('Bible assistance controls', () => {
     });
     mount(
       <ReferencePreview
-        episodeId="ep_1"
+        episode={episode}
         panelId="p0"
         series={series}
         beforeOpen={async () => {
@@ -114,11 +115,67 @@ describe('Bible assistance controls', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it.each(['modal', 'inspector'])(
+    'shows ordered panel sources without placeholder URLs in the %s',
+    async (view) => {
+      const current = structuredClone(episode);
+      current.panels[0].order = 20;
+      current.panels[1].order = 10;
+      current.panels.push({ ...current.panels[0], id: 'p2', order: 30 });
+      const tags = { positive: '参考图1', negative: '', loras: [], unresolved: [], raw: true };
+      mockFetch({
+        'GET /api/episodes/ep_1/panels/p2/prompt': {
+          tags,
+          natural: tags,
+          references: [
+            { slot: 1, asset_id: 'chosen', owner: 'panel:p0', role: 'reference', reason: 'picked' },
+            { slot: 2, asset_id: '', owner: 'panel:p1', role: 'reference', reason: 'waiting' },
+          ],
+        },
+      });
+      if (view === 'modal') {
+        mount(
+          <ReferencePreview
+            episode={current}
+            panelId="p2"
+            series={series}
+            beforeOpen={async () => undefined}
+          />,
+          current,
+        );
+        fireEvent.click(screen.getByRole('button', { name: '预览参考图来源' }));
+        await screen.findByRole('dialog');
+        expect(screen.getByText(/与当前幕一起生成/)).toBeVisible();
+      } else {
+        mount(<PromptPreview episode={current} panelId="p2" series={series} />, current);
+      }
+      expect(await screen.findByText('参考图 · 2 张')).toBeVisible();
+      expect(screen.getByText(/#1 .*第 2 幕/)).toBeVisible();
+      expect(screen.getByText(/#2 .*第 1 幕/)).toBeVisible();
+      expect(screen.getByText('等待采用')).toBeVisible();
+      expect(screen.getByRole('img')).toHaveAttribute(
+        'src',
+        `/api/assets/chosen?thumb=${view === 'modal' ? 320 : 160}`,
+      );
+    },
+  );
+
+  it('displays invalid reference details in the prompt inspector', async () => {
+    mockFetch({
+      'GET /api/episodes/ep_1/panels/p0/prompt': new Response(
+        JSON.stringify({ detail: '第 1 幕不能引用自身' }),
+        { status: 400 },
+      ),
+    });
+    mount(<PromptPreview episode={episode} panelId="p0" series={series} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('第 1 幕不能引用自身');
+  });
+
   it('does not fetch a reference preview when saving the draft fails', async () => {
     const calls = mockFetch({});
     mount(
       <ReferencePreview
-        episodeId="ep_1"
+        episode={episode}
         panelId="p0"
         series={series}
         beforeOpen={async () => {

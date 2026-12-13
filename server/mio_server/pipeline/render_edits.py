@@ -348,9 +348,15 @@ class EditsMixin:
                                 and getattr(panel.overrides, name) is None
                             ):
                                 requested.pop(name, None)
-                    request = self._cloud_request(
-                        prof.cloud_channel, requested, recipe=prof.cloud_recipe
-                    )
+                    try:
+                        request = self._cloud_request(
+                            prof.cloud_channel, requested, recipe=prof.cloud_recipe
+                        )
+                    except RenderError as exc:
+                        number = next(
+                            i for i, p in enumerate(episode.ordered_panels(), 1) if p.id == panel.id
+                        )
+                        raise RenderError(f"第 {number} 幕：{exc}") from exc
                     specs.append(
                         ItemSpec(
                             input={
