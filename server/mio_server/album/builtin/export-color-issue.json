@@ -19,7 +19,8 @@
     "width": 2160,
     "height": 2880,
     "paper": "#fffaf0",
-    "actions": ["reorder"],
+    "orientation": "page",
+    "actions": ["reorder", "zoom", "browse"],
     "pages": [
       {
         "frames": [

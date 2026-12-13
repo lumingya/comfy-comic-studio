@@ -55,6 +55,12 @@ class FrameSpec(_Rectangle):
     focal_x: int = Field(default=50, ge=0, le=100)
     focal_y: int = Field(default=50, ge=0, le=100)
 
+    def image_size(self, width: int, height: int) -> tuple[int, int]:
+        if self.fit == "cover":
+            return self.width, self.height
+        scale = min(self.width / width, self.height / height)
+        return max(1, round(width * scale)), max(1, round(height * scale))
+
 
 class LineSpec(_Spec):
     x1: Position
@@ -84,6 +90,9 @@ class PageSpec(FrameLayout):
     labels: list[LabelSpec] = Field(default_factory=list, max_length=12)
     partials: list[FrameLayout] = Field(default_factory=list, max_length=31)
 
+    def frames_for(self, count: int) -> list[FrameSpec]:
+        return next((p.frames for p in self.partials if len(p.frames) == count), self.frames)
+
     def check_geometry(self, width: int, height: int) -> None:
         for line in self.lines:
             if max(line.x1, line.x2) >= width or max(line.y1, line.y2) >= height:
@@ -106,7 +115,8 @@ class EditionSpec(_Spec):
     paper: Color = "#ffffff"
     pages: list[PageSpec] = Field(min_length=1, max_length=16)
     landscape_pages: list[PageSpec] = Field(default_factory=list, max_length=16)
-    actions: list[Literal["reorder"]] = Field(default_factory=list, max_length=1)
+    orientation: Literal["episode", "page"] = "episode"
+    actions: list[Literal["reorder", "zoom", "browse"]] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="after")
     def validate_pages(self):
@@ -114,6 +124,14 @@ class EditionSpec(_Spec):
             raise ValueError("单页面积不能超过 1600 万像素")
         if self.landscape_pages and self.width >= self.height:
             raise ValueError("仅竖向画布可声明备用横版页面")
+        if self.orientation == "page" and [len(p.frames) for p in self.pages] != [
+            len(p.frames) for p in self.landscape_pages
+        ]:
+            raise ValueError("逐页选择方向时，横竖版页型数量和对应图框数量必须一致")
+        if len(set(self.actions)) != len(self.actions):
+            raise ValueError("版式动作不能重复声明")
+        if "browse" in self.actions and "zoom" not in self.actions:
+            raise ValueError("启用单图前后浏览 browse 需要同时声明放大动作 zoom")
         for page in self.pages:
             page.check_geometry(self.width, self.height)
         for page in self.landscape_pages:
@@ -202,9 +220,7 @@ def _place(canvas: Image.Image, frame: FrameSpec, index: int, source: Page) -> P
                 image, (frame.width, frame.height), Image.Resampling.LANCZOS, centering=(fx, fy)
             )
         else:
-            scale = min(frame.width / image.width, frame.height / image.height)
-            size = max(1, round(image.width * scale)), max(1, round(image.height * scale))
-            resized = image.resize(size, Image.Resampling.LANCZOS)
+            resized = image.resize(frame.image_size(*image.size), Image.Resampling.LANCZOS)
         with resized:
             x = frame.x + round((frame.width - resized.width) * fx)
             y = frame.y + round((frame.height - resized.height) * fy)
@@ -238,7 +254,11 @@ def iter_edition_pages(
         if layouts is None:
             size = spec.width, spec.height
             designs = spec.pages
-            if spec.landscape_pages and source.width > source.height:
+            if (
+                spec.orientation == "episode"
+                and spec.landscape_pages
+                and source.width > source.height
+            ):
                 size = spec.height, spec.width
                 designs = spec.landscape_pages
             layouts = enumerate(cycle(designs), start=1)
@@ -249,28 +269,47 @@ def iter_edition_pages(
             raise ValueError("单幅原图或单页图组的数据量超出限制")
         batch.append((index, source))
         if len(batch) == len(layout.frames):
-            yield _render_sheet(
-                layout, size, layout.paper or spec.paper, number, titles, batch, checkpoint
-            )
+            yield _render_sheet(spec, layout, size, number, titles, batch, checkpoint)
             batch.clear()
             byte_count = 0
     if batch:
-        yield _render_sheet(
-            layout, size, layout.paper or spec.paper, number, titles, batch, checkpoint
-        )
+        yield _render_sheet(spec, layout, size, number, titles, batch, checkpoint)
+
+
+def _prefer_landscape(
+    portrait: PageSpec, landscape: PageSpec, batch: list[tuple[int, Page]]
+) -> bool:
+    """Use the current sheet's majority. For ties, prefer the larger printed image area."""
+    votes = sum((p.width > p.height) - (p.width < p.height) for _, p in batch)
+    if votes:
+        return votes > 0
+
+    def area(layout: PageSpec) -> int:
+        total = 0
+        for frame, (_, source) in zip(layout.frames_for(len(batch)), batch):
+            width, height = frame.image_size(source.width, source.height)
+            total += width * height
+        return total
+
+    return area(landscape) > area(portrait)
 
 
 def _render_sheet(
+    spec: EditionSpec,
     layout: PageSpec,
     size: tuple[int, int],
-    paper: str,
     number: int,
     titles: dict[str, str],
     batch: list[tuple[int, Page]],
     checkpoint: Callable[[], None],
 ) -> EditionPage:
-    frames = next((p.frames for p in layout.partials if len(p.frames) == len(batch)), layout.frames)
-    canvas = Image.new("RGB", size, paper)
+    if spec.orientation == "page":
+        landscape = spec.landscape_pages[(number - 1) % len(spec.landscape_pages)]
+        if _prefer_landscape(layout, landscape, batch):
+            layout = landscape
+            size = spec.height, spec.width
+    frames = layout.frames_for(len(batch))
+    canvas = Image.new("RGB", size, layout.paper or spec.paper)
     try:
         draw = ImageDraw.Draw(canvas)
         for line in layout.lines:

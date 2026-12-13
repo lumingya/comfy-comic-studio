@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
 import weakref
+from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image
 
 from mio_server.album.build import Page
 from mio_server.album.edition import iter_edition_pages
+from mio_server.album.edition_html import write_html
+from mio_server.album.media import Stats
+from mio_server.album.render import Book, Frame
 from mio_server.album.templates import TemplateError, builtin_templates, parse_template, summary
 
 
@@ -49,6 +54,14 @@ class EditionTests(unittest.TestCase):
         for changes in [
             {"width": 6000, "height": 6000},
             {"actions": ["arbitrary-code"]},
+            {"actions": ["browse"]},
+            {"actions": ["zoom", "zoom"]},
+            {"orientation": "page"},
+            {
+                "orientation": "page",
+                "height": 640,
+                "landscape_pages": [{"frames": [frame(), frame(x=160)]}],
+            },
             {"pages": []},
             {"pages": [{"frames": [frame()]}] * 17},
             {"pages": [{"frames": [frame()] * 33}]},
@@ -129,6 +142,87 @@ class EditionTests(unittest.TestCase):
             self.assertEqual(image.getpixel((5, 300)), (255, 255, 255))
             self.assertEqual(page.frames[2].box, (0, 240, 160, 320))
 
+    def test_each_sheet_can_reevaluate_direction_by_majority_including_partial(self):
+        portrait = {"frames": [frame(), frame(x=160), frame(y=160)]}
+        landscape = {
+            "frames": [frame(), frame(x=160), frame(x=320)],
+            "partials": [{"frames": [frame(width=480, height=320)]}],
+        }
+        wide, tall = artwork(), artwork((24, 48))
+        sources = [wide, tall, tall, None, tall, wide, wide, tall]
+        for orientation, sizes in [
+            ("page", [(320, 480), (480, 320), (320, 480)]),
+            ("episode", [(480, 320)] * 3),
+        ]:
+            tpl = template(
+                height=480, orientation=orientation, pages=[portrait], landscape_pages=[landscape]
+            )
+            positions = []
+            for sheet, size in zip(iter_edition_pages(sources, tpl), sizes, strict=True):
+                with sheet.image as image:
+                    self.assertEqual(image.size, size)
+                    positions.extend(f.index for f in sheet.frames)
+                    if sheet.number == 3:
+                        expected = (
+                            (40, 0, 120, 160) if orientation == "page" else (160, 0, 320, 320)
+                        )
+                        self.assertEqual(sheet.frames[0].box, expected)
+            self.assertEqual(positions, [0, 1, 2, 4, 5, 6, 7])
+
+    def test_even_split_uses_printed_area_of_the_matching_tail(self):
+        frames = [frame(), frame(x=160), frame(y=160)]
+        missing = {"frames": frames}
+        large = {
+            "frames": frames,
+            "partials": [
+                {"frames": [frame(width=310, height=160), frame(y=160, width=310, height=160)]}
+            ],
+        }
+        for portrait, landscape, expected in [
+            (missing, large, (480, 320)),
+            (large, missing, (320, 480)),
+            (large, large, (320, 480)),
+        ]:
+            tpl = template(
+                height=480, orientation="page", pages=[portrait], landscape_pages=[landscape]
+            )
+            first = next(iter_edition_pages([artwork(), artwork((24, 48))], tpl))
+            with first.image as image:
+                self.assertEqual(image.size, expected)
+
+    def test_click_areas_and_lightbox_actions_are_explicit_without_losing_image_references(self):
+        page = artwork()
+        with tempfile.TemporaryDirectory() as folder:
+            source, output = Path(folder) / "art.png", Path(folder) / "album.html"
+            source.write_bytes(page.data)
+            token = "mio-spooled-art"
+            book = Book("画", [Frame(token, name="图一", width=page.width, height=page.height)])
+            for actions in ([], ["zoom"], ["zoom", "browse"], ["reorder"]):
+                tpl = template(actions=actions)
+                sheet = next(iter_edition_pages([page], tpl))
+                write_html(
+                    tpl,
+                    "画",
+                    [book],
+                    [(0, sheet)],
+                    output,
+                    folder,
+                    {token: (page.mime, source)},
+                    Stats("clean"),
+                    {},
+                    lambda: None,
+                )
+                content = output.read_text(encoding="utf-8")
+                self.assertIn('data-mio-asset="asset_0"', content)
+                self.assertEqual(
+                    '<button type="button" data-ag-view data-mio-zoom' in content, "zoom" in actions
+                )
+                self.assertEqual("<span data-mio-art style=" in content, "zoom" in actions)
+                for name in ("zoom", "browse"):
+                    self.assertIn(
+                        f'data-mio-{name}-enabled="{str(name in actions).lower()}"', content
+                    )
+
     def test_iterator_releases_previous_sheet_and_its_sources(self):
         sheets = iter_edition_pages((artwork() for _ in range(3)), template())
         first = next(sheets)
@@ -182,7 +276,10 @@ class EditionTests(unittest.TestCase):
         for name, count in [("tideline", 1), ("color-issue", 4), ("blue-hour", 3)]:
             tpl = builtins["export-" + name]
             spec = tpl.edition
-            self.assertEqual(spec.actions, [] if count == 1 else ["reorder"])
+            self.assertEqual(
+                spec.actions, ["zoom", "browse"] if count == 1 else ["reorder", "zoom", "browse"]
+            )
+            self.assertEqual(spec.orientation, "episode" if count == 3 else "page")
             for layout in spec.pages + spec.landscape_pages:
                 self.assertEqual(len(layout.frames), count)
                 self.assertEqual({len(p.frames) for p in layout.partials}, set(range(1, count)))

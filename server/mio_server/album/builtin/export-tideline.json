@@ -1,7 +1,7 @@
 {
   "id": "export-tideline",
   "title": "海盐札记 · Tideline",
-  "description": "一页一图，冷杉绿细线与潮雾白纸托住完整画面。随首图切换横竖版，留出舒展的书口。",
+  "description": "一页一图，冷杉绿细线与潮雾白纸托住完整画面。每页随画面切换横竖版，留出舒展的书口。",
   "author": "Mio",
   "version": "4.0.0",
   "layout": "gallery",
@@ -19,7 +19,8 @@
     "width": 1800,
     "height": 2400,
     "paper": "#f5f6ef",
-    "actions": [],
+    "orientation": "page",
+    "actions": ["zoom", "browse"],
     "pages": [
       {
         "frames": [

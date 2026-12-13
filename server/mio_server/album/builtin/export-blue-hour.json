@@ -19,7 +19,7 @@
     "width": 2400,
     "height": 1800,
     "paper": "#101c2b",
-    "actions": ["reorder"],
+    "actions": ["reorder", "zoom", "browse"],
     "pages": [
       {
         "paper": "#101c2b",
