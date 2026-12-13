@@ -343,7 +343,9 @@ export const wsZh = {
   },
   queue: {
     clone: '克隆',
-    cloneHint: '复制这个任务冻结的分镜、预设与工作流，得到一个新的待命任务（不复制图片）',
+    cloneHint: '复制第一话的分镜、预设与工作流，得到一个新的待命任务（不复制图片）',
+    cloneFirstOnly: '只能克隆第一话，请先切换到第一话。',
+    cloneUnavailable: '请先确认所选任务已有分镜，并已载入进度。',
     cloned: '已克隆为「{{title}}」，尚未开始生成',
     new: '新建生成任务',
     head: {
@@ -440,6 +442,7 @@ export const wsZh = {
     empty: '队列是空的。点「新建生成任务」，选一份分镜和预设。',
     state: {
       standby: '待命',
+      ready: '可继续生成',
       running: '生成中',
       paused: '已暂停',
       done: '已完成',
@@ -992,7 +995,10 @@ export const wsEn: Widen<typeof wsZh> = {
   },
   queue: {
     clone: 'Clone',
-    cloneHint: 'Copy this task’s frames, presets and workflow into a new standby task (no images)',
+    cloneHint:
+      'Copy the first episode’s frames, presets and workflow into a new standby task without images.',
+    cloneFirstOnly: 'Only the first episode can be cloned. Select it to continue.',
+    cloneUnavailable: 'Check that each selected task has an episode and its progress has loaded.',
     cloned: 'Cloned as “{{title}}”; not started yet',
     new: 'New generation task',
     head: {
@@ -1089,6 +1095,7 @@ export const wsEn: Widen<typeof wsZh> = {
     empty: 'The queue is empty. Use “New generation task” to pick a storyboard and presets.',
     state: {
       standby: 'Standby',
+      ready: 'Ready to generate',
       running: 'Generating',
       paused: 'Paused',
       done: 'Done',

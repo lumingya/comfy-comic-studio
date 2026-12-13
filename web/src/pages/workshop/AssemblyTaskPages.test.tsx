@@ -1,12 +1,15 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
-import { episode, series } from '../../test/fixtures';
+import { series } from '../../test/fixtures';
 import { renderWithProviders } from '../../test/utils';
 import { AssemblyTaskPages } from './AssemblyTaskPages';
 import type { Task } from './assemblyTasks';
 import type { PageProgress } from './taskProgress';
 
+import { productionEpisode } from './productionFixtures.testdata';
+
+const episode = productionEpisode([], false);
 const panels = Array.from({ length: 3 }, (_, i) => ({
   ...episode.panels[0],
   id: `p${i}`,
@@ -70,6 +73,25 @@ describe('AssemblyTaskPages', () => {
       expect(onRerun).toHaveBeenLastCalledWith(['p2']);
     },
   );
+
+  it('does not submit a locked panel, even as part of another tail', () => {
+    const onRerun = vi.fn();
+    const protectedPanels = panels.map((p, i) => ({ ...p, locked: i === 1 }));
+    renderWithProviders(
+      <AssemblyTaskPages
+        task={task}
+        panels={protectedPanels}
+        pages={new Map()}
+        openOnFailure
+        rerunning={false}
+        onRerun={onRerun}
+      />,
+    );
+    const tails = screen.getAllByRole('button', { name: i18n.t('ws.queue.runFrom') });
+    expect(tails[1]).toBeDisabled();
+    fireEvent.click(tails[0]);
+    expect(onRerun).toHaveBeenCalledExactlyOnceWith(['p0', 'p2']);
+  });
 
   it('submits the complete tail when its panels are idle', () => {
     const onRerun = mount();

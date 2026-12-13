@@ -6,7 +6,7 @@ import { keys } from '../../api/keys';
 import { workshopKey } from '../../api/workshop';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
-import { StoryBody, StoryTab } from './WorkshopPage';
+import { StoryBody, StoryTab, TaskDetail } from './WorkshopPage';
 
 const clients: QueryClient[] = [];
 const routers: ReturnType<typeof createMemoryRouter>[] = [];
@@ -15,6 +15,32 @@ afterEach(() => {
   routers.splice(0).forEach((router) => router.dispose());
   clients.splice(0).forEach((client) => client.clear());
   vi.unstubAllGlobals();
+});
+
+it.each(['script', 'board'])('returns to the edited chapter from task %s', async (tab) => {
+  const second = { ...episode, id: 'ep_2', order: 1, title: '第二话' };
+  mockFetch({});
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } },
+  });
+  clients.push(client);
+  client.setQueryData(keys.episode(second.id), second);
+  client.setQueryData(keys.series(series.id), series);
+  const router = createMemoryRouter(
+    [
+      { path: '/workshop/assembly/:episodeId/:tab', element: <TaskDetail /> },
+      { path: '/gallery/:seriesId', element: <div>画册</div> },
+    ],
+    { initialEntries: [`/workshop/assembly/${second.id}/${tab}`] },
+  );
+  routers.push(router);
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '查看画册' }));
+  expect(router.state.location).toMatchObject({ pathname: '/gallery/ser_1', search: '?ep=ep_2' });
 });
 
 it('retains a frame draft when a background read and its cleanup save fail, then recovers', async () => {

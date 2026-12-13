@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
-import type { Episode } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { Modal } from '../../components/ui';
-import type { PageProgress } from './taskProgress';
+import type { PageProgress, ProductionEpisode } from './taskProgress';
 import type { Task } from './assemblyTasks';
 
 export function AssemblyTaskPages({
@@ -17,7 +16,7 @@ export function AssemblyTaskPages({
   onRerun,
 }: {
   task: Task;
-  panels: Episode['panels'];
+  panels: ProductionEpisode['panels'];
   pages: Map<string, PageProgress>;
   openOnFailure: boolean;
   rerunning: boolean;
@@ -40,9 +39,9 @@ export function AssemblyTaskPages({
             const st = page.state;
             // Legacy canRerun: a scene the engine still owns (running, queued or held) is not rerun.
             const busy = isBusy(p.id!);
-            const tries = episode?.takes.filter((x) => x.panel_id === p.id).length ?? 0;
+            const tries = p.tries;
             const again = !!page.asset;
-            const tail = panels.slice(i);
+            const tail = panels.slice(i).filter((x) => !x.locked);
             const tailAgain = tail.some((x) => adopted.has(x.id!));
             const tailBusy = tail.some((x) => isBusy(x.id!));
             return (
@@ -72,14 +71,19 @@ export function AssemblyTaskPages({
                     }
                   >
                     <span className="production-page-status">
-                      <strong className={`page-${st}`}>{t(`ws.queue.state.${st}`)}</strong>
+                      <strong className={`page-${st}`}>
+                        {page.resumable
+                          ? t('ws.queue.state.ready')
+                          : st === 'standby' && p.has_candidate
+                            ? t('composition.takeStatus.candidate')
+                            : t(`ws.queue.state.${st}`)}
+                      </strong>
+                      {p.locked ? <small>{t('longform.locked')}</small> : null}
                       <small>{t('ws.queue.tries', { count: tries })}</small>
                     </span>
                     <span className="production-page-excerpt">
                       <b>{p.description || t('ws.story.frameN', { n: i + 1 })}</b>
-                      <span className="production-page-prompt">
-                        {(p.overrides.raw_prompt ?? p.tags.join(', ')).slice(0, 80)}
-                      </span>
+                      <span className="production-page-prompt">{p.prompt}</span>
                     </span>
                   </button>
                   {page.error && st !== 'done' ? (
@@ -94,7 +98,7 @@ export function AssemblyTaskPages({
                   <button
                     type="button"
                     className="btn small"
-                    disabled={rerunning || busy}
+                    disabled={rerunning || busy || p.locked}
                     title={again ? t('ws.queue.rerunHint') : undefined}
                     onClick={() => onRerun([p.id!])}
                   >
@@ -104,7 +108,7 @@ export function AssemblyTaskPages({
                   <button
                     type="button"
                     className="btn small ghost"
-                    disabled={rerunning || tailBusy}
+                    disabled={rerunning || tailBusy || p.locked || !tail.length}
                     title={tailAgain ? t('ws.queue.rerunHint') : undefined}
                     onClick={() => onRerun(tail.map((x) => x.id!))}
                   >

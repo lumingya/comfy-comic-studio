@@ -1,12 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { episode, series } from '../../test/fixtures';
+import { useSelection } from '../../app/selection';
+import { ContextMenu } from '../../components/ContextMenu';
+import { series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import * as messages from '../../components/toast';
 import { AssemblyTaskActions } from './AssemblyTaskActions';
 import { AssemblyToolbar, ConcurrencyInput } from './AssemblyToolbar';
-import type { AssemblyActions } from './assemblyActions';
+import { useAssemblyActions, type AssemblyActions } from './assemblyActions';
+import { useAssemblyMenus } from './assemblyMenus';
 import type { Task } from './assemblyTasks';
+import { productionEpisode } from './productionFixtures.testdata';
+
+const episode = productionEpisode([], false);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -154,29 +162,31 @@ describe('AssemblyToolbar', () => {
   });
 });
 
-describe('AssemblyTaskActions', () => {
-  it('promotes View Album as the primary button on completed tasks', () => {
-    const task: Task = {
-      album: {
-        ...series,
-        episode_count: 1,
-        panel_count: 1,
-        adopted_count: 1,
-        cover_auto: false,
-        synopsis: '',
-      },
-      episode,
-      jobs: [],
-      recent: [],
-      adopted: new Set(['p1']),
-      state: 'done',
-      ready: true,
-      position: 0,
-      stopped: false,
-    };
-    renderWithProviders(
+function serialTask(selected: 0 | 1): Task {
+  const current = task('done');
+  const chapters = [3, 7].map((order) => ({
+    episode: { ...episode, id: `ep_${order}`, order },
+    jobs: [],
+    adopted: current.adopted,
+    state: current.state,
+    uncertain: false,
+    needsAttention: false,
+  }));
+  return {
+    ...current,
+    album: { ...current.album, episode_count: 2 },
+    episode: chapters[selected].episode,
+    chapters,
+  };
+}
+
+function TaskButtons({ current }: { current: Task }) {
+  const location = useLocation();
+  return (
+    <>
+      <output>{location.pathname + location.search}</output>
       <AssemblyTaskActions
-        task={task}
+        task={current}
         starting={false}
         globalConcurrency={2}
         removing={false}
@@ -186,12 +196,77 @@ describe('AssemblyTaskActions', () => {
         onStop={vi.fn()}
         onDequeue={vi.fn()}
         onRemove={vi.fn()}
-      />,
-    );
+      />
+    </>
+  );
+}
+
+function TaskMenu({ tasks }: { tasks: Task[] }) {
+  const location = useLocation();
+  const [checked, setChecked] = useState(false);
+  const ids = tasks.map((item) => item.album.id);
+  const selection = useSelection(ids);
+  const actions = useAssemblyActions(tasks, undefined, selection);
+  const groups = useAssemblyMenus(tasks, undefined, selection, actions, vi.fn());
+  return (
+    <>
+      <output>{location.pathname + location.search}</output>
+      <ContextMenu x={0} y={0} groups={groups({ ids, target: document.body })} onClose={vi.fn()} />
+      <button
+        type="button"
+        onClick={() => void actions.cloneTasks(ids).then(() => setChecked(true))}
+      >
+        {checked ? 'finished' : 'clone directly'}
+      </button>
+    </>
+  );
+}
+
+describe('AssemblyTaskActions', () => {
+  it('promotes View Album as the primary button on completed tasks', () => {
+    renderWithProviders(<TaskButtons current={task('done')} />);
     expect(screen.queryByRole('button', { name: '开始生成' })).toBeNull();
     const readButtons = screen.getAllByRole('button', { name: '查看画册' });
     expect(readButtons).toHaveLength(1);
     expect(readButtons[0]).toBeEnabled();
     expect(readButtons[0]).not.toHaveClass('ghost');
+  });
+
+  it.each(['done', 'standby'] as const)('reads the selected chapter while %s', (state) => {
+    const calls = mockFetch({});
+    renderWithProviders(<TaskButtons current={{ ...serialTask(1), state }} />);
+    const clone = screen.getByRole('button', { name: '克隆' });
+    expect(clone).toBeDisabled();
+    expect(clone).toHaveAttribute('title', '只能克隆第一话，请先切换到第一话。');
+    fireEvent.click(clone);
+    fireEvent.click(screen.getByRole('button', { name: '查看画册' }));
+    expect(screen.getByText('/gallery/ser_1?ep=ep_7')).toBeVisible();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('allows cloning the first live chapter even after earlier episodes were deleted', async () => {
+    const calls = mockFetch({ 'POST /api/workshop/tasks/ser_1/clone': { series, episode } });
+    renderWithProviders(<TaskButtons current={serialTask(0)} />);
+    fireEvent.click(screen.getByRole('button', { name: '克隆' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].url).toBe('/api/workshop/tasks/ser_1/clone');
+  });
+
+  it('uses the chapter for reading from the context menu and explains the clone restriction', () => {
+    renderWithProviders(<TaskMenu tasks={[serialTask(1)]} />);
+    expect(screen.getByRole('menuitem', { name: /克隆.*只能克隆第一话/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('menuitem', { name: '查看画册' }));
+    expect(screen.getByText('/gallery/ser_1?ep=ep_7')).toBeVisible();
+  });
+
+  it('refuses the whole clone batch if one selection would copy the wrong episode', async () => {
+    const calls = mockFetch({});
+    const other = task('done');
+    other.album.id = 'ser_2';
+    renderWithProviders(<TaskMenu tasks={[other, serialTask(1)]} />);
+    expect(screen.getByRole('menuitem', { name: /克隆 2 本.*只能克隆第一话/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'clone directly' }));
+    expect(await screen.findByText('finished')).toBeVisible();
+    expect(calls).toHaveLength(0);
   });
 });

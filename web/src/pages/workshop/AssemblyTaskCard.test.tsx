@@ -1,17 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Job } from '../../api/types';
+import { QueryError } from '../../app/errors';
+import { productionEpisode, renderItem, renderJob } from './productionFixtures.testdata';
 import { useContextMenu } from '../../components/ContextMenu';
 import { useSelection } from '../../app/selection';
 import type { DesktopContext } from '../../app/useDesktopSelection';
-import { episode, job, series } from '../../test/fixtures';
+import { job, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
 import type { AssemblyActions } from './assemblyActions';
-import { assemblyQueueState, useAssemblyTasks, type Task } from './assemblyTasks';
+import {
+  access,
+  assemblyQueueState,
+  missingPanels,
+  useAssemblyTasks,
+  type Task,
+} from './assemblyTasks';
 import { useAssemblyInteraction } from './assemblyInteraction';
 
+const episode = productionEpisode();
 const task: Task = {
   album: {
     ...series,
@@ -68,27 +77,18 @@ function mountCard(current: Task) {
 it.each([true, false])(
   'sends unresolved results to their original job without a render (adopted: %s)',
   async (adopted) => {
-    const blocked: Job = { ...job, state: 'blocked', failed: 2, blocked: true, items: undefined };
-    const history = Array.from({ length: 3 }, (_, index): Job => ({
-      ...blocked,
-      id: `new-${index}`,
-      state: 'completed',
-      blocked: false,
-      failed: 0,
-    }));
-    const calls = mockFetch({
-      'GET /api/jobs/job_1': {
-        ...blocked,
-        items: [
-          { ...job.items![0], state: 'failed', sent: false },
-          { ...job.items![1], input: { meta: { panel_id: 'p0' } } },
-        ],
-      },
-    });
+    const blocked = renderJob('job_1', 'blocked', [
+      renderItem(0, 'p0', 'failed'),
+      renderItem(1, 'p0', 'uncertain'),
+    ]);
+    const history = Array.from({ length: 3 }, (_, index) =>
+      renderJob(`new-${index}`, 'completed', []),
+    );
+    const calls = mockFetch({});
     const onStart = mountCard({
       ...task,
       state: 'running',
-      episode: adopted ? episode : { ...episode, takes: [] },
+      episode: productionEpisode([blocked], adopted),
       adopted: new Set(adopted ? ['p0'] : []),
       jobs: [blocked],
       recent: [...history, blocked],
@@ -107,13 +107,33 @@ it.each([true, false])(
   },
 );
 
-it('retries confirmed failures in place without starting another render', async () => {
-  const failed: Job = { ...job, state: 'failed', failed: 1, items: undefined };
-  const calls = mockFetch({
-    'GET /api/jobs/job_1': {
-      ...failed,
-      items: [{ ...job.items![1], state: 'failed', sent: false }],
+it('retries independent failures without resubmitting an unresolved sibling or its dependency', async () => {
+  const mixed = renderJob('job_1', 'blocked', [
+    renderItem(0, 'p0', 'uncertain'),
+    renderItem(1, 'p0', 'failed'),
+    renderItem(2, 'p1', 'failed'),
+    {
+      ...renderItem(3, 'p2', 'skipped'),
+      error: { kind: 'dependency_blocked', message: '前置分幕尚未完成' },
     },
+  ]);
+  const current = productionEpisode([mixed], false);
+  current.panels.push({ ...current.panels[1], id: 'p2', order: 2 });
+  const calls = mockFetch({ 'POST /api/jobs/job_1/retry': job });
+  mountCard({ ...task, state: 'running', episode: current, recent: [mixed], jobs: [mixed] });
+  expect(screen.getByRole('button', { name: '到任务详情核对结果' })).toBeVisible();
+  expect(screen.getByText('前置分幕尚未完成')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重试失败分幕' }));
+  await waitFor(() =>
+    expect(calls).toEqual([
+      { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [2] } },
+    ]),
+  );
+});
+
+it('retries confirmed failures in place without starting another render', async () => {
+  const failed = renderJob('job_1', 'failed', [renderItem(1, 'p1', 'failed')]);
+  const calls = mockFetch({
     'POST /api/jobs/job_1/retry': job,
   });
   const onStart = mountCard({ ...task, state: 'failed', recent: [failed] });
@@ -126,29 +146,36 @@ it('retries confirmed failures in place without starting another render', async 
   expect(onStart).not.toHaveBeenCalled();
 });
 
+it('links an unavailable executor to its job details instead of reporting active generation', () => {
+  const blocked = renderJob('blocked', 'blocked', [renderItem(1, 'p1', 'pending')]);
+  mountCard({
+    ...task,
+    state: 'running',
+    episode: productionEpisode([blocked]),
+    jobs: [blocked],
+    recent: [blocked],
+  });
+  expect(screen.getByText('待确认')).toBeVisible();
+  expect(screen.queryByText('生成中')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '技术详情' }));
+  expect(screen.getByText('/jobs?job=blocked')).toBeVisible();
+});
+
 it('retries both original jobs once and keeps the button busy for the entire batch', async () => {
-  const first: Job = { ...job, state: 'failed', failed: 1, items: undefined };
-  const second = { ...first, id: 'job_2' };
-  let finish!: (result: Job) => void;
-  const pending = new Promise<Job>((resolve) => {
+  const first = renderJob('job_1', 'failed', [renderItem(0, 'p0', 'failed')]);
+  const second = renderJob('job_2', 'failed', [renderItem(1, 'p1', 'failed')]);
+  let finish!: (result: typeof job) => void;
+  const pending = new Promise<typeof job>((resolve) => {
     finish = resolve;
   });
   const calls = mockFetch({
-    'GET /api/jobs/job_1': {
-      ...first,
-      items: [{ ...job.items![0], state: 'failed', sent: false }],
-    },
-    'GET /api/jobs/job_2': {
-      ...second,
-      items: [{ ...job.items![1], state: 'failed', sent: false }],
-    },
     'POST /api/jobs/job_1/retry': job,
     'POST /api/jobs/job_2/retry': () => pending,
   });
   const onStart = mountCard({
     ...task,
     state: 'failed',
-    episode: { ...episode, takes: [] },
+    episode: productionEpisode([first, second], false),
     recent: [first, second],
   });
   await screen.findByText('2 幕失败');
@@ -168,48 +195,186 @@ it('retries both original jobs once and keeps the button busy for the entire bat
   expect(onStart).not.toHaveBeenCalled();
 });
 
-it('does not enable reruns when an active job cannot be checked', async () => {
+function Overview() {
+  const { tasks, error, retry } = useAssemblyTasks(undefined);
+  const current = tasks[0];
+  if (error) return <QueryError error={error} onRetry={retry} />;
+  if (!current?.ready) return <output>…</output>;
+  return (
+    <>
+      <output>
+        {tasks.length} tasks, {assemblyQueueState(tasks, undefined).sequenceable.length} ready
+      </output>
+      <AssemblyTaskCard
+        task={current}
+        overrides={[]}
+        globalConcurrency={1}
+        starting={false}
+        dragging={false}
+        drop={null}
+        removing={false}
+        onGripDown={vi.fn()}
+        onStart={vi.fn()}
+        onPause={vi.fn()}
+        onResume={vi.fn()}
+        onStop={vi.fn()}
+        onDequeue={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    </>
+  );
+}
+
+it('blocks submissions on a failed snapshot and recovers at the batch boundary', async () => {
+  let up = false;
   const calls = mockFetch({
-    'GET /api/jobs/job_1': new Response(JSON.stringify({ detail: '任务暂不可读' }), {
-      status: 503,
-    }),
+    'GET /api/series': [task.album],
+    'GET /api/workshop/production': () =>
+      up ? [episode] : new Response(JSON.stringify({ detail: '任务暂不可读' }), { status: 503 }),
   });
-  mountCard({ ...task, state: 'running', recent: [job], jobs: [job] });
+  renderWithProviders(<Overview />);
   expect(await screen.findByRole('alert')).toHaveTextContent('任务暂不可读');
-  fireEvent.click(screen.getByText('展开分幕进度与局部重跑'));
-  expect(screen.getByRole('button', { name: '单幕生成' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '开始生成' })).toBeNull();
+  up = true;
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByRole('button', { name: '开始生成' })).toBeEnabled();
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
 });
 
-it('excludes older blocked jobs from bulk start even after 300 newer jobs', async () => {
-  const history = Array.from({ length: 300 }, (_, index) => ({
-    id: `recent-${index}`,
-    owner: 'another-episode',
-    state: 'completed',
-  }));
-  let queried = false;
-  const calls = mockFetch({
-    'GET /api/series': [task.album],
-    'GET /api/series/ser_1/episodes': { items: [{ id: episode.id }] },
-    'GET /api/episodes/ep_1': episode,
-    'GET /api/jobs': () => {
-      if (queried) return [{ ...job, state: 'blocked', blocked: true, items: undefined }];
-      queried = true;
-      return history;
-    },
+it('refreshes a just-cached summary on return and prevents starting while adoption and locks load', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: 10000, retry: false } },
   });
-  function Harness() {
+  const stale = productionEpisode([], false);
+  client.setQueryData(['series', { deleted: false }], [task.album]);
+  client.setQueryData(['jobs', 'workshop-production', [task.album.id]], [stale]);
+  let release!: (result: (typeof stale)[]) => void;
+  const response = new Promise<(typeof stale)[]>((resolve) => {
+    release = resolve;
+  });
+  const calls = mockFetch({ 'GET /api/workshop/production': () => response });
+  function Snapshot() {
     const { tasks } = useAssemblyTasks(undefined);
-    const queue = assemblyQueueState(tasks, undefined);
+    const current = tasks[0];
     return (
       <output>
-        {tasks[0]?.ready ? `${queue.sequenceable.length} ready, ${tasks[0].jobs[0]?.id}` : '...'}
+        {current?.ready
+          ? `${missingPanels(current).length} missing`
+          : access(current).canStart
+            ? 'unsafe'
+            : 'checking'}
       </output>
     );
   }
-  renderWithProviders(<Harness />);
-  expect(await screen.findByText('0 ready, job_1')).toBeInTheDocument();
-  expect(calls.some((call) => call.url.includes('active=true'))).toBe(true);
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Snapshot />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('checking')).toBeVisible();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const fresh = productionEpisode();
+  fresh.panels[1].locked = true;
+  release([fresh]);
+  expect(await screen.findByText('0 missing')).toBeVisible();
+  expect(calls.map((call) => call.method)).toEqual(['GET']);
+});
+
+it('allows an explicit new child request after adoption, keeping the original failed job untouched', async () => {
+  const resumed = renderJob('original', 'failed', [
+    {
+      ...renderItem(1, 'p1', 'skipped'),
+      error: { kind: 'dependency_ready', message: '可继续生成' },
+    },
+  ]);
+  const current = productionEpisode([resumed]);
+  const calls = mockFetch({
+    'GET /api/series': [{ ...task.album, status: 'active' }],
+    'GET /api/workshop/production': [current],
+    'POST /api/episodes/ep_1/render': job,
+  });
+  renderWithProviders(<Overview />);
+  expect(await screen.findByText('可继续生成')).toBeVisible();
+  expect(screen.getByRole('button', { name: '开始生成' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '重试失败分幕' })).toBeNull();
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '单幕生成' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([
+      {
+        method: 'POST',
+        url: '/api/episodes/ep_1/render',
+        body: expect.objectContaining({ panel_ids: ['p1'], adopt_first: true }),
+      },
+    ]),
+  );
+});
+
+it('loads 100 drafts in two requests and never refetches per-job details', async () => {
+  const albums = Array.from({ length: 100 }, (_, i) => ({ ...task.album, id: `s${i}` }));
+  const blocked = renderJob('job_1', 'blocked', [renderItem(7, 'p1', 'uncertain')]);
+  const calls = mockFetch({
+    'GET /api/series': albums,
+    'GET /api/workshop/production': albums.map((album, i) => ({
+      ...productionEpisode(i ? [] : [blocked]),
+      series_id: album.id,
+    })),
+  });
+  renderWithProviders(<Overview />);
+  expect(await screen.findByText('100 tasks, 99 ready')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: '到任务详情核对结果' })).toBeVisible();
+  expect(calls).toHaveLength(2);
+  expect(new URL(calls[1].url, 'http://localhost').searchParams.getAll('series_ids')).toHaveLength(
+    100,
+  );
+});
+
+it('keeps active serials visible, scopes retry to a chapter, and protects the shelved work', async () => {
+  const active = { ...task.album, status: 'active', episode_count: 2 };
+  const failed = renderJob('second', 'failed', [renderItem(3, 'p1', 'failed', '无法连接')], {
+    owner: 'ep_2',
+  });
+  const calls = mockFetch({
+    'GET /api/series': [active, { ...active, id: 'unrelated' }],
+    'GET /api/workshop/production': [
+      episode,
+      { ...productionEpisode([failed]), title: '第二话', id: 'ep_2', order: 1 },
+      { ...episode, series_id: 'unrelated', id: 'ep_3' },
+    ],
+    'POST /api/jobs/second/retry': job,
+  });
+  renderWithProviders(<Overview />);
+  expect(await screen.findByText('1 tasks, 0 ready')).toBeVisible();
+  const chapters = screen.getByRole('combobox', { name: '话 / 分镜' });
+  expect(chapters).toHaveValue('ep_2');
+  expect(screen.queryByRole('button', { name: '移除' })).toBeNull();
+  fireEvent.change(chapters, { target: { value: episode.id } });
+  expect(screen.queryByRole('button', { name: '重试失败分幕' })).toBeNull();
+  fireEvent.change(chapters, { target: { value: 'ep_2' } });
+  fireEvent.click(screen.getByRole('button', { name: '重试失败分幕' }));
+  await waitFor(() =>
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([
+      { method: 'POST', url: '/api/jobs/second/retry', body: { indexes: [3] } },
+    ]),
+  );
+});
+
+it('leaves candidate-only, locked and failed panels out of new bulk generation', () => {
+  const ep = productionEpisode(
+    [renderJob('job_1', 'failed', [renderItem(0, 'p2', 'failed')])],
+    false,
+  );
+  ep.panels = [
+    { ...ep.panels[0], has_candidate: true },
+    { ...ep.panels[1], locked: true },
+    { ...ep.panels[1], id: 'p2' },
+    { ...ep.panels[1], id: 'p3' },
+  ];
+  const current = { ...task, episode: ep };
+  expect(missingPanels(current)).toEqual(['p3']);
+  expect(access(current)).toMatchObject({ canStart: true, canQueue: false });
 });
 
 it('cancels task rename without saving and restores its trigger focus', () => {

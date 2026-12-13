@@ -1,63 +1,57 @@
-import type { Episode, Job, JobItem } from '../../api/types';
+import type { components } from '../../api/schema';
 
-/** Legacy productionStatus per scene, derived from the album's takes and its latest render jobs. */
+export type ProductionEpisode = components['schemas']['ProductionEpisode'];
+export type ProductionJob = components['schemas']['ProductionJob'];
+export type ProductionItem = components['schemas']['ProductionItem'];
+
 export type PageState =
   'done' | 'running' | 'queued' | 'paused' | 'failed' | 'uncertain' | 'standby';
 
 export interface PageProgress {
   state: PageState;
-  /** The image in the album (the adopted take), when there is one. */
   asset?: string;
-  /** The last attempt failed; for a `done` scene the original image was kept (legacy 原图已保留). */
   error?: { kind: string; message: string };
-  /** The job item that owns the displayed attempt, for retries and technical details. */
   jobId?: string;
   idx?: number;
+  locked?: boolean;
+  /** A prior dependency skip now has adopted references. Submit a new request explicitly. */
+  resumable?: boolean;
 }
 
 export interface FailureSummary {
   count: number;
   kind: string;
   message: string;
-  /** The job to inspect: an active job paused after repeated failures, else the newest. */
   jobId: string;
   /** Each item index is local to its original job. */
   retries: { id: string; indexes: number[] }[];
-  /** The engine paused the job by itself (连续失败 N 项，已暂停). */
   held: boolean;
   note: string | null;
 }
 
 export const ACTIVE_JOB = ['queued', 'running', 'paused', 'blocked'];
-const isPaused = (job: Job) => job.paused || job.state === 'paused';
+export const isPaused = (job: ProductionJob) => job.paused || job.state === 'paused';
 
-function priority(job: Job, item: JobItem): number {
+function priority(job: ProductionJob, item: ProductionItem): number {
   if (item.state === 'uncertain') return 3;
   if (item.state === 'running') return 2;
   if (item.state === 'pending' && ACTIVE_JOB.includes(job.state)) return 1;
   return 0;
 }
 
-/**
- * One entry per panel. `jobs` are the album's render jobs **with items**, newest first; jobs whose
- * items were not loaded are ignored (their scenes fall back to the takes).
- */
-export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<string, PageProgress> {
+/** One owner per panel. Retrying a prior job does not change its creation time. */
+export function pageProgress(
+  episode: ProductionEpisode | undefined,
+  jobs = episode?.jobs ?? [],
+): Map<string, PageProgress> {
   const out = new Map<string, PageProgress>();
   if (!episode) return out;
-  const adopted = new Map<string, string>();
-  for (const take of episode.takes ?? [])
-    if (take.status === 'adopted' && !take.variant_id) adopted.set(take.panel_id, take.asset_id);
-  // Retrying an older job keeps its creation time. An unresolved or active request in
-  // any job takes precedence over the most recently created job's finished items.
-  const current = new Map<string, { job: Job; item: JobItem; rank: number }>();
+  const current = new Map<string, { job: ProductionJob; item: ProductionItem; rank: number }>();
   for (const job of jobs) {
-    for (const item of job.items ?? []) {
-      const meta = item.input?.meta;
-      if (!meta?.panel_id || meta.variant_id) continue;
-      const previous = current.get(meta.panel_id);
+    if (job.owner !== episode.id) continue;
+    for (const item of job.items) {
+      const previous = current.get(item.panel_id);
       const rank = priority(job, item);
-      // Within one finished batch, keep the first failed candidate for the error details.
       if (
         !previous ||
         rank > previous.rank ||
@@ -65,26 +59,33 @@ export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<str
           previous.rank === 0 &&
           item.state === 'failed' &&
           previous.item.state !== 'failed')
-      ) {
-        current.set(meta.panel_id, { job, item, rank });
-      }
+      )
+        current.set(item.panel_id, { job, item, rank });
     }
   }
   for (const panel of episode.panels) {
-    const id = panel.id!;
-    const asset = adopted.get(id);
+    const id = panel.id;
+    const asset = panel.asset_id ?? undefined;
     const hit = current.get(id);
     const base: PageProgress = { state: asset ? 'done' : 'standby', asset };
+    if (panel.locked) base.locked = true;
     if (!hit) {
       out.set(id, base);
       continue;
     }
     const { job, item } = hit;
     const ref = { jobId: job.id, idx: item.idx };
-    const active = ACTIVE_JOB.includes(job.state);
     if (item.state === 'running') out.set(id, { ...base, ...ref, state: 'running' });
-    else if (item.state === 'pending' && active)
-      out.set(id, { ...base, ...ref, state: isPaused(job) ? 'paused' : 'queued' });
+    else if (item.state === 'pending' && ACTIVE_JOB.includes(job.state))
+      out.set(id, {
+        ...base,
+        ...ref,
+        state: isPaused(job) || job.state === 'blocked' ? 'paused' : 'queued',
+      });
+    else if (item.state === 'skipped' && item.error?.kind === 'dependency_ready')
+      out.set(id, { ...base, resumable: !asset && !panel.locked && !panel.has_candidate });
+    else if (item.state === 'skipped' && item.error?.kind === 'dependency_blocked')
+      out.set(id, { ...base, ...ref, state: 'paused', error: item.error });
     else if (item.state === 'failed' || item.state === 'uncertain') {
       const error = item.error ?? {
         kind: item.state,
@@ -97,10 +98,10 @@ export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<str
   return out;
 }
 
-/** The task-level failure panel (legacy productionErrorHTML), or null when nothing needs attention. */
+/** Never retry a sibling candidate of an unresolved attempt, or a locked panel. */
 export function failureSummary(
   pages: Map<string, PageProgress>,
-  jobs: Job[],
+  jobs: ProductionJob[],
 ): FailureSummary | null {
   const failed = [...pages.values()].filter((p) => p.state === 'failed');
   const held = jobs.find((j) => ACTIVE_JOB.includes(j.state) && isPaused(j) && j.error);
@@ -110,11 +111,10 @@ export function failureSummary(
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
     const indexes: number[] = [];
-    for (const item of job.items ?? []) {
-      const meta = item.input?.meta;
-      if (item.state !== 'failed' || !meta?.panel_id || meta.variant_id) continue;
-      const page = pages.get(meta.panel_id);
-      if (page?.jobId === job.id && page.state === 'failed') indexes.push(item.idx);
+    for (const item of job.items) {
+      if (item.state !== 'failed') continue;
+      const page = pages.get(item.panel_id);
+      if (page?.jobId === job.id && page.state === 'failed' && !page.locked) indexes.push(item.idx);
     }
     if (indexes.length) retries.push({ id: job.id, indexes });
   }
@@ -129,7 +129,6 @@ export function failureSummary(
   };
 }
 
-/** Legacy productionErrorKind: which settings fix this error. */
 export function errorCategory(
   kind: string,
 ): 'connection' | 'workflow' | 'channel' | 'rate' | 'other' {
@@ -138,7 +137,6 @@ export function errorCategory(
   if (['rejected', 'execution_error', 'no_image', 'bad_input', 'upload_failed'].includes(kind))
     return 'workflow';
   if (kind === 'cloud_error') return 'channel';
-  // Legacy 服务限流: the channel said 429 on every attempt; it is not a broken setting.
   if (kind === 'rate_limited') return 'rate';
   return 'other';
 }

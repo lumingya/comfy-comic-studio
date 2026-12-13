@@ -8,6 +8,7 @@ import type { ContextGroup, ContextItem } from '../../components/ContextMenu';
 import { shiftId } from './queueView';
 import { access, assemblyQueueState, type Task } from './assemblyTasks';
 import type { AssemblyActions } from './assemblyActions';
+import { cloneRestriction, taskReaderPath } from './taskChapter';
 
 type MenuPayload = DesktopContext;
 
@@ -95,6 +96,8 @@ export function useAssemblyMenus(
   ];
   const taskGroups = (task: Task): ContextGroup[] => {
     const a = access(task);
+    const reader = taskReaderPath(task);
+    const reason = cloneRestriction([task]);
     const id = task.album.id!;
     const index = taskIds.indexOf(id);
     const last = taskIds.length - 1;
@@ -159,8 +162,8 @@ export function useAssemblyMenus(
           {
             label: t('ws.queue.clone'),
             icon: <Icon name="copy" sm />,
-            disabled: bulkBusy || !task.episode,
-            hint: t('ws.queue.cloneHint'),
+            disabled: bulkBusy || !!reason,
+            hint: t(reason ?? 'ws.queue.cloneHint'),
             onSelect: () => void cloneTasks([id]),
           },
           {
@@ -172,8 +175,8 @@ export function useAssemblyMenus(
           {
             label: t('ws.queue.read'),
             icon: <Icon name="book" sm />,
-            disabled: !task.adopted.size,
-            onSelect: () => navigate(`/gallery/${id}`),
+            disabled: !reader,
+            onSelect: () => reader && navigate(reader),
           },
         ],
       },
@@ -213,7 +216,7 @@ export function useAssemblyMenus(
             label: t('ws.queue.menu.removeOne'),
             icon: <Icon name="trash" sm />,
             danger: true,
-            disabled: bulkBusy || !task.ready,
+            disabled: bulkBusy || !task.ready || task.album.status !== 'draft',
             onSelect: () => void removeTasks([id]),
           },
         ],
@@ -222,9 +225,11 @@ export function useAssemblyMenus(
   };
   const selectionGroups = (ids: string[]): ContextGroup[] => {
     const picked = byIds(ids);
+    const reason = cloneRestriction(picked, ids.length);
     const pick = (test: (a: ReturnType<typeof access>) => boolean) =>
       picked.filter((x) => test(access(x)));
     const startable = pick((a) => a.canStart);
+    const queueable = pick((a) => a.canQueue);
     const pausable = pick((a) => a.canPause);
     const resumable = pick((a) => a.canResume);
     const stoppable = pick((a) => a.canStop);
@@ -260,8 +265,8 @@ export function useAssemblyMenus(
           ...entry(
             'ws.queue.menu.sequenceMany',
             'list',
-            startable,
-            () => queueRun(startable.map((x) => x.album.id!)),
+            queueable,
+            () => queueRun(queueable.map((x) => x.album.id!)),
             {},
           ),
         ],
@@ -284,7 +289,8 @@ export function useAssemblyMenus(
           {
             label: t('ws.queue.menu.cloneMany', { count: picked.length }),
             icon: <Icon name="copy" sm />,
-            disabled: bulkBusy,
+            disabled: bulkBusy || !!reason,
+            hint: reason ? t(reason) : undefined,
             onSelect: () => void cloneTasks(ids),
           },
           {
@@ -305,7 +311,7 @@ export function useAssemblyMenus(
             label: t('ws.queue.menu.removeMany', { count: picked.length }),
             icon: <Icon name="trash" sm />,
             danger: true,
-            disabled: bulkBusy || picked.some((x) => !x.ready),
+            disabled: bulkBusy || picked.some((x) => !x.ready || x.album.status !== 'draft'),
             onSelect: () => void removeTasks(ids),
           },
         ],

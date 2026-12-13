@@ -1,30 +1,17 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { useQueries } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { api, data } from '../../api/client';
 import { useJobControl, useRetryJob } from '../../api/jobs';
-import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
 import { usePatchSeries } from '../../api/series';
-import type { Job } from '../../api/types';
-import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
-import {
-  ACTIVE_JOB,
-  errorCategory,
-  failureSummary,
-  pageProgress,
-  type PageProgress,
-} from './taskProgress';
+import { errorCategory, failureSummary, pageProgress, type PageProgress } from './taskProgress';
 import type { OverridePart } from './queueView';
 import { access, type Task } from './assemblyTasks';
 import { AssemblyTaskActions, type AssemblyTaskActionsProps } from './AssemblyTaskActions';
 import { AssemblyTaskPages } from './AssemblyTaskPages';
-
-const ACTIVE = ACTIVE_JOB;
 
 function OverridesSummary({ parts }: { parts: OverridePart[] }) {
   const { t } = useTranslation();
@@ -90,30 +77,11 @@ export function AssemblyTaskCard({
     () => [...(episode?.panels ?? [])].sort((a, b) => a.order - b.order),
     [episode?.panels],
   );
-  // Items of the jobs that can still say something the takes cannot: running, queued or failed.
-  const watched = task.recent.filter(
-    (j, index) =>
-      ACTIVE.includes(j.state) || (index < 3 && ((j.failed ?? 0) > 0 || j.state === 'failed')),
-  );
-  const details = useQueries({
-    queries: watched.map((j) => ({
-      queryKey: keys.job(j.id),
-      queryFn: async () =>
-        data(
-          await api.GET('/api/jobs/{job_id}', { params: { path: { job_id: j.id } } }),
-        ) as unknown as Job,
-    })),
-  });
-  const detailed = details.map((q) => q.data).filter((j): j is Job => !!j);
-  const unavailable = details.find((q) => q.isError);
-  const checking =
-    !task.ready ||
-    details.some(
-      (q, i) => q.isPending || q.isError || (q.isFetching && q.data.updated < watched[i].updated),
-    );
-  const pages = pageProgress(episode, detailed);
+  const checking = !task.ready;
+  const pages = pageProgress(episode, task.recent);
   const unresolved = [...pages.values()].find((page) => page.state === 'uncertain');
-  const failure = state === 'done' || unresolved ? null : failureSummary(pages, detailed);
+  const blocked = !unresolved && task.jobs.find((job) => job.state === 'blocked');
+  const failure = state === 'done' ? null : failureSummary(pages, task.recent);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
   /** Reruns add candidates; only frames without an adopted image adopt the first result. */
   const rerun = (ids: string[]) => {
@@ -127,7 +95,11 @@ export function AssemblyTaskCard({
       for (const group of failure.retries) {
         await retry.mutateAsync(group).catch(toastError);
       }
-      if (failure.held && !failure.retries.some((group) => group.id === failure.jobId)) {
+      if (
+        !unresolved &&
+        failure.held &&
+        !failure.retries.some((group) => group.id === failure.jobId)
+      ) {
         await control.mutateAsync({ id: failure.jobId, action: 'resume' }).catch(toastError);
       }
     } finally {
@@ -184,7 +156,9 @@ export function AssemblyTaskCard({
             ⠿
           </button>
           <span className={`production-state state-${state}`}>
-            {t(`ws.queue.state.${unresolved ? 'uncertain' : state}`)}
+            {blocked
+              ? t('jobs.states.blocked')
+              : t(`ws.queue.state.${unresolved ? 'uncertain' : state}`)}
           </span>
           {a.queued ? (
             <span className="production-flag flag-queued">
@@ -226,7 +200,24 @@ export function AssemblyTaskCard({
         </div>
       </header>
       <p className="production-meta">
-        <span>{t('ws.queue.metaStory', { title: episode?.title ?? '…' })}</span>
+        {task.chapters && task.chapters.length > 1 ? (
+          <select
+            aria-label={t('longform.episode')}
+            value={episode?.id}
+            disabled={retrying || starting || render.isPending}
+            onChange={(event) => task.selectChapter?.(event.target.value)}
+          >
+            {task.chapters.map((chapter, i) => (
+              <option key={chapter.episode.id} value={chapter.episode.id}>
+                {t('series.episodeNo', { n: i + 1 })} · {chapter.episode.title} ·{' '}
+                {t(`ws.queue.state.${chapter.uncertain ? 'uncertain' : chapter.state}`)}{' '}
+                {chapter.adopted.size}/{chapter.episode.panels.length}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span>{t('ws.queue.metaStory', { title: episode?.title ?? '…' })}</span>
+        )}
         {album.presets.length ? (
           <span>
             {t('ws.queue.metaPresets', { titles: album.presets.map((p) => p.title).join('、') })}
@@ -245,11 +236,23 @@ export function AssemblyTaskCard({
           {t('ws.queue.notStarted', { message: notice })}
         </p>
       ) : null}
-      {unavailable ? <QueryError error={unavailable.error} onRetry={unavailable.refetch} /> : null}
       {task.stopped && !failure && !unresolved ? (
         <p className="production-notice" role="status">
           {t('ws.queue.stopped')}
         </p>
+      ) : null}
+      {blocked ? (
+        <div className="production-error-panel" role="alert">
+          <p className="production-error">{blocked.error || t('longform.blocked')}</p>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => navigate(`/jobs?job=${blocked.id}`)}
+          >
+            <Icon name="help" sm />
+            {t('ws.queue.fail.details')}
+          </button>
+        </div>
       ) : null}
       {unresolved ? (
         <div className="production-error-panel" role="alert">
@@ -265,7 +268,8 @@ export function AssemblyTaskCard({
             </button>
           </div>
         </div>
-      ) : failure ? (
+      ) : null}
+      {failure && (!unresolved || failure.retries.length > 0) ? (
         <div className="production-error-panel" role="alert" data-error-kind={category}>
           <p className="production-error-head">
             <strong>{t(`ws.queue.fail.${category}`)}</strong>
@@ -328,10 +332,11 @@ export function AssemblyTaskCard({
         onRemove={onRemove}
       />
       <AssemblyTaskPages
+        key={episode?.id}
         task={task}
         panels={panels}
         pages={pages}
-        openOnFailure={!!failure || !!unresolved}
+        openOnFailure={!!failure || !!unresolved || [...pages.values()].some((p) => p.resumable)}
         rerunning={render.isPending || retrying || checking}
         onRerun={rerun}
       />

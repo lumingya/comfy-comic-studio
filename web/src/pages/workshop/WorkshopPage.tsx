@@ -35,6 +35,7 @@ import { createStoryboard, importStoryboards } from './storyActions';
 import { useStoryboardExport } from './ExportPicker';
 import { CreationKitImport } from './CreationKitImport';
 import { CheckpointDialog } from './CheckpointDialog';
+import { chapterReaderPath } from './taskChapter';
 import { EpisodeOrganizeMenu } from '../longform/EpisodeOrganizeMenu';
 import { PromptSurface } from './PromptSurface';
 import { EpisodeExtensionMenu } from '../../extensions/hostSlots';
@@ -625,6 +626,7 @@ export function TaskDetail() {
   const script = pathname.endsWith('/script');
   const board = pathname.endsWith('/board');
   const base = `/workshop/assembly/${episodeId}/board`;
+  const reader = chapterReaderPath(series.data.id, episode.data.id);
   return (
     <WorkshopFrame
       tab="assembly"
@@ -634,11 +636,7 @@ export function TaskDetail() {
             <Icon name="arrow" className="is-back" />
             {t('ws.task.back')}
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => navigate(`/gallery/${series.data.id}`)}
-          >
+          <button type="button" className="btn" onClick={() => navigate(reader)}>
             <Icon name="book" />
             {t('ws.queue.read')}
           </button>

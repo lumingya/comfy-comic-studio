@@ -19,6 +19,7 @@ import { useAssemblyInteraction } from './assemblyInteraction';
 import { useAssemblyMenus } from './assemblyMenus';
 import { AssemblyToolbar } from './AssemblyToolbar';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
+import { cloneRestriction } from './taskChapter';
 
 export type { Task } from './assemblyTasks';
 type MenuPayload = DesktopContext;
@@ -48,6 +49,7 @@ export default function AssemblyTab() {
     params.get('task') ?? '',
   );
   const menuGroups = useAssemblyMenus(tasks, queue, selection, actions, setOpen);
+  const cloneReason = cloneRestriction(byIds(selection.ids), selection.ids.length);
   const { globalConcurrency } = assemblyQueueState(tasks, queue);
   const profileOf = (album: SeriesCard) => {
     if (album.generation?.profile) return album.generation.profile as unknown as RenderProfile;
@@ -111,7 +113,8 @@ export default function AssemblyTab() {
               <button
                 type="button"
                 className="btn small"
-                disabled={bulkBusy}
+                disabled={bulkBusy || !!cloneReason}
+                title={t(cloneReason ?? 'ws.queue.cloneHint')}
                 onClick={() => void cloneTasks(selection.ids)}
               >
                 {t('ws.queue.clone')}
@@ -119,7 +122,10 @@ export default function AssemblyTab() {
               <button
                 type="button"
                 className="btn small danger"
-                disabled={bulkBusy || byIds(selection.ids).some((task) => !task.ready)}
+                disabled={
+                  bulkBusy ||
+                  byIds(selection.ids).some((task) => !task.ready || task.album.status !== 'draft')
+                }
                 onClick={() => void removeTasks(selection.ids)}
               >
                 {t('common.delete')}

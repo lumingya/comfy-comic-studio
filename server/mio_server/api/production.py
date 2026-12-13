@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from collections import Counter
 from typing import Any, Literal
 
 from fastapi import Query, Response
@@ -76,6 +78,224 @@ class ApplyRequest(BaseModel):
     base_revision: int
 
 
+class ProductionError(BaseModel):
+    kind: str
+    message: str
+
+
+class ProductionItem(BaseModel):
+    idx: int
+    panel_id: str
+    state: Literal["pending", "running", "complete", "failed", "uncertain", "canceled", "skipped"]
+    error: ProductionError | None
+
+
+class ProductionJob(BaseModel):
+    id: str
+    owner: str
+    state: Literal["queued", "running", "paused", "completed", "failed", "canceled", "blocked"]
+    paused: bool
+    error: str | None
+    items: list[ProductionItem]
+
+
+class ProductionPanel(BaseModel):
+    id: str
+    order: int
+    locked: bool
+    description: str
+    prompt: str
+    tries: int
+    asset_id: str | None
+    has_candidate: bool
+
+
+class ProductionEpisode(BaseModel):
+    id: str
+    series_id: str
+    title: str
+    order: int
+    panels: list[ProductionPanel]
+    jobs: list[ProductionJob]
+
+
+def _production_jobs(
+    ctx: Ctx, owners: list[str]
+) -> tuple[dict[str, list[ProductionJob]], dict[tuple[str, int], set[str]]]:
+    """Read render ownership as one snapshot, without loading any workflow or image data."""
+    with ctx.engine.lock:
+        rows = ctx.engine.db.execute(
+            """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error,
+                      i.idx, i.state, i.depends_on,
+                      json_extract(i.input_json, '$.meta.panel_id') AS panel_id,
+                      json_extract(i.error_json, '$.kind') AS kind,
+                      json_extract(i.error_json, '$.message') AS message
+               FROM jobs j JOIN job_items i ON i.job_id = j.id
+               WHERE j.owner IN (SELECT value FROM json_each(?))
+                 AND j.kind IN ('comfy.render', 'cloud.render')
+                 AND json_extract(i.input_json, '$.meta.panel_id') IS NOT NULL
+                 AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+                 AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
+               ORDER BY j.owner, i.updated DESC, j.created DESC, j.id, i.idx""",
+            (json.dumps(owners),),
+        ).fetchall()
+    result: dict[str, list[ProductionJob]] = {}
+    latest: dict[tuple[str, str], str] = {}
+    jobs: dict[str, ProductionJob] = {}
+    dependencies = {}
+    for row in rows:
+        owner, panel, job_id = row["owner"], row["panel_id"], row["id"]
+        current = latest.setdefault((owner, panel), job_id) == job_id
+        # Retrying a job does not change its creation time. Compare item updates,
+        # so retrying one panel cannot revive old failures on the rest of that job.
+        active = row["state"] in ("pending", "running", "uncertain")
+        if not current and not active:
+            continue
+        if row["kind"] == "dependency_blocked":
+            dependencies[job_id, row["idx"]] = json.loads(row["depends_on"])
+        if job_id not in jobs:
+            jobs[job_id] = ProductionJob(
+                id=job_id,
+                owner=owner,
+                state=row["job_state"],
+                paused=bool(row["paused"]),
+                error=row["error"],
+                items=[],
+            )
+            result.setdefault(owner, []).append(jobs[job_id])
+        if (
+            active
+            or row["state"] == "failed"
+            or (row["kind"] == "dependency_blocked" and row["job_state"] != "canceled")
+        ):
+            jobs[job_id].items.append(
+                ProductionItem(
+                    idx=row["idx"],
+                    panel_id=panel,
+                    state=row["state"],
+                    error=ProductionError(
+                        kind=row["kind"] or row["state"], message=row["message"] or ""
+                    )
+                    if row["kind"] or row["message"]
+                    else None,
+                )
+            )
+    for job in jobs.values():
+        job.items.sort(key=lambda item: item.idx)
+        # A mixed job can still be generating only variants or edits after the
+        # base panels are finished. Do not offer to pause it from the base card.
+        if job.state in ("queued", "running", "paused", "blocked") and not any(
+            item.state in ("pending", "running", "uncertain") for item in job.items
+        ):
+            job.state = "failed" if any(i.state == "failed" for i in job.items) else "completed"
+            job.paused = False
+    # A successful redraw of a prerequisite lives in a different job. The old
+    # job's skipped child can no longer be revived by retrying that redraw.
+    # Keep parent identities even when the newer attempt hid the old failure.
+    origins = {}
+    if dependencies:
+        panel_ids = {(r["id"], r["idx"]): r["panel_id"] for r in rows}
+        for key, parents in dependencies.items():
+            origins[key] = {panel_ids.get((key[0], idx), "") for idx in parents}
+    return result, origins
+
+
+def _mark_recoverable(
+    jobs: list[ProductionJob],
+    origins: dict[tuple[str, int], set[str]],
+    adopted: dict[str, str],
+) -> None:
+    """Allow a fresh submission from current images, never replay an old paid job."""
+    occupied = {
+        item.panel_id
+        for job in jobs
+        for item in job.items
+        if item.state in ("pending", "running", "uncertain")
+    }
+    available = adopted.keys() - occupied
+    for job in jobs:
+        for item in job.items:
+            parents = origins.get((job.id, item.idx))
+            if parents and parents <= available:
+                item.error = ProductionError(
+                    kind="dependency_ready", message="前置分幕已采用，可以从当前画面继续生成。"
+                )
+
+
+@router.get("/workshop/production")
+def workshop_production(
+    ctx: Ctx, series_ids: list[str] = Query(min_length=1, max_length=100)
+) -> list[ProductionEpisode]:
+    """Per-episode draft progress. Page by groups of up to 100 selected album IDs."""
+    owners = ctx.store._rows(
+        """SELECT e.id FROM episodes e JOIN series s ON s.id = e.series_id
+           WHERE s.id IN (SELECT value FROM json_each(?))
+             AND e.deleted_at IS NULL AND s.deleted_at IS NULL
+             AND json_extract(s.payload_json, '$.kind') = 'album'""",
+        (json.dumps(series_ids),),
+    )
+    if not owners:
+        return []
+    ids = [row["id"] for row in owners]
+    jobs, origins = _production_jobs(ctx, ids)
+    # Read adopted images last: if an item has just completed, its delivered
+    # image must not look like a missing panel that can be submitted again.
+    episodes = ctx.store._rows(
+        """SELECT e.id, e.series_id, e.title, e.episode_order, e.payload_json
+           FROM episodes e JOIN series s ON s.id = e.series_id
+           WHERE e.id IN (SELECT value FROM json_each(?))
+             AND e.deleted_at IS NULL AND s.deleted_at IS NULL
+           ORDER BY e.series_id, e.episode_order, e.id""",
+        (json.dumps(ids),),
+    )
+    summaries = []
+    for row in episodes:
+        document = json.loads(row["payload_json"])
+        tries: Counter[str] = Counter()
+        adopted = {}
+        candidates = set()
+        for take in document.get("takes", []):
+            if take.get("variant_id"):
+                continue
+            tries[take["panel_id"]] += 1
+            if take.get("status") == "adopted":
+                adopted[take["panel_id"]] = take["asset_id"]
+            elif take.get("status") == "candidate":
+                candidates.add(take["panel_id"])
+        panels = []
+        for panel in document.get("panels", []):
+            pid = panel["id"]
+            prompt = panel.get("overrides", {}).get("raw_prompt")
+            panels.append(
+                ProductionPanel(
+                    id=pid,
+                    order=panel["order"],
+                    locked=panel.get("locked", False),
+                    description=panel.get("description", "")[:160],
+                    prompt=(prompt if prompt is not None else ", ".join(panel.get("tags", [])))[
+                        :80
+                    ],
+                    tries=tries[pid],
+                    asset_id=adopted.get(pid),
+                    has_candidate=pid in candidates,
+                )
+            )
+        episode_jobs = jobs.get(row["id"], [])
+        if origins:
+            _mark_recoverable(episode_jobs, origins, adopted)
+        summaries.append(
+            ProductionEpisode(
+                id=row["id"],
+                series_id=row["series_id"],
+                title=row["title"],
+                order=row["episode_order"],
+                panels=panels,
+                jobs=episode_jobs,
+            )
+        )
+    return summaries
+
+
 # ------------------------------------------------------------------ render
 @router.post("/episodes/{episode_id}/render")
 def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
@@ -143,11 +363,12 @@ def layout_strip(
         raise ValueError("还没有采用任何一格的图片")
     scaled = {}
     try:
+        rendering = SP.for_layout(ep, body.variant_id)
         strip, scaled = ctx.registry.invoke(
             "layout",
             body.layout_id,
             series,
-            ep,
+            rendering,
             images,
             faces,
             relayout_lettering=body.relayout_lettering,
@@ -159,7 +380,7 @@ def layout_strip(
                 strip.lettering = layers
         from ..pipeline.lettering_text import resolve_lettering
 
-        resolve_lettering(series, ep, strip)
+        resolve_lettering(series, ep, strip, body.variant_id, preserve_hidden=True)
         ctx.store.update_episode(
             episode_id, lambda e: setattr(e, "strip", strip), expected_revision=base_revision
         )

@@ -2,11 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useCloneTask } from '../../api/workshop';
 import { usePatchSeries } from '../../api/series';
-import type { SeriesCard } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
 import { ConcurrencyInput } from './AssemblyToolbar';
 import { access, type Task } from './assemblyTasks';
+import { cloneRestriction, taskReaderPath } from './taskChapter';
 
 export interface AssemblyTaskActionsProps {
   task: Task;
@@ -35,8 +35,9 @@ export function AssemblyTaskActions({
 }: AssemblyTaskActionsProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { album, episode, adopted, state } = task;
+  const { album, episode, state } = task;
   const a = access(task);
+  const reader = taskReaderPath(task);
   const patch = usePatchSeries(album.id!);
   return (
     <div className="production-card-actions">
@@ -86,8 +87,8 @@ export function AssemblyTaskActions({
           key="read-primary"
           type="button"
           className="btn"
-          disabled={!adopted.size}
-          onClick={() => navigate(`/gallery/${album.id}`)}
+          disabled={!reader}
+          onClick={() => reader && navigate(reader)}
         >
           <Icon name="book" />
           {t('ws.queue.read')}
@@ -118,14 +119,14 @@ export function AssemblyTaskActions({
         <button
           type="button"
           className="btn ghost small"
-          disabled={!adopted.size}
-          onClick={() => navigate(`/gallery/${album.id}`)}
+          disabled={!reader}
+          onClick={() => reader && navigate(reader)}
         >
           <Icon name="book" sm />
           {t('ws.queue.read')}
         </button>
       ) : null}
-      <CloneButton album={album} disabled={!episode} />
+      <CloneButton task={task} disabled={removing} />
       <ConcurrencyInput
         caption={t('ws.queue.concurrency')}
         label={t('ws.queue.concurrencyOf', { title: album.title })}
@@ -135,34 +136,38 @@ export function AssemblyTaskActions({
         onCommit={(concurrency) => patch.mutate({ concurrency }, { onError: toastError })}
       />
       <span className="grow" />
-      <button
-        type="button"
-        className="btn ghost small production-remove"
-        disabled={!task.ready || removing}
-        onClick={onRemove}
-      >
-        <Icon name="trash" sm />
-        {t('ws.queue.remove')}
-      </button>
+      {album.status === 'draft' ? (
+        <button
+          type="button"
+          className="btn ghost small production-remove"
+          disabled={!task.ready || removing}
+          onClick={onRemove}
+        >
+          <Icon name="trash" sm />
+          {t('ws.queue.remove')}
+        </button>
+      ) : null}
     </div>
   );
 }
 
-function CloneButton({ album, disabled }: { album: SeriesCard; disabled: boolean }) {
+function CloneButton({ task, disabled }: { task: Task; disabled: boolean }) {
   const { t } = useTranslation();
   const clone = useCloneTask();
+  const reason = cloneRestriction([task]);
   return (
     <button
       type="button"
       className="btn ghost small production-clone"
-      disabled={disabled || clone.isPending}
-      title={t('ws.queue.cloneHint')}
-      onClick={() =>
-        clone.mutate(album.id!, {
+      disabled={disabled || !!reason || clone.isPending}
+      title={t(reason ?? 'ws.queue.cloneHint')}
+      onClick={() => {
+        if (reason || disabled || clone.isPending) return;
+        clone.mutate(task.album.id, {
           onSuccess: (out) => toast(t('ws.queue.cloned', { title: out.series.title })),
           onError: toastError,
-        })
-      }
+        });
+      }}
     >
       <Icon name="copy" sm />
       {t('ws.queue.clone')}

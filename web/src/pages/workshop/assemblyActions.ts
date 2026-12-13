@@ -8,7 +8,15 @@ import type { QueueStatus } from '../../api/types';
 import type { Selection } from '../../app/selection';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import { assemblyQueueState, isPaused, type Task } from './assemblyTasks';
+import { cloneRestriction } from './taskChapter';
+import {
+  access,
+  activeJobs,
+  assemblyQueueState,
+  isPaused,
+  missingPanels,
+  type Task,
+} from './assemblyTasks';
 
 export type AssemblyActions = ReturnType<typeof useAssemblyActions>;
 
@@ -31,9 +39,8 @@ export function useAssemblyActions(
   // ---------------------------------------------------------------- actions
   const startTask = async (task: Task, only?: string[]) => {
     const id = task.album.id!;
-    if (!task.episode || starting.has(id)) return;
-    const missing =
-      only ?? task.episode.panels.filter((p) => !task.adopted.has(p.id!)).map((p) => p.id!);
+    if (!task.episode || starting.has(id) || !access(task).canStart) return;
+    const missing = missingPanels(task).filter((pid) => !only || only.includes(pid));
     if (!missing.length) return;
     setStarting((s) => new Set(s).add(id));
     try {
@@ -52,10 +59,10 @@ export function useAssemblyActions(
       });
     }
   };
-  const jobs = (list: Task[], action: 'pause' | 'resume' | 'cancel') =>
+  const jobs = (list: Task[], action: 'pause' | 'resume' | 'cancel', allChapters = false) =>
     Promise.all(
       list
-        .flatMap((x) => x.jobs)
+        .flatMap((x) => (allChapters ? activeJobs(x) : x.jobs))
         .filter((j) =>
           action === 'pause' ? !isPaused(j) : action === 'resume' ? isPaused(j) : true,
         )
@@ -92,27 +99,27 @@ export function useAssemblyActions(
   const pauseAll = () =>
     run(
       Promise.all([
-        jobs(tasks, 'pause'),
+        jobs(tasks, 'pause', true),
         queued.length && !lanePaused ? act.mutateAsync({ action: 'pause' }) : null,
       ]),
     );
   const resumeAll = () =>
     run(
       Promise.all([
-        jobs(tasks, 'resume'),
+        jobs(tasks, 'resume', true),
         lanePaused ? act.mutateAsync({ action: 'resume' }) : null,
       ]),
     );
   const cancelAll = async () => {
     if (!(await confirm({ title: t('ws.queue.cancelConfirm'), danger: true }))) return;
-    run(Promise.all([act.mutateAsync({ action: 'clear' }), jobs(tasks, 'cancel')]));
+    run(Promise.all([act.mutateAsync({ action: 'clear' }), jobs(tasks, 'cancel', true)]));
   };
   const removeTasks = async (ids: string[]) => {
     const targets = byIds(ids);
     if (
       bulkBusy ||
       !targets.length ||
-      targets.some((task) => !task.ready) ||
+      targets.some((task) => !task.ready || task.album.status !== 'draft') ||
       !(await confirm({
         title:
           targets.length === 1
@@ -126,7 +133,8 @@ export function useAssemblyActions(
     setBulkBusy(true);
     try {
       for (const task of targets) {
-        for (const job of task.jobs) await control.mutateAsync({ id: job.id, action: 'cancel' });
+        for (const job of activeJobs(task))
+          await control.mutateAsync({ id: job.id, action: 'cancel' });
         await trash.mutateAsync(task.album.id!);
       }
       selection.clear();
@@ -137,7 +145,7 @@ export function useAssemblyActions(
     }
   };
   const cloneTasks = async (ids: string[]) => {
-    if (bulkBusy) return;
+    if (bulkBusy || cloneRestriction(byIds(ids), ids.length)) return;
     setBulkBusy(true);
     try {
       for (const id of ids) {

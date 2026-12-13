@@ -1,49 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import type { Episode, Job, JobItem } from '../../api/types';
 import { errorCategory, failureSummary, pageProgress } from './taskProgress';
+import {
+  productionEpisode,
+  renderItem as item,
+  renderJob as job,
+} from './productionFixtures.testdata';
 
-const episode = (adopted: string[] = []) =>
-  ({
-    id: 'ep',
-    panels: ['a', 'b', 'c'].map((id, order) => ({ id, order })),
-    takes: adopted.map((panel_id) => ({
-      id: `t-${panel_id}`,
-      panel_id,
-      asset_id: `asset-${panel_id}`,
-      status: 'adopted',
-      variant_id: null,
-    })),
-  }) as unknown as Episode;
-
-const item = (idx: number, panel: string, state: JobItem['state'], message = ''): JobItem => ({
-  idx,
-  state,
-  label: '',
-  attempts: 1,
-  sent: false,
-  instance_id: null,
-  error: message ? { kind: 'unreachable', message } : null,
-  result: null,
-  input: { meta: { panel_id: panel, variant_id: null } },
-  started: null,
-  finished: null,
-});
-
-const job = (id: string, state: Job['state'], items: JobItem[], extra: Partial<Job> = {}): Job => ({
-  id,
-  kind: 'comfy.render',
-  title: '',
-  state,
-  paused: state === 'paused',
-  blocked: false,
-  canceled: false,
-  owner: 'ep',
-  error: null,
-  created: 0,
-  updated: 0,
-  items,
-  ...extra,
-});
+const episode = (adopted: string[] = []) => {
+  const ep = productionEpisode();
+  ep.panels = ['a', 'b', 'c'].map((id, order) => ({
+    ...ep.panels[0],
+    id,
+    order,
+    asset_id: adopted.includes(id) ? `asset-${id}` : null,
+  }));
+  return ep;
+};
 
 describe('pageProgress', () => {
   it('uses the adopted takes when no job knows better', () => {
@@ -161,6 +133,28 @@ describe('failureSummary', () => {
       held: true,
       note: '连续失败 3 项，已暂停。',
     });
+  });
+
+  it('keeps blocked dependents paused and never retries a locked panel', () => {
+    const ep = episode();
+    ep.panels[0].locked = true;
+    const jobs = [
+      job('failed', 'failed', [
+        item(0, 'a', 'failed'),
+        {
+          ...item(1, 'b', 'skipped'),
+          error: { kind: 'dependency_blocked', message: '前置分幕尚未完成' },
+        },
+      ]),
+    ];
+    const pages = pageProgress(ep, jobs);
+    expect(pages.get('b')).toMatchObject({ state: 'paused', jobId: 'failed' });
+    expect(failureSummary(pages, jobs)).toMatchObject({ retries: [] });
+  });
+
+  it('does not merge matching panel IDs belonging to different chapters', () => {
+    const other = job('other', 'blocked', [item(0, 'a', 'uncertain')], { owner: 'other' });
+    expect(pageProgress(episode(), [other]).get('a')?.state).toBe('standby');
   });
 
   it('is null when nothing needs attention', () => {
