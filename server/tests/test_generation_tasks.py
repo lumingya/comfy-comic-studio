@@ -196,7 +196,7 @@ class GenerationTaskTests(ApiCase):
         self.assertNotIn("negative_prompt", exported)
         self.assertEqual(exported["entries"][0]["value"], "unused ink")
 
-    def test_explicit_profile_fragments_are_preserved_in_snapshot_and_raw_render(self):
+    def test_explicit_profile_fragments_stay_in_snapshot_but_do_not_rewrite_raw_render(self):
         profile = RenderProfile(
             id="personal",
             name="Personal",
@@ -207,13 +207,16 @@ class GenerationTaskTests(ApiCase):
         )
         self.ctx.store.put_doc(profile)
         result = self.assemble({"profile_id": profile.id})
+        self.assertEqual(
+            result["series"]["generation"]["profile"]["quality_tags"], ["personal quality"]
+        )
         profile.quality_tags, profile.negative_tags = [], []
         self.ctx.store.put_doc(profile)
         job = self.render(result["episode"]["id"])
         self.assertEqual(len(job["items"]), 2)
         meta = job["items"][0]["input"]["meta"]
-        self.assertEqual(meta["prompt"], "a quiet room, personal quality")
-        self.assertEqual(meta["negative"], "personal exclusion")
+        self.assertEqual(meta["prompt"], "a quiet room")
+        self.assertEqual(meta["negative"], "")
         self.assertEqual(self.dimensions(job["items"][0]), (704, 960))
 
     def test_preset_preview_retry_after_lost_response_keeps_one_task_and_frozen_values(self):

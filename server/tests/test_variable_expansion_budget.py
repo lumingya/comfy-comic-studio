@@ -37,7 +37,7 @@ class VariableExpansionBudgetTests(unittest.TestCase):
         for dialect in ("tags", "natural"):
             for raw in ("", "plain"):
                 for negative, expected in (
-                    (None, "profile defect, style defect"),
+                    (None, ""),
                     ("", ""),
                     ("avoid", "avoid"),
                 ):
@@ -58,7 +58,7 @@ class VariableExpansionBudgetTests(unittest.TestCase):
                             references=[],
                         )
                         self.assertTrue(result.raw)
-                        self.assertEqual(result.positive, "plain, quality" if raw else "quality")
+                        self.assertEqual(result.positive, raw)
                         self.assertEqual(result.negative, expected)
 
     def test_small_recursive_input_cannot_expand_to_megabytes(self):
@@ -102,8 +102,9 @@ class VariableExpansionBudgetTests(unittest.TestCase):
         panel = Panel(order=0, overrides=PanelOverrides(raw_prompt="{x}"))
         episode = Episode(series_id="series", title="Fixture", order=0, panels=[panel])
         self.assertEqual(len(compile_panel(series, episode, panel).positive), 1_048_576)
-        with self.assertRaisesRegex(ValueError, "变量展开"):
-            compile_panel(series, episode, panel, quality=["q"])
+        self.assertEqual(
+            len(compile_panel(series, episode, panel, quality=["q"]).positive), 1_048_576
+        )
         panel.overrides = PanelOverrides(append_prompt="{x}")
         panel.description = "{x}"
         for dialect in ("tags", "natural"):

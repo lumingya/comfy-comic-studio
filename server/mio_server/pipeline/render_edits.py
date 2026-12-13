@@ -18,7 +18,8 @@ from ..queue import default_window
 from . import cloud_request as CR
 from . import panel_refs as PR
 from .cloud import CloudRenderer
-from .compiler import compile_panel
+from .compiler import choose_seed, compile_panel
+from .draft_guard import draft_stamp
 from .node_overrides import node_overrides
 from .refs import select_references
 
@@ -91,16 +92,24 @@ class EditsMixin:
         if take is None:
             raise RenderError(f"候选不存在：{take_id}")
         panel = episode.panel(take.panel_id)
-        profile = self.profile(
-            profile_id or (panel.overrides.profile_id if panel else None), series
-        )
+        if panel is None:
+            raise RenderError(f"候选所属的格不存在：{take.panel_id}")
+        profile = self.profile(profile_id or panel.overrides.profile_id, series)
         self.require_bound_profile(profile)
         snap = take.parameter_snapshot
+        variant = next((item for item in series.variants if item.id == take.variant_id), None)
+        inherited = {
+            "lettering_mode": snap.get("lettering_mode", "local"),
+            "lettering_texts": snap.get("lettering_texts", []),
+            "draft_stamp": draft_stamp(series, episode, panel, variant),
+        }
+        if "album_caption" in snap:
+            inherited["album_caption"] = snap["album_caption"]
         prompt = params.get("prompt") or snap.get("prompt", "")
         negative = params.get("negative") or snap.get("negative", "")
         seed = params.get("seed", self.rng.randrange(0, 2**48))
         if kind == "edit" and "edit" not in profile.edits:
-            return self._cloud_edit(episode, take, params, idempotency_key)
+            return self._cloud_edit(episode, take, params, idempotency_key, inherited)
         stage = profile.edits.get(kind)
         if stage is None:
             raise RenderError(f"出图配置 {profile.name} 没有「{kind}」工作流")
@@ -153,6 +162,7 @@ class EditsMixin:
             stage, values, node_overrides(series, panel), slot_overrides=panel_slots
         )
         meta = {
+            **inherited,
             "episode_id": episode.id,
             "panel_id": take.panel_id,
             "variant_id": take.variant_id,
@@ -183,7 +193,12 @@ class EditsMixin:
 
     # --------------------------------------------------------------- cloud
     def _cloud_edit(
-        self, episode: Episode, take: Take, params: dict, idempotency_key: str | None
+        self,
+        episode: Episode,
+        take: Take,
+        params: dict,
+        idempotency_key: str | None,
+        inherited: dict,
     ) -> dict:
         instruction = (params.get("instruction") or "").strip()
         if not instruction:
@@ -212,6 +227,7 @@ class EditsMixin:
             allow_missing=True,
         )
         meta = {
+            **inherited,
             "episode_id": episode.id,
             "panel_id": take.panel_id,
             "variant_id": take.variant_id,
@@ -284,10 +300,30 @@ class EditsMixin:
                 )
                 pv = next(p for p in story["panels"] if p["id"] == panel.id)
                 refine = prof.cloud_refine
+                stamp = draft_stamp(series, episode, panel, variant)
+                current = episode.adopted(panel.id, key[0])
                 for k in range(
                     candidates
                     or (series.generation.candidates if series.generation else prof.candidates)
                 ):
+                    # Resolve the route once. The prompt must target the exact model that
+                    # will receive it, including portable recipes and frozen task channels.
+                    seed = choose_seed(panel, rng=self.rng)
+                    try:
+                        request = self._cloud_request(
+                            prof.cloud_channel,
+                            {
+                                "seed": seed,
+                                "reference_mode": panel.reference_mode,
+                                "refs": [r.to_json() for r in refs],
+                            },
+                            recipe=prof.cloud_recipe,
+                        )
+                    except RenderError as exc:
+                        number = next(
+                            i for i, p in enumerate(episode.ordered_panels(), 1) if p.id == panel.id
+                        )
+                        raise RenderError(f"第 {number} 幕：{exc}") from exc
                     pp = compile_panel(
                         series,
                         episode,
@@ -296,7 +332,8 @@ class EditsMixin:
                         variant=variant,
                         quality=prof.quality_tags,
                         negative=prof.negative_tags,
-                        rng=self.rng,
+                        seed=seed,
+                        channel=request,
                         references=refs,
                     )
                     self.prompt_hook(pp, series, episode, panel)
@@ -311,19 +348,25 @@ class EditsMixin:
                         "profile_id": prof.id,
                         "dialect": pp.dialect,
                         "raw": pp.raw,
+                        "lettering_mode": pp.lettering_mode,
+                        "lettering_texts": pp.lettering_texts,
+                        "draft_stamp": stamp,
                         "candidate": k,
                         "width": pp.width,
                         "height": pp.height,
                         "refine": refine,
-                        "refs": [r.to_json() for r in refs],
+                        "refs": request["requested"]["refs"],
                         # Queue progress counts adopted images: only mark the final output,
                         # not an intermediate cloud shape that is still waiting for ComfyUI.
-                        "adopt_first": (adopt_first or adopt_replace or key in required)
-                        and k == 0
+                        "adopt_first": (
+                            adopt_first or key in required or (adopt_replace and k == 0)
+                        )
                         and not refine,
-                        "refine_adopt_first": (adopt_first or adopt_replace or key in required)
-                        and k == 0
+                        "refine_adopt_first": (
+                            adopt_first or key in required or (adopt_replace and k == 0)
+                        )
                         and refine,
+                        "replace_take_id": current.id if adopt_replace and current else None,
                         "adopt_replace": adopt_replace and k == 0 and not refine,
                         "refine_adopt_replace": adopt_replace and k == 0 and refine,
                     }
@@ -332,31 +375,15 @@ class EditsMixin:
                         if refine
                         else None
                     )
-                    requested = {
-                        "prompt": pp.positive,
-                        "negative": pp.negative,
-                        "width": pp.width,
-                        "height": pp.height,
-                        "seed": pp.seed,
-                        "reference_mode": panel.reference_mode,
-                        "refs": meta["refs"],
-                    }
-                    if series.generation:
-                        for name in ("width", "height"):
-                            if (
-                                getattr(series.generation, name) is None
-                                and getattr(panel.overrides, name) is None
-                            ):
-                                requested.pop(name, None)
-                    try:
-                        request = self._cloud_request(
-                            prof.cloud_channel, requested, recipe=prof.cloud_recipe
-                        )
-                    except RenderError as exc:
-                        number = next(
-                            i for i, p in enumerate(episode.ordered_panels(), 1) if p.id == panel.id
-                        )
-                        raise RenderError(f"第 {number} 幕：{exc}") from exc
+                    requested = request["requested"]
+                    requested.update(prompt=pp.positive, negative=pp.negative)
+                    for name in ("width", "height"):
+                        if (
+                            not series.generation
+                            or getattr(series.generation, name) is not None
+                            or getattr(panel.overrides, name) is not None
+                        ):
+                            requested[name] = getattr(pp, name)
                     specs.append(
                         ItemSpec(
                             input={
@@ -394,13 +421,14 @@ class EditsMixin:
                         )
         if not specs:
             raise RenderError("没有要出图的格")
-        PR.connect_items(specs, dependencies)
+        alternatives = PR.connect_items(specs, dependencies, episode)
         return self.engine.submit(
             "cloud.render",
             specs,
             {
                 "episode_id": episode.id,
                 "profile_id": profile.id,
+                **({"candidate_groups": alternatives} if alternatives else {}),
                 "purpose": "hybrid"
                 if any(s.input.get("refinement") or s.input.get("refinement_item") for s in specs)
                 else "cloud",

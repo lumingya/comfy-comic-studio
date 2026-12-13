@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import asdict, dataclass, field
+from typing import Literal
 
 from ..models import Episode, Panel, PanelWidth, Series, VariantSet, parse_ratio
 from ..render_models import RenderProfile
@@ -37,9 +38,62 @@ class PanelPrompt:
     # Extra sources here: "profile" (quality / negative lists), "append", "style_negative", "extra".
     sources: list[dict] = field(default_factory=list)
     negative_sources: list[dict] = field(default_factory=list)
+    lettering_mode: Literal["model", "local"] = "local"
+    lettering_texts: list[str] = field(default_factory=list)
 
     def to_json(self) -> dict:
         return asdict(self)
+
+
+def lettering_mode(series, episode, panel, profile=None, channel=None):
+    """Explicit panel and episode choices precede the actual image route."""
+    choice = panel.lettering_mode or episode.lettering_mode
+    if choice != "auto":
+        return choice
+    if profile is not None:
+        if not profile.cloud_shape:
+            return "local"
+        if profile.cloud_recipe:
+            channel = profile.cloud_recipe.model_dump()
+        elif series.generation:
+            channel = series.generation.channels.get(profile.cloud_channel, channel)
+    if (
+        channel
+        and channel.get("kind") == "chat_image"
+        and channel.get("model") == "gpt-image-2.6-flare"
+    ):
+        return "model"
+    return "local"
+
+
+def _lettering_instruction(panel, bible, texts):
+    kinds = {
+        "speech": "对白气泡",
+        "thought": "内心气泡",
+        "narration": "旁白",
+        "caption": "说明框",
+        "sfx": "拟声字",
+    }
+    lines = []
+    for dialogue, text in zip(panel.dialogues, texts, strict=True):
+        if not text.strip():
+            continue
+        kind = kinds[dialogue.kind]
+        if dialogue.kind in ("speech", "thought") and dialogue.speaker_id:
+            speaker = bible.character(dialogue.speaker_id)
+            if speaker:
+                kind += f"（{speaker.name}）"
+        lines.append(f"{kind}：「{text}」")
+    if not lines:
+        return ""
+    return "请按顺序将以下文字绘入画面，逐字保留原文和标点。只绘制「」内的文字。\n" + "\n".join(
+        lines
+    )
+
+
+def choose_seed(panel, seed=None, rng=None):
+    chosen = panel.overrides.seed if panel.overrides.seed is not None else seed
+    return chosen if chosen is not None else (rng or random).randrange(0, 2**48)
 
 
 def _round64(value: float) -> int:
@@ -142,6 +196,7 @@ def _compile_panel(
     rng: random.Random | None = None,
     base_width: int | None = None,
     references: list[RefChoice] | None = None,
+    model_lettering: bool = False,
 ) -> PanelPrompt:
     from .panel_refs import rewrite_prompt
 
@@ -151,9 +206,7 @@ def _compile_panel(
         width = series.generation.width or width
         height = series.generation.height or height
     width, height = ov.width or width, ov.height or height
-    chosen_seed = ov.seed if ov.seed is not None else seed
-    if chosen_seed is None:
-        chosen_seed = (rng or random).randrange(0, 2**48)
+    chosen_seed = choose_seed(panel, seed, rng)
     bible = apply_variant(series.bible, variant)
     style = bible.style(variant.style_id if variant and variant.style_id else None)
     loras = [l.model_dump() for l in (style.loras if style else [])]
@@ -161,7 +214,6 @@ def _compile_panel(
         ch = bible.character(pc.character_id)
         if ch:
             loras.extend(l.model_dump() for l in ch.loras)
-    style_negative = _prompt_text(style.negative) if style else ""
     table = V.table(series, panel, bible, style.id if style else None, variant)
     raw_mode = ov.raw_prompt is not None
     authored = (
@@ -177,14 +229,7 @@ def _compile_panel(
     pv = None if raw_mode else next(p for p in story["panels"] if p["id"] == panel.id)
     fields = [] if raw_mode else _story_text_fields(story, pv)
     structured = tuple(record[key] for record, key in fields)
-    texts = [
-        *authored,
-        ov.raw_prompt or "",
-        ov.raw_negative or "",
-        ov.append_prompt,
-        ov.negative_prompt,
-        *structured,
-    ]
+    texts = [*authored, *structured]
     unresolved = sorted({name for t in texts for name in V.unknown(t, table)})
     expanded_all = V.expand_fields((*authored, *structured), table)
     expanded = expanded_all[: len(authored)]
@@ -201,14 +246,10 @@ def _compile_panel(
     raw = rewrite_prompt(raw, episode, references) if raw is not None else None
     append = rewrite_prompt(append, episode, references)
     if raw is not None:
-        neg = (
-            raw_neg if raw_neg is not None else _join(_prompt_text(negative or []), style_negative)
-        )
-        positive = _join(raw, _prompt_text(quality or [])) if quality else raw
-        _check_prompt_budget(positive, neg)
+        _check_prompt_budget(raw, raw_neg or "")
         return PanelPrompt(
-            positive,
-            neg,
+            raw,
+            raw_neg or "",
             width,
             height,
             chosen_seed,
@@ -217,6 +258,7 @@ def _compile_panel(
             loras=loras,
             unresolved=unresolved,
         )
+    style_negative = _prompt_text(style.negative) if style else ""
     pv["description"] = rewrite_prompt(description, episode, references)
     if dialect == "natural":
         selected = (
@@ -235,6 +277,7 @@ def _compile_panel(
             with_refs=True,
             reference_slots=slots,
             style_description=style.description if style else "",
+            model_lettering=model_lettering,
         )
         positive = _join(text, append, _prompt_text(quality or []))
         neg = _join(_prompt_text(negative or []), style_negative, extra_neg)
@@ -280,13 +323,33 @@ def _compile_panel(
     )
 
 
-def compile_panel(series, episode, panel, *, references=None, **options) -> PanelPrompt:
+def compile_panel(
+    series, episode, panel, *, references=None, profile=None, channel=None, **options
+) -> PanelPrompt:
     from .panel_refs import DIRECTIVE_START, choices
 
     variant = options.get("variant")
     if references is None:
         references, _ = choices(series, episode, panel, variant)
-    compiled = _compile_panel(series, episode, panel, references=references, **options)
+    mode = lettering_mode(series, episode, panel, profile, channel)
+    bible = apply_variant(series.bible, variant)
+    table = V.table(series, panel, bible, variant.style_id if variant else None, variant)
+    texts = list(V.expand_fields(tuple(d.text for d in panel.dialogues), table))
+    instruction = _lettering_instruction(panel, bible, texts) if mode == "model" else ""
+    compiled = _compile_panel(
+        series, episode, panel, references=references, model_lettering=bool(instruction), **options
+    )
+    compiled.lettering_mode = mode
+    compiled.lettering_texts = texts
+    if instruction:
+        compiled.positive = (compiled.positive + "\n" if compiled.positive else "") + instruction
+        _check_prompt_budget(compiled.positive, compiled.negative)
+        compiled.unresolved = sorted(
+            set(compiled.unresolved)
+            | {key for d in panel.dialogues for key in V.unknown(d.text, table)}
+        )
+        if compiled.sources:
+            compiled.sources.append({"tag": instruction, "source": "lettering"})
     # Contributions from profiles/Bible data do not declare dependencies. Reject any
     # function text from them rather than guessing a slot or leaking raw instructions.
     if DIRECTIVE_START.search(compiled.positive) or DIRECTIVE_START.search(compiled.negative):
@@ -305,10 +368,13 @@ def preview(
     *,
     profile: RenderProfile | None = None,
     references: list[RefChoice] | None = None,
+    channel: dict | None = None,
 ) -> dict:
     """Both dialects side by side, using the same profile defaults as generation."""
     options = {
         "references": references,
+        "profile": profile,
+        "channel": channel,
         "base_width": profile.base_width if profile and not profile.cloud_shape else None,
         "quality": profile.quality_tags if profile else None,
         "negative": profile.negative_tags if profile else None,
@@ -318,6 +384,8 @@ def preview(
         series, episode, panel, dialect="natural", variant=variant, seed=0, **options
     )
     return {
+        "lettering_mode": tags.lettering_mode,
+        "lettering_texts": tags.lettering_texts,
         "tags": tags.to_json(),
         "natural": natural.to_json(),
         "panel": panel_view(apply_variant(series.bible, variant), panel),

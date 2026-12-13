@@ -180,7 +180,9 @@ class CompilerTests(unittest.TestCase):
     def test_preview(self):
         series, episode = project()
         view = K.preview(series, episode, episode.panel("p02"))
-        self.assertEqual(set(view), {"tags", "natural", "panel"})
+        self.assertEqual(
+            set(view), {"tags", "natural", "panel", "lettering_mode", "lettering_texts"}
+        )
 
 
 class VariableTests(unittest.TestCase):

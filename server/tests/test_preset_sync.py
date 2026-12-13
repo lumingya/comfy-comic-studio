@@ -557,6 +557,16 @@ class PresetSyncIntegrationTests(ApiCase):
         self.assertEqual(album, original)
         self.assertEqual(caption(album, panel), "看，蓝色的灯。")
 
+    def test_new_preset_key_reaches_workflow_slots_on_selected_panels(self):
+        from mio_server.pipeline.render import panel_values
+
+        self.source.presets[0].entries.append(PresetEntry(key="mist", value="{color}雾"))
+        self.store.save_series(self.source)
+        self.apply(self.request(self.preview(), ["mist"], [self.ids[1]]))
+        episode = self.store.get_episode(self.episode.id)
+        self.assertEqual(panel_values(self.album, episode.panels[1])["var.mist"], "红雾")
+        self.assertNotIn("var.mist", panel_values(self.album, episode.panels[3]))
+
     def test_reverted_source_and_new_key_on_later_preset_respect_panel_scope(self):
         ids = [self.ids[1]]
         self.apply(self.request(self.preview(), ["color"], ids))

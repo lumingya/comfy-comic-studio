@@ -15,6 +15,7 @@ from ..jobs import LOCAL, ExecError, ItemContext, ItemSpec
 from ..jobs.operations import operation_serialized
 from ..models import Episode, Face, IdentityCheck, QAResult, TakeStatus
 from . import judge as J
+from .draft_guard import previous_draft
 from .refs import pick_character_ref
 from .story import to_story
 
@@ -147,7 +148,9 @@ def aggregate(story: dict, panel: dict, runs: list[dict], model: str = "") -> QA
     )
 
 
-def auto_pick(episode: Episode, panel_id: str, variant_id: str | None = None) -> str | None:
+def auto_pick(
+    episode: Episode, panel_id: str, variant_id: str | None = None, *, series=None
+) -> str | None:
     """Adopt the best passing candidate unless the panel is locked or already adopted by hand."""
     panel = episode.panel(panel_id)
     if panel is None or panel.locked:
@@ -163,6 +166,13 @@ def auto_pick(episode: Episode, panel_id: str, variant_id: str | None = None) ->
         if t.panel_id == panel_id
         and t.variant_id == variant_id
         and t.status != TakeStatus.rejected
+        and not t.parameter_snapshot.get("previous_draft")
+        and (
+            series is None
+            or not previous_draft(
+                series, episode, panel, {**t.parameter_snapshot, "variant_id": variant_id}
+            )
+        )
         and t.qa is not None
         and t.qa.passed
     ]
@@ -296,7 +306,9 @@ class QAService:
                 for f in result.get("faces") or []
             ]
             if auto:
-                auto_pick(ep, take.panel_id, take.variant_id)
+                auto_pick(
+                    ep, take.panel_id, take.variant_id, series=self.store.get_series(ep.series_id)
+                )
 
         if item.get("delivery_id"):
             self.store.apply_episode_delivery(

@@ -69,6 +69,9 @@ class CloudRefinementMixin:
                         "height",
                         "dialect",
                         "raw",
+                        "lettering_mode",
+                        "lettering_texts",
+                        "draft_stamp",
                         "candidate",
                         "refs",
                     )
@@ -76,6 +79,7 @@ class CloudRefinementMixin:
                 "stage": "draft",
                 "adopt_first": meta["refine_adopt_first"],
                 "adopt_replace": meta["refine_adopt_replace"],
+                "replace_take_id": meta.get("replace_take_id"),
                 # apply_result checks whether the parent is STILL adopted when refinement
                 # completes; do not bake mutable selection state into an idempotent payload.
                 "adopt": True,

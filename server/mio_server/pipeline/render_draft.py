@@ -7,36 +7,16 @@ stage compiler and cloud route. Candidate selection remains explicit in the resu
 from __future__ import annotations
 
 from ..jobs import COMFY, ItemSpec
-from ..models import Episode, Series, VariantSet
+from ..models import Episode, Series
 from ..queue import default_window
 from ..render_models import RenderProfile
 from . import panel_refs as PR
-from . import variables as V
 from .compiler import compile_panel
+from .draft_guard import draft_stamp, panel_values
 from .node_overrides import node_overrides
 from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
-from .story import apply_variant
-
-
-def panel_values(series: Series, panel, variant: VariantSet | None = None) -> dict:
-    """Panel ``values`` plus ``var.<name>`` for every {变量} (legacy variable bindings)."""
-    table = V.table(
-        series,
-        panel,
-        apply_variant(series.bible, variant),
-        variant.style_id if variant else None,
-        variant,
-    )
-    names = (
-        set(series.variables)
-        | set(variant.variables if variant else {})
-        | {k[1:] for k in panel.overrides.values if k.startswith("$")}
-    )
-    out = {f"var.{n}": V.expand(str(table[n]), table) for n in sorted(names)}
-    out.update({k: v for k, v in panel.overrides.values.items() if not k.startswith("$")})
-    return out
 
 
 class DraftPlanningMixin:
@@ -60,6 +40,8 @@ class DraftPlanningMixin:
         ref_values = reference_values(refs)
         extra = panel_values(series, panel, variant)
         prepared = None
+        stamp = draft_stamp(series, episode, panel, variant, workflow_inputs=extra)
+        current = episode.adopted(panel.id, variant.id if variant else None)
         for k in range(candidates):
             pp = compile_panel(
                 series,
@@ -125,13 +107,18 @@ class DraftPlanningMixin:
                 "profile_id": profile.id,
                 "dialect": pp.dialect,
                 "raw": pp.raw,
+                "lettering_mode": pp.lettering_mode,
+                "lettering_texts": pp.lettering_texts,
+                "draft_stamp": stamp,
+                "workflow_inputs": True,
                 "refs": [r.to_json() for r in refs],
                 "candidate": k,
             }
-            if (adopt_first or adopt_replace) and k == 0:
+            if adopt_first or (adopt_replace and k == 0):
                 meta["adopt_first"] = True
             if adopt_replace and k == 0:
                 meta["adopt_replace"] = True
+                meta["replace_take_id"] = current.id if current else None
             specs.append(
                 ItemSpec(
                     input={"stages": stages, "feeds": feeds, "meta": meta},
@@ -227,7 +214,7 @@ class DraftPlanningMixin:
                 adopt_replace=adopt_replace,
                 references=references[(variant.id if variant else None, panel.id)],
             )
-        PR.connect_items(specs, dependencies)
+        alternatives = PR.connect_items(specs, dependencies, episode)
         title = f"{series.title} · {episode.title} · {len(panels)} 格草稿"
         return self.engine.submit(
             "comfy.render",
@@ -237,6 +224,7 @@ class DraftPlanningMixin:
                 "profile_id": profile.id,
                 "qa": qa,
                 "purpose": "draft",
+                **({"candidate_groups": alternatives} if alternatives else {}),
                 "render_request": getattr(self._local, "render_request", None),
             },
             title=title,

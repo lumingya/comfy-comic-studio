@@ -7,16 +7,25 @@ the works store before take.created notifications are emitted.
 from __future__ import annotations
 
 from ..models import Episode, Take, TakeEdit, TakeStatus
+from .draft_guard import previous_draft
 
 
 class ResultDeliveryMixin:
     def apply_result(self, job: dict, item: dict, result: dict) -> list[str]:
-        meta = result.get("meta") or item["input"].get("meta") or {}
+        meta = {**(item.get("input", {}).get("meta") or {}), **(result.get("meta") or {})}
         created: list[str] = []
 
         def mutate(ep: Episode) -> list[str]:
-            if ep.panel(meta["panel_id"]) is None:
+            panel = ep.panel(meta["panel_id"])
+            if panel is None:
                 return []  # deleted panel: retain the result without recreating the panel
+            stale = previous_draft(self.store.get_series(ep.series_id), ep, panel, meta)
+            current = ep.adopted(panel.id, meta.get("variant_id"))
+            # A deliberate selection (including clearing it) wins over an in-flight redraw.
+            changed_selection = meta.get("adopt_replace") and (
+                current.id if current else None
+            ) != meta.get("replace_take_id")
+            may_adopt = not stale and not panel.locked and not changed_selection
             parent = ep.take(meta["parent_take_id"]) if meta.get("parent_take_id") else None
             replaced = False
             for img in result.get("images") or []:
@@ -60,12 +69,22 @@ class ResultDeliveryMixin:
                             "width",
                             "height",
                             "candidate",
+                            "draft_stamp",
+                            "workflow_inputs",
+                            "lettering_mode",
+                            "lettering_texts",
+                            "album_caption",
                         )
                         if k in meta
                     }
-                    | {"instance": result.get("instance")},
+                    | {"instance": result.get("instance"), "previous_draft": stale},
                 )
-                if meta.get("adopt") and parent and parent.status == TakeStatus.adopted:
+                if (
+                    may_adopt
+                    and meta.get("adopt")
+                    and parent
+                    and parent.status == TakeStatus.adopted
+                ):
                     for t in ep.takes:
                         if (
                             t.panel_id == take.panel_id
@@ -74,7 +93,7 @@ class ResultDeliveryMixin:
                         ):
                             t.status = TakeStatus.candidate
                     take.status = TakeStatus.adopted
-                elif meta.get("adopt_replace") and not replaced:
+                elif may_adopt and meta.get("adopt_replace") and not replaced:
                     for t in ep.takes:
                         if (
                             t.panel_id == take.panel_id
@@ -84,7 +103,11 @@ class ResultDeliveryMixin:
                             t.status = TakeStatus.candidate
                     take.status = TakeStatus.adopted
                     replaced = True
-                elif meta.get("adopt_first") and ep.adopted(take.panel_id, take.variant_id) is None:
+                elif (
+                    may_adopt
+                    and meta.get("adopt_first")
+                    and ep.adopted(take.panel_id, take.variant_id) is None
+                ):
                     take.status = TakeStatus.adopted
                 ep.takes.append(take)
                 created.append(take.id)

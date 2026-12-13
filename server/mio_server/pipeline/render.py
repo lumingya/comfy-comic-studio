@@ -77,7 +77,10 @@ class RenderService(
     EditsMixin,
 ):
     def __init__(self, store, assets, engine):
+        from .panel_refs import check_before_dispatch
+
         self.store, self.assets, self.engine = store, assets, engine
+        engine.before_execute = lambda ctx: check_before_dispatch(store, ctx)
         self.hooks = HookBus()  # replaced by the registry's bus in AppContext
         self.cloud_backend = lambda channel_id: None  # wired by CloudExecutor
         self.binding_rules = lambda: ()  # wired to the live registry by AppContext
@@ -231,6 +234,18 @@ class RenderService(
                 "negative": snap.get("negative", ""),
                 "profile_id": profile.id,
                 "parent_take_id": take.id,
+                **{
+                    key: snap[key]
+                    for key in (
+                        "draft_stamp",
+                        "workflow_inputs",
+                        "lettering_mode",
+                        "lettering_texts",
+                        "album_caption",
+                        "refs",
+                    )
+                    if key in snap
+                },
                 "adopt": take.status == TakeStatus.adopted,
                 "edit": {"kind": "final", "params": {}},
             }

@@ -92,8 +92,10 @@ PANEL_SIZES = {
     "full": (832, 1216),
     "wide": (1216, 832),
 }
-NATURAL_STYLE = (
+NATURAL_ART = (
     "Japanese anime style webtoon panel, clean lineart, cel shading, soft consistent colors. "
+)
+NATURAL_STYLE = NATURAL_ART + (
     "Absolutely no text, letters, speech bubbles, captions, panel borders or watermarks."
 )
 
@@ -207,6 +209,7 @@ def natural(
     *,
     reference_slots: dict[str, int] | None = None,
     style_description: str = "",
+    model_lettering: bool = False,
 ) -> tuple[str, list[str]]:
     """``(prompt, ref_character_ids)``: prose prompt plus the characters whose sheets go along,
     in reference-image order. ``lineup`` describes one composite reference image with the
@@ -239,7 +242,8 @@ def natural(
             raise ValueError("变量展开超过文本长度上限")
         parts.extend(fragments)
 
-    write(NATURAL_STYLE, " Composition: ", composition, ".")
+    style = NATURAL_ART + "No panel borders or watermarks." if model_lettering else NATURAL_STYLE
+    write(style, " Composition: ", composition, ".")
     refs = sorted((c["id"] for c in cast if with_refs and c["id"] in slots), key=slots.__getitem__)
     if cast:
         count = "one person" if len(cast) == 1 else f"{len(cast)} people"
