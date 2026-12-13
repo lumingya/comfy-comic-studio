@@ -5,12 +5,13 @@ import zipfile
 
 from PIL import Image
 
-from mio_server.models import Dialogue, LetteringLayer, PanelWidth, Series
+from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, PanelWidth, Series, Take
 from mio_server.pipeline import export as X
 from mio_server.pipeline import story as ST
 from mio_server.pipeline import strip as SP
 from mio_server.registry import Registry, RegistryError
 
+from .api_harness import ApiCase
 from .story_fixture import make_story
 
 
@@ -87,6 +88,69 @@ class StripTests(unittest.TestCase):
         bottom = image.getpixel((5, int(p1[3]) + 197))
         self.assertLess(sum(top), 60)
         self.assertGreater(sum(bottom), 600)
+
+
+class SavedLetteringTests(ApiCase):
+    def test_relayout_keeps_siblings_and_bridge_of_a_locked_bubble(self):
+        series = self.ctx.store.create_series(Series(title="Paper boat"))
+        buf = io.BytesIO()
+        with Image.new("RGB", (96, 96), "white") as image:
+            image.save(buf, "PNG")
+        asset = self.ctx.assets.put(buf.getvalue(), source="test")
+        panels = [
+            Panel(
+                id="p1",
+                order=0,
+                dialogues=[
+                    Dialogue(text="Ready?"),
+                    Dialogue(text="Yes!"),
+                    Dialogue(text="Here we go", bridge=True),
+                ],
+            ),
+            Panel(id="p2", order=1, dialogues=[Dialogue(text="Waiting")]),
+        ]
+        ep = self.ctx.store.create_episode(
+            Episode(
+                series_id=series.id,
+                title="A voyage",
+                order=0,
+                panels=panels,
+                takes=[Take(panel_id=p.id, asset_id=asset.id, status="adopted") for p in panels],
+            )
+        )
+        path = f"/api/episodes/{ep.id}"
+        strip = self.ok(self.client.post(path + "/strip/layout", json={}))
+        edited = next(layer for layer in strip["lettering"] if layer["text"] == "Ready?")
+        edited.update(locked=True, text="Set sail!")
+        saved = self.ok(self.client.put(path + "/strip", json=strip))
+        siblings = [layer for layer in saved["lettering"] if layer["panel_id"] == "p1"]
+        self.assertEqual(len(siblings), 3)
+        self.assertEqual([layer["bridge_to"] for layer in siblings if layer["bridge_to"]], ["p2"])
+        self.ok(
+            self.client.patch(
+                path + "/panels/p2", json={"changes": {"dialogues": [{"text": "Afloat"}]}}
+            )
+        )
+
+        for _ in range(2):
+            relaid = self.ok(self.client.post(path + "/strip/layout", json={}))
+            reopened = self.ok(self.client.get(path))["strip"]
+            self.assertEqual(reopened, relaid)
+            layers = reopened["lettering"]
+            retained = [layer for layer in layers if layer["panel_id"] == "p1"]
+            self.assertEqual(len(retained), len(siblings))
+            for before, after in zip(siblings, retained, strict=True):
+                for field in ("id", "locked", "text", "box", "tail_to", "bridge_to"):
+                    self.assertEqual(after[field], before[field])
+            other = [layer["text"] for layer in layers if layer["panel_id"] == "p2"]
+            self.assertEqual(other, ["Afloat"])
+
+        png = self.ok(self.client.get(path + "/export?fmt=long"))
+        with Image.open(io.BytesIO(png.content)) as rendered:
+            for layer in siblings:
+                with self.subTest(text=layer["text"]):
+                    area = rendered.crop(layer["box"]).convert("L")
+                    self.assertLess(area.getextrema()[0], 100)
 
 
 class ExportTests(unittest.TestCase):

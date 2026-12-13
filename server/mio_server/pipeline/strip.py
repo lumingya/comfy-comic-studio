@@ -1,7 +1,7 @@
 """Strip canvas for v3 episodes: layout, lettering and rendering.
 
 Layout honours each panel's strip attributes and keeps hand-edited geometry: panels with a box
-in a ``manual`` strip keep it, and ``locked`` lettering layers are never regenerated.
+in a ``manual`` strip keep it, and a locked layer preserves its panel's existing lettering.
 
 Width modes: ``full`` edge to edge; ``bleed`` edge to edge *and* flush with its neighbours (the
 gaps on both sides collapse); ``inset`` a framed panel of ``inset_scale`` × width aligned
@@ -158,9 +158,13 @@ def auto_lettering(
     style: LY.Style,
 ) -> list[LetteringLayer]:
     fonts = _fonts(style)
-    kept = [l for l in strip.lettering if l.locked]
+    # Placement skips the whole source panel once a layer is locked. Preserve its other
+    # layers too, including bubbles bridging to the next (independently laid out) panel.
+    locked_panels = {
+        layer.panel_id for layer in strip.lettering if layer.locked and layer.panel_id is not None
+    }
+    kept = [layer for layer in strip.lettering if layer.locked or layer.panel_id in locked_panels]
     occupied = [tuple(l.box) for l in kept]
-    locked_panels = {l.panel_id for l in kept}
     out = list(kept)
     vertical = strip.text_direction == "vertical"
     prev_bottom, prev_loc = TITLE_SPACE - style.gutter, None
