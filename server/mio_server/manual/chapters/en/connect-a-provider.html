@@ -84,11 +84,17 @@
               values, submitted values, actual output dimensions and reference sources. Unsupported
               seeds are not shown as effective seeds. Automatic selection prioritizes the cast, then
               fills remaining slots with scene and selected-style references, up to four by default.
-              All manual references retain their order; reference mode off disables automatic and
+              References supplied manually via the API retain their order. Turning references off disables automatic and
               manual selection, while explicit cross-panel prompt references still apply. Mio limits
               gpt-image-2.6-flare on chat_image channels to ten references, including the source
               image for edits and cross-panel references. Excess references are rejected before
               submission. A null provider limit means unknown.
+            </p>
+            <p>
+              Type <code>refer_image(1)</code> in the second panel to reuse the first image.
+              Preview the reference sources in the episode to check the count and source panel.
+              If the first image is pending, generate both panels together or adopt the first
+              image before rendering the second panel on its own.
             </p>
             <p>
               Chat-image channels use the provider's Base URL, usually ending in /v1, and send
