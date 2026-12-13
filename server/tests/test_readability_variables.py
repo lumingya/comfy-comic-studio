@@ -40,6 +40,27 @@ class ReadabilityVariablesTests(ApiCase):
         self.assertEqual(self.ctx.store.get_episode(self.episode.id).model_dump(), before)
         self.assertEqual(self.ctx.store.get_series(self.series.id), self.series)
 
+    def test_embedded_dialogue_does_not_require_or_count_hidden_local_layers(self):
+        from mio_server.models import Take
+
+        self.episode.takes.append(
+            Take(
+                panel_id=self.panel.id,
+                asset_id="embedded",
+                status="adopted",
+                parameter_snapshot={"lettering_mode": "model"},
+            )
+        )
+        self.episode.strip.lettering[0].locked = True
+        self.episode.panels[0].dialogues[0].text = "new, not yet rendered"
+        self.ctx.store.save_episode(self.episode)
+        report = self.ok(self.client.get(self.path))
+        self.assertEqual((report["layers"], report["missing"]), (0, []))
+        self.assertTrue(self.ctx.store.get_episode(self.episode.id).strip.lettering[0].locked)
+        other = self.ok(self.client.get(self.path, params={"variant_id": "unlettered"}))
+        self.assertEqual(other["layers"], 1)
+        self.assertEqual(len(other["missing"]), 1)
+
     def test_missing_layer_reports_the_expanded_caption(self):
         self.episode.strip.lettering = []
         self.ctx.store.save_episode(self.episode)

@@ -16,6 +16,7 @@ from ..models import DialogueKind, Episode, Series, Strip
 from . import layout as LY
 from . import strip as SP
 from . import variables as V
+from .lettering_text import model_lettered_panels, visible_layers
 
 FACE_LIMIT = 0.05
 
@@ -36,9 +37,12 @@ def report(
     strip: Strip,
     faces: dict | None = None,
     slice_height: int = 1280,
+    *,
+    variant_id: str | None = None,
 ) -> dict:
     faces = faces or {}
-    layers = strip.lettering
+    embedded = model_lettered_panels(episode, variant_id)
+    layers = visible_layers(strip.lettering, embedded)
     placed = {}
     for layer in layers:
         # Saved lettering is painted literally; only source dialogue uses variables.
@@ -46,7 +50,7 @@ def report(
         placed[(layer.panel_id, layer.text)] += 1
     missing = []
     for panel in episode.ordered_panels():
-        if panel.id not in strip.panel_boxes:
+        if panel.id not in strip.panel_boxes or panel.id in embedded:
             continue
         values = V.table(series, panel)
         for d in panel.dialogues:
@@ -80,7 +84,7 @@ def report(
         for a, b in zip(group, group[1:]):
             if (b.box[1] + b.box[3]) / 2 < a.box[1] - 4:  # next bubble entirely above the start
                 order.append([a.id, b.id])
-    cuts = SP.cut_points(strip, slice_height)
+    cuts = SP.cut_points(strip.model_copy(update={"lettering": layers}), slice_height)
     cut = [l.id for l in layers if any(l.box[1] < y < l.box[3] for y in cuts)]
     problems = len(missing) + len(face_hits) + len(overlaps) + len(order) + len(outside) + len(cut)
     return {

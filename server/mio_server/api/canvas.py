@@ -151,7 +151,7 @@ def strip_report(ctx: Ctx, episode_id: str, variant_id: str | None = None) -> di
             faces[panel.id] = [
                 {"box": list(f.box), "character": f.character_id} for f in take.faces
             ]
-    return RD.report(series, ep, ep.strip, faces)
+    return RD.report(series, ep, ep.strip, faces, variant_id=variant_id)
 
 
 class CompositionRegion(BaseModel):
