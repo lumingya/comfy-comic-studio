@@ -7,11 +7,13 @@ from collections import namedtuple
 from pathlib import Path
 from unittest import mock
 
+from mio_server.jobs import ExecError, ItemSpec
 from mio_server.models import Panel, PanelOverrides
 from mio_server.queue import lane_finished
 
 from .api_harness import ApiCase
-from .test_jobs import drain
+from .test_compile_executor import FakeClient
+from .test_jobs import Recorder, drain
 
 Usage = namedtuple("Usage", "total used free")
 
@@ -96,6 +98,64 @@ class QueueTest(ApiCase):
         self.assertEqual(self.jobs_of(ep_b), [])
         q = self.ok(self.client.post("/api/workshop/queue/resume"))
         self.assertEqual((q["active"], q["paused"]), (b, False))
+
+    def test_lost_queue_response_does_not_resubmit_after_lane_moves_past_uncertain(self):
+        album, episode_id = self.assemble("A")
+        other, _ = self.assemble("B")
+        path = "/api/workshop/queue/start"
+        with mock.patch.object(FakeClient, "mode", "timeout"):
+            self.ok(self.client.post(path, json={"album_ids": [album]}))
+            original = self.jobs_of(episode_id)[0]
+            blocked = drain(self.ctx.engine, original["id"])
+            self.assertEqual(blocked["state"], "blocked")
+            self.assertIn("uncertain", {item["state"] for item in blocked["items"]})
+            self.assertIsNone(self.queue()["active_job"])
+            attempts = len(FakeClient.graphs)
+            # The wizard reuses the album but has no receipt identifying the original lane.
+            retried = self.ok(self.client.post(path, json={"album_ids": [album, other]}))
+            self.assertIn("核对", retried["notices"][album])
+            self.assertEqual(retried["active"], other)
+            self.assertEqual(len(self.jobs_of(episode_id)), 1)
+            self.assertEqual(len(FakeClient.graphs), attempts)
+
+    def test_cloud_panel_waits_for_review_while_other_panels_can_start(self):
+        album, episode_id = self.assemble("A")
+        first, second = self.ctx.store.get_episode(episode_id).ordered_panels()
+
+        def sent(_ctx):
+            raise ExecError("lost response", kind="connection", sent=True)
+
+        cloud = Recorder(sent)
+        self.ctx.engine.register("cloud.render", cloud)
+        original = self.ctx.engine.submit(
+            "cloud.render",
+            [ItemSpec(input={"meta": {"panel_id": first.id}})],
+            owner=episode_id,
+        )
+        self.assertEqual(drain(self.ctx.engine, original["id"])["state"], "blocked")
+        q = self.ctx.queue.start([album])
+        pending = self.ctx.engine.get(q.active_job)
+        self.assertEqual([i["input"]["meta"]["panel_id"] for i in pending["items"]], [second.id])
+        self.assertEqual(drain(self.ctx.engine, q.active_job)["state"], "completed")
+        self.ctx.queue.advance()
+        held = self.ctx.queue.start([album])
+        self.assertIsNone(held.active_job)
+        self.assertIn("核对", held.notices[album])
+        self.assertEqual(cloud.calls, 1)
+        self.ctx.engine.resolve(original["id"], 0, "failed")
+        retry = self.ctx.queue.start([album])
+        self.assertNotIn(album, retry.notices)
+        items = self.ctx.engine.get(retry.active_job)["items"]
+        self.assertEqual([item["input"]["meta"]["panel_id"] for item in items], [first.id])
+
+    def test_pending_render_is_not_duplicated_when_the_lane_was_cleared(self):
+        album, episode_id = self.assemble("A")
+        original = self.ctx.queue.start([album])
+        self.ctx.queue.clear()
+        repeated = self.ctx.queue.start([album])
+        self.assertIsNone(repeated.active_job)
+        self.assertIn("查看进度", repeated.notices[album])
+        self.assertEqual([job["id"] for job in self.jobs_of(episode_id)], [original.active_job])
 
     def test_a_manual_pause_holds_but_an_auto_pause_or_review_moves_on(self):
         self.assertFalse(lane_finished({"state": "paused", "error": None}))

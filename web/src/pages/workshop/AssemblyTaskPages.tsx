@@ -28,7 +28,8 @@ export function AssemblyTaskPages({
   const { album, episode, adopted } = task;
   const [preview, setPreview] = useState<{ asset: string; n: number } | null>(null);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
-  const isBusy = (id: string) => ['running', 'queued', 'paused'].includes(pageOf(id).state);
+  const isBusy = (id: string) =>
+    ['running', 'queued', 'paused', 'uncertain'].includes(pageOf(id).state);
   return (
     <>
       <details className="production-pages" open={openOnFailure ? true : undefined}>

@@ -19,10 +19,10 @@ export interface FailureSummary {
   count: number;
   kind: string;
   message: string;
-  /** The job to retry / inspect: an active job paused after repeated failures, else the newest. */
+  /** The job to inspect: an active job paused after repeated failures, else the newest. */
   jobId: string;
-  /** Items of `jobId` that failed and can be retried in place. */
-  indexes: number[];
+  /** Each item index is local to its original job. */
+  retries: { id: string; indexes: number[] }[];
   /** The engine paused the job by itself (连续失败 N 项，已暂停). */
   held: boolean;
   note: string | null;
@@ -70,10 +70,19 @@ export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<str
   const adopted = new Map<string, string>();
   for (const take of episode.takes ?? [])
     if (take.status === 'adopted' && !take.variant_id) adopted.set(take.panel_id, take.asset_id);
+  // Even a newer candidate or an adopted image cannot settle an earlier upstream request.
+  const unresolved = new Map<string, { job: Job; item: JobItem }>();
+  for (const job of jobs) {
+    for (const item of job.items ?? []) {
+      const meta = item.input?.meta;
+      if (item.state !== 'uncertain' || !meta?.panel_id || meta.variant_id) continue;
+      if (!unresolved.has(meta.panel_id)) unresolved.set(meta.panel_id, { job, item });
+    }
+  }
   for (const panel of episode.panels) {
     const id = panel.id!;
     const asset = adopted.get(id);
-    const hit = newestItem(jobs, id);
+    const hit = unresolved.get(id) ?? newestItem(jobs, id);
     const base: PageProgress = { state: asset ? 'done' : 'standby', asset };
     if (!hit) {
       out.set(id, base);
@@ -90,7 +99,8 @@ export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<str
         kind: item.state,
         message: item.state === 'uncertain' ? '' : (job.error ?? ''),
       };
-      out.set(id, { ...base, ...ref, error, state: asset ? 'done' : item.state });
+      const state = asset && item.state === 'failed' ? 'done' : item.state;
+      out.set(id, { ...base, ...ref, error, state });
     } else out.set(id, base);
   }
   return out;
@@ -101,19 +111,28 @@ export function failureSummary(
   pages: Map<string, PageProgress>,
   jobs: Job[],
 ): FailureSummary | null {
-  const failed = [...pages.values()].filter((p) => p.state === 'failed' || p.state === 'uncertain');
+  const failed = [...pages.values()].filter((p) => p.state === 'failed');
   const held = jobs.find((j) => ACTIVE_JOB.includes(j.state) && isPaused(j) && j.error);
   if (!failed.length && !held) return null;
   const first = failed.find((p) => p.error?.message) ?? failed[0];
   const jobId = held?.id ?? first?.jobId ?? jobs[0]?.id ?? '';
+  const retries: FailureSummary['retries'] = [];
+  for (const job of jobs) {
+    const indexes: number[] = [];
+    for (const item of job.items ?? []) {
+      const meta = item.input?.meta;
+      if (item.state !== 'failed' || !meta?.panel_id || meta.variant_id) continue;
+      const page = pages.get(meta.panel_id);
+      if (page?.jobId === job.id && page.state === 'failed') indexes.push(item.idx);
+    }
+    if (indexes.length) retries.push({ id: job.id, indexes });
+  }
   return {
     count: failed.length,
     kind: first?.error?.kind ?? 'other',
     message: first?.error?.message || held?.error || '',
     jobId,
-    indexes: failed
-      .filter((p) => p.jobId === jobId && p.state === 'failed' && p.idx !== undefined)
-      .map((p) => p.idx!),
+    retries,
     held: !!held,
     note: held?.error && held.error !== first?.error?.message ? held.error : null,
   };

@@ -8,6 +8,7 @@ import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
 import { usePatchSeries } from '../../api/series';
 import type { Job } from '../../api/types';
+import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
@@ -82,6 +83,7 @@ export function AssemblyTaskCard({
   const patch = usePatchSeries(album.id!);
   const control = useJobControl();
   const retry = useRetryJob();
+  const [retrying, setRetrying] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
   const panels = useMemo(
@@ -89,9 +91,10 @@ export function AssemblyTaskCard({
     [episode?.panels],
   );
   // Items of the jobs that can still say something the takes cannot: running, queued or failed.
-  const watched = task.recent
-    .slice(0, 3)
-    .filter((j) => ACTIVE.includes(j.state) || (j.failed ?? 0) > 0 || j.state === 'failed');
+  const watched = task.recent.filter(
+    (j, index) =>
+      ACTIVE.includes(j.state) || (index < 3 && ((j.failed ?? 0) > 0 || j.state === 'failed')),
+  );
   const details = useQueries({
     queries: watched.map((j) => ({
       queryKey: keys.job(j.id),
@@ -102,21 +105,34 @@ export function AssemblyTaskCard({
     })),
   });
   const detailed = details.map((q) => q.data).filter((j): j is Job => !!j);
+  const unavailable = details.find((q) => q.isError);
+  const checking =
+    !task.ready ||
+    details.some(
+      (q, i) => q.isPending || q.isError || (q.isFetching && q.data.updated < watched[i].updated),
+    );
   const pages = pageProgress(episode, detailed);
-  const failure = state === 'done' ? null : failureSummary(pages, detailed);
+  const unresolved = [...pages.values()].find((page) => page.state === 'uncertain');
+  const failure = state === 'done' || unresolved ? null : failureSummary(pages, detailed);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
   /** Reruns add candidates; only frames without an adopted image adopt the first result. */
   const rerun = (ids: string[]) => {
     if (render.isPending || !ids.length) return;
     render.mutate({ panel_ids: ids, adopt_first: true }, { onError: toastError });
   };
-  const retryFailed = () => {
-    if (!failure) return;
-    if (failure.held && failure.indexes.length)
-      retry.mutate({ id: failure.jobId, indexes: failure.indexes }, { onError: toastError });
-    else if (failure.held)
-      control.mutate({ id: failure.jobId, action: 'resume' }, { onError: toastError });
-    else onStart();
+  const retryFailed = async () => {
+    if (!failure || checking || retrying || starting || render.isPending || !episode) return;
+    setRetrying(true);
+    try {
+      for (const group of failure.retries) {
+        await retry.mutateAsync(group).catch(toastError);
+      }
+      if (failure.held && !failure.retries.some((group) => group.id === failure.jobId)) {
+        await control.mutateAsync({ id: failure.jobId, action: 'resume' }).catch(toastError);
+      }
+    } finally {
+      setRetrying(false);
+    }
   };
   const category = failure ? errorCategory(failure.kind) : 'other';
   const settingsTab =
@@ -167,7 +183,9 @@ export function AssemblyTaskCard({
           >
             ⠿
           </button>
-          <span className={`production-state state-${state}`}>{t(`ws.queue.state.${state}`)}</span>
+          <span className={`production-state state-${state}`}>
+            {t(`ws.queue.state.${unresolved ? 'uncertain' : state}`)}
+          </span>
           {a.queued ? (
             <span className="production-flag flag-queued">
               {t('ws.queue.queuedAt', { n: task.position })}
@@ -227,12 +245,27 @@ export function AssemblyTaskCard({
           {t('ws.queue.notStarted', { message: notice })}
         </p>
       ) : null}
-      {task.stopped && !failure ? (
+      {unavailable ? <QueryError error={unavailable.error} onRetry={unavailable.refetch} /> : null}
+      {task.stopped && !failure && !unresolved ? (
         <p className="production-notice" role="status">
           {t('ws.queue.stopped')}
         </p>
       ) : null}
-      {failure ? (
+      {unresolved ? (
+        <div className="production-error-panel" role="alert">
+          <p className="production-error">{t('jobs.resolveHint')}</p>
+          <div className="production-error-actions">
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => navigate(`/jobs?job=${unresolved.jobId}`)}
+            >
+              <Icon name="help" sm />
+              {t('ws.queue.fail.review')}
+            </button>
+          </div>
+        </div>
+      ) : failure ? (
         <div className="production-error-panel" role="alert" data-error-kind={category}>
           <p className="production-error-head">
             <strong>{t(`ws.queue.fail.${category}`)}</strong>
@@ -249,7 +282,12 @@ export function AssemblyTaskCard({
               className="btn small"
               title={t('ws.queue.fail.retryHint')}
               disabled={
-                starting || render.isPending || retry.isPending || control.isPending || !episode
+                checking ||
+                starting ||
+                render.isPending ||
+                retrying ||
+                (!failure.retries.length && !failure.held) ||
+                !episode
               }
               onClick={retryFailed}
             >
@@ -279,7 +317,7 @@ export function AssemblyTaskCard({
       ) : null}
       <AssemblyTaskActions
         task={task}
-        starting={starting}
+        starting={starting || checking || !!unresolved || retrying}
         globalConcurrency={globalConcurrency}
         removing={removing}
         onStart={onStart}
@@ -293,8 +331,8 @@ export function AssemblyTaskCard({
         task={task}
         panels={panels}
         pages={pages}
-        openOnFailure={!!failure}
-        rerunning={render.isPending}
+        openOnFailure={!!failure || !!unresolved}
+        rerunning={render.isPending || retrying || checking}
         onRerun={rerun}
       />
     </article>

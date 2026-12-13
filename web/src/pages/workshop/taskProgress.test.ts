@@ -80,9 +80,54 @@ describe('pageProgress', () => {
     const fresh = job('new', 'running', [item(0, 'a', 'running')]);
     expect(pageProgress(episode(), [fresh, old]).get('a')?.state).toBe('running');
   });
+
+  it('keeps an unresolved candidate visible across adopted takes and later attempts', () => {
+    const old = job('old', 'blocked', [
+      item(0, 'a', 'complete'),
+      item(1, 'a', 'uncertain'),
+      item(2, 'b', 'pending'),
+      item(3, 'b', 'uncertain'),
+    ]);
+    const fresh = job('new', 'failed', [item(0, 'a', 'failed')]);
+    const pages = pageProgress(episode(['a']), [fresh, old]);
+    expect(pages.get('a')).toMatchObject({
+      state: 'uncertain',
+      asset: 'asset-a',
+      jobId: 'old',
+      idx: 1,
+    });
+    expect(pages.get('b')).toMatchObject({ state: 'uncertain', jobId: 'old', idx: 3 });
+    expect(failureSummary(pages, [fresh, old])).toBeNull();
+  });
 });
 
 describe('failureSummary', () => {
+  it('retries only failed candidates of the current job, excluding unresolved frames', () => {
+    const mixed = job('mixed', 'blocked', [
+      item(0, 'a', 'complete'),
+      item(1, 'a', 'failed'),
+      item(2, 'a', 'failed'),
+      item(3, 'b', 'uncertain'),
+      item(4, 'b', 'failed'),
+    ]);
+    expect(failureSummary(pageProgress(episode(), [mixed]), [mixed])).toMatchObject({
+      count: 1,
+      jobId: 'mixed',
+      retries: [{ id: 'mixed', indexes: [1, 2] }],
+    });
+  });
+  it('groups failed candidates by the current job for each scene', () => {
+    const newer = job('newer', 'failed', [item(2, 'a', 'failed')]);
+    const older = job('older', 'failed', [item(0, 'a', 'failed'), item(1, 'b', 'failed')]);
+    const jobs = [newer, older];
+    expect(failureSummary(pageProgress(episode(), jobs), jobs)).toMatchObject({
+      count: 2,
+      retries: [
+        { id: 'newer', indexes: [2] },
+        { id: 'older', indexes: [1] },
+      ],
+    });
+  });
   it('summarises failed scenes and the job that paused itself', () => {
     const held = job(
       'j',
@@ -100,7 +145,7 @@ describe('failureSummary', () => {
       kind: 'unreachable',
       message: 'refused',
       jobId: 'j',
-      indexes: [0, 1],
+      retries: [{ id: 'j', indexes: [0, 1] }],
       held: true,
       note: '连续失败 3 项，已暂停。',
     });

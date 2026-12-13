@@ -22,9 +22,8 @@ export default function JobsPage() {
   const [params, setParams] = useSearchParams();
   const activeOnly = params.get('active') === '1';
   const jobs = useJobs(undefined, activeOnly);
-  const selected = jobs.data?.some((j) => j.id === params.get('job'))
-    ? params.get('job')
-    : (jobs.data?.[0]?.id ?? null);
+  // Deep links can point to an unresolved job older than the current list window.
+  const selected = params.get('job') || jobs.data?.[0]?.id;
   const ids = useMemo(() => (jobs.data ?? []).map((j) => j.id), [jobs.data]);
   const selection = useSelection(ids);
   const menu = useContextMenu<DesktopContext>();
@@ -142,7 +141,7 @@ export default function JobsPage() {
       </div>
       {jobs.error ? <QueryError error={jobs.error} onRetry={jobs.refetch} /> : null}
       {jobs.isLoading ? <Loading /> : null}
-      {!jobs.error && jobs.data && !jobs.data.length ? (
+      {!jobs.error && jobs.data && !jobs.data.length && !selected ? (
         <Empty
           icon={<ListTodo size={24} />}
           title={t(activeOnly ? 'jobs.noneActive' : 'jobs.none')}
@@ -159,7 +158,7 @@ export default function JobsPage() {
           }
         />
       ) : null}
-      {jobs.data?.length ? (
+      {jobs.data && (jobs.data.length || selected) ? (
         <div className="split">
           <div
             className="split-rail desktop-list"

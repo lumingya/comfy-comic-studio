@@ -243,6 +243,22 @@ class ProductionQueue:
                 self._save(q)
 
     # ------------------------------------------------------------------ the lane
+    def _occupied_panels(self, episode_id: str) -> dict[str, str]:
+        """A lane receipt can be gone while its original render still needs review."""
+        occupied = {}
+        for job in self.engine.list(
+            owner=episode_id, active_only=True, kinds=(RENDER_KIND, "cloud.render"), limit=-1
+        ):
+            for item in self.engine.get(job["id"])["items"]:
+                if item["state"] not in ("pending", "running", "uncertain"):
+                    continue
+                meta = item["input"].get("meta", {})
+                panel = meta.get("panel_id")
+                if panel and not meta.get("variant_id") and not meta.get("edit"):
+                    if occupied.get(panel) != "uncertain":
+                        occupied[panel] = item["state"]
+        return occupied
+
     @operation_serialized
     def advance(self) -> WorkshopQueue:
         with self.lock:
@@ -306,11 +322,18 @@ class ProductionQueue:
         episodes = self.store.list_episodes(album_id)
         if not episodes:
             raise ValueError("这本画册没有分幕")
-        episode = episodes[0]
+        occupied = self._occupied_panels(episodes[0].id)
+        # A worker can finish and adopt its result during inspection. Read the selection last.
+        episode = self.store.get_episode(episodes[0].id)
         adopted = {t.panel_id for t in episode.takes if t.status == "adopted" and not t.variant_id}
         missing = [p.id for p in episode.ordered_panels() if p.id not in adopted]
         if not missing:
             return None
+        available = [panel for panel in missing if panel not in occupied]
+        if not available:
+            if any(occupied[panel] == "uncertain" for panel in missing):
+                raise ValueError("有分幕的结果未确认，请先到任务详情核对，避免重复生成")
+            raise ValueError("缺图分幕已有生成任务，请到任务详情查看进度")
         return self.render.render(
-            episode.id, missing, None, None, None, adopt_first=True, idempotency_key=token
+            episode.id, available, None, None, None, adopt_first=True, idempotency_key=token
         )

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { api, data } from '../../api/client';
 import { useJobs } from '../../api/jobs';
 import { keys } from '../../api/keys';
@@ -71,10 +71,25 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
   });
   // Not only the active ones: a task whose last run failed must say so (legacy 异常).
   const jobs = useJobs(undefined, false, 300);
+  // A blocked request can outlive the recent history window. Keep its album out of bulk start.
+  const truncated = jobs.data?.length === 300;
+  const active = useQuery({
+    queryKey: [...keys.jobs(), true, 500],
+    enabled: truncated,
+    queryFn: async () =>
+      data(
+        await api.GET('/api/jobs', { params: { query: { active: true, limit: 500 } } }),
+      ) as unknown as Job[],
+  });
+  const history = jobs.data ?? [];
+  const known = new Set(history.map((job) => job.id));
+  const all = truncated
+    ? [...history, ...(active.data ?? []).filter((job) => !known.has(job.id))]
+    : history;
   const lane = queue?.lane ?? [];
   const tasks: Task[] = albums.map((album, i) => {
     const episode = episodes[i]?.data;
-    const recent = (jobs.data ?? []).filter((j) => !!episode && j.owner === episode.id);
+    const recent = all.filter((j) => !!episode && j.owner === episode.id);
     const mine = recent.filter((j) => ACTIVE.includes(j.state));
     const adopted = new Set(
       (episode?.takes ?? [])
@@ -94,6 +109,7 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
     const ready =
       !jobs.isPending &&
       !jobs.isError &&
+      (!truncated || (!active.isPending && !active.isError)) &&
       !firstEpisodes[i]?.isPending &&
       !firstEpisodes[i]?.isError &&
       (!ids[i] || (!episodes[i]?.isPending && !episodes[i]?.isError));
@@ -112,11 +128,13 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
     error:
       list.error ||
       jobs.error ||
+      (truncated && active.error) ||
       firstEpisodes.find((q) => q.error)?.error ||
       episodes.find((q) => q.error)?.error,
     retry: () => {
       void list.refetch();
       void jobs.refetch();
+      if (truncated) void active.refetch();
       firstEpisodes.forEach((q) => void q.refetch());
       episodes.forEach((q) => void q.refetch());
     },
