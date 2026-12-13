@@ -352,14 +352,17 @@ class _Base:
         poll: float = 2,
         background: bool = True,
     ) -> Path:
-        """Export to a new local file. An existing destination raises FileExistsError."""
+        """Export to a new file. PDF and ZIP accept page templates, PNG uses the strip.
+
+        An existing destination raises FileExistsError.
+        """
         path = Path(destination)
         if path.exists():
             raise FileExistsError(path)
         if format not in {"html", "pdf", "zip", "png"}:
             raise ValueError("format must be html, pdf, zip, or png")
-        if template_id is not None and format != "html":
-            raise ValueError("template_id is only supported for HTML export")
+        if template_id is not None and format == "png":
+            raise ValueError("template_id is not supported for long PNG export")
         if background:
             export = self.export_episode_deliverable(
                 episode_id,
@@ -380,10 +383,10 @@ class _Base:
             if not status["ready"]:
                 raise MioError(409, "export_incomplete", "episode has unadopted panels")
             params = {"episode_ids": [episode_id], "variant_id": variant_id}
+            if template_id is not None:
+                params["template_id"] = template_id
             if format == "html":
-                if template_id is not None:
-                    params["template_id"] = template_id
-                data = self.export_album(params)
+                data = self.export_album({**params, "image_profile": "auto"})
             elif format == "png":
                 data = self.export_episode(episode_id, fmt="long", quality=0, variant_id=variant_id)
             else:
@@ -552,7 +555,7 @@ class MioClient(_Base):
     def restore_panel(self, episode_id: str, panel_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/panels/{panel_id}/restore — Restore Panel.
 
-        Put the panel back to how it was at ``revision`` (position and id stay).
+        Restore a draft, its selected image and text layers at the panel's current position.
         """
         return self._request(
             "POST",
@@ -590,6 +593,13 @@ class MioClient(_Base):
     def restore_take(self, episode_id: str, take_id: str) -> Any:
         """POST /episodes/{episode_id}/takes/{take_id}/restore — Restore Take."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/takes/{_q(take_id)}/restore")
+
+    def workshop_production(self, *, series_ids: Any) -> Any:
+        """GET /workshop/production — Workshop Production.
+
+        Per-episode draft progress. Page by groups of up to 100 selected album IDs.
+        """
+        return self._request("GET", "/workshop/production", params={"series_ids": series_ids})
 
     def render_episode(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/render — Render."""
@@ -707,6 +717,47 @@ class MioClient(_Base):
         """GET /episodes/{episode_id}/takes/{take_id}/image — Take Image."""
         return self._request("GET", f"/episodes/{_q(episode_id)}/takes/{_q(take_id)}/image")
 
+    def preview_preset_sync(self, body: dict | list | None = None) -> Any:
+        """POST /preset-sync/preview — Preview Preset Sync.
+
+        Compare a live preset with the frozen snapshot and each panel's effective values.
+        """
+        return self._request("POST", "/preset-sync/preview", json=body)
+
+    def apply_preset_sync(self, body: dict | list | None = None) -> Any:
+        """POST /preset-sync/apply — Apply Preset Sync.
+
+        Apply reviewed changes in one episode revision, rejecting stale previews and busy work.
+        """
+        return self._request("POST", "/preset-sync/apply", json=body)
+
+    def get_edition_order(self, series_id: str, template_id: str, *, episode_id: str) -> Any:
+        """GET /series/{series_id}/edition-orders/{template_id} — Get Edition Order.
+
+        Read the complete placement order, including panels without artwork.
+        """
+        return self._request(
+            "GET",
+            f"/series/{_q(series_id)}/edition-orders/{_q(template_id)}",
+            params={"episode_id": episode_id},
+        )
+
+    def save_edition_order(
+        self,
+        series_id: str,
+        template_id: str,
+        body: dict | list | None = None,
+    ) -> Any:
+        """PUT /series/{series_id}/edition-orders/{template_id} — Save Edition Order.
+
+        Replace one template's placement order without editing the storyboard.
+        """
+        return self._request(
+            "PUT",
+            f"/series/{_q(series_id)}/edition-orders/{_q(template_id)}",
+            json=body,
+        )
+
     def reading_preview(
         self,
         episode_id: str,
@@ -796,31 +847,77 @@ class MioClient(_Base):
             params={"dialect": dialect},
         )
 
-    def get_work_head(self, series_id: str) -> Any:
+    def get_work_head(self, series_id: str, *, episode_id: Any | None = None) -> Any:
         """GET /series/{series_id}/head — Get Work Head."""
-        return self._request("GET", f"/series/{_q(series_id)}/head")
+        return self._request(
+            "GET",
+            f"/series/{_q(series_id)}/head",
+            params={"episode_id": episode_id},
+        )
 
-    def list_checkpoints(self, series_id: str) -> Any:
+    def list_checkpoints(self, series_id: str, *, episode_id: Any | None = None) -> Any:
         """GET /series/{series_id}/checkpoints — List Checkpoints."""
-        return self._request("GET", f"/series/{_q(series_id)}/checkpoints")
+        return self._request(
+            "GET",
+            f"/series/{_q(series_id)}/checkpoints",
+            params={"episode_id": episode_id},
+        )
 
-    def create_checkpoint(self, series_id: str, body: dict | list | None = None) -> Any:
+    def create_checkpoint(
+        self,
+        series_id: str,
+        body: dict | list | None = None,
+        *,
+        episode_id: Any | None = None,
+    ) -> Any:
         """POST /series/{series_id}/checkpoints — Create Checkpoint."""
-        return self._request("POST", f"/series/{_q(series_id)}/checkpoints", json=body)
+        return self._request(
+            "POST",
+            f"/series/{_q(series_id)}/checkpoints",
+            params={"episode_id": episode_id},
+            json=body,
+        )
 
-    def get_checkpoint(self, series_id: str, checkpoint_id: str) -> Any:
+    def get_checkpoint(
+        self,
+        series_id: str,
+        checkpoint_id: str,
+        *,
+        episode_id: Any | None = None,
+    ) -> Any:
         """GET /series/{series_id}/checkpoints/{checkpoint_id} — Get Checkpoint."""
-        return self._request("GET", f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}")
+        return self._request(
+            "GET",
+            f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}",
+            params={"episode_id": episode_id},
+        )
 
-    def delete_checkpoint(self, series_id: str, checkpoint_id: str) -> Any:
+    def delete_checkpoint(
+        self,
+        series_id: str,
+        checkpoint_id: str,
+        *,
+        episode_id: Any | None = None,
+    ) -> Any:
         """DELETE /series/{series_id}/checkpoints/{checkpoint_id} — Delete Checkpoint."""
-        return self._request("DELETE", f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}")
+        return self._request(
+            "DELETE",
+            f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}",
+            params={"episode_id": episode_id},
+        )
 
-    def preview_checkpoint(self, series_id: str, checkpoint_id: str) -> Any:
+    def preview_checkpoint(
+        self,
+        series_id: str,
+        checkpoint_id: str,
+        *,
+        episode_id: Any | None = None,
+    ) -> Any:
         """GET /series/{series_id}/checkpoints/{checkpoint_id}/preview — Preview Checkpoint."""
         return self._request(
             "GET",
             f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}/preview",
+            params={"episode_id": episode_id},
         )
 
     def restore_checkpoint(
@@ -828,11 +925,14 @@ class MioClient(_Base):
         series_id: str,
         checkpoint_id: str,
         body: dict | list | None = None,
+        *,
+        episode_id: Any | None = None,
     ) -> Any:
         """POST /series/{series_id}/checkpoints/{checkpoint_id}/restore — Restore Checkpoint."""
         return self._request(
             "POST",
             f"/series/{_q(series_id)}/checkpoints/{_q(checkpoint_id)}/restore",
+            params={"episode_id": episode_id},
             json=body,
         )
 
@@ -1137,7 +1237,7 @@ class MioClient(_Base):
     def export_portable(self, body: dict | list | None = None) -> Any:
         """POST /export/portable — Export Portable.
 
-        Write panel images to a ZIP or PDF without retaining every decoded page.
+        Write edition pages, panel images or canvas bands to a ZIP or PDF.
         """
         return self._request("POST", "/export/portable", json=body)
 

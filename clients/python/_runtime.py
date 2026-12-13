@@ -340,14 +340,17 @@ class _Base:
         poll: float = 2,
         background: bool = True,
     ) -> Path:
-        """Export to a new local file. An existing destination raises FileExistsError."""
+        """Export to a new file. PDF and ZIP accept page templates, PNG uses the strip.
+
+        An existing destination raises FileExistsError.
+        """
         path = Path(destination)
         if path.exists():
             raise FileExistsError(path)
         if format not in {"html", "pdf", "zip", "png"}:
             raise ValueError("format must be html, pdf, zip, or png")
-        if template_id is not None and format != "html":
-            raise ValueError("template_id is only supported for HTML export")
+        if template_id is not None and format == "png":
+            raise ValueError("template_id is not supported for long PNG export")
         if background:
             export = self.export_episode_deliverable(
                 episode_id,
@@ -368,10 +371,10 @@ class _Base:
             if not status["ready"]:
                 raise MioError(409, "export_incomplete", "episode has unadopted panels")
             params = {"episode_ids": [episode_id], "variant_id": variant_id}
+            if template_id is not None:
+                params["template_id"] = template_id
             if format == "html":
-                if template_id is not None:
-                    params["template_id"] = template_id
-                data = self.export_album(params)
+                data = self.export_album({**params, "image_profile": "auto"})
             elif format == "png":
                 data = self.export_episode(episode_id, fmt="long", quality=0, variant_id=variant_id)
             else:

@@ -208,6 +208,35 @@ class SDKWorkshopFlowTests(ApiCase):
                     self.assertEqual(saved, destination)
                     self.assert_file(destination, fmt)
 
+    def test_page_template_is_sent_for_direct_and_background_exports(self):
+        for background in (False, True):
+            for fmt in ("html", "pdf", "zip"):
+                with self.subTest(background=background, format=fmt):
+                    destination = Path(self.tmp) / f"edition-{background}.{fmt}"
+                    if background:
+                        responses = [{"job_id": "book"}, {"state": "completed"}, b"book"]
+                        path = "/episodes/ep/deliverables/export"
+                    else:
+                        responses = [{"ready": True}, b"book"]
+                        path = "/export/album" if fmt == "html" else "/export/portable"
+                    with patch.object(self.mio, "_request", side_effect=responses) as request:
+                        self.mio.save_episode_deliverable(
+                            "ep",
+                            destination,
+                            format=fmt,
+                            template_id="export-tideline",
+                            background=background,
+                        )
+                    self.assertEqual(destination.read_bytes(), b"book")
+                    post = request.call_args_list[0 if background else 1]
+                    self.assertEqual(post.args, ("POST", path))
+                    body = post.kwargs["json"]
+                    self.assertEqual(body["template_id"], "export-tideline")
+                    if background or fmt != "html":
+                        self.assertEqual(body["format"], fmt)
+                    else:
+                        self.assertEqual(body["image_profile"], "auto")
+
     def test_sdk_preserves_401_and_scope_errors_without_creating_a_task(self):
         board = self.board()
         before = len(self.ctx.store.list_series())
@@ -251,7 +280,7 @@ class SDKWorkshopFlowTests(ApiCase):
         count = len(self.requests)
         for options in (
             {"format": "invalid"},
-            {"format": "pdf", "template_id": "export-monograph"},
+            {"format": "png", "template_id": "export-tideline"},
         ):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 self.mio.save_episode_deliverable(episode_id, destination, **options)

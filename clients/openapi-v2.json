@@ -464,6 +464,21 @@
       "title": "Dialogues",
       "type": "array"
      },
+     "lettering_mode": {
+      "enum": [
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
+      "type": "string"
+     },
+     "lettering_texts": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Lettering Texts",
+      "type": "array"
+     },
      "negative": {
       "title": "Negative",
       "type": "string"
@@ -505,6 +520,8 @@
      "positive",
      "negative",
      "dialogues",
+     "lettering_mode",
+     "lettering_texts",
      "variables"
     ],
     "title": "AssemblyPanelPreview",
@@ -1503,6 +1520,17 @@
       "title": "Episode Count",
       "type": "integer"
      },
+     "episode_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Episode Id"
+     },
      "head": {
       "title": "Head",
       "type": "string"
@@ -1534,6 +1562,7 @@
     "required": [
      "id",
      "series_id",
+     "episode_id",
      "name",
      "created_at",
      "kind",
@@ -1611,6 +1640,20 @@
       "title": "Current Head",
       "type": "string"
      },
+     "episode_changes": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "integer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Episode Changes"
+     },
      "missing_asset_ids": {
       "items": {
        "type": "string"
@@ -1657,7 +1700,8 @@
      "missing_asset_ids",
      "reference_errors",
      "active_job_ids",
-     "can_restore"
+     "can_restore",
+     "episode_changes"
     ],
     "title": "CheckpointPreview",
     "type": "object"
@@ -1740,6 +1784,17 @@
       "title": "Episode Count",
       "type": "integer"
      },
+     "episode_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Episode Id"
+     },
      "head": {
       "title": "Head",
       "type": "string"
@@ -1768,6 +1823,7 @@
     "required": [
      "id",
      "series_id",
+     "episode_id",
      "name",
      "created_at",
      "kind",
@@ -2827,7 +2883,7 @@
      "template_id": {
       "anyOf": [
        {
-        "maxLength": 100,
+        "maxLength": 64,
         "minLength": 1,
         "type": "string"
        },
@@ -3128,6 +3184,77 @@
     "title": "EditRequest",
     "type": "object"
    },
+   "EditionOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "can_reorder": {
+      "title": "Can Reorder",
+      "type": "boolean"
+     },
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "episode_revision": {
+      "title": "Episode Revision",
+      "type": "integer"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Panel Ids",
+      "type": "array"
+     },
+     "series_revision": {
+      "title": "Series Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "series_revision",
+     "episode_revision",
+     "episode_id",
+     "panel_ids",
+     "can_reorder"
+    ],
+    "title": "EditionOrder",
+    "type": "object"
+   },
+   "EditionOrderUpdate": {
+    "additionalProperties": false,
+    "properties": {
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "expected_episode_revision": {
+      "minimum": 0.0,
+      "title": "Expected Episode Revision",
+      "type": "integer"
+     },
+     "expected_series_revision": {
+      "minimum": 0.0,
+      "title": "Expected Series Revision",
+      "type": "integer"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Panel Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "episode_id",
+     "expected_series_revision",
+     "expected_episode_revision",
+     "panel_ids"
+    ],
+    "title": "EditionOrderUpdate",
+    "type": "object"
+   },
    "EnableRequest": {
     "properties": {
      "digest": {
@@ -3178,6 +3305,17 @@
      },
      "id": {
       "title": "Id",
+      "type": "string"
+     },
+     "lettering_mode": {
+      "default": "auto",
+      "description": "auto uses model lettering for image models that support it, else local typesetting.",
+      "enum": [
+       "auto",
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
       "type": "string"
      },
      "order": {
@@ -3232,6 +3370,7 @@
      "order",
      "synopsis",
      "base_prompt",
+     "lettering_mode",
      "panels",
      "takes",
      "strip",
@@ -3327,6 +3466,16 @@
      "base_prompt": {
       "default": "",
       "title": "Base Prompt",
+      "type": "string"
+     },
+     "lettering_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
       "type": "string"
      },
      "order": {
@@ -3438,6 +3587,16 @@
        }
       ],
       "title": "Base Prompt"
+     },
+     "lettering_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
+      "type": "string"
      },
      "order": {
       "anyOf": [
@@ -4382,6 +4541,17 @@
       "title": "Caption",
       "type": "string"
      },
+     "captionWithoutModelText": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Captionwithoutmodeltext"
+     },
      "height": {
       "anyOf": [
        {
@@ -5298,6 +5468,11 @@
       "title": "Locked",
       "type": "boolean"
      },
+     "manual_text": {
+      "default": false,
+      "title": "Manual Text",
+      "type": "boolean"
+     },
      "panel_id": {
       "anyOf": [
        {
@@ -5451,6 +5626,11 @@
       "title": "Locked",
       "type": "boolean"
      },
+     "manual_text": {
+      "default": false,
+      "title": "Manual Text",
+      "type": "boolean"
+     },
      "panel_id": {
       "anyOf": [
        {
@@ -5539,6 +5719,7 @@
      }
     },
     "required": [
+     "manual_text",
      "id",
      "panel_id",
      "kind",
@@ -8535,6 +8716,22 @@
       "title": "Inset Scale",
       "type": "number"
      },
+     "lettering_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "model",
+         "local"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How this panel handles dialogue lettering; None inherits the episode.",
+      "title": "Lettering Mode"
+     },
      "lighting": {
       "default": "",
       "title": "Lighting",
@@ -8575,6 +8772,17 @@
      },
      "overrides": {
       "$ref": "#/components/schemas/PanelOverrides-Input"
+     },
+     "preset_values": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "description": "Reviewed per-panel overlays keyed by stable preset source reference.",
+      "title": "Preset Values",
+      "type": "object"
      },
      "props": {
       "items": {
@@ -8744,6 +8952,22 @@
       "title": "Inset Scale",
       "type": "number"
      },
+     "lettering_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "model",
+         "local"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How this panel handles dialogue lettering; None inherits the episode.",
+      "title": "Lettering Mode"
+     },
      "lighting": {
       "default": "",
       "title": "Lighting",
@@ -8784,6 +9008,17 @@
      },
      "overrides": {
       "$ref": "#/components/schemas/PanelOverrides-Output"
+     },
+     "preset_values": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "description": "Reviewed per-panel overlays keyed by stable preset source reference.",
+      "title": "Preset Values",
+      "type": "object"
      },
      "props": {
       "items": {
@@ -8872,6 +9107,7 @@
      "description",
      "tags",
      "dialogues",
+     "lettering_mode",
      "width_mode",
      "inset_align",
      "inset_scale",
@@ -8884,6 +9120,7 @@
      "regional",
      "locked",
      "overrides",
+     "preset_values",
      "motion",
      "album_source"
     ],
@@ -9632,6 +9869,18 @@
    },
    "PanelRestore": {
     "properties": {
+     "expected_revision": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Revision"
+     },
      "revision": {
       "title": "Revision",
       "type": "integer"
@@ -9704,6 +9953,85 @@
     "title": "PanelTransfer",
     "type": "object"
    },
+   "PanelVariableDiff": {
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "string"
+     },
+     "applicable": {
+      "title": "Applicable",
+      "type": "boolean"
+     },
+     "before": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "order": {
+      "title": "Order",
+      "type": "integer"
+     },
+     "panel_id": {
+      "title": "Panel Id",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "reason_code": {
+      "anyOf": [
+       {
+        "enum": [
+         "assembly_input",
+         "album_edit",
+         "later_preset",
+         "panel_edit",
+         "removed"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason Code"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "panel_id",
+     "order",
+     "title",
+     "before",
+     "after",
+     "changed",
+     "applicable"
+    ],
+    "title": "PanelVariableDiff",
+    "type": "object"
+   },
    "PanelWidth": {
     "enum": [
      "full",
@@ -9763,6 +10091,20 @@
       "description": "ZIP reader captions only; PDF contains one image per page",
       "title": "Show Captions",
       "type": "boolean"
+     },
+     "template_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Use this template's fixed edition pages. Omit for the original panel or canvas export.",
+      "title": "Template Id"
      },
      "title": {
       "default": "",
@@ -9850,6 +10192,20 @@
       "description": "ZIP reader captions only; PDF contains one image per page",
       "title": "Show Captions",
       "type": "boolean"
+     },
+     "template_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Use this template's fixed edition pages. Omit for the original panel or canvas export.",
+      "title": "Template Id"
      },
      "title": {
       "default": "",
@@ -10275,68 +10631,594 @@
     "title": "PresetPatch",
     "type": "object"
    },
-   "PreviewRequest": {
+   "PresetSource": {
+    "additionalProperties": false,
+    "description": "Stable lineage from an assembled preset snapshot back to its editable source.",
     "properties": {
-     "generation": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "preset_id": {
+      "title": "Preset Id",
+      "type": "string"
+     },
+     "source_series_id": {
+      "title": "Source Series Id",
+      "type": "string"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "source_series_id",
+     "preset_id",
+     "title"
+    ],
+    "title": "PresetSource",
+    "type": "object"
+   },
+   "PresetSyncApply": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     },
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "expected_album_revision": {
+      "minimum": 0.0,
+      "title": "Expected Album Revision",
+      "type": "integer"
+     },
+     "expected_episode_revision": {
+      "minimum": 0.0,
+      "title": "Expected Episode Revision",
+      "type": "integer"
+     },
+     "expected_source_revision": {
+      "minimum": 0.0,
+      "title": "Expected Source Revision",
+      "type": "integer"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Panel Ids",
+      "type": "array"
+     },
+     "preset_id": {
+      "title": "Preset Id",
+      "type": "string"
+     },
+     "skip_protected": {
+      "default": false,
+      "description": "Skip protected panel-variable pairs and apply all remaining changes atomically.",
+      "title": "Skip Protected",
+      "type": "boolean"
+     },
+     "source_series_id": {
+      "title": "Source Series Id",
+      "type": "string"
+     },
+     "variable_keys": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Variable Keys",
+      "type": "array"
+     }
+    },
+    "required": [
+     "source_series_id",
+     "preset_id",
+     "album_id",
+     "episode_id",
+     "expected_source_revision",
+     "expected_album_revision",
+     "expected_episode_revision",
+     "panel_ids",
+     "variable_keys"
+    ],
+    "title": "PresetSyncApply",
+    "type": "object"
+   },
+   "PresetSyncPreview": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     },
+     "album_revision": {
+      "title": "Album Revision",
+      "type": "integer"
+     },
+     "album_title": {
+      "title": "Album Title",
+      "type": "string"
+     },
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "episode_revision": {
+      "title": "Episode Revision",
+      "type": "integer"
+     },
+     "episode_title": {
+      "title": "Episode Title",
+      "type": "string"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Panel Ids",
+      "type": "array"
+     },
+     "preset_id": {
+      "title": "Preset Id",
+      "type": "string"
+     },
+     "preset_source_ref": {
+      "title": "Preset Source Ref",
+      "type": "string"
+     },
+     "preset_title": {
+      "title": "Preset Title",
+      "type": "string"
+     },
+     "source_revision": {
+      "title": "Source Revision",
+      "type": "integer"
+     },
+     "source_series_id": {
+      "title": "Source Series Id",
+      "type": "string"
+     },
+     "source_title": {
+      "title": "Source Title",
+      "type": "string"
+     },
+     "variables": {
+      "items": {
+       "$ref": "#/components/schemas/PresetVariableDiff"
+      },
+      "title": "Variables",
+      "type": "array"
+     }
+    },
+    "required": [
+     "source_series_id",
+     "source_revision",
+     "source_title",
+     "preset_id",
+     "preset_title",
+     "album_id",
+     "album_revision",
+     "album_title",
+     "episode_id",
+     "episode_revision",
+     "episode_title",
+     "preset_source_ref",
+     "variables",
+     "panel_ids"
+    ],
+    "title": "PresetSyncPreview",
+    "type": "object"
+   },
+   "PresetSyncResult": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     },
+     "album_revision": {
+      "title": "Album Revision",
+      "type": "integer"
+     },
+     "album_title": {
+      "title": "Album Title",
+      "type": "string"
+     },
+     "applied_panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Applied Panel Ids",
+      "type": "array"
+     },
+     "applied_variable_keys": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Applied Variable Keys",
+      "type": "array"
+     },
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "episode_revision": {
+      "title": "Episode Revision",
+      "type": "integer"
+     },
+     "episode_title": {
+      "title": "Episode Title",
+      "type": "string"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Panel Ids",
+      "type": "array"
+     },
+     "preset_id": {
+      "title": "Preset Id",
+      "type": "string"
+     },
+     "preset_source_ref": {
+      "title": "Preset Source Ref",
+      "type": "string"
+     },
+     "preset_title": {
+      "title": "Preset Title",
+      "type": "string"
+     },
+     "source_revision": {
+      "title": "Source Revision",
+      "type": "integer"
+     },
+     "source_series_id": {
+      "title": "Source Series Id",
+      "type": "string"
+     },
+     "source_title": {
+      "title": "Source Title",
+      "type": "string"
+     },
+     "variables": {
+      "items": {
+       "$ref": "#/components/schemas/PresetVariableDiff"
+      },
+      "title": "Variables",
+      "type": "array"
+     }
+    },
+    "required": [
+     "source_series_id",
+     "source_revision",
+     "source_title",
+     "preset_id",
+     "preset_title",
+     "album_id",
+     "album_revision",
+     "album_title",
+     "episode_id",
+     "episode_revision",
+     "episode_title",
+     "preset_source_ref",
+     "variables",
+     "panel_ids",
+     "applied_panel_ids",
+     "applied_variable_keys"
+    ],
+    "title": "PresetSyncResult",
+    "type": "object"
+   },
+   "PresetVariableDiff": {
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "string"
+     },
+     "applicable_panel_count": {
+      "title": "Applicable Panel Count",
+      "type": "integer"
+     },
+     "before": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/GenerationOptions"
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Before"
+     },
+     "blocked_panel_count": {
+      "title": "Blocked Panel Count",
+      "type": "integer"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "panels": {
+      "items": {
+       "$ref": "#/components/schemas/PanelVariableDiff"
+      },
+      "title": "Panels",
+      "type": "array"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "reason_code": {
+      "anyOf": [
+       {
+        "enum": [
+         "assembly_input",
+         "album_edit",
+         "later_preset",
+         "panel_edit",
+         "removed"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason Code"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "before",
+     "after",
+     "changed",
+     "applicable_panel_count",
+     "blocked_panel_count"
+    ],
+    "title": "PresetVariableDiff",
+    "type": "object"
+   },
+   "ProductionEpisode": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "jobs": {
+      "items": {
+       "$ref": "#/components/schemas/ProductionJob"
+      },
+      "title": "Jobs",
+      "type": "array"
+     },
+     "order": {
+      "title": "Order",
+      "type": "integer"
+     },
+     "panels": {
+      "items": {
+       "$ref": "#/components/schemas/ProductionPanel"
+      },
+      "title": "Panels",
+      "type": "array"
+     },
+     "series_id": {
+      "title": "Series Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "series_id",
+     "title",
+     "order",
+     "panels",
+     "jobs"
+    ],
+    "title": "ProductionEpisode",
+    "type": "object"
+   },
+   "ProductionError": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "message"
+    ],
+    "title": "ProductionError",
+    "type": "object"
+   },
+   "ProductionItem": {
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProductionError"
        },
        {
         "type": "null"
        }
       ]
      },
-     "idempotency_key": {
-      "anyOf": [
-       {
-        "maxLength": 200,
-        "minLength": 1,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Idempotency Key"
+     "idx": {
+      "title": "Idx",
+      "type": "integer"
      },
-     "preset_ids": {
-      "items": {
-       "type": "string"
-      },
-      "minItems": 1,
-      "title": "Preset Ids",
-      "type": "array"
-     },
-     "profile_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Profile Id"
-     },
-     "prompt": {
-      "maxLength": 8000,
-      "minLength": 1,
-      "title": "Prompt",
+     "panel_id": {
+      "title": "Panel Id",
       "type": "string"
      },
-     "title": {
-      "default": "",
-      "maxLength": 120,
-      "title": "Title",
+     "state": {
+      "enum": [
+       "pending",
+       "running",
+       "complete",
+       "failed",
+       "uncertain",
+       "canceled",
+       "skipped"
+      ],
+      "title": "State",
       "type": "string"
      }
     },
     "required": [
-     "preset_ids",
-     "prompt"
+     "idx",
+     "panel_id",
+     "state",
+     "error"
     ],
-    "title": "PreviewRequest",
+    "title": "ProductionItem",
+    "type": "object"
+   },
+   "ProductionJob": {
+    "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ProductionItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "owner": {
+      "title": "Owner",
+      "type": "string"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "state": {
+      "enum": [
+       "queued",
+       "running",
+       "paused",
+       "completed",
+       "failed",
+       "canceled",
+       "blocked"
+      ],
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "owner",
+     "state",
+     "paused",
+     "error",
+     "items"
+    ],
+    "title": "ProductionJob",
+    "type": "object"
+   },
+   "ProductionPanel": {
+    "properties": {
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "has_candidate": {
+      "title": "Has Candidate",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "locked": {
+      "title": "Locked",
+      "type": "boolean"
+     },
+     "order": {
+      "title": "Order",
+      "type": "integer"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "tries": {
+      "title": "Tries",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "order",
+     "locked",
+     "description",
+     "prompt",
+     "tries",
+     "asset_id",
+     "has_candidate"
+    ],
+    "title": "ProductionPanel",
     "type": "object"
    },
    "ProfileDestination": {
@@ -11914,6 +12796,19 @@
       ],
       "title": "Deleted At"
      },
+     "edition_orders": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "type": "object"
+      },
+      "title": "Edition Orders",
+      "type": "object"
+     },
      "generation": {
       "anyOf": [
        {
@@ -11948,6 +12843,22 @@
       ],
       "title": "Kind",
       "type": "string"
+     },
+     "preset_input_keys": {
+      "description": "Variables explicitly supplied by the author during assembly.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Preset Input Keys",
+      "type": "array"
+     },
+     "preset_sources": {
+      "description": "Ordered source lineage for the frozen preset snapshots in this series.",
+      "items": {
+       "$ref": "#/components/schemas/PresetSource"
+      },
+      "title": "Preset Sources",
+      "type": "array"
      },
      "presets": {
       "description": "Workshop presets.",
@@ -11998,6 +12909,7 @@
      }
     },
     "required": [
+     "edition_orders",
      "id",
      "revision",
      "title",
@@ -12005,6 +12917,8 @@
      "status",
      "kind",
      "presets",
+     "preset_sources",
+     "preset_input_keys",
      "bible",
      "variants",
      "variables",
@@ -12089,6 +13003,19 @@
       ],
       "title": "Deleted At"
      },
+     "edition_orders": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "type": "object"
+      },
+      "title": "Edition Orders",
+      "type": "object"
+     },
      "episode_count": {
       "default": 0,
       "title": "Episode Count",
@@ -12133,6 +13060,22 @@
       "default": 0,
       "title": "Panel Count",
       "type": "integer"
+     },
+     "preset_input_keys": {
+      "description": "Variables explicitly supplied by the author during assembly.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Preset Input Keys",
+      "type": "array"
+     },
+     "preset_sources": {
+      "description": "Ordered source lineage for the frozen preset snapshots in this series.",
+      "items": {
+       "$ref": "#/components/schemas/PresetSource"
+      },
+      "title": "Preset Sources",
+      "type": "array"
      },
      "presets": {
       "description": "Workshop presets.",
@@ -12189,6 +13132,7 @@
      }
     },
     "required": [
+     "edition_orders",
      "id",
      "revision",
      "title",
@@ -12196,6 +13140,8 @@
      "status",
      "kind",
      "presets",
+     "preset_sources",
+     "preset_input_keys",
      "bible",
      "variants",
      "variables",
@@ -12463,6 +13409,16 @@
       "title": "Base Prompt",
       "type": "string"
      },
+     "lettering_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
+      "type": "string"
+     },
      "panels": {
       "items": {
        "$ref": "#/components/schemas/Panel-Input"
@@ -12534,6 +13490,16 @@
        }
       ],
       "title": "Base Prompt"
+     },
+     "lettering_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "model",
+       "local"
+      ],
+      "title": "Lettering Mode",
+      "type": "string"
      },
      "panels": {
       "anyOf": [
@@ -14785,6 +15751,17 @@
    "WorkSnapshot": {
     "additionalProperties": false,
     "properties": {
+     "episode_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Episode Id"
+     },
      "episodes": {
       "items": {
        "$ref": "#/components/schemas/Episode"
@@ -14798,7 +15775,8 @@
     },
     "required": [
      "series",
-     "episodes"
+     "episodes",
+     "episode_id"
     ],
     "title": "WorkSnapshot",
     "type": "object"
@@ -15265,6 +16243,98 @@
      "start_error"
     ],
     "title": "WorkshopTaskResult",
+    "type": "object"
+   },
+   "mio_server__api__preset_sync__PreviewRequest": {
+    "properties": {
+     "album_id": {
+      "title": "Album Id",
+      "type": "string"
+     },
+     "episode_id": {
+      "title": "Episode Id",
+      "type": "string"
+     },
+     "preset_id": {
+      "title": "Preset Id",
+      "type": "string"
+     },
+     "source_series_id": {
+      "title": "Source Series Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source_series_id",
+     "preset_id",
+     "album_id",
+     "episode_id"
+    ],
+    "title": "PreviewRequest",
+    "type": "object"
+   },
+   "mio_server__api__workshop__PreviewRequest": {
+    "properties": {
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "idempotency_key": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Idempotency Key"
+     },
+     "preset_ids": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Preset Ids",
+      "type": "array"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Id"
+     },
+     "prompt": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Prompt",
+      "type": "string"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "preset_ids",
+     "prompt"
+    ],
+    "title": "PreviewRequest",
     "type": "object"
    }
   },
@@ -16923,7 +17993,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/PreviewRequest"
+        "$ref": "#/components/schemas/mio_server__api__workshop__PreviewRequest"
        }
       }
      },
@@ -18760,7 +19830,7 @@
   },
   "/episodes/{episode_id}/panels/{panel_id}/restore": {
    "post": {
-    "description": "Put the panel back to how it was at ``revision`` (position and id stay).",
+    "description": "Restore a draft, its selected image and text layers at the panel's current position.",
     "operationId": "restore_panel",
     "parameters": [
      {
@@ -20323,7 +21393,7 @@
   },
   "/export/portable": {
    "post": {
-    "description": "Write panel images to a ZIP or PDF without retaining every decoded page.",
+    "description": "Write edition pages, panel images or canvas bands to a ZIP or PDF.",
     "operationId": "export_portable",
     "requestBody": {
      "content": {
@@ -23159,6 +24229,110 @@
     "x-mio-operation": "GET /operations"
    }
   },
+  "/preset-sync/apply": {
+   "post": {
+    "description": "Apply reviewed changes in one episode revision, rejecting stale previews and busy work.",
+    "operationId": "apply_preset_sync",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PresetSyncApply"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PresetSyncResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Apply Preset Sync",
+    "tags": [
+     "preset sync"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "body"
+    ],
+    "x-mio-operation": "POST /preset-sync/apply"
+   }
+  },
+  "/preset-sync/preview": {
+   "post": {
+    "description": "Compare a live preset with the frozen snapshot and each panel's effective values.",
+    "operationId": "preview_preset_sync",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/mio_server__api__preset_sync__PreviewRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PresetSyncPreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Preview Preset Sync",
+    "tags": [
+     "preset sync"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "body"
+    ],
+    "x-mio-operation": "POST /preset-sync/preview"
+   }
+  },
   "/profiles": {
    "get": {
     "operationId": "list_profiles",
@@ -23757,6 +24931,22 @@
        "title": "Series Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
+      }
      }
     ],
     "responses": {
@@ -23796,7 +24986,8 @@
     ],
     "x-mio-arguments": [
      "series_id",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "GET /series/{series_id}/checkpoints"
    },
@@ -23810,6 +25001,22 @@
       "schema": {
        "title": "Series Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
       }
      }
     ],
@@ -23857,7 +25064,8 @@
     "x-mio-arguments": [
      "series_id",
      "body",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "POST /series/{series_id}/checkpoints"
    }
@@ -23882,6 +25090,22 @@
       "schema": {
        "title": "Checkpoint Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
       }
      }
     ],
@@ -23912,7 +25136,8 @@
     "x-mio-arguments": [
      "series_id",
      "checkpoint_id",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "DELETE /series/{series_id}/checkpoints/{checkpoint_id}"
    },
@@ -23935,6 +25160,22 @@
       "schema": {
        "title": "Checkpoint Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
       }
      }
     ],
@@ -23972,7 +25213,8 @@
     "x-mio-arguments": [
      "series_id",
      "checkpoint_id",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "GET /series/{series_id}/checkpoints/{checkpoint_id}"
    }
@@ -23997,6 +25239,22 @@
       "schema": {
        "title": "Checkpoint Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
       }
      }
     ],
@@ -24034,7 +25292,8 @@
     "x-mio-arguments": [
      "series_id",
      "checkpoint_id",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "GET /series/{series_id}/checkpoints/{checkpoint_id}/preview"
    }
@@ -24059,6 +25318,22 @@
       "schema": {
        "title": "Checkpoint Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
       }
      }
     ],
@@ -24107,9 +25382,155 @@
      "series_id",
      "checkpoint_id",
      "body",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "POST /series/{series_id}/checkpoints/{checkpoint_id}/restore"
+   }
+  },
+  "/series/{series_id}/edition-orders/{template_id}": {
+   "get": {
+    "description": "Read the complete placement order, including panels without artwork.",
+    "operationId": "get_edition_order",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "series_id",
+      "required": true,
+      "schema": {
+       "title": "Series Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "template_id",
+      "required": true,
+      "schema": {
+       "title": "Template Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditionOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Get Edition Order",
+    "tags": [
+     "album"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "series_id",
+     "template_id",
+     "episode_id"
+    ],
+    "x-mio-operation": "GET /series/{series_id}/edition-orders/{template_id}"
+   },
+   "put": {
+    "description": "Replace one template's placement order without editing the storyboard.",
+    "operationId": "save_edition_order",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "series_id",
+      "required": true,
+      "schema": {
+       "title": "Series Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "template_id",
+      "required": true,
+      "schema": {
+       "title": "Template Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditionOrderUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditionOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Save Edition Order",
+    "tags": [
+     "album"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "series_id",
+     "template_id",
+     "body"
+    ],
+    "x-mio-operation": "PUT /series/{series_id}/edition-orders/{template_id}"
    }
   },
   "/series/{series_id}/episodes": {
@@ -24394,6 +25815,22 @@
        "title": "Series Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "episode_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Episode Id"
+      }
      }
     ],
     "responses": {
@@ -24429,7 +25866,8 @@
     ],
     "x-mio-arguments": [
      "series_id",
-     "ctx"
+     "ctx",
+     "episode_id"
     ],
     "x-mio-operation": "GET /series/{series_id}/head"
    }
@@ -27785,7 +29223,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/PreviewRequest"
+        "$ref": "#/components/schemas/mio_server__api__workshop__PreviewRequest"
        }
       }
      },
@@ -27827,6 +29265,68 @@
      "body"
     ],
     "x-mio-operation": "POST /workshop/preview"
+   }
+  },
+  "/workshop/production": {
+   "get": {
+    "description": "Per-episode draft progress. Page by groups of up to 100 selected album IDs.",
+    "operationId": "workshop_production",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "series_ids",
+      "required": true,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 100,
+       "minItems": 1,
+       "title": "Series Ids",
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProductionEpisode"
+         },
+         "title": "Response Workshop Production",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Workshop Production",
+    "tags": [
+     "production"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "series_ids"
+    ],
+    "x-mio-operation": "GET /workshop/production"
    }
   },
   "/workshop/queue": {

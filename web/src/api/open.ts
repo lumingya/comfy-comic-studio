@@ -1,6 +1,7 @@
 /** P5 surfaces: themes, extensions, cloud channels, API tokens, webhooks, updates, album. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, data, raw } from './client';
+import type { Edition } from './edition';
 import { usePrivatePreferences, useWritePrivatePreferences } from './preferenceWrites';
 import type { components } from './schema';
 import type {
@@ -116,6 +117,7 @@ export interface UpdateStatus {
 }
 
 export interface AlbumTemplateInfo {
+  edition?: Edition | null;
   id: string;
   title: string;
   description: string;
@@ -425,24 +427,41 @@ export function useUpdateAction() {
 }
 
 // ------------------------------------------------------------------- album
+export function listAlbumTemplates() {
+  return json<AlbumTemplateInfo[]>('/api/album-templates');
+}
+
 export function useAlbumTemplates() {
   return useQuery({
     queryKey: k.albumTemplates,
-    staleTime: 60_000,
-    queryFn: () => json<AlbumTemplateInfo[]>('/api/album-templates'),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    queryFn: listAlbumTemplates,
   });
 }
 
 export function useImportAlbumTemplate() {
-  const done = useInvalidate(k.albumTemplates);
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (tpl: unknown) => json<AlbumTemplateInfo>('/api/album-templates', 'POST', tpl),
-    onSuccess: done,
+    onSuccess: (saved) => {
+      // Keep a newly imported ID selectable even before the catalog refresh finishes.
+      client.setQueryData<AlbumTemplateInfo[]>(
+        k.albumTemplates,
+        (items) =>
+          items &&
+          (items.some((item) => item.id === saved.id)
+            ? items.map((item) => (item.id === saved.id ? saved : item))
+            : [...items, saved]),
+      );
+      void client.invalidateQueries({ queryKey: k.albumTemplates });
+    },
   });
 }
 
 /** A full album template document (GET /api/album-templates/{id}; the legacy file format). */
 export interface AlbumTemplateDoc {
+  edition?: Edition | null;
   id: string;
   formatVersion?: 1;
   title: string;
@@ -483,7 +502,7 @@ export function useAlbumTemplate(id: string | null) {
   return useQuery({
     queryKey: [...k.albumTemplates, id],
     enabled: !!id,
-    staleTime: 60_000,
+    staleTime: 0,
     queryFn: () => json<AlbumTemplateDoc>(`/api/album-templates/${encodeURIComponent(id!)}`),
   });
 }

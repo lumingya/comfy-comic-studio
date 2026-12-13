@@ -294,7 +294,7 @@ export interface paths {
         put?: never;
         /**
          * Restore Panel
-         * @description Put the panel back to how it was at ``revision`` (position and id stay).
+         * @description Restore a draft, its selected image and text layers at the panel's current position.
          */
         post: operations["restore_panel_api_episodes__episode_id__panels__panel_id__restore_post"];
         delete?: never;
@@ -404,6 +404,26 @@ export interface paths {
         put?: never;
         /** Restore Take */
         post: operations["restore_take_api_episodes__episode_id__takes__take_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workshop/production": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workshop Production
+         * @description Per-episode draft progress. Page by groups of up to 100 selected album IDs.
+         */
+        get: operations["workshop_production_api_workshop_production_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -651,6 +671,70 @@ export interface paths {
         /** Take Image */
         get: operations["take_image_api_episodes__episode_id__takes__take_id__image_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preset-sync/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Preset Sync
+         * @description Compare a live preset with the frozen snapshot and each panel's effective values.
+         */
+        post: operations["preview_preset_sync_api_preset_sync_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preset-sync/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Preset Sync
+         * @description Apply reviewed changes in one episode revision, rejecting stale previews and busy work.
+         */
+        post: operations["apply_preset_sync_api_preset_sync_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{series_id}/edition-orders/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Edition Order
+         * @description Read the complete placement order, including panels without artwork.
+         */
+        get: operations["get_edition_order_api_series__series_id__edition_orders__template_id__get"];
+        /**
+         * Save Edition Order
+         * @description Replace one template's placement order without editing the storyboard.
+         */
+        put: operations["save_edition_order_api_series__series_id__edition_orders__template_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2436,7 +2520,7 @@ export interface paths {
         put?: never;
         /**
          * Export Portable
-         * @description Write panel images to a ZIP or PDF without retaining every decoded page.
+         * @description Write edition pages, panel images or canvas bands to a ZIP or PDF.
          */
         post: operations["export_portable_api_export_portable_post"];
         delete?: never;
@@ -3764,6 +3848,13 @@ export interface components {
             negative: string;
             /** Dialogues */
             dialogues: string[];
+            /**
+             * Lettering Mode
+             * @enum {string}
+             */
+            lettering_mode: "model" | "local";
+            /** Lettering Texts */
+            lettering_texts: string[];
             /** Variables */
             variables: components["schemas"]["AssemblyVariable"][];
         };
@@ -4142,6 +4233,8 @@ export interface components {
             id: string;
             /** Series Id */
             series_id: string;
+            /** Episode Id */
+            episode_id: string | null;
             /** Name */
             name: string;
             /** Created At */
@@ -4196,6 +4289,10 @@ export interface components {
             active_job_ids: string[];
             /** Can Restore */
             can_restore: boolean;
+            /** Episode Changes */
+            episode_changes: {
+                [key: string]: number;
+            } | null;
         };
         /** CheckpointRestore */
         CheckpointRestore: {
@@ -4222,6 +4319,8 @@ export interface components {
             id: string;
             /** Series Id */
             series_id: string;
+            /** Episode Id */
+            episode_id: string | null;
             /** Name */
             name: string;
             /** Created At */
@@ -4772,6 +4871,30 @@ export interface components {
             /** Idempotency Key */
             idempotency_key?: string | null;
         };
+        /** EditionOrder */
+        EditionOrder: {
+            /** Series Revision */
+            series_revision: number;
+            /** Episode Revision */
+            episode_revision: number;
+            /** Episode Id */
+            episode_id: string;
+            /** Panel Ids */
+            panel_ids: string[];
+            /** Can Reorder */
+            can_reorder: boolean;
+        };
+        /** EditionOrderUpdate */
+        EditionOrderUpdate: {
+            /** Episode Id */
+            episode_id: string;
+            /** Expected Series Revision */
+            expected_series_revision: number;
+            /** Expected Episode Revision */
+            expected_episode_revision: number;
+            /** Panel Ids */
+            panel_ids: string[];
+        };
         /** EnableRequest */
         EnableRequest: {
             /** Digest */
@@ -4798,6 +4921,13 @@ export interface components {
              * @default
              */
             base_prompt: string;
+            /**
+             * Lettering Mode
+             * @description auto uses model lettering for image models that support it, else local typesetting.
+             * @default auto
+             * @enum {string}
+             */
+            lettering_mode: "auto" | "model" | "local";
             /** Panels */
             panels: components["schemas"]["Panel-Output"][];
             /** Takes */
@@ -4849,6 +4979,12 @@ export interface components {
         };
         /** EpisodeCreate */
         EpisodeCreate: {
+            /**
+             * Lettering Mode
+             * @default auto
+             * @enum {string}
+             */
+            lettering_mode?: "auto" | "model" | "local";
             /** Title */
             title: string;
             /** Order */
@@ -4885,6 +5021,12 @@ export interface components {
         };
         /** EpisodePatch */
         EpisodePatch: {
+            /**
+             * Lettering Mode
+             * @default auto
+             * @enum {string}
+             */
+            lettering_mode?: "auto" | "model" | "local";
             /** Title */
             title?: string | null;
             /** Order */
@@ -5214,6 +5356,8 @@ export interface components {
              * @default
              */
             caption?: string;
+            /** Captionwithoutmodeltext */
+            captionWithoutModelText?: string | null;
             /**
              * Prompt
              * @default
@@ -5546,6 +5690,11 @@ export interface components {
         };
         /** LetteringLayer */
         "LetteringLayer-Input": {
+            /**
+             * Manual Text
+             * @default false
+             */
+            manual_text?: boolean;
             /** Id */
             id?: string;
             /** Panel Id */
@@ -5599,6 +5748,11 @@ export interface components {
         };
         /** LetteringLayer */
         "LetteringLayer-Output": {
+            /**
+             * Manual Text
+             * @default false
+             */
+            manual_text: boolean;
             /** Id */
             id: string;
             /** Panel Id */
@@ -6011,6 +6165,11 @@ export interface components {
             tags?: string[];
             /** Dialogues */
             dialogues?: components["schemas"]["Dialogue-Input"][];
+            /**
+             * Lettering Mode
+             * @description How this panel handles dialogue lettering; None inherits the episode.
+             */
+            lettering_mode?: ("model" | "local") | null;
             /** @default full */
             width_mode?: components["schemas"]["PanelWidth"];
             /**
@@ -6066,6 +6225,15 @@ export interface components {
              */
             locked?: boolean;
             overrides?: components["schemas"]["PanelOverrides-Input"];
+            /**
+             * Preset Values
+             * @description Reviewed per-panel overlays keyed by stable preset source reference.
+             */
+            preset_values?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /** @description Dynamic comic; None = auto */
             motion?: components["schemas"]["PanelMotion-Input"] | null;
             /** @description Inert exact projection retained from an offline HTML album. */
@@ -6115,6 +6283,11 @@ export interface components {
             tags: string[];
             /** Dialogues */
             dialogues: components["schemas"]["Dialogue-Output"][];
+            /**
+             * Lettering Mode
+             * @description How this panel handles dialogue lettering; None inherits the episode.
+             */
+            lettering_mode: ("model" | "local") | null;
             /** @default full */
             width_mode: components["schemas"]["PanelWidth"];
             /**
@@ -6170,6 +6343,15 @@ export interface components {
              */
             locked: boolean;
             overrides: components["schemas"]["PanelOverrides-Output"];
+            /**
+             * Preset Values
+             * @description Reviewed per-panel overlays keyed by stable preset source reference.
+             */
+            preset_values: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /** @description Dynamic comic; None = auto */
             motion: components["schemas"]["PanelMotion-Output"] | null;
             /** @description Inert exact projection retained from an offline HTML album. */
@@ -6478,6 +6660,8 @@ export interface components {
         PanelRestore: {
             /** Revision */
             revision: number;
+            /** Expected Revision */
+            expected_revision?: number | null;
         };
         /** PanelTransfer */
         PanelTransfer: {
@@ -6509,6 +6693,27 @@ export interface components {
              */
             break_bridges?: boolean;
         };
+        /** PanelVariableDiff */
+        PanelVariableDiff: {
+            /** Panel Id */
+            panel_id: string;
+            /** Order */
+            order: number;
+            /** Title */
+            title: string;
+            /** Before */
+            before: string | null;
+            /** After */
+            after: string;
+            /** Changed */
+            changed: boolean;
+            /** Applicable */
+            applicable: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: ("assembly_input" | "album_edit" | "later_preset" | "panel_edit" | "removed") | null;
+        };
         /**
          * PanelWidth
          * @enum {string}
@@ -6524,6 +6729,11 @@ export interface components {
              * @enum {string}
              */
             format?: "zip" | "pdf";
+            /**
+             * Template Id
+             * @description Use this template's fixed edition pages. Omit for the original panel or canvas export.
+             */
+            template_id?: string | null;
             /** Variant Id */
             variant_id?: string | null;
             /**
@@ -6566,6 +6776,11 @@ export interface components {
              * @enum {string}
              */
             format?: "zip" | "pdf";
+            /**
+             * Template Id
+             * @description Use this template's fixed edition pages. Omit for the original panel or canvas export.
+             */
+            template_id?: string | null;
             /** Variant Id */
             variant_id?: string | null;
             /**
@@ -6797,22 +7012,210 @@ export interface components {
             /** Bindings */
             bindings?: components["schemas"]["PresetBinding-Input"][] | null;
         };
-        /** PreviewRequest */
-        PreviewRequest: {
-            /** Preset Ids */
-            preset_ids: string[];
-            /** Prompt */
-            prompt: string;
+        /**
+         * PresetSource
+         * @description Stable lineage from an assembled preset snapshot back to its editable source.
+         */
+        PresetSource: {
+            /** Id */
+            id: string;
+            /** Source Series Id */
+            source_series_id: string;
+            /** Preset Id */
+            preset_id: string;
             /**
              * Title
              * @default
              */
-            title?: string;
-            /** Profile Id */
-            profile_id?: string | null;
-            generation?: components["schemas"]["GenerationOptions"] | null;
-            /** Idempotency Key */
-            idempotency_key?: string | null;
+            title: string;
+        };
+        /** PresetSyncApply */
+        PresetSyncApply: {
+            /** Source Series Id */
+            source_series_id: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Album Id */
+            album_id: string;
+            /** Episode Id */
+            episode_id: string;
+            /** Expected Source Revision */
+            expected_source_revision: number;
+            /** Expected Album Revision */
+            expected_album_revision: number;
+            /** Expected Episode Revision */
+            expected_episode_revision: number;
+            /** Panel Ids */
+            panel_ids: string[];
+            /** Variable Keys */
+            variable_keys: string[];
+            /**
+             * Skip Protected
+             * @description Skip protected panel-variable pairs and apply all remaining changes atomically.
+             * @default false
+             */
+            skip_protected?: boolean;
+        };
+        /** PresetSyncPreview */
+        PresetSyncPreview: {
+            /** Source Series Id */
+            source_series_id: string;
+            /** Source Revision */
+            source_revision: number;
+            /** Source Title */
+            source_title: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Preset Title */
+            preset_title: string;
+            /** Album Id */
+            album_id: string;
+            /** Album Revision */
+            album_revision: number;
+            /** Album Title */
+            album_title: string;
+            /** Episode Id */
+            episode_id: string;
+            /** Episode Revision */
+            episode_revision: number;
+            /** Episode Title */
+            episode_title: string;
+            /** Preset Source Ref */
+            preset_source_ref: string;
+            /** Variables */
+            variables: components["schemas"]["PresetVariableDiff"][];
+            /** Panel Ids */
+            panel_ids: string[];
+        };
+        /** PresetSyncResult */
+        PresetSyncResult: {
+            /** Source Series Id */
+            source_series_id: string;
+            /** Source Revision */
+            source_revision: number;
+            /** Source Title */
+            source_title: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Preset Title */
+            preset_title: string;
+            /** Album Id */
+            album_id: string;
+            /** Album Revision */
+            album_revision: number;
+            /** Album Title */
+            album_title: string;
+            /** Episode Id */
+            episode_id: string;
+            /** Episode Revision */
+            episode_revision: number;
+            /** Episode Title */
+            episode_title: string;
+            /** Preset Source Ref */
+            preset_source_ref: string;
+            /** Variables */
+            variables: components["schemas"]["PresetVariableDiff"][];
+            /** Panel Ids */
+            panel_ids: string[];
+            /** Applied Panel Ids */
+            applied_panel_ids: string[];
+            /** Applied Variable Keys */
+            applied_variable_keys: string[];
+        };
+        /** PresetVariableDiff */
+        PresetVariableDiff: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Before */
+            before: string | null;
+            /** After */
+            after: string;
+            /** Changed */
+            changed: boolean;
+            /** Applicable Panel Count */
+            applicable_panel_count: number;
+            /** Blocked Panel Count */
+            blocked_panel_count: number;
+            /** Reason */
+            reason?: string | null;
+            /** Reason Code */
+            reason_code?: ("assembly_input" | "album_edit" | "later_preset" | "panel_edit" | "removed") | null;
+            /** Panels */
+            panels?: components["schemas"]["PanelVariableDiff"][];
+        };
+        /** ProductionEpisode */
+        ProductionEpisode: {
+            /** Id */
+            id: string;
+            /** Series Id */
+            series_id: string;
+            /** Title */
+            title: string;
+            /** Order */
+            order: number;
+            /** Panels */
+            panels: components["schemas"]["ProductionPanel"][];
+            /** Jobs */
+            jobs: components["schemas"]["ProductionJob"][];
+        };
+        /** ProductionError */
+        ProductionError: {
+            /** Kind */
+            kind: string;
+            /** Message */
+            message: string;
+        };
+        /** ProductionItem */
+        ProductionItem: {
+            /** Idx */
+            idx: number;
+            /** Panel Id */
+            panel_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "running" | "complete" | "failed" | "uncertain" | "canceled" | "skipped";
+            error: components["schemas"]["ProductionError"] | null;
+        };
+        /** ProductionJob */
+        ProductionJob: {
+            /** Id */
+            id: string;
+            /** Owner */
+            owner: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "paused" | "completed" | "failed" | "canceled" | "blocked";
+            /** Paused */
+            paused: boolean;
+            /** Error */
+            error: string | null;
+            /** Items */
+            items: components["schemas"]["ProductionItem"][];
+        };
+        /** ProductionPanel */
+        ProductionPanel: {
+            /** Id */
+            id: string;
+            /** Order */
+            order: number;
+            /** Locked */
+            locked: boolean;
+            /** Description */
+            description: string;
+            /** Prompt */
+            prompt: string;
+            /** Tries */
+            tries: number;
+            /** Asset Id */
+            asset_id: string | null;
+            /** Has Candidate */
+            has_candidate: boolean;
         };
         /** ProfileDestination */
         ProfileDestination: {
@@ -7435,6 +7838,12 @@ export interface components {
         };
         /** Series */
         Series: {
+            /** Edition Orders */
+            edition_orders: {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
             /** Id */
             id: string;
             /**
@@ -7464,6 +7873,16 @@ export interface components {
              * @description Workshop presets.
              */
             presets: components["schemas"]["Preset-Output"][];
+            /**
+             * Preset Sources
+             * @description Ordered source lineage for the frozen preset snapshots in this series.
+             */
+            preset_sources: components["schemas"]["PresetSource"][];
+            /**
+             * Preset Input Keys
+             * @description Variables explicitly supplied by the author during assembly.
+             */
+            preset_input_keys: string[];
             bible: components["schemas"]["Bible-Output"];
             /** Variants */
             variants: components["schemas"]["VariantSet-Output"][];
@@ -7501,6 +7920,12 @@ export interface components {
          *     (the chosen one, else the first adopted image, else the first image drawn).
          */
         SeriesCard: {
+            /** Edition Orders */
+            edition_orders: {
+                [key: string]: {
+                    [key: string]: string[];
+                };
+            };
             /** Id */
             id: string;
             /**
@@ -7530,6 +7955,16 @@ export interface components {
              * @description Workshop presets.
              */
             presets: components["schemas"]["Preset-Output"][];
+            /**
+             * Preset Sources
+             * @description Ordered source lineage for the frozen preset snapshots in this series.
+             */
+            preset_sources: components["schemas"]["PresetSource"][];
+            /**
+             * Preset Input Keys
+             * @description Variables explicitly supplied by the author during assembly.
+             */
+            preset_input_keys: string[];
             bible: components["schemas"]["Bible-Output"];
             /** Variants */
             variants: components["schemas"]["VariantSet-Output"][];
@@ -7659,6 +8094,12 @@ export interface components {
         };
         /** StoryboardCreate */
         StoryboardCreate: {
+            /**
+             * Lettering Mode
+             * @default auto
+             * @enum {string}
+             */
+            lettering_mode?: "auto" | "model" | "local";
             /** Title */
             title: string;
             /**
@@ -7687,6 +8128,12 @@ export interface components {
         };
         /** StoryboardPatch */
         StoryboardPatch: {
+            /**
+             * Lettering Mode
+             * @default auto
+             * @enum {string}
+             */
+            lettering_mode?: "auto" | "model" | "local";
             /** Title */
             title?: string | null;
             /** Synopsis */
@@ -8487,6 +8934,8 @@ export interface components {
             series: components["schemas"]["Series"];
             /** Episodes */
             episodes: components["schemas"]["Episode"][];
+            /** Episode Id */
+            episode_id: string | null;
         };
         /**
          * WorkflowConfig
@@ -8634,6 +9083,34 @@ export interface components {
             job_id: string | null;
             /** Start Error */
             start_error: string | null;
+        };
+        /** PreviewRequest */
+        mio_server__api__preset_sync__PreviewRequest: {
+            /** Source Series Id */
+            source_series_id: string;
+            /** Preset Id */
+            preset_id: string;
+            /** Album Id */
+            album_id: string;
+            /** Episode Id */
+            episode_id: string;
+        };
+        /** PreviewRequest */
+        mio_server__api__workshop__PreviewRequest: {
+            /** Preset Ids */
+            preset_ids: string[];
+            /** Prompt */
+            prompt: string;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+            /** Profile Id */
+            profile_id?: string | null;
+            generation?: components["schemas"]["GenerationOptions"] | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /** Contributes */
         MioContract_Contributes: {
@@ -10490,6 +10967,37 @@ export interface operations {
             };
         };
     };
+    workshop_production_api_workshop_production_get: {
+        parameters: {
+            query: {
+                series_ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionEpisode"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     render_api_episodes__episode_id__render_post: {
         parameters: {
             query?: never;
@@ -10962,6 +11470,142 @@ export interface operations {
             };
         };
     };
+    preview_preset_sync_api_preset_sync_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["mio_server__api__preset_sync__PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetSyncPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_preset_sync_api_preset_sync_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresetSyncApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetSyncResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_edition_order_api_series__series_id__edition_orders__template_id__get: {
+        parameters: {
+            query: {
+                episode_id: string;
+            };
+            header?: never;
+            path: {
+                series_id: string;
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOrder"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_edition_order_api_series__series_id__edition_orders__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditionOrderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOrder"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reading_preview_api_episodes__episode_id__reading_get: {
         parameters: {
             query?: {
@@ -11226,7 +11870,9 @@ export interface operations {
     };
     get_work_head_api_series__series_id__head_get: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11257,7 +11903,9 @@ export interface operations {
     };
     list_checkpoints_api_series__series_id__checkpoints_get: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11288,7 +11936,9 @@ export interface operations {
     };
     create_checkpoint_api_series__series_id__checkpoints_post: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11323,7 +11973,9 @@ export interface operations {
     };
     get_checkpoint_api_series__series_id__checkpoints__checkpoint_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11355,7 +12007,9 @@ export interface operations {
     };
     delete_checkpoint_api_series__series_id__checkpoints__checkpoint_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11385,7 +12039,9 @@ export interface operations {
     };
     preview_checkpoint_api_series__series_id__checkpoints__checkpoint_id__preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -11417,7 +12073,9 @@ export interface operations {
     };
     restore_checkpoint_api_series__series_id__checkpoints__checkpoint_id__restore_post: {
         parameters: {
-            query?: never;
+            query?: {
+                episode_id?: string | null;
+            };
             header?: never;
             path: {
                 series_id: string;
@@ -15817,7 +16475,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PreviewRequest"];
+                "application/json": components["schemas"]["mio_server__api__workshop__PreviewRequest"];
             };
         };
         responses: {
@@ -16312,7 +16970,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PreviewRequest"];
+                "application/json": components["schemas"]["mio_server__api__workshop__PreviewRequest"];
             };
         };
         responses: {

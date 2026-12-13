@@ -129,6 +129,8 @@ export interface JobEvent {
 }
 
 export interface CompiledPrompt {
+  lettering_mode: 'model' | 'local';
+  lettering_texts: string[];
   positive: string;
   negative: string;
   width: number;
@@ -151,6 +153,7 @@ export interface PromptSource {
 }
 
 export interface PromptPreview {
+  dialect?: 'natural' | 'tags';
   tags: CompiledPrompt;
   natural: CompiledPrompt;
   references: { slot: number; asset_id: string; role: string; owner: string; reason: string }[];
