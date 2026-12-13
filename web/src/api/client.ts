@@ -82,10 +82,11 @@ export async function download(
   return response;
 }
 
-/** Hand a completed, same-origin file to the browser without buffering it in JS.
- * Check the headers first so missing/failed exports still surface as normal API errors.
- * The browser owns the subsequent transfer and reports any interruption in its downloads UI.
- */
+// A second GET for the same ZIP can fail after a successful header check. Reuse the
+// first response for short works, keeping large and unknown-size transfers native.
+const SMALL_ZIP_LIMIT = 16 * 1024 * 1024;
+
+/** Download a completed attachment, keeping the job available if the response is incomplete. */
 export async function downloadFile(
   path: string,
   fallbackName: string,
@@ -93,6 +94,20 @@ export async function downloadFile(
 ): Promise<Response> {
   signal?.throwIfAborted();
   const response = await raw(path, { signal });
+  const length = Number(response.headers.get('content-length'));
+  const attachment = /^attachment(?:;|$)/i.test(response.headers.get('content-disposition') ?? '');
+  if (
+    response.status === 200 &&
+    attachment &&
+    Number.isSafeInteger(length) &&
+    length > 0 &&
+    length <= SMALL_ZIP_LIMIT &&
+    /^application\/zip(?:;|$)/i.test(response.headers.get('content-type') ?? '') &&
+    !response.headers.has('content-encoding')
+  ) {
+    await saveResponse(response, fallbackName, signal, length);
+    return response;
+  }
   await response.body?.cancel();
   signal?.throwIfAborted();
   // A completed job always serves a nonempty FileResponse attachment. A 204 or an
@@ -101,7 +116,7 @@ export async function downloadFile(
     response.status !== 200 ||
     !response.body ||
     response.headers.get('content-length') === '0' ||
-    !/^attachment(?:;|$)/i.test(response.headers.get('content-disposition') ?? '')
+    !attachment
   ) {
     throw new ApiError(i18n.t('exportUi.missingFile'), response.status, 'invalid_download');
   }
@@ -147,12 +162,16 @@ async function saveResponse(
   response: Response,
   fallbackName: string,
   signal?: AbortSignal,
+  expectedBytes?: number,
 ): Promise<void> {
   signal?.throwIfAborted();
   const blob = await response.blob();
   signal?.throwIfAborted();
   if (!blob.size) {
     throw new ApiError(i18n.t('exportUi.emptyFile'), response.status, 'invalid_download');
+  }
+  if (expectedBytes !== undefined && blob.size !== expectedBytes) {
+    throw new ApiError(i18n.t('exportUi.missingFile'), response.status, 'invalid_download');
   }
   const name = responseFilename(response, fallbackName);
   const url = URL.createObjectURL(blob);

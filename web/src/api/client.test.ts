@@ -79,7 +79,55 @@ describe('api client', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
+  it('saves a small source ZIP from the first GET without a second native transfer', async () => {
+    const createObjectURL = vi.fn(() => 'blob:source');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const response = new Response('PK12', {
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': "attachment; filename*=UTF-8''book.mio.zip",
+        'Content-Length': '4',
+      },
+    });
+    const calls = mockFetch({ 'GET /api/export/jobs/job_1/file': response });
+    const clicks: string[][] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicks.push([this.href, this.download]);
+    });
+    await downloadFile('/api/export/jobs/job_1/file', 'fallback.zip');
+    expect(calls).toHaveLength(1);
+    expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ size: 4 }));
+    expect(clicks).toEqual([['blob:source', 'book.mio.zip']]);
+  });
+
+  it('keeps large ZIP transfers in the browser downloader', async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), {
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': 'attachment',
+        'Content-Length': String(16 * 1024 * 1024 + 1),
+      },
+    });
+    const blob = vi.spyOn(response, 'blob');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    mockFetch({ 'GET /api/export/jobs/job_1/file': response });
+    await downloadFile('/api/export/jobs/job_1/file', 'long.mio.zip');
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(blob).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledOnce();
+  });
+
   it.each([
+    new Response('PK', {
+      headers: {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': 'attachment',
+        'Content-Length': '4',
+      },
+    }),
     new Response(null, { status: 204 }),
     new Response('<html>unavailable</html>', { headers: { 'Content-Type': 'text/html' } }),
     new Response('', { headers: { 'Content-Length': '0', 'Content-Disposition': 'attachment' } }),
