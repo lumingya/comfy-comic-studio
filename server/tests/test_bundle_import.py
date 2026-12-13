@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from mio_server.assets import AssetStore
-from mio_server.bundle import export_series, import_series
+from mio_server.bundle import BundleError, export_series, import_series
 from mio_server.generation import profile_for
 from mio_server.models import Episode, GenerationSnapshot, Panel, PanelOverrides, Series, VariantSet
 from mio_server.render_models import RenderProfile, RenderStage, WorkflowDoc
@@ -60,6 +60,62 @@ class BundleImportTests(unittest.TestCase):
 
     def archive(self):
         return export_series(self.source, self.source_assets, self.series.id)
+
+    def test_edition_orders_follow_imported_episode_ids_without_changing_the_original(self):
+        self.episode.panels.append(Panel(order=1))
+        self.source.save_episode(self.episode)
+        second = self.source.create_episode(
+            Episode(series_id=self.series.id, title="Two", order=1, panels=[Panel(order=0)])
+        )
+        first_ids = [p.id for p in self.episode.panels]
+        second_ids = [p.id for p in second.panels]
+        self.series.edition_orders = {
+            "export-tideline": {self.episode.id: first_ids[::-1], second.id: second_ids},
+            "export-color-issue": {self.episode.id: first_ids, "missing": ["gone"]},
+        }
+        self.source.save_series(self.series)
+        archive = self.archive()
+        # A collision on just one episode also needs remapping, even with a fresh series ID.
+        local = self.target.create_series(Series(title="Local"))
+        self.target.create_episode(
+            Episode(id=self.episode.id, series_id=local.id, title="Local episode", order=0)
+        )
+        for store, assets, renamed in (
+            (self.source, self.source_assets, True),
+            (self.target, self.target_assets, False),
+        ):
+            with self.subTest(renamed=renamed):
+                result = import_series(store, assets, archive)
+                self.assertEqual(result["renamed"], renamed)
+                imported = store.get_series(result["series_id"])
+                one, two = store.list_episodes(imported.id)
+                self.assertNotEqual(one.id, self.episode.id)
+                self.assertEqual(two.id == second.id, not renamed)
+                self.assertEqual([p.id for p in one.panels], first_ids)
+                self.assertEqual(
+                    imported.edition_orders,
+                    {
+                        "export-tideline": {one.id: first_ids[::-1], two.id: second_ids},
+                        "export-color-issue": {one.id: first_ids},
+                    },
+                )
+        self.assertEqual(
+            self.source.get_series(self.series.id).edition_orders, self.series.edition_orders
+        )
+
+    def test_duplicate_episode_ids_have_no_unambiguous_edition_order(self):
+        output = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(self.archive())) as original,
+            zipfile.ZipFile(output, "w") as duplicate,
+        ):
+            for name in original.namelist():
+                duplicate.writestr(name, original.read(name))
+            another = self.episode.model_copy(update={"order": 1})
+            duplicate.writestr("episodes/repeated.json", another.model_dump_json())
+        with self.assertRaisesRegex(BundleError, "ID 重复"):
+            import_series(self.source, self.source_assets, output.getvalue())
+        self.assertEqual([s.id for s in self.source.list_series()], [self.series.id])
 
     def test_failed_import_rolls_back_series_documents_and_asset_metadata(self):
         asset = self.source_assets.put(b"bundle image")

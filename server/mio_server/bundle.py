@@ -331,12 +331,21 @@ def _import_series(store, assets, data) -> dict:
         series = series.model_copy(
             update={"id": new_id("series"), "title": series.title + "（导入）"}
         )
+    # Resolve episode IDs before persisting the series. Panel IDs stay local to the episode.
+    episode_ids = {
+        ep.id: new_id("episode") if renamed or _episode_exists(store, ep.id) else ep.id
+        for ep in episodes
+    }
+    if len(episode_ids) != len(episodes):
+        raise BundleError("作品包中的分话 ID 重复")
+    series.edition_orders = {
+        template: {episode_ids[eid]: order for eid, order in orders.items() if eid in episode_ids}
+        for template, orders in series.edition_orders.items()
+    }
     series.deleted_at = None
     store.create_series(series)
     for ep in sorted(episodes, key=lambda e: e.order):
-        update = {"series_id": series.id, "revision": 0}
-        if renamed or _episode_exists(store, ep.id):
-            update["id"] = new_id("episode")
+        update = {"id": episode_ids[ep.id], "series_id": series.id, "revision": 0}
         store.create_episode(ep.model_copy(update=update))
     return {
         "series_id": series.id,
