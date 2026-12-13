@@ -18,13 +18,15 @@ const defaultDraft: ExportDraft = {
   quality: 'q90',
 };
 const completed = { id: 'job_export', state: 'completed', items: [] };
+const attachment = () =>
+  new Response('file', { headers: { 'Content-Disposition': 'attachment; filename="book.zip"' } });
 const routes = () => ({
   'POST /api/export/jobs/album': completed,
   'POST /api/export/jobs/portable': completed,
   'POST /api/export/jobs/strip': completed,
   'POST /api/export/jobs/source': completed,
   'GET /api/jobs/job_export': completed,
-  'GET /api/export/jobs/job_export/file': {},
+  'GET /api/export/jobs/job_export/file': attachment,
   'GET /api/export/presets': [
     { id: 'webtoon', label: '条漫平台', width: 800, max_height: 1280, format: 'JPEG' },
     { id: 'kuaikan', label: '国内平台', width: 750, max_height: 1500, format: 'JPEG' },
@@ -410,7 +412,7 @@ it('downloads a completed result again after a network failure without retrying 
         lost = false;
         throw new TypeError('download interrupted');
       }
-      return {};
+      return attachment();
     },
   });
   mount();
@@ -418,6 +420,26 @@ it('downloads a completed result again after a network failure without retrying 
   expect(await screen.findByRole('alert')).toHaveTextContent('download interrupted');
   run();
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  expect(calls.filter((call) => call.url.endsWith('/file'))).toHaveLength(2);
+});
+
+it('keeps the completed source for another download when the browser receives HTTP 204', async () => {
+  let empty = true;
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/export/jobs/job_export/file': () =>
+      empty ? new Response(null, { status: 204 }) : attachment(),
+  });
+  mount();
+  choose('source');
+  run();
+  expect(await screen.findByRole('alert')).toHaveTextContent('未收到导出文件');
+  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  empty = false;
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   expect(calls.filter((call) => call.url.endsWith('/file'))).toHaveLength(2);
 });

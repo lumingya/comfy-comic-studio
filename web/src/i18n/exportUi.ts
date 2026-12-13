@@ -38,6 +38,8 @@ export const exportZh = {
   imageProfile: '图片处理',
   done: '文件已下载',
   started: '下载已开始',
+  missingFile: '未收到导出文件。作品已导出，可重试下载，或从任务详情下载原文件。',
+  emptyFile: '收到的文件为空，请重新下载。',
 };
 export const exportEn = {
   title: 'Export album',
@@ -81,4 +83,7 @@ export const exportEn = {
   imageProfile: 'Image processing',
   done: 'File downloaded',
   started: 'Download started',
+  missingFile:
+    'No file received. The export is ready. Try downloading again or open the job details.',
+  emptyFile: 'The file is empty. Please download it again.',
 };

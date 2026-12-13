@@ -1,4 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch';
+import i18n from '../i18n';
 import type { paths } from './schema';
 import { fetchWithExtensionLifecycle } from './extensionLifecycle';
 
@@ -94,6 +95,16 @@ export async function downloadFile(
   const response = await raw(path, { signal });
   await response.body?.cancel();
   signal?.throwIfAborted();
+  // A completed job always serves a nonempty FileResponse attachment. A 204 or an
+  // intermediary's error page must leave the export ticket available for another download.
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    response.headers.get('content-length') === '0' ||
+    !/^attachment(?:;|$)/i.test(response.headers.get('content-disposition') ?? '')
+  ) {
+    throw new ApiError(i18n.t('exportUi.missingFile'), response.status, 'invalid_download');
+  }
   const link = document.createElement('a');
   link.href = `${origin}${path}`;
   link.download = responseFilename(response, fallbackName);
@@ -140,6 +151,9 @@ async function saveResponse(
   signal?.throwIfAborted();
   const blob = await response.blob();
   signal?.throwIfAborted();
+  if (!blob.size) {
+    throw new ApiError(i18n.t('exportUi.emptyFile'), response.status, 'invalid_download');
+  }
   const name = responseFilename(response, fallbackName);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

@@ -79,6 +79,28 @@ describe('api client', () => {
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
+  it.each([
+    new Response(null, { status: 204 }),
+    new Response('<html>unavailable</html>', { headers: { 'Content-Type': 'text/html' } }),
+    new Response('', { headers: { 'Content-Length': '0', 'Content-Disposition': 'attachment' } }),
+  ])('does not treat an empty or substituted response as an export', async (response) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    mockFetch({ 'GET /api/export/jobs/job_1/file': response });
+    await expect(downloadFile('/api/export/jobs/job_1/file', 'book.mio.zip')).rejects.toMatchObject(
+      {
+        kind: 'invalid_download',
+      },
+    );
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('does not offer an empty buffered file for saving', async () => {
+    mockFetch({ 'POST /api/kit': new Response(null, { status: 204 }) });
+    await expect(downloadPost('/api/kit', {}, 'kit.zip')).rejects.toMatchObject({
+      kind: 'invalid_download',
+    });
+  });
+
   it('does not start a native download when the export file is missing', async () => {
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, 'click')

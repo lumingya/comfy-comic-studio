@@ -32,7 +32,8 @@ const routes = {
   'GET /api/export/presets': [],
   'POST /api/export/jobs/album': completed,
   'GET /api/jobs/job_export': completed,
-  'GET /api/export/jobs/job_export/file': {},
+  'GET /api/export/jobs/job_export/file': () =>
+    new Response('file', { headers: { 'Content-Disposition': 'attachment' } }),
 };
 
 beforeEach(() => {
