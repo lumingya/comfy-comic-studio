@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from .generation import profile_for
-from .models import Episode, Panel, Series
+from .models import Episode, Panel, PresetSource, Series
 from .pipeline import cloud_request as CR
 from .pipeline import compiler
 from .pipeline import variables as V
@@ -35,6 +35,8 @@ class AssemblyPanelPreview(BaseModel):
     positive: str
     negative: str
     dialogues: list[str]
+    lettering_mode: Literal["model", "local"]
+    lettering_texts: list[str]
     variables: list[AssemblyVariable]
 
 
@@ -90,6 +92,11 @@ def build_snapshot(
         title=title.strip() or board.title,
         kind="album",
         presets=[by_id[pid].model_copy(deep=True) for pid in preset_ids],
+        preset_sources=[
+            PresetSource(source_series_id=workshop.id, preset_id=pid, title=by_id[pid].title)
+            for pid in preset_ids
+        ],
+        preset_input_keys=list(dict.fromkeys((variables or {}).keys())),
         bible=workshop.bible.model_copy(deep=True),
         variants=[variant.model_copy(deep=True) for variant in workshop.variants],
         variables=values,
@@ -104,6 +111,7 @@ def build_snapshot(
         order=0,
         synopsis=board.synopsis,
         base_prompt=board.base_prompt,
+        lettering_mode=board.lettering_mode,
         panels=[panel.model_copy(deep=True) for panel in board.ordered_panels()],
         strip=board.strip.model_copy(deep=True),
     )
@@ -191,6 +199,8 @@ def inspect_snapshot(store, snapshot: AssemblySnapshot, storyboard_id: str) -> A
                 positive=compiled["positive"],
                 negative=compiled["negative"],
                 dialogues=[V.display(dialogue.text, values) for dialogue in panel.dialogues],
+                lettering_mode=compiled["lettering_mode"],
+                lettering_texts=compiled["lettering_texts"],
                 variables=variables,
             )
         )

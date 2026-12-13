@@ -90,6 +90,12 @@ def table(
 ) -> dict[str, str]:
     values = builtins(bible or series.bible, panel, style_id)
     values.update(series.variables)
+    # Applying a reviewed preset update stores only the new value in this panel's overlay.
+    # Keep author-entered assembly/series/panel values ahead of that overlay.
+    from ..preset_sync import preset_value_layer
+
+    preset_values, protected = preset_value_layer(series, panel)
+    values.update({key: value for key, value in preset_values.items() if key not in protected})
     if variant:
         values.update(variant.variables)
     values.update({k[1:]: str(v) for k, v in panel.overrides.values.items() if k.startswith("$")})

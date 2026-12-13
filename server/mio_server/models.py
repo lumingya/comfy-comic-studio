@@ -39,6 +39,7 @@ ReferenceRole = Literal[
     "front", "side", "back", "expression", "outfit", "reference", "style", "sheet"
 ]
 Position = Literal["left", "center", "right", "foreground", "background", "unspecified"]
+LetteringMode = Literal["auto", "model", "local"]
 ControlKind = Literal["pose", "depth", "canny", "lineart"]
 Box = tuple[float, float, float, float]
 COLOR_RE = re.compile(r"^\s*#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\s*$")
@@ -349,6 +350,10 @@ class Panel(StrictModel):
     description: str = ""
     tags: list[str] = Field(default_factory=list)
     dialogues: list[Dialogue] = Field(default_factory=list)
+    lettering_mode: Literal["model", "local"] | None = Field(
+        default=None,
+        description="How this panel handles dialogue lettering; None inherits the episode.",
+    )
     width_mode: PanelWidth = PanelWidth.full
     inset_align: Literal["left", "center", "right"] = "center"
     inset_scale: float = Field(default=0.78, ge=0.4, le=0.95, description="Inset width / strip.")
@@ -365,6 +370,10 @@ class Panel(StrictModel):
         default=False, description="Automation (assistant, auto-pick) may not touch it."
     )
     overrides: PanelOverrides = Field(default_factory=PanelOverrides)
+    preset_values: dict[str, dict[str, str]] = Field(
+        default_factory=dict,
+        description="Reviewed per-panel overlays keyed by stable preset source reference.",
+    )
     motion: PanelMotion | None = Field(default=None, description="Dynamic comic; None = auto")
     album_source: ImportedAlbumFrame | None = Field(
         default=None, description="Inert exact projection retained from an offline HTML album."
@@ -516,6 +525,7 @@ class LetterStyle(StrictModel):
 
 
 class LetteringLayer(StrictModel):
+    manual_text: bool = False
     id: str = Field(default_factory=lambda: new_id("letter"))
     panel_id: str | None = None
     kind: DialogueKind = DialogueKind.speech
@@ -581,6 +591,10 @@ class Episode(StrictModel):
         default="",
         description="Starting template (起手模板) copied into the prompt of new blank panels; "
         "never resolved at render time.",
+    )
+    lettering_mode: LetteringMode = Field(
+        default="auto",
+        description="auto uses model lettering for image models that support it, else local typesetting.",
     )
     panels: list[Panel] = Field(default_factory=list)
     takes: list[Take] = Field(default_factory=list)
@@ -758,6 +772,15 @@ class Preset(StrictModel):
         return {e.key: e.value for e in self.entries}
 
 
+class PresetSource(StrictModel):
+    """Stable lineage from an assembled preset snapshot back to its editable source."""
+
+    id: str = Field(default_factory=lambda: new_id("preset_source"))
+    source_series_id: str
+    preset_id: str
+    title: str = ""
+
+
 class SeriesStatus(str, Enum):
     draft = "draft"
     active = "active"
@@ -806,6 +829,7 @@ class GenerationSnapshot(GenerationOptions):
 
 
 class Series(StrictModel):
+    edition_orders: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
     id: str = Field(default_factory=lambda: new_id("series"))
     revision: int = Field(default=0, ge=0, description="Monotonic persisted commit revision.")
     title: str
@@ -817,6 +841,14 @@ class Series(StrictModel):
         "创作工坊; kit = a reusable creation kit (neither is listed as a book).",
     )
     presets: list[Preset] = Field(default_factory=list, description="Workshop presets.")
+    preset_sources: list[PresetSource] = Field(
+        default_factory=list,
+        description="Ordered source lineage for the frozen preset snapshots in this series.",
+    )
+    preset_input_keys: list[str] = Field(
+        default_factory=list,
+        description="Variables explicitly supplied by the author during assembly.",
+    )
     bible: Bible = Field(default_factory=Bible)
     variants: list[VariantSet] = Field(default_factory=list)
     variables: dict[str, str] = Field(
@@ -932,6 +964,7 @@ class WorkshopQueue(StrictModel):
 
 
 class EpisodeCreate(StrictModel):
+    lettering_mode: LetteringMode = "auto"
     title: str
     order: int | None = Field(default=None, ge=0)
     synopsis: str = ""
@@ -939,6 +972,7 @@ class EpisodeCreate(StrictModel):
 
 
 class EpisodePatch(StrictModel):
+    lettering_mode: LetteringMode = "auto"
     title: str | None = None
     order: int | None = Field(default=None, ge=0)
     synopsis: str | None = None

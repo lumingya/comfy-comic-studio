@@ -41,7 +41,15 @@ def variant_series(series: Series, variant_id: str | None) -> Series:
     if variant.style_id:
         bible.styles.sort(key=lambda style: style.id != variant.style_id)
     return series.model_copy(
-        update={"bible": bible, "variables": {**series.variables, **variant.variables}}
+        update={
+            "bible": bible,
+            "variables": {**series.variables, **variant.variables},
+            # Export and lettering resolve this projection without a separate variant.
+            # Explicit values retain priority even when equal to the frozen preset.
+            "preset_input_keys": list(
+                dict.fromkeys([*series.preset_input_keys, *variant.variables])
+            ),
+        }
     )
 
 

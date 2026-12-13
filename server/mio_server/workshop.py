@@ -421,6 +421,8 @@ def clone_task(store, series_id: str, title: str = "") -> tuple[Series, Episode]
             subtitle=source.subtitle,
             kind="album",
             presets=[p.model_copy(deep=True) for p in source.presets],
+            preset_sources=[p.model_copy(deep=True) for p in source.preset_sources],
+            preset_input_keys=list(source.preset_input_keys),
             bible=source.bible.model_copy(deep=True),
             variants=[v.model_copy(deep=True) for v in source.variants],
             variables=dict(source.variables),
@@ -439,6 +441,7 @@ def clone_task(store, series_id: str, title: str = "") -> tuple[Series, Episode]
             order=0,
             synopsis=board.synopsis,
             base_prompt=board.base_prompt,
+            lettering_mode=board.lettering_mode,
             panels=panels,
             strip=board.strip.model_copy(deep=True),
         )

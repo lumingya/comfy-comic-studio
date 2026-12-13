@@ -11,6 +11,7 @@ from ..comfy.slot_adapters import installed
 from ..models import (
     Episode,
     GenerationOptions,
+    LetteringMode,
     Panel,
     Preset,
     PresetBinding,
@@ -59,6 +60,7 @@ class Assembled(BaseModel):
 
 
 class StoryboardCreate(BaseModel):
+    lettering_mode: LetteringMode = "auto"
     title: str = Field(min_length=1, max_length=200)
     synopsis: str = Field(default="", max_length=8000)
     base_prompt: str = Field(default="", max_length=8000)
@@ -66,6 +68,7 @@ class StoryboardCreate(BaseModel):
 
 
 class StoryboardPatch(BaseModel):
+    lettering_mode: LetteringMode = "auto"
     title: str | None = Field(default=None, min_length=1, max_length=200)
     synopsis: str | None = Field(default=None, max_length=8000)
     base_prompt: str | None = Field(default=None, max_length=8000)
@@ -134,6 +137,7 @@ def create_storyboard(ctx: Ctx, body: StoryboardCreate) -> Episode:
             Episode(
                 series_id=workshop.id,
                 title=body.title,
+                lettering_mode=body.lettering_mode,
                 order=ctx.store.next_episode_order(workshop.id),
                 synopsis=body.synopsis,
                 base_prompt=body.base_prompt,

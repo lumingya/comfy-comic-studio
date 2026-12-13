@@ -45,6 +45,8 @@ from . import (
     motion,
     operations,
     production,
+    preset_sync,
+    edition_orders,
     series,
     system,
     theme_packages,
@@ -88,6 +90,8 @@ def _api_route_templates():
         for module in (
             series,
             production,
+            preset_sync,
+            edition_orders,
             canvas,
             checkpoints,
             collections,

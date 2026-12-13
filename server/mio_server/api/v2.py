@@ -38,6 +38,8 @@ from . import (
     motion,
     operations,
     production,
+    preset_sync,
+    edition_orders,
     series,
     system,
     theme_packages,
@@ -55,6 +57,8 @@ V2_VERSION = "2.0"
 ROUTERS = (
     series,
     production,
+    preset_sync,
+    edition_orders,
     canvas,
     checkpoints,
     collections,
