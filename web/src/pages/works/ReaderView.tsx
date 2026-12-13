@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client';
 import { readingPanelUrl, readingStripUrl } from '../../api/production';
 import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
+import { rememberOpenedBook } from '../../app/onboarding';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { ownCancel } from '../../components/topLayer';
 import { SlicePreview, TemplatePreview } from './presentation';
@@ -71,6 +72,13 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     panel,
   } = reader;
   const filmstrip = useRef<HTMLDivElement>(null);
+  const openedBook = useRef<string | undefined>(undefined);
+  const markOpened = () => {
+    if (!seriesId || episode.data?.series_id !== seriesId || !pages.length) return;
+    if (openedBook.current === seriesId) return;
+    openedBook.current = seriesId;
+    rememberOpenedBook(seriesId);
+  };
   const infoToggle = useRef<HTMLButtonElement>(null);
   const filmOpen = (film || layout === 'gallery') && nativeStage;
   useEffect(() => {
@@ -122,6 +130,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             onLoad={(e) => {
               const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
               if (currentSources.current.get(p.id) !== p.src || !w || !h) return;
+              markOpened();
               setSizes((m) =>
                 m[p.src]?.w === w && m[p.src]?.h === h ? m : { ...m, [p.src]: { w, h } },
               );
@@ -179,7 +188,12 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         ) : drawerStage === 'platform' && epId ? (
           <SlicePreview episodeId={epId} preset={draft.preset} revision={episode.data?.revision} />
         ) : !native && epId && episode.data ? (
-          <div className="room-canvas room-template" id="reader-canvas">
+          <div
+            key={epId}
+            className="room-canvas room-template"
+            id="reader-canvas"
+            onLoadCapture={markOpened}
+          >
             <TemplatePreview
               episodeId={epId}
               templateId={look}
@@ -211,6 +225,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                     key={reading.data.revision}
                     src={readingStripUrl(epId, reading.data.revision)}
                     alt={t('reader.savedStrip')}
+                    onLoad={markOpened}
                     width={reading.data.width}
                     height={reading.data.height}
                   />

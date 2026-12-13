@@ -7,7 +7,7 @@ import { useSetupChecks } from '../../app/setup';
 import { usePageTitle } from '../../app/title';
 import { useUI } from '../../app/ui-store';
 import { CheckItem, manualHref, useQuickStart } from '../../components/HelpDrawer';
-import { quickStartDismissed, setQuickStartDismissed } from '../../app/onboarding';
+import { quickStartBook, quickStartDismissed, setQuickStartDismissed } from '../../app/onboarding';
 
 const PATHS: { id: 'comfy' | 'novelai' | 'openai'; icon: IconName; to: string }[] = [
   { id: 'comfy', icon: 'nodes', to: '/engine?tab=instances' },
@@ -90,7 +90,7 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { data: albums = [] } = useSeriesList();
   usePageTitle(t('legacy.nav.home'));
-  const sample = albums.find((album) => album.adopted_count > 0);
+  const sample = quickStartBook(albums);
 
   return (
     <section id="mio-home" aria-labelledby="home-title">

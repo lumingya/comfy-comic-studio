@@ -411,6 +411,16 @@ describe('every route mounts with API data', () => {
     },
   );
 
+  it('opens the quick-start link from an already mounted task list', async () => {
+    const router = mount('/workshop/assembly');
+    await screen.findByRole('button', { name: '新建生成任务' });
+    await router.navigate('/workshop/assembly?new=1');
+    const dialog = await screen.findByRole('dialog', { name: '新建生成任务' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(screen.queryByRole('dialog', { name: '新建生成任务' })).toBeNull();
+  });
+
   it('assembly switches a local workshop default to cloud without background local health requests', async () => {
     cloudRoutes();
     mount('/workshop/assembly?new=1');

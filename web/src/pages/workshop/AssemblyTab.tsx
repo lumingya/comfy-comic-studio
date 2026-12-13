@@ -27,7 +27,8 @@ type MenuPayload = DesktopContext;
 export default function AssemblyTab() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const [open, setOpen] = useState(() => params.has('story') || params.has('new'));
+  const [openedHere, setOpen] = useState(false);
+  const open = openedHere || params.has('story') || params.has('new');
   const queueQ = useQueue();
   const queue = queueQ.data;
   const { tasks, isLoading, error, retry } = useAssemblyTasks(queue);

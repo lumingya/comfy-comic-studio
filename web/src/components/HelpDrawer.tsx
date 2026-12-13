@@ -8,7 +8,12 @@ import { useEpisodes, useSeriesList } from '../api/series';
 import { useSettings, useWorkflows } from '../api/system';
 import { useWorkshop } from '../api/workshop';
 import { useSetupRoute } from '../app/setupRoute';
-import { setQuickStartDismissed } from '../app/onboarding';
+import {
+  hasOpenedBook,
+  isSampleAlbum,
+  quickStartBook,
+  setQuickStartDismissed,
+} from '../app/onboarding';
 import { useUI } from '../app/ui-store';
 import { Icon, type IconName } from '../app/icons';
 import { useSetupChecks, useNewStory, type SetupCheck } from '../app/setup';
@@ -590,14 +595,9 @@ function QuickStartBody() {
   const service = checks.find((check) => check.id === 'service')!;
   const workflow = checks.find((check) => check.id === 'workflow')!;
   const material = checks.find((check) => check.id === 'material')!;
-  const book = (books.data ?? []).find((b) => (b.adopted_count ?? 0) > 0);
-  const hasOpenedSample = (() => {
-    try {
-      return !!book && localStorage.getItem('mio.quick-start.reader') === book.id;
-    } catch {
-      return false;
-    }
-  })();
+  const book = quickStartBook(books.data ?? []);
+  const fallback = book && !isSampleAlbum(book.id);
+  const opened = book && hasOpenedBook(book.id);
   const serviceStep = {
     id: 'service',
     title: t('guide.quick.onboarding.serviceTitle'),
@@ -618,25 +618,16 @@ function QuickStartBody() {
   };
   const readerStep = {
     id: 'reader',
-    title: t('guide.quick.onboarding.readerTitle'),
+    title: t(fallback ? 'legacy.home.sample' : 'guide.quick.onboarding.readerTitle'),
     intro: t('guide.quick.onboarding.readerIntro'),
     detail: book
-      ? hasOpenedSample
-        ? t('guide.quick.onboarding.readerReady')
+      ? opened
+        ? t(fallback ? 'guide.said.done' : 'guide.quick.onboarding.readerReady')
         : t('guide.quick.onboarding.readerAvailable')
       : t('guide.quick.onboarding.readerEmpty'),
-    state: books.isPending ? 'checking' : hasOpenedSample ? 'done' : 'todo',
+    state: books.isPending ? 'checking' : opened ? 'done' : 'todo',
     action: t('guide.quick.items.reader.title'),
-    run: () => {
-      if (book) {
-        try {
-          localStorage.setItem('mio.quick-start.reader', book.id!);
-        } catch {
-          // Storage can be unavailable in private browsing; opening the sample still works.
-        }
-        navigate(`/gallery/${book.id}`);
-      } else navigate('/gallery');
-    },
+    run: () => navigate(book ? `/gallery/${book.id}` : '/gallery'),
   };
   const createStep = {
     id: 'create',
@@ -646,7 +637,7 @@ function QuickStartBody() {
     state:
       books.isPending || material.state === 'checking'
         ? 'checking'
-        : (books.data?.length ?? 0) > 1
+        : books.data?.some((album) => !isSampleAlbum(album.id))
           ? 'done'
           : 'todo',
     action: t('guide.quick.onboarding.createAction'),
@@ -688,7 +679,7 @@ function QuickStartBody() {
         </button>
       </header>
       <div className="guide-progress">
-        <i style={{ width: `${checks.length ? (done / checks.length) * 100 : 0}%` }} />
+        <i style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <div className="quickstart-body">
         <p className="help-note">{t('guide.quick.onboarding.lede')}</p>

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { keys } from '../../api/keys';
 import type { Episode } from '../../api/types';
+import { hasOpenedBook } from '../../app/onboarding';
 import { useUI } from '../../app/ui-store';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
@@ -104,6 +105,27 @@ afterEach(() => {
 });
 
 describe('saved reading composition', () => {
+  it('marks a book as opened only after a reading image loads', async () => {
+    mount();
+    const page = await screen.findByAltText('第 1 格');
+    fireEvent.error(page);
+    expect(hasOpenedBook(series.id)).toBe(false);
+    Object.defineProperties(page, {
+      naturalWidth: { value: 800 },
+      naturalHeight: { value: 1200 },
+    });
+    fireEvent.load(page);
+    expect(hasOpenedBook(series.id)).toBe(true);
+  });
+
+  it('also records a loaded continuous strip', async () => {
+    mount('continuous');
+    const strip = await screen.findByAltText('保存后的条漫，包含裁切、留白与嵌字');
+    expect(hasOpenedBook(series.id)).toBe(false);
+    fireEvent.load(strip);
+    expect(hasOpenedBook(series.id)).toBe(true);
+  });
+
   it('reads the saved composition and changes reading modes when browser storage is disabled', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage is disabled', 'SecurityError');
@@ -346,6 +368,7 @@ describe('saved reading composition', () => {
       }),
     );
     fireEvent.load(frame);
+    expect(hasOpenedBook(series.id)).toBe(true);
     expect(post).toHaveBeenCalledWith({ type: 'mio-reader-restore', ...position }, '*');
   });
 
