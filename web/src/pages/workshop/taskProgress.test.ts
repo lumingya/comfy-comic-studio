@@ -81,6 +81,18 @@ describe('pageProgress', () => {
     expect(pageProgress(episode(), [fresh, old]).get('a')?.state).toBe('running');
   });
 
+  it.each([
+    ['running', 'running', 'running'],
+    ['queued', 'pending', 'queued'],
+    ['paused', 'pending', 'paused'],
+  ] as const)('protects an older job retried in place while %s', (jobState, itemState, state) => {
+    const fresh = job('new', 'failed', [item(0, 'a', 'failed')]);
+    const retried = job('old', jobState, [item(1, 'a', itemState)]);
+    const pages = pageProgress(episode(), [fresh, retried]);
+    expect(pages.get('a')).toMatchObject({ state, jobId: 'old', idx: 1 });
+    expect(failureSummary(pages, [fresh, retried])).toBeNull();
+  });
+
   it('keeps an unresolved candidate visible across adopted takes and later attempts', () => {
     const old = job('old', 'blocked', [
       item(0, 'a', 'complete'),

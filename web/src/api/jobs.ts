@@ -327,9 +327,10 @@ export interface ActiveItem {
 
 /** In-flight items of this episode's active jobs, grouped by panel (for live previews). */
 export function useActiveRenders(episodeId: string) {
-  const jobs = useJobs(episodeId, true);
+  const jobs = useJobs(episodeId, true, 500);
+  const active = jobs.data ?? [];
   const details = useQueries({
-    queries: (jobs.data ?? []).map((j) => ({
+    queries: active.map((j) => ({
       queryKey: keys.job(j.id),
       queryFn: async () =>
         data(
@@ -351,5 +352,12 @@ export function useActiveRenders(episodeId: string) {
       });
     }
   }
-  return { jobs: jobs.data ?? [], byPanel };
+  const unavailable = jobs.isError ? jobs : details.find((q) => q.isError);
+  const checking =
+    jobs.isPending ||
+    !!unavailable ||
+    details.some(
+      (q, i) => q.isPending || (q.isFetching && (q.data?.updated ?? 0) < active[i].updated),
+    );
+  return { jobs: active, byPanel, checking, unavailable };
 }

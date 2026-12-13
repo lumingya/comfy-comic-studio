@@ -16,6 +16,7 @@ const actions = vi.hoisted(() => ({
 }));
 let ep: Episode;
 let pending: Record<string, ActiveItem[]>;
+let checking: boolean;
 vi.mock('../episode/EpisodePage', () => ({ useEpisodeContext: () => ({ episode: ep, series }) }));
 vi.mock('../../api/production', () => ({
   useRender: () => ({ mutate: actions.render, isPending: false }),
@@ -26,7 +27,7 @@ vi.mock('../../api/series', () => ({
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
   // Like the real hook, reconstruct active records on every render.
-  useActiveRenders: () => ({ byPanel: structuredClone(pending) }),
+  useActiveRenders: () => ({ byPanel: structuredClone(pending), checking }),
 }));
 vi.mock('../../api/client', async (original) => {
   const client = await original<typeof import('../../api/client')>();
@@ -37,6 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useUI.setState({ showRejected: false });
   pending = {};
+  checking = false;
   ep = {
     ...structuredClone(episode),
     panels: Array.from({ length: 3 }, (_, index) => ({
@@ -69,6 +71,39 @@ const expectComparison = (reference: string, candidate: string) => {
 };
 
 describe('candidate board updates', () => {
+  it.each(['pending', 'running', 'uncertain'] as const)(
+    'fills only idle gaps while a base panel is %s',
+    (state) => {
+      ep.takes = [];
+      const active = { jobId: 'job', idx: 0, state, label: 'Rendering', variantId: null };
+      pending = { p1: [active], p2: [{ ...active, variantId: 'v' }] };
+      const view = renderWithProviders(<BoardTab />);
+      const singles = () => screen.getAllByRole('button', { name: '出图' });
+      expect(singles()[0]).toBeEnabled();
+      expect(singles()[1]).toBeDisabled();
+      expect(singles()[2]).toBeEnabled();
+      expect(screen.getByRole('button', { name: '全部生成' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: '补齐缺图的格（2）' }));
+      expect(actions.render).toHaveBeenCalledExactlyOnceWith(
+        { panel_ids: ['p0', 'p2'], variant_ids: [null] },
+        expect.anything(),
+      );
+      pending = {};
+      view.rerender(<BoardTab />);
+      expect(singles()[1]).toBeEnabled();
+      expect(screen.getByRole('button', { name: '全部生成' })).toBeEnabled();
+    },
+  );
+
+  it('waits for active item details before allowing another submission', () => {
+    checking = true;
+    ep.takes = [];
+    renderWithProviders(<BoardTab />);
+    for (const button of screen.getAllByRole('button', { name: /^(出图|全部生成|补齐缺图)/ })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
   it('opens and browses across panels without rerendering the mounted thumbnail cards', () => {
     renderWithProviders(<BoardTab />);
     expect(cards()).toHaveLength(12);

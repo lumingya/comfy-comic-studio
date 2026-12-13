@@ -10,7 +10,7 @@ export interface PageProgress {
   asset?: string;
   /** The last attempt failed; for a `done` scene the original image was kept (legacy 原图已保留). */
   error?: { kind: string; message: string };
-  /** The job item that owns the newest attempt, for retries and technical details. */
+  /** The job item that owns the displayed attempt, for retries and technical details. */
   jobId?: string;
   idx?: number;
 }
@@ -31,34 +31,12 @@ export interface FailureSummary {
 export const ACTIVE_JOB = ['queued', 'running', 'paused', 'blocked'];
 const isPaused = (job: Job) => job.paused || job.state === 'paused';
 
-function newestItem(jobs: Job[], panelId: string): { job: Job; item: JobItem } | null {
-  for (const job of jobs) {
-    let best: JobItem | null = null;
-    for (const item of job.items ?? []) {
-      const meta = item.input?.meta as {
-        panel_id?: string;
-        variant_id?: string | null;
-        candidate?: number;
-      };
-      if (meta?.panel_id !== panelId || meta.variant_id) continue;
-      // Several candidates of one scene: the least settled one tells the story.
-      if (!best || rank(item.state) > rank(best.state)) best = item;
-    }
-    if (best) return { job, item: best };
-  }
-  return null;
+function priority(job: Job, item: JobItem): number {
+  if (item.state === 'uncertain') return 3;
+  if (item.state === 'running') return 2;
+  if (item.state === 'pending' && ACTIVE_JOB.includes(job.state)) return 1;
+  return 0;
 }
-
-const RANK: Record<string, number> = {
-  running: 6,
-  pending: 5,
-  uncertain: 4,
-  failed: 3,
-  complete: 2,
-  canceled: 1,
-  skipped: 0,
-};
-const rank = (state: string) => RANK[state] ?? 0;
 
 /**
  * One entry per panel. `jobs` are the album's render jobs **with items**, newest first; jobs whose
@@ -70,19 +48,32 @@ export function pageProgress(episode: Episode | undefined, jobs: Job[]): Map<str
   const adopted = new Map<string, string>();
   for (const take of episode.takes ?? [])
     if (take.status === 'adopted' && !take.variant_id) adopted.set(take.panel_id, take.asset_id);
-  // Even a newer candidate or an adopted image cannot settle an earlier upstream request.
-  const unresolved = new Map<string, { job: Job; item: JobItem }>();
+  // Retrying an older job keeps its creation time. An unresolved or active request in
+  // any job takes precedence over the most recently created job's finished items.
+  const current = new Map<string, { job: Job; item: JobItem; rank: number }>();
   for (const job of jobs) {
     for (const item of job.items ?? []) {
       const meta = item.input?.meta;
-      if (item.state !== 'uncertain' || !meta?.panel_id || meta.variant_id) continue;
-      if (!unresolved.has(meta.panel_id)) unresolved.set(meta.panel_id, { job, item });
+      if (!meta?.panel_id || meta.variant_id) continue;
+      const previous = current.get(meta.panel_id);
+      const rank = priority(job, item);
+      // Within one finished batch, keep the first failed candidate for the error details.
+      if (
+        !previous ||
+        rank > previous.rank ||
+        (previous.job === job &&
+          previous.rank === 0 &&
+          item.state === 'failed' &&
+          previous.item.state !== 'failed')
+      ) {
+        current.set(meta.panel_id, { job, item, rank });
+      }
     }
   }
   for (const panel of episode.panels) {
     const id = panel.id!;
     const asset = adopted.get(id);
-    const hit = unresolved.get(id) ?? newestItem(jobs, id);
+    const hit = current.get(id);
     const base: PageProgress = { state: asset ? 'done' : 'standby', asset };
     if (!hit) {
       out.set(id, base);

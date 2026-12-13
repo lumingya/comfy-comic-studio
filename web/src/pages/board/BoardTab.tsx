@@ -7,6 +7,7 @@ import { useActiveRenders } from '../../api/jobs';
 import { useRender } from '../../api/production';
 import { useTakeAction, type TakeAction } from '../../api/series';
 import type { Take } from '../../api/types';
+import { QueryError } from '../../app/errors';
 import { useSelection } from '../../app/selection';
 import { useUI } from '../../app/ui-store';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
@@ -23,7 +24,7 @@ export default function BoardTab() {
   const setShowRejected = useUI((state) => state.setShowRejected);
   const { mutate: render, isPending: rendering } = useRender(episode.id);
   const { mutate: takeAction, mutateAsync: takeActionAsync } = useTakeAction(episode.id);
-  const { byPanel } = useActiveRenders(episode.id);
+  const { byPanel, checking, unavailable } = useActiveRenders(episode.id);
   const [zoomId, setZoomId] = useState<string | null>(null);
   const [unadoptedOnly, setUnadoptedOnly] = useState(false);
 
@@ -96,9 +97,9 @@ export default function BoardTab() {
     const next = visible[(base + delta + visible.length) % visible.length];
     setZoomId(next.id);
   };
-  const missing = useMemo(
-    () => panels.filter((p) => !p.locked && !takeIndex.populated.has(p.id)),
-    [panels, takeIndex],
+  const occupied = (id: string) => byPanel[id]?.some((item) => !item.variantId);
+  const missing = panels.filter(
+    (p) => !p.locked && !takeIndex.populated.has(p.id) && !occupied(p.id),
   );
 
   const run = useCallback(
@@ -193,6 +194,7 @@ export default function BoardTab() {
 
   return (
     <div className="board">
+      {unavailable ? <QueryError error={unavailable.error} onRetry={unavailable.refetch} /> : null}
       <div className="board-toolbar">
         <Switch checked={showRejected} onChange={setShowRejected} label={t('board.showRejected')} />
         <Switch
@@ -234,12 +236,16 @@ export default function BoardTab() {
         ) : null}
         <button
           className="btn"
-          disabled={!missing.length || rendering}
+          disabled={!missing.length || rendering || checking}
           onClick={() => run(missing.map((p) => p.id))}
         >
           {t('board.renderMissing', { count: missing.length })}
         </button>
-        <button className="btn primary" disabled={rendering} onClick={() => run(null)}>
+        <button
+          className="btn primary"
+          disabled={rendering || checking || panels.some((p) => !p.locked && occupied(p.id))}
+          onClick={() => run(null)}
+        >
           <Play size={15} /> {t('board.renderAll')}
         </button>
       </div>
@@ -291,7 +297,7 @@ export default function BoardTab() {
                   ? menu.state.payload.focusId
                   : undefined
               }
-              rendering={rendering}
+              rendering={rendering || checking || !!occupied(panel.id)}
               onRender={run}
               onAction={act}
               onZoom={openZoom}
