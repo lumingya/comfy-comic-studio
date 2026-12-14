@@ -2,7 +2,7 @@
   --paper: #f5f4ec;
   --ink: #223e30;
   --green: #28573c;
-  --muted: #788477;
+  --muted: #596c57;
   --line: #dce1d2;
   --rust: #b57955;
   --serif: Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif;
@@ -108,7 +108,7 @@ button {
   border-radius: 30px;
   padding: 9px 18px;
 }
-.nav-app span {
+.nav-app span:last-child {
   padding-left: 12px;
 }
 .hero {
@@ -167,8 +167,9 @@ button {
 }
 .hero-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 26px;
+  gap: 14px 26px;
   margin-top: 29px;
 }
 .pill {
@@ -597,23 +598,35 @@ button {
 }
 .search {
   position: relative;
+  display: block;
   width: 270px;
 }
 .search input {
   width: 100%;
-  background: transparent;
-  border: 1px solid #d4ddc8;
-  border-radius: 30px;
-  padding: 10px 40px 10px 17px;
-  font-size: 11px;
-  color: #39563c;
+  background: #fcfcf4;
+  border: 1px solid #c2ccb9;
+  border-radius: 8px;
+  padding: 8px 40px 8px 13px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.search input::placeholder {
+  color: var(--muted);
 }
 .search kbd {
   position: absolute;
-  right: 16px;
-  top: 10px;
-  color: #9ba88b;
-  font-size: 11px;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.search:focus-within kbd {
+  visibility: hidden;
 }
 .guide-grid {
   display: grid;
@@ -629,12 +642,14 @@ button {
   gap: 12px;
 }
 .guide-link .guide-title {
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
 }
 .guide-link small {
   display: block;
-  color: #8c977f;
-  font-size: 9px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
   margin-top: 4px;
 }
 .guide-link > span:last-child {
@@ -646,8 +661,8 @@ button {
 }
 .no-results {
   display: none;
-  color: #7c8a70;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .closing {
   background: #254533;
@@ -822,7 +837,7 @@ body.en .section-head h2 {
   .topbar {
     height: 82px;
   }
-  .nav > a:not(.nav-app) {
+  .nav > a:not(.nav-app, .language) {
     display: none;
   }
   .nav {
@@ -830,7 +845,7 @@ body.en .section-head h2 {
   }
   .nav-app {
     padding: 7px 12px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .brand-icon {
     width: 24px;
@@ -977,14 +992,12 @@ body.en .section-head h2 {
     width: 100%;
   }
   .guide-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 18px;
   }
   .guide-link {
     align-items: start;
-  }
-  .guide-link .guide-title {
-    font-size: 11px;
+    overflow-wrap: anywhere;
   }
   .closing {
     padding: 27px;
@@ -1063,14 +1076,16 @@ body.en .section-head h2 {
   font: 8px sans-serif;
   letter-spacing: 2px;
 }
-.nav-app span:first-child {
-  padding-left: 0;
-}
 .language {
   white-space: nowrap;
 }
 .guide-link:target {
   border-color: var(--green);
+}
+@media (max-width: 480px) {
+  .guide-grid {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 380px) {
   .wrap {
@@ -1093,9 +1108,6 @@ body.en .section-head h2 {
     transform: scale(0.76);
     margin-left: -10px;
     margin-bottom: -70px;
-  }
-  .guide-grid {
-    grid-template-columns: 1fr;
   }
   .hero h1 {
     font-size: 46px;

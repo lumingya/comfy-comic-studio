@@ -1,7 +1,7 @@
 :root {
   --paper: #f7f6f0;
   --ink: #223a30;
-  --muted: #728177;
+  --muted: #5b6d61;
   --line: #dfe4d9;
   --accent: #287553;
 }
@@ -74,6 +74,11 @@ header {
 .header-actions a {
   font-size: 12px;
   text-decoration: none;
+}
+.header-actions a:hover,
+.print-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .open-app {
   border: 1px solid var(--line);
@@ -244,6 +249,10 @@ header {
   color: #267451;
   border-color: #267451;
 }
+.toc a:focus-visible,
+.toc button:focus-visible {
+  outline-offset: -2px;
+}
 .toc a.sub {
   font-size: 11px;
   padding-left: 26px;
@@ -323,20 +332,40 @@ header {
     padding: 28px 22px 60px;
   }
   .toc {
+    position: static;
+    max-height: none;
+    margin-top: 14px;
+  }
+  .toc > :not(.tools),
+  .toc .tools a {
     display: none;
+  }
+  .toc .print-link {
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
   }
   .mobile-toc {
     display: block;
     margin-bottom: 25px;
     border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 12px 15px;
+    border-radius: 8px;
     font-size: 13px;
   }
   .mobile-toc a {
     display: block;
-    padding: 6px 0;
+    padding: 8px 12px;
+    color: var(--ink);
+    border-radius: 5px;
     text-decoration: none;
+  }
+  .mobile-toc a:hover,
+  .mobile-toc a[aria-current="page"] {
+    background: #eaf0e7;
+    color: var(--accent);
+  }
+  .mobile-toc a[aria-current="page"] {
+    font-weight: 600;
   }
   .document h1 {
     font-size: 29px;
@@ -456,13 +485,46 @@ header {
 }
 .document details {
   border: 1px solid var(--line);
-  padding: 12px 16px;
+  padding: 0 16px;
   margin: 12px 0;
   border-radius: 8px;
 }
-.document summary {
+.document summary,
+.mobile-toc summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
   cursor: pointer;
   font-weight: 600;
+}
+.document summary {
+  margin-inline: -16px;
+}
+.document summary::-webkit-details-marker,
+.mobile-toc summary::-webkit-details-marker {
+  display: none;
+}
+.document summary::after,
+.mobile-toc summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-bottom: 3px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.document details[open] > summary::after,
+.mobile-toc[open] > summary::after {
+  transform: translateY(3px) rotate(225deg);
+}
+.document details[open] > summary,
+.mobile-toc[open] > summary {
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
 }
 .chapter-nav {
   display: flex;
@@ -475,8 +537,10 @@ header {
 }
 .chapter-nav a {
   max-width: 48%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.chapter-nav a:last-child {
+.chapter-nav a[rel="next"] {
   margin-left: auto;
   text-align: right;
 }
@@ -486,7 +550,7 @@ header {
   font-weight: 600;
 }
 .mobile-toc nav {
-  margin-top: 10px;
+  padding: 6px;
 }
 .chapter-kicker {
   color: var(--muted);
