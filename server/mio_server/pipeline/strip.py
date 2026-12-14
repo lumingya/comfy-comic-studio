@@ -81,6 +81,30 @@ def panel_x(panel, strip: Strip) -> tuple[int, int]:
     return x0, x0 + w
 
 
+def _layout_ratio(episode: Episode, strip: Strip, panel) -> float:
+    # Earlier shelf imports used 2:3 when the record omitted both dimensions. Only
+    # reflow that fallback for the original adopted image, never a generated take.
+    if (
+        episode.id.startswith("episode_album_")
+        and panel.aspect_ratio == "2:3"
+        and panel.overrides.width is None
+        and panel.overrides.height is None
+        and not strip.rasterized
+        and panel.id not in strip.crops
+    ):
+        take = episode.adopted(panel.id)
+        if (
+            take
+            and take.stage == "final"
+            and not (take.job_id or take.parent_take_id or take.edits or take.parameter_snapshot)
+            and take.width
+            and take.height
+            and 0.1 <= take.width / take.height <= 10
+        ):
+            return take.width / take.height
+    return parse_ratio(panel.aspect_ratio)
+
+
 def panel_geometry(
     episode: Episode, strip: Strip, present: set[str], title: bool = True
 ) -> tuple[dict, int]:
@@ -98,7 +122,7 @@ def panel_geometry(
             y = max(y, box[3] + gap)
             continue
         x0, x1 = panel_x(panel, strip)
-        h = round((x1 - x0) / parse_ratio(panel.aspect_ratio))
+        h = round((x1 - x0) / _layout_ratio(episode, strip, panel))
         boxes[panel.id] = (x0, y, x1, y + h)
         y += h + gap
     return boxes, y + END_SPACE

@@ -500,6 +500,48 @@ class BundleLegacyAssistantTests(ApiCase):
             self.ok(self.client.get("/api/legacy/scan", params={"root": str(root)}))["albums"], 2
         )
 
+    def test_reflow_corrects_the_old_shelf_frame_without_replacing_the_original(self):
+        root = Path(self.tmp) / "legacy"
+        copy_shipped_data(root, kinds=("albums",))
+        seed_albums(self.ctx, root)
+        ep_id = "episode_album_edition_letter"
+
+        def old_layout(ep):
+            [panel] = ep.panels
+            panel.aspect_ratio = "2:3"
+            ep.strip.panel_boxes = {panel.id: (0, 170, 800, 1370)}
+            ep.strip.height = 1638
+
+        self.ctx.store.update_episode(ep_id, old_layout)
+        original = self.ctx.store.get_episode(ep_id)
+        [panel] = original.panels
+        strip = self.ok(self.client.post(f"/api/episodes/{ep_id}/strip/layout", json={}))
+        self.assertEqual(strip["panel_boxes"][panel.id], [0, 170, 800, 670])
+        self.assertLess(strip["height"], 1600)
+        self.assertEqual(strip["lettering"][0]["text"], panel.dialogues[0].text)
+        self.assertEqual(self.ctx.store.get_episode(ep_id).takes, original.takes)
+        # The end decoration now fits with the art instead of forming an empty facing page.
+        body = {"episode_ids": [ep_id], "template_id": "export-folio", "lettered": True}
+        html = self.ok(self.client.post("/api/export/album", json=body)).text
+        self.assertEqual(html.count('<figure class="frame"'), 1)
+        self.assertIn(".frame:only-of-type+.cc-blank{display:none}", html)
+
+        for case in ("explicit", "cropped", "manual", "generated", "ordinary"):
+            with self.subTest(case=case):
+                ep = original.model_copy(deep=True)
+                if case == "explicit":
+                    ep.panels[0].overrides.width, ep.panels[0].overrides.height = 400, 600
+                elif case == "cropped":
+                    ep.strip.crops[panel.id] = (0.2, 0, 0.7, 1)
+                elif case == "manual":
+                    ep.strip.manual = True
+                elif case == "generated":
+                    ep.takes[0].job_id = "job_1"
+                else:
+                    ep.id = "episode_1"
+                boxes, _ = panel_geometry(ep, ep.strip, {panel.id})
+                self.assertEqual(boxes[panel.id], (0, 170, 800, 1370))
+
     def test_legacy_album_only_infers_missing_frame_proportions(self):
         root = Path(self.tmp) / "legacy"
         folder = root / "albums" / "mixed"
