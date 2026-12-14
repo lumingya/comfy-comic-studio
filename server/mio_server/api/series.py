@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Query, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..checkpoints import Checkpoints
 from ..checkpoints.models import WorkSnapshot
@@ -66,6 +66,38 @@ class Reorder(BaseModel):
     revision: int | None = None
 
 
+class PanelPromptEdit(StrictModel):
+    """Edit the authored text used by each panel. Omitted fields stay unchanged."""
+
+    mode: Literal["append", "replace"] = "append"
+    positive: str | None = None
+    negative: str | None = None
+
+    @model_validator(mode="after")
+    def check_edit(self):
+        values = [v for v in (self.positive, self.negative) if v is not None]
+        if not values or (self.mode == "append" and any(not v.strip() for v in values)):
+            raise ValueError("provide text to append or use replace to clear the prompt")
+        return self
+
+    def fields(self, panel: Panel) -> dict[str, str]:
+        ov = panel.overrides
+        positive, negative = (
+            ("raw_prompt", "raw_negative")
+            if ov.raw_prompt is not None
+            else ("append_prompt", "negative_prompt")
+        )
+        fields = {}
+        for key, value in ((positive, self.positive), (negative, self.negative)):
+            if value is None:
+                continue
+            if self.mode == "append":
+                current = getattr(ov, key) or ""
+                value = ", ".join(part for part in (current, value.strip()) if part)
+            fields[key] = value
+        return fields
+
+
 class PanelBatch(BaseModel):
     """Same ``changes`` applied to several panels in one revision (``overrides`` is merged)."""
 
@@ -74,7 +106,21 @@ class PanelBatch(BaseModel):
     # Text to add after each panel's own value (comma-joined) instead of replacing it;
     # keys are override fields such as ``append_prompt`` / ``negative_prompt``.
     append_text: dict[str, str] = Field(default_factory=dict)
+    prompt_edit: PanelPromptEdit | None = None
     revision: int | None = None
+
+    @model_validator(mode="after")
+    def unambiguous_prompts(self):
+        if self.prompt_edit is not None:
+            overrides = self.changes.get("overrides", {})
+            names = {"append_prompt", "negative_prompt", "raw_prompt", "raw_negative"}
+            if (
+                not isinstance(overrides, dict)
+                or names.intersection(overrides)
+                or names.intersection(self.append_text)
+            ):
+                raise ValueError("use either prompt_edit or explicit prompt fields in one request")
+        return self
 
 
 class PanelIds(BaseModel):
@@ -352,7 +398,7 @@ def patch_panel(ctx: Ctx, episode_id: str, panel_id: str, payload: PanelPatch) -
 
 @router.post("/episodes/{episode_id}/panels/batch", response_model=Episode)
 def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
-    """Batch edit: one revision, every listed panel gets the same changes."""
+    """Apply one edit to the selected panels, keeping each panel's prompt mode."""
 
     def apply(ep: Episode) -> None:
         wanted = set(payload.panel_ids)
@@ -362,8 +408,8 @@ def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
 
         def edit(panel: Panel) -> Panel:
             changes = dict(payload.changes)
-            if payload.append_text:
-                current = panel.overrides.model_dump()
+            if payload.append_text or payload.prompt_edit:
+                current = panel.overrides.model_dump() if payload.append_text else {}
                 joined = {
                     key: ", ".join(x for x in (str(current.get(key) or ""), text) if x)
                     for key, text in payload.append_text.items()
@@ -372,6 +418,7 @@ def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
                 changes["overrides"] = {
                     **(overrides if isinstance(overrides, dict) else {}),
                     **joined,
+                    **(payload.prompt_edit.fields(panel) if payload.prompt_edit else {}),
                 }
             return _merged(panel, changes)
 

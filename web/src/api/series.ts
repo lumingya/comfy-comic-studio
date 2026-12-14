@@ -7,7 +7,15 @@ import {
 } from '@tanstack/react-query';
 import { api, data } from './client';
 import { keys } from './keys';
-import type { Episode, EpisodeSummary, Page, Panel, PromptPreview, Series } from './types';
+import type {
+  Episode,
+  EpisodeSummary,
+  Page,
+  Panel,
+  PanelPromptEdit,
+  PromptPreview,
+  Series,
+} from './types';
 
 const PAGE = 50;
 
@@ -281,6 +289,7 @@ export function useBatchPatchPanels(episodeId: string) {
       panelIds: string[];
       changes: Record<string, unknown>;
       appendText?: Record<string, string>;
+      promptEdit?: PanelPromptEdit;
       revision?: number | null;
     }) =>
       data(
@@ -290,6 +299,7 @@ export function useBatchPatchPanels(episodeId: string) {
             panel_ids: vars.panelIds,
             changes: vars.changes,
             append_text: vars.appendText ?? {},
+            prompt_edit: vars.promptEdit,
             revision: vars.revision ?? null,
           },
         }),

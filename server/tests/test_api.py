@@ -224,6 +224,81 @@ class CrudTests(ApiCase):
         self.assertNotIn("p_new", [p["id"] for p in ep["panels"]])
         self.assertEqual(self.client.delete(f"/api/episodes/{eid}/panels/p_new").status_code, 404)
 
+    def test_batch_prompts_match_preview_and_keep_each_panels_mode(self):
+        _, ep = self.make_episode()
+        base = f"/api/episodes/{ep['id']}/panels"
+        first, second, third = [p["id"] for p in ep["panels"][:3]]
+        for pid, fields in (
+            (first, {"raw_prompt": "", "raw_negative": "mist", "negative_prompt": "unused"}),
+            (second, {"append_prompt": "dusk", "negative_prompt": "snow", "raw_negative": "aside"}),
+        ):
+            ep = self.ok(
+                self.client.patch(
+                    f"{base}/{pid}", json={"changes": {"overrides": {**fields, "seed": 27}}}
+                )
+            )
+        untouched = ep["panels"][2]
+        before = ep["revision"]
+        batch = {
+            "panel_ids": [first, second],
+            "changes": {"time": "night", "overrides": {"width": 512}},
+            "prompt_edit": {"positive": " rain ", "negative": "glare"},
+            "revision": before,
+        }
+        result = self.ok(self.client.post(base + "/batch", json=batch))
+        self.assertEqual(result["revision"], before + 1)
+        self.assertEqual(result["panels"][2], untouched)
+        raw, normal = [p["overrides"] for p in result["panels"][:2]]
+        self.assertEqual(raw["raw_prompt"], "rain")
+        self.assertEqual(raw["raw_negative"], "mist, glare")
+        self.assertEqual(raw["negative_prompt"], "unused")
+        self.assertEqual(normal["append_prompt"], "dusk, rain")
+        self.assertEqual(normal["negative_prompt"], "snow, glare")
+        self.assertEqual(normal["raw_negative"], "aside")
+        self.assertIsNone(normal["raw_prompt"])
+        for p in result["panels"][:2]:
+            self.assertEqual(p["time"], "night")
+            self.assertEqual(p["overrides"]["width"], 512)
+            self.assertEqual(p["overrides"]["seed"], 27)
+            preview = self.ok(self.client.get(f"{base}/{p['id']}/prompt"))
+            for dialect in ("tags", "natural"):
+                self.assertIn("rain", preview[dialect]["positive"])
+                self.assertIn("glare", preview[dialect]["negative"])
+                self.assertNotIn("unused", preview[dialect]["negative"])
+                self.assertNotIn("aside", preview[dialect]["negative"])
+        self.assertEqual(self.client.post(base + "/batch", json=batch).status_code, 409)
+
+        batch["revision"] = result["revision"]
+        batch["prompt_edit"] = {"mode": "replace", "negative": ""}
+        result = self.ok(self.client.post(base + "/batch", json=batch))
+        raw, normal = [p["overrides"] for p in result["panels"][:2]]
+        self.assertEqual((raw["raw_prompt"], raw["raw_negative"]), ("rain", ""))
+        self.assertEqual((normal["append_prompt"], normal["negative_prompt"]), ("dusk, rain", ""))
+        self.assertEqual(raw["negative_prompt"], "unused")
+        self.assertEqual(normal["raw_negative"], "aside")
+        self.assertEqual(result["panels"][2]["id"], third)
+
+    def test_batch_rejects_empty_or_ambiguous_prompt_edits_before_writing(self):
+        _, ep = self.make_episode()
+        base = f"/api/episodes/{ep['id']}"
+        default = {
+            "panel_ids": [ep["panels"][0]["id"]],
+            "changes": {"time": "night"},
+            "prompt_edit": {"negative": "snow"},
+        }
+        for extra in (
+            {"prompt_edit": {}},
+            {"prompt_edit": {"negative": "  "}},
+            {"prompt_edit": {"positive": "snow", "negative": ""}},
+            {"prompt_edit": {"mode": "replace", "unknown": "new"}},
+            {"changes": {"overrides": {"raw_prompt": ""}}},
+            {"append_text": {"negative_prompt": "glare"}},
+        ):
+            with self.subTest(extra=extra):
+                response = self.client.post(base + "/panels/batch", json={**default, **extra})
+                self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(self.ok(self.client.get(base))["revision"], ep["revision"])
+
     def test_batch_edit_import_and_panel_history(self):
         _, ep = self.make_episode()
         eid = ep["id"]

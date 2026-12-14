@@ -220,7 +220,7 @@ export interface paths {
         put?: never;
         /**
          * Patch Panels
-         * @description Batch edit: one revision, every listed panel gets the same changes.
+         * @description Apply one edit to the selected panels, keeping each panel's prompt mode.
          */
         post: operations["patch_panels_api_episodes__episode_id__panels_batch_post"];
         delete?: never;
@@ -6449,6 +6449,7 @@ export interface components {
             append_text?: {
                 [key: string]: string;
             };
+            prompt_edit?: components["schemas"]["PanelPromptEdit"] | null;
             /** Revision */
             revision?: number | null;
         };
@@ -6727,6 +6728,22 @@ export interface components {
             changes: Record<string, unknown>;
             /** Revision */
             revision?: number | null;
+        };
+        /**
+         * PanelPromptEdit
+         * @description Edit the authored text used by each panel. Omitted fields stay unchanged.
+         */
+        PanelPromptEdit: {
+            /**
+             * Mode
+             * @default append
+             * @enum {string}
+             */
+            mode?: "append" | "replace";
+            /** Positive */
+            positive?: string | null;
+            /** Negative */
+            negative?: string | null;
         };
         /** PanelRequestSpec */
         PanelRequestSpec: {

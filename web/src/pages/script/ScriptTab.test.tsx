@@ -1,13 +1,19 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Outlet, Route, Routes } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { flushEditors } from '../../app/useAutoDraft';
 import { episode, series } from '../../test/fixtures';
-import { renderWithProviders } from '../../test/utils';
+import { mockFetch, renderWithProviders } from '../../test/utils';
 import ScriptTab from './ScriptTab';
 
 vi.mock('./PanelEditor', () => ({ PanelEditor: () => null }));
+vi.mock('../../app/useAutoDraft', () => ({ flushEditors: vi.fn() }));
 vi.mock('../../extensions/hostSlots', () => ({ useHostSlotMenu: () => ({ items: [] }) }));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
 
 function mount() {
   renderWithProviders(
@@ -48,4 +54,20 @@ it('keeps the selection when dismissing the batch menu and clears it on cancel',
   await waitFor(() => expect(trigger).toHaveFocus());
   await user.click(screen.getByRole('button', { name: '取消' }));
   expect(screen.queryByText('已选 2 格')).toBeNull();
+});
+
+it('requires a successful draft save before opening batch preview', async () => {
+  const calls = mockFetch({});
+  const user = mount();
+  const flush = vi.mocked(flushEditors);
+  flush.mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByText('01'), { ctrlKey: true });
+  fireEvent.click(screen.getByText('第 2 格'), { ctrlKey: true });
+  const trigger = screen.getByRole('button', { name: '批量编辑' });
+  await user.click(trigger);
+  expect(flush).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(trigger);
+  expect(await screen.findByRole('dialog', { name: '批量编辑 2 格' })).toBeVisible();
+  expect(calls).toHaveLength(0);
 });

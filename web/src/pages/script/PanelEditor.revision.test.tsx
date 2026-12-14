@@ -61,6 +61,82 @@ function mount(
 const title = () => screen.getByLabelText(i18n.t('classic.editor.title'));
 const save = () => fireEvent.keyDown(title(), { key: 's', ctrlKey: true });
 
+describe('active authored prompts', () => {
+  const negative = () => screen.getByLabelText(i18n.t('classic.editor.negative'));
+  const full = () => screen.getByRole('button', { name: '完整提示词' });
+  const append = () => screen.getByRole('button', { name: '追加到自动标签' });
+
+  it('shows full-mode negatives even with an empty positive and saves to the compiled field', async () => {
+    const initial = structuredClone(episode);
+    Object.assign(initial.panels[0].overrides, {
+      raw_prompt: '',
+      raw_negative: 'rain, {抑制词}',
+      negative_prompt: 'inactive',
+    });
+    const { calls } = mount(initial, () => ({ ...initial, revision: initial.revision + 1 }));
+    expect(full()).toHaveAttribute('aria-pressed', 'true');
+    expect(negative()).toHaveValue('rain, {抑制词}');
+    expect(negative().closest('details')).toHaveAttribute('open');
+    expect(screen.getByText(/未定义：抑制词/)).toBeVisible();
+    fireEvent.change(negative(), { target: { value: 'haze' } });
+    save();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({
+      changes: { overrides: { raw_prompt: '', raw_negative: 'haze', negative_prompt: 'inactive' } },
+    });
+  });
+
+  it('moves the prompt pair together through mode switches and edits the current negative', async () => {
+    const initial = structuredClone(episode);
+    Object.assign(initial.panels[0].overrides, {
+      append_prompt: 'postbox',
+      negative_prompt: 'snow',
+    });
+    const { calls } = mount(initial, () => ({ ...initial, revision: initial.revision + 1 }));
+    fireEvent.click(full());
+    expect(negative()).toHaveValue('snow');
+    fireEvent.change(negative(), { target: { value: 'mist' } });
+    fireEvent.click(append());
+    expect(negative()).toHaveValue('mist');
+    fireEvent.change(negative(), { target: { value: 'glare' } });
+    save();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({
+      changes: {
+        overrides: {
+          raw_prompt: null,
+          raw_negative: null,
+          append_prompt: 'postbox',
+          negative_prompt: 'glare',
+        },
+      },
+    });
+  });
+
+  it('keeps two separately authored negative drafts when switching modes', async () => {
+    const initial = structuredClone(episode);
+    Object.assign(initial.panels[0].overrides, {
+      raw_prompt: 'postbox',
+      raw_negative: 'snow',
+      negative_prompt: 'fog',
+    });
+    const { calls } = mount(initial, () => ({ ...initial, revision: initial.revision + 1 }));
+    fireEvent.click(append());
+    expect(negative()).toHaveValue('fog');
+    fireEvent.change(negative(), { target: { value: 'haze' } });
+    fireEvent.click(full());
+    expect(negative()).toHaveValue('snow');
+    fireEvent.change(negative(), { target: { value: '' } });
+    save();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({
+      changes: {
+        overrides: { raw_prompt: 'postbox', raw_negative: null, negative_prompt: 'haze' },
+      },
+    });
+  });
+});
+
 describe('panel draft revision ownership', () => {
   it('waits for the new lettering setting before saving more edits and generating', async () => {
     const initial = { ...structuredClone(episode), revision: 3 };

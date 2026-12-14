@@ -9207,6 +9207,16 @@
       "title": "Panel Ids",
       "type": "array"
      },
+     "prompt_edit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PanelPromptEdit"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "revision": {
       "anyOf": [
        {
@@ -9933,6 +9943,45 @@
      "changes"
     ],
     "title": "PanelPatch",
+    "type": "object"
+   },
+   "PanelPromptEdit": {
+    "additionalProperties": false,
+    "description": "Edit the authored text used by each panel. Omitted fields stay unchanged.",
+    "properties": {
+     "mode": {
+      "default": "append",
+      "enum": [
+       "append",
+       "replace"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "negative": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative"
+     },
+     "positive": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Positive"
+     }
+    },
+    "title": "PanelPromptEdit",
     "type": "object"
    },
    "PanelRequestSpec": {
@@ -19352,7 +19401,7 @@
   },
   "/episodes/{episode_id}/panels/batch": {
    "post": {
-    "description": "Batch edit: one revision, every listed panel gets the same changes.",
+    "description": "Apply one edit to the selected panels, keeping each panel's prompt mode.",
     "operationId": "patch_panels",
     "parameters": [
      {

@@ -64,6 +64,7 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 [扩展 SDK](../server/mio_server/extensions/README.md#comfyui-输出与插件状态)。
 
 - `POST /series/{id}/panels/transfer`：同作品内跨话复制或移动，传来源 / 目标 ID、两边 revision 和选择的 panel IDs。
+- 向 `POST /episodes/{id}/panels/batch` 提交 `panel_ids`、`revision`、`changes` 和可选的 `prompt_edit`。例如 `{"mode":"append","negative":"glare"}` 会根据每格的模式追加到实际使用的负向词。用 `{"mode":"replace","positive":""}` 清空手写正向词。省略的字段保持原样。使用 `prompt_edit` 时，`changes.overrides` 和 `append_text` 中不要再指定正负提示词字段。
 - 批量删除可向 `POST /episodes/{id}/panels/batch-delete` 传入 `panel_ids` 和当前 `revision`。单格或批量删除成功后，向 `POST /episodes/{id}/panels/undo-delete` 提交原来的全部 `panel_ids` 和删除响应中的版本号 `deletion_revision`，原来的分镜、排版和跨格关系会一并恢复。每次删除可撤销一次。原稿被最近 60 版历史淘汰、顺序或画布有冲突时返回 409。
 - 用 `GET /episodes/{id}/panel-deletions` 按时间倒序列出记录。用 `GET /episodes/{id}/panel-deletions/{revision}` 读取该次删除的分镜、采用图 ID 和冲突原因，路径中的版本号取自列表的 `deletion_revision`。预览后恢复时，将预览里的 `current_revision` 作为 `expected_revision` 传给 `undo-delete`。版本变化时返回 409，请刷新预览。
   复制会重映射候选和画布引用；锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。

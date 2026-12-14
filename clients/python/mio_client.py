@@ -533,7 +533,7 @@ class MioClient(_Base):
     def patch_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/panels/batch — Patch Panels.
 
-        Batch edit: one revision, every listed panel gets the same changes.
+        Apply one edit to the selected panels, keeping each panel's prompt mode.
         """
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/batch", json=body)
 

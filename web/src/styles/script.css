@@ -496,16 +496,43 @@ details > summary {
 /* batch edit dialog */
 .batch-form {
   gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.batch-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 8px 6px;
+}
+
+.batch-mode .segmented {
+  flex-wrap: wrap;
+}
+
+.batch-mode .segmented button {
+  padding: 6px 10px;
 }
 
 .batch-row {
   display: grid;
-  grid-template-columns: 18px 120px minmax(0, 1fr);
+  grid-template-columns: 146px minmax(0, 1fr);
   gap: 10px;
   align-items: center;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   color: var(--muted);
+}
+
+.batch-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
 }
 
@@ -523,13 +550,66 @@ details > summary {
   min-width: 0;
 }
 
+.batch-control .textarea {
+  min-height: 56px;
+}
+
+.batch-prompt-preview {
+  margin: 0 8px 8px;
+  border-block: 1px solid var(--line);
+}
+
+.batch-prompt-preview summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding-block: 10px;
+}
+
+.batch-prompt-preview ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-prompt-preview li {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+.batch-prompt-preview li > span {
+  margin-inline-start: 8px;
+}
+
+.batch-prompt-preview li > div {
+  margin-top: 10px;
+}
+
+.batch-prompt-pair {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 4px 0 0;
+}
+
+.batch-prompt-pair dt,
+.batch-prompt-pair dd:first-of-type {
+  color: var(--muted);
+}
+
+.batch-prompt-pair dd {
+  margin: 0;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 540px) {
   .batch-row {
-    grid-template-columns: 18px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-control) 10px;
   }
 
   .batch-control {
-    grid-column: 2;
+    margin-inline-start: 24px;
   }
 }

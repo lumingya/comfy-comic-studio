@@ -44,6 +44,7 @@ import { PanelVariableFix } from './PanelVariableFix';
 import { ReferencePreview } from './ReferencePreview';
 import { DrawingChanges, LetteringControls } from './LetteringControls';
 import { PromptSurface } from '../workshop/PromptSurface';
+import { authoredPrompt, switchPromptMode } from './authoredPrompt';
 
 function parseOverrides(text: string): Record<string, unknown> | null {
   if (!text.trim()) return {};
@@ -149,22 +150,19 @@ export function PanelEditor(props: {
     setDraft((d) => ({ ...d, ...changes }));
     autosave.touch();
   };
-  const setOv = (changes: Partial<Panel['overrides']>) =>
-    set({ overrides: { ...draft.overrides, ...changes } });
+  const setOv = (changes: Partial<Panel['overrides']>) => {
+    setDraft((d) => ({ ...d, overrides: { ...d.overrides, ...changes } }));
+    autosave.touch();
+  };
 
   // The one prompt box: a legacy / "full prompt" panel edits raw_prompt (sent as written),
   // otherwise the words are appended after the automatic tags (characters, style, quality).
-  const rawMode = draft.overrides.raw_prompt !== null && draft.overrides.raw_prompt !== undefined;
-  const promptValue = rawMode ? (draft.overrides.raw_prompt ?? '') : draft.overrides.append_prompt;
+  const { raw: rawMode, positive: promptValue, negative } = authoredPrompt(draft.overrides);
   const setPrompt = (v: string) =>
     rawMode ? setOv({ raw_prompt: v }) : setOv({ append_prompt: v });
   const setRawMode = (raw: boolean) => {
     if (raw === rawMode) return;
-    setOv(
-      raw
-        ? { raw_prompt: draft.overrides.append_prompt, append_prompt: '' }
-        : { append_prompt: draft.overrides.raw_prompt ?? '', raw_prompt: null },
-    );
+    setOv(switchPromptMode(draft.overrides, raw));
   };
   const known = useMemo(() => variableTable(series, draft), [series, draft]);
   const completionKnown = useMemo(
@@ -180,7 +178,13 @@ export function PanelEditor(props: {
       }),
     [series, draft, t],
   );
-  const uses = scanVariables(promptValue, known);
+  const uses = [
+    ...new Map(
+      [promptValue, negative]
+        .flatMap((value) => scanVariables(value, known))
+        .map((use) => [use.name, use]),
+    ).values(),
+  ];
   const empty = uses.filter((u) => u.state === 'empty').map((u) => u.name);
   const missing = uses.filter((u) => u.state === 'missing').map((u) => u.name);
   const insert = (name: string) => {
@@ -595,13 +599,16 @@ export function PanelEditor(props: {
           />
         </section>
 
-        <details className="editor-fold" open={!!draft.overrides.negative_prompt}>
+        <details className="editor-fold" open={!!negative}>
           <summary>{t('classic.editor.negative')}</summary>
           <TextArea
             mono
             rows={2}
-            value={draft.overrides.negative_prompt}
-            onChange={(negative_prompt) => setOv({ negative_prompt })}
+            aria-label={t('classic.editor.negative')}
+            value={negative}
+            onChange={(value) =>
+              setOv(rawMode ? { raw_negative: value || null } : { negative_prompt: value })
+            }
             placeholder="lowres, bad hands, text"
           />
         </details>

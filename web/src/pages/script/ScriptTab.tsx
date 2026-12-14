@@ -45,7 +45,7 @@ import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Modal, NumberInput, TextArea } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { TransferDialog } from '../longform/TransferDialog';
-import { BatchEditDialog, type BatchBody } from './BatchEditDialog';
+import { BatchEditDialog } from './BatchEditDialog';
 import { PanelEditor } from './PanelEditor';
 import { PanelList } from './PanelList';
 import { changedReferencePanels } from './lettering';
@@ -71,7 +71,7 @@ export default function ScriptTab() {
   const render = useRender(episode.id!);
   const patchEpisode = usePatchEpisode(episode.id!);
   const [synopsis, setSynopsis] = useState<string | null>(null);
-  const [batch, setBatch] = useState<string[] | null>(null);
+  const [batch, setBatch] = useState<{ initial: Episode; ids: string[] } | null>(null);
   const [storyImportOpen, setStoryImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [syncPanels, setSyncPanels] = useState<string[] | null>(null);
@@ -272,18 +272,16 @@ export default function ScriptTab() {
     fileInput.current?.click();
   };
 
-  const submitBatch = (body: BatchBody) => {
-    if (!batch) return;
-    patchMany.mutate(
-      { panelIds: batch, changes: body.changes, appendText: body.append_text },
-      {
-        onSuccess: () => {
-          setBatch(null);
-          toast(t('batch.applied', { count: batch.length }));
-        },
-        onError: toastError,
-      },
-    );
+  const openBatch = async (list: string[]) => {
+    try {
+      await flushEditors();
+      setBatch({
+        initial: qc.getQueryData<Episode>(keys.episode(episode.id)) ?? episode,
+        ids: list,
+      });
+    } catch (error) {
+      toastError(error);
+    }
   };
 
   // Arrow keys switch the editor; the shared list owns selection, Escape and Delete.
@@ -332,14 +330,14 @@ export default function ScriptTab() {
               {
                 label: t('batch.edit'),
                 icon: <ListChecks size={14} />,
-                onSelect: () => setBatch(list),
+                onSelect: () => void openBatch(list),
               },
             ]
           : [
               {
                 label: t('batch.edit'),
                 icon: <ListChecks size={14} />,
-                onSelect: () => setBatch(list),
+                onSelect: () => void openBatch(list),
               },
             ],
       },
@@ -545,7 +543,7 @@ export default function ScriptTab() {
           <div className="selection-bar" role="status">
             <span className="count">{t('batch.selected', { count: multi.length })}</span>
             <span className="grow" />
-            <button className="btn ghost sm" onClick={() => setBatch(multi)}>
+            <button className="btn ghost sm" onClick={() => void openBatch(multi)}>
               <ListChecks size={13} /> {t('batch.edit')}
             </button>
             <ActionMenu
@@ -625,15 +623,12 @@ export default function ScriptTab() {
           onClose={menu.close}
         />
       ) : null}
-      {batch ? (
+      {batch?.initial.id === episode.id ? (
         <BatchEditDialog
-          open
-          onOpenChange={(open) => !open && setBatch(null)}
-          count={batch.length}
+          onClose={() => setBatch(null)}
+          initial={batch.initial}
+          ids={batch.ids}
           series={series}
-          panels={byId(batch)}
-          busy={patchMany.isPending}
-          onSubmit={submitBatch}
         />
       ) : null}
       {transfer ? (

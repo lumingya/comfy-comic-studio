@@ -17,6 +17,7 @@ export type Episode = S['Episode'];
 export type Panel = S['Panel-Output'];
 export type PanelCharacter = S['PanelCharacter-Output'];
 export type PanelOverrides = S['PanelOverrides-Output'];
+export type PanelPromptEdit = S['PanelPromptEdit'];
 export type Dialogue = S['Dialogue-Output'];
 export type Take = S['Take'];
 export type QueueStatus = S['QueueStatus'];
