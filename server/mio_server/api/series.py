@@ -16,8 +16,13 @@ from ..longform.common import (
     preserve_resequenced_references,
     remap_panel_references,
 )
-from ..longform.deletion import remove_panels, undo_panel_deletion
-from ..longform.models import UndoPanelDeletion
+from ..longform.deletion import (
+    list_panel_deletions,
+    preview_panel_deletion,
+    remove_panels,
+    undo_panel_deletion,
+)
+from ..longform.models import PanelDeletionPreview, PanelDeletionSummary, UndoPanelDeletion
 from ..models import (
     Episode,
     EpisodeCreate,
@@ -384,6 +389,20 @@ def delete_panels(ctx: Ctx, episode_id: str, payload: PanelIds) -> Episode:
 def undo_delete_panels(ctx: Ctx, episode_id: str, payload: UndoPanelDeletion) -> Episode:
     """Restore one deletion with its original panel IDs, crops, lettering and references."""
     return undo_panel_deletion(ctx.store, episode_id, payload)
+
+
+@router.get("/episodes/{episode_id}/panel-deletions", response_model=list[PanelDeletionSummary])
+def recent_panel_deletions(ctx: Ctx, episode_id: str):
+    """List unconsumed panel deletions within the saved history, newest first."""
+    return list_panel_deletions(ctx.store, episode_id)
+
+
+@router.get(
+    "/episodes/{episode_id}/panel-deletions/{revision}", response_model=PanelDeletionPreview
+)
+def deleted_panel_preview(ctx: Ctx, episode_id: str, revision: int):
+    """Preview the original drafts and check whether they can be restored in place."""
+    return preview_panel_deletion(ctx.store, episode_id, revision)
 
 
 @router.post("/episodes/{episode_id}/panels/import", response_model=Episode, status_code=201)

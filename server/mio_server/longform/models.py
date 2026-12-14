@@ -10,6 +10,33 @@ from ..models import Episode, Series, StrictModel
 class UndoPanelDeletion(StrictModel):
     deletion_revision: int = Field(ge=1, description="Episode revision returned by the deletion.")
     panel_ids: list[str] = Field(min_length=1, description="All panel IDs in that deletion.")
+    expected_revision: int | None = Field(
+        default=None, ge=0, description="Current episode revision reviewed in the preview."
+    )
+
+
+class PanelDeletionSummary(StrictModel):
+    deletion_revision: int
+    deleted_at: str
+    count: int
+
+
+class DeletedPanel(StrictModel):
+    id: str
+    position: int
+    description: str
+    prompt: str
+    negative: str
+    dialogues: list[str]
+    asset_id: str | None
+    lettering_count: int
+
+
+class PanelDeletionPreview(StrictModel):
+    deletion_revision: int
+    current_revision: int
+    panels: list[DeletedPanel]
+    conflict: str | None
 
 
 class PanelTransfer(StrictModel):

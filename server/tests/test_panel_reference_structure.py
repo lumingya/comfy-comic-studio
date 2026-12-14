@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from mio_server.api import create_app
 from mio_server.auth import issue
-from mio_server.models import AssetRef, Episode, Panel, PanelOverrides, Series, Take
+from mio_server.models import AssetRef, Dialogue, Episode, Panel, PanelOverrides, Series, Take
 from mio_server.pipeline.panel_refs import references_in
 
 
@@ -180,6 +180,90 @@ class PanelReferenceStructureTests(unittest.TestCase):
             self.client.post(url, json={**old, "deletion_revision": latest.revision})
         )
         self.assertEqual(restored.panel("a").description, "Revised")
+
+    def test_recent_deletions_are_scoped_lazy_and_keep_text_available_after_a_conflict(self):
+        url = self.prefix + "/panel-deletions"
+        self.assertEqual(self.client.get(url).json(), [])
+        original = self.current()
+        original.panel("a").description = "First scene"
+        original.panel("a").dialogues = [Dialogue(text="Hi"), Dialogue(text="Again")]
+        original.panel("a").overrides.raw_negative = "minimal"
+        original.panel("a").overrides.negative_prompt = "not in use"
+        self.store.save_episode(original)
+        first = self.changed(self.client.delete(self.prefix + "/panels/a"))
+        second = self.changed(self.client.delete(self.prefix + "/panels/c"))
+        with (
+            patch.object(self.store, "episode_snapshot", side_effect=AssertionError),
+            patch.object(self.store, "episode_snapshots", side_effect=AssertionError),
+        ):
+            listing = self.client.get(url).json()
+        self.assertEqual(
+            listing,
+            [
+                {"deleted_at": e.updated_at, "deletion_revision": e.revision, "count": 1}
+                for e in [second, first]
+            ],
+        )
+        preview = self.client.get(f"{url}/{first.revision}").json()
+        self.assertIn("顺序", preview["conflict"])
+        self.assertEqual(
+            preview["panels"],
+            [
+                {
+                    "id": "a",
+                    "position": 1,
+                    "description": "First scene",
+                    "dialogues": ["Hi", "Again"],
+                    "asset_id": None,
+                    "lettering_count": 0,
+                    "prompt": "{hero}",
+                    "negative": "minimal",
+                }
+            ],
+        )
+        self.assertEqual(self.current(), second)
+        self.assertEqual(self.client.get(f"{url}/1").status_code, 404)
+        other = self.store.create_episode(Episode(series_id=self.series.id, title="Other", order=1))
+        self.assertEqual(self.client.get(f"/api/v2/episodes/{other.id}/panel-deletions").json(), [])
+        self.assertEqual(
+            self.client.get(
+                f"/api/v2/episodes/{other.id}/panel-deletions/{first.revision}"
+            ).status_code,
+            404,
+        )
+        self.ctx.trash.delete_episode(original.id)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(f"{url}/{first.revision}").status_code, 404)
+
+    def test_preview_accepts_only_the_reviewed_head_and_exposes_each_original_position(self):
+        base = self.prefix + "/panel-deletions"
+        ep = self.current()
+        ep.take("history-take").status = "adopted"
+        self.store.save_episode(ep)
+        deleted = self.changed(
+            self.client.post(self.prefix + "/panels/batch-delete", json={"panel_ids": ["d", "a"]})
+        )
+        url = f"{base}/{deleted.revision}"
+        preview = self.client.get(url).json()
+        self.assertIsNone(preview["conflict"])
+        self.assertEqual([p["position"] for p in preview["panels"]], [1, 4])
+        self.assertEqual(preview["panels"][1]["asset_id"], ep.take("history-take").asset_id)
+        self.assertEqual(self.current(), deleted)
+        self.store.update_episode(ep.id, lambda episode: setattr(episode, "title", "Revised"))
+        command = {
+            "panel_ids": ["d", "a"],
+            "deletion_revision": deleted.revision,
+            "expected_revision": preview["current_revision"],
+        }
+        restore = self.prefix + "/panels/undo-delete"
+        self.assertEqual(self.client.post(restore, json=command).status_code, 409)
+        self.assertEqual(len(self.client.get(base).json()), 1)
+        command["expected_revision"] = self.client.get(url).json()["current_revision"]
+        result = self.changed(self.client.post(restore, json=command))
+        self.assertEqual(result.title, "Revised")
+        self.assertEqual(result.panels, ep.panels)
+        self.assertEqual(self.client.get(base).json(), [])
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_delete_referenced_panel_rejects_literal_or_structured_reference_atomically(self):
         for kind in ("literal", "structured"):

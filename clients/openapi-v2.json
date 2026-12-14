@@ -2823,6 +2823,65 @@
     "title": "ControlInput",
     "type": "object"
    },
+   "DeletedPanel": {
+    "additionalProperties": false,
+    "properties": {
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "dialogues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dialogues",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "lettering_count": {
+      "title": "Lettering Count",
+      "type": "integer"
+     },
+     "negative": {
+      "title": "Negative",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "position",
+     "description",
+     "prompt",
+     "negative",
+     "dialogues",
+     "asset_id",
+     "lettering_count"
+    ],
+    "title": "DeletedPanel",
+    "type": "object"
+   },
    "DeliverableExport": {
     "additionalProperties": false,
     "properties": {
@@ -9411,6 +9470,69 @@
     "title": "PanelCreate",
     "type": "object"
    },
+   "PanelDeletionPreview": {
+    "additionalProperties": false,
+    "properties": {
+     "conflict": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conflict"
+     },
+     "current_revision": {
+      "title": "Current Revision",
+      "type": "integer"
+     },
+     "deletion_revision": {
+      "title": "Deletion Revision",
+      "type": "integer"
+     },
+     "panels": {
+      "items": {
+       "$ref": "#/components/schemas/DeletedPanel"
+      },
+      "title": "Panels",
+      "type": "array"
+     }
+    },
+    "required": [
+     "deletion_revision",
+     "current_revision",
+     "panels",
+     "conflict"
+    ],
+    "title": "PanelDeletionPreview",
+    "type": "object"
+   },
+   "PanelDeletionSummary": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "deleted_at": {
+      "title": "Deleted At",
+      "type": "string"
+     },
+     "deletion_revision": {
+      "title": "Deletion Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "deletion_revision",
+     "deleted_at",
+     "count"
+    ],
+    "title": "PanelDeletionSummary",
+    "type": "object"
+   },
    "PanelIds": {
     "properties": {
      "panel_ids": {
@@ -15093,6 +15215,19 @@
       "title": "Deletion Revision",
       "type": "integer"
      },
+     "expected_revision": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Current episode revision reviewed in the preview.",
+      "title": "Expected Revision"
+     },
      "panel_ids": {
       "description": "All panel IDs in that deletion.",
       "items": {
@@ -19030,6 +19165,126 @@
      "preset"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/pacing/suggest"
+   }
+  },
+  "/episodes/{episode_id}/panel-deletions": {
+   "get": {
+    "description": "List unconsumed panel deletions within the saved history, newest first.",
+    "operationId": "recent_panel_deletions",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/PanelDeletionSummary"
+         },
+         "title": "Response Recent Panel Deletions",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Recent Panel Deletions",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id"
+    ],
+    "x-mio-operation": "GET /episodes/{episode_id}/panel-deletions"
+   }
+  },
+  "/episodes/{episode_id}/panel-deletions/{revision}": {
+   "get": {
+    "description": "Preview the original drafts and check whether they can be restored in place.",
+    "operationId": "deleted_panel_preview",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "title": "Revision",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PanelDeletionPreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Deleted Panel Preview",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "revision"
+    ],
+    "x-mio-operation": "GET /episodes/{episode_id}/panel-deletions/{revision}"
    }
   },
   "/episodes/{episode_id}/panels": {

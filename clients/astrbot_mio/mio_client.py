@@ -548,6 +548,20 @@ class MioClient(_Base):
         """
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/undo-delete", json=body)
 
+    def recent_panel_deletions(self, episode_id: str) -> Any:
+        """GET /episodes/{episode_id}/panel-deletions — Recent Panel Deletions.
+
+        List unconsumed panel deletions within the saved history, newest first.
+        """
+        return self._request("GET", f"/episodes/{_q(episode_id)}/panel-deletions")
+
+    def deleted_panel_preview(self, episode_id: str, revision: int) -> Any:
+        """GET /episodes/{episode_id}/panel-deletions/{revision} — Deleted Panel Preview.
+
+        Preview the original drafts and check whether they can be restored in place.
+        """
+        return self._request("GET", f"/episodes/{_q(episode_id)}/panel-deletions/{_q(revision)}")
+
     def import_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/panels/import — Import Panels."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/import", json=body)

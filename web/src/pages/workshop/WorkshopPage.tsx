@@ -476,6 +476,7 @@ function StoryTabContent() {
         <CheckpointDialog
           seriesId={ws.data.id}
           title={ws.data.title}
+          storyboard={{ id: ep.id, title: ep.title }}
           onClose={() => setCheckpointsOpen(false)}
         />
       ) : null}

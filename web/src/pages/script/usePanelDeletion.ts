@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
 import { keys } from '../../api/keys';
-import { undoPanelDeletion, useBatchDeletePanels } from '../../api/series';
+import { refreshPanelStructure, undoPanelDeletion, useBatchDeletePanels } from '../../api/series';
 import type { Episode } from '../../api/types';
 import { flushEditors } from '../../app/useAutoDraft';
 import { confirm } from '../../components/confirm';
@@ -37,11 +37,6 @@ export function usePanelDeletion({
     };
   }, [episode.id]);
   const here = () => current.current === episode.id;
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: keys.seriesList() });
-    void qc.invalidateQueries({ queryKey: keys.stripReport(episode.id) });
-    void qc.invalidateQueries({ queryKey: ['reading-preview', { id: episode.id }] });
-  };
 
   const removeSelected = async (ids: string[]) => {
     if (!ids.length || lock.current) return;
@@ -86,7 +81,7 @@ export function usePanelDeletion({
           .find((id) => !removed.has(id)) ??
         null;
       const deleted = await remove.mutateAsync({ panelIds, revision: latest.revision });
-      refresh();
+      refreshPanelStructure(qc, episode.id);
       if (here()) {
         clear();
         if (focus) select(next);
@@ -115,7 +110,6 @@ export function usePanelDeletion({
           }
           sent = true;
           await undoPanelDeletion(qc, episode.id, panelIds, deleted.revision);
-          refresh();
           if (here() && focus) select(focus);
           toast(t('batch.restored', { count }));
         } catch (error) {

@@ -266,6 +266,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/panel-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Panel Deletions
+         * @description List unconsumed panel deletions within the saved history, newest first.
+         */
+        get: operations["recent_panel_deletions_api_episodes__episode_id__panel_deletions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/episodes/{episode_id}/panel-deletions/{revision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deleted Panel Preview
+         * @description Preview the original drafts and check whether they can be restored in place.
+         */
+        get: operations["deleted_panel_preview_api_episodes__episode_id__panel_deletions__revision__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/panels/import": {
         parameters: {
             query?: never;
@@ -4766,6 +4806,25 @@ export interface components {
              */
             strength: number;
         };
+        /** DeletedPanel */
+        DeletedPanel: {
+            /** Id */
+            id: string;
+            /** Position */
+            position: number;
+            /** Description */
+            description: string;
+            /** Prompt */
+            prompt: string;
+            /** Negative */
+            negative: string;
+            /** Dialogues */
+            dialogues: string[];
+            /** Asset Id */
+            asset_id: string | null;
+            /** Lettering Count */
+            lettering_count: number;
+        };
         /** DeliverableExport */
         DeliverableExport: {
             /** Job Id */
@@ -6490,6 +6549,26 @@ export interface components {
              * @description Insert after this panel; null = at the end
              */
             after?: string | null;
+        };
+        /** PanelDeletionPreview */
+        PanelDeletionPreview: {
+            /** Deletion Revision */
+            deletion_revision: number;
+            /** Current Revision */
+            current_revision: number;
+            /** Panels */
+            panels: components["schemas"]["DeletedPanel"][];
+            /** Conflict */
+            conflict: string | null;
+        };
+        /** PanelDeletionSummary */
+        PanelDeletionSummary: {
+            /** Deletion Revision */
+            deletion_revision: number;
+            /** Deleted At */
+            deleted_at: string;
+            /** Count */
+            count: number;
         };
         /** PanelIds */
         PanelIds: {
@@ -8694,6 +8773,11 @@ export interface components {
              * @description All panel IDs in that deletion.
              */
             panel_ids: string[];
+            /**
+             * Expected Revision
+             * @description Current episode revision reviewed in the preview.
+             */
+            expected_revision?: number | null;
         };
         /** UpdatePreferences */
         UpdatePreferences: {
@@ -10724,6 +10808,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_panel_deletions_api_episodes__episode_id__panel_deletions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDeletionSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleted_panel_preview_api_episodes__episode_id__panel_deletions__revision__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+                revision: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelDeletionPreview"];
                 };
             };
             /** @description Validation Error */

@@ -310,20 +310,76 @@ export function useBatchDeletePanels(episodeId: string) {
   );
 }
 
+export const deletedPanelsKey = (episodeId: string) => ['panel-deletions', episodeId] as const;
+
+export function usePanelDeletions(episodeId: string) {
+  return useQuery({
+    queryKey: deletedPanelsKey(episodeId),
+    queryFn: async ({ signal }) =>
+      data(
+        await api.GET('/api/episodes/{episode_id}/panel-deletions', {
+          params: ep(episodeId),
+          signal,
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+export function useDeletionPreview(episodeId: string, revision: number | undefined) {
+  return useQuery({
+    queryKey: [...deletedPanelsKey(episodeId), revision],
+    enabled: revision !== undefined,
+    queryFn: async ({ signal }) =>
+      data(
+        await api.GET('/api/episodes/{episode_id}/panel-deletions/{revision}', {
+          params: { path: { episode_id: episodeId, revision: revision! } },
+          signal,
+        }),
+      ),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+export function refreshPanelStructure(qc: QueryClient, episodeId: string) {
+  for (const queryKey of [
+    keys.seriesList(),
+    keys.stripReport(episodeId),
+    ['reading-preview', { id: episodeId }],
+    deletedPanelsKey(episodeId),
+  ]) {
+    void qc.invalidateQueries({ queryKey, exact: queryKey[0] === 'panel-deletions' });
+  }
+}
+
 /** An undo notification may outlive its editor and must keep the original episode ID. */
 export async function undoPanelDeletion(
   qc: QueryClient,
   episodeId: string,
   panelIds: string[],
   revision: number,
+  expectedRevision?: number,
 ) {
   const saved = data(
     await api.POST('/api/episodes/{episode_id}/panels/undo-delete', {
       params: ep(episodeId),
-      body: { panel_ids: panelIds, deletion_revision: revision },
+      body: {
+        panel_ids: panelIds,
+        deletion_revision: revision,
+        expected_revision: expectedRevision,
+      },
     }),
   );
   publishEpisode(qc, episodeId, saved);
+  refreshPanelStructure(qc, episodeId);
   return saved;
 }
 

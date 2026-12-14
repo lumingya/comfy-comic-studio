@@ -12,18 +12,25 @@ import { ApiError } from '../../api/client';
 import { QueryError } from '../../app/errors';
 import { flushEditors } from '../../app/useAutoDraft';
 import { Field, Loading, Modal, Select, TextInput } from '../../components/ui';
+import { DeletedPanels } from './DeletedPanels';
 import './checkpoints.css';
 
 interface Props {
   seriesId: string;
   episodeId?: string;
+  storyboard?: { id: string; title: string };
   title?: string;
   onClose: () => void;
 }
 
 /** Works, workshop libraries and imported kits share the same checkpoint contract. */
 export function CheckpointDialog(props: Props) {
-  return <CheckpointForm key={JSON.stringify([props.seriesId, props.episodeId])} {...props} />;
+  return (
+    <CheckpointForm
+      key={JSON.stringify([props.seriesId, props.episodeId, props.storyboard?.id])}
+      {...props}
+    />
+  );
 }
 
 function RestorePreview({ preview }: { preview: CheckpointPreview }) {
@@ -128,7 +135,7 @@ function RestorePreview({ preview }: { preview: CheckpointPreview }) {
   );
 }
 
-function CheckpointForm({ seriesId, episodeId, title, onClose }: Props) {
+function CheckpointForm({ seriesId, episodeId, storyboard, title, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const list = useCheckpoints(seriesId, episodeId);
   const create = useCreateCheckpoint(seriesId, episodeId);
@@ -137,7 +144,11 @@ function CheckpointForm({ seriesId, episodeId, title, onClose }: Props) {
   const [name, setName] = useState('');
   const [selected, setSelected] = useState('');
   const [preview, setPreview] = useState<CheckpointPreview | null>(null);
-  const [action, setAction] = useState<'create' | 'preview' | 'restore' | 'delete' | null>(null);
+  const [action, setAction] = useState<
+    'create' | 'preview' | 'restore' | 'delete' | 'recoverPanels' | null
+  >(null);
+  const [recent, setRecent] = useState(false);
+  const sourceId = episodeId ?? storyboard?.id;
   const [error, setError] = useState<unknown>(null);
   const [message, setMessage] = useState('');
   const [needsPreview, setNeedsPreview] = useState(false);
@@ -236,7 +247,7 @@ function CheckpointForm({ seriesId, episodeId, title, onClose }: Props) {
             ? t('recovery.titleFor', { title })
             : t('recovery.title')
       }
-      description={t(episodeId ? 'recovery.episodeIntro' : 'recovery.intro')}
+      description={recent ? undefined : t(episodeId ? 'recovery.episodeIntro' : 'recovery.intro')}
       closeDisabled={busy}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
@@ -247,142 +258,182 @@ function CheckpointForm({ seriesId, episodeId, title, onClose }: Props) {
         </button>
       }
     >
-      <div className="checkpoint-form">
-        <form
-          className="checkpoint-create"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <Field label={t('recovery.name')}>
-            <TextInput
-              value={name}
-              onChange={setName}
-              maxLength={160}
-              placeholder={t('recovery.nameHint')}
-              disabled={busy}
-            />
-          </Field>
-          <button type="submit" className="btn" disabled={busy || !name.trim()}>
-            {action === 'create' ? t('config.saving') : t('recovery.create')}
+      {sourceId ? (
+        <div className="segmented checkpoint-switch" role="group" aria-label={t('recovery.view')}>
+          <button
+            type="button"
+            className={!recent ? 'active' : ''}
+            aria-pressed={!recent}
+            disabled={busy}
+            onClick={() => setRecent(false)}
+          >
+            {t('recovery.savedView')}
           </button>
-        </form>
-        {list.isPending ? (
-          <Loading />
-        ) : list.isError ? (
-          <QueryError error={list.error} onRetry={list.refetch} />
-        ) : !checkpoint ? (
-          <p className="small muted">{t('recovery.empty')}</p>
-        ) : (
-          <>
-            <Field label={t('recovery.saved')}>
-              <Select
-                value={checkpoint.id}
+          <button
+            type="button"
+            className={recent ? 'active' : ''}
+            aria-pressed={recent}
+            disabled={busy}
+            onClick={() => {
+              if (!recent) {
+                clear();
+                setRecent(true);
+              }
+            }}
+          >
+            {t('recovery.recent')}
+          </button>
+        </div>
+      ) : null}
+      {recent && sourceId ? (
+        <DeletedPanels
+          episodeId={sourceId}
+          title={storyboard?.title}
+          onBusy={(value) => setAction(value ? 'recoverPanels' : null)}
+        />
+      ) : (
+        <div className="checkpoint-form">
+          <form
+            className="checkpoint-create"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <Field label={t('recovery.name')}>
+              <TextInput
+                value={name}
+                onChange={setName}
+                maxLength={160}
+                placeholder={t('recovery.nameHint')}
                 disabled={busy}
-                onChange={(id) => {
-                  clear();
-                  setSelected(id);
-                }}
-                options={list.data.map((item) => ({
-                  value: item.id,
-                  label: `${item.name} · ${new Date(item.created_at).toLocaleString(i18n.language)}`,
-                }))}
               />
             </Field>
-            <div className="checkpoint-meta">
-              <span>
-                {t(checkpoint.kind === 'pre_restore' ? 'recovery.protection' : 'recovery.manual')}
-              </span>
-              <span>
-                {t('recovery.summary', {
-                  episodes: checkpoint.episode_count,
-                  assets: checkpoint.asset_count,
-                })}
-              </span>
-              {checkpoint.deleted_episode_count ? (
+            <button type="submit" className="btn" disabled={busy || !name.trim()}>
+              {action === 'create' ? t('config.saving') : t('recovery.create')}
+            </button>
+          </form>
+          {list.isPending ? (
+            <Loading />
+          ) : list.isError ? (
+            <QueryError error={list.error} onRetry={list.refetch} />
+          ) : !checkpoint ? (
+            <p className="small muted">{t('recovery.empty')}</p>
+          ) : (
+            <>
+              <Field label={t('recovery.saved')}>
+                <Select
+                  value={checkpoint.id}
+                  disabled={busy}
+                  onChange={(id) => {
+                    clear();
+                    setSelected(id);
+                  }}
+                  options={list.data.map((item) => ({
+                    value: item.id,
+                    label: `${item.name} · ${new Date(item.created_at).toLocaleString(i18n.language)}`,
+                  }))}
+                />
+              </Field>
+              <div className="checkpoint-meta">
                 <span>
-                  {t('recovery.deletedCount', { count: checkpoint.deleted_episode_count })}
+                  {t(checkpoint.kind === 'pre_restore' ? 'recovery.protection' : 'recovery.manual')}
                 </span>
-              ) : null}
-            </div>
-            <div className="checkpoint-actions">
-              <button type="button" className="btn" disabled={busy} onClick={() => void inspect()}>
-                {t('recovery.preview')}
-              </button>
-              <button
-                type="button"
-                className="btn ghost danger"
-                disabled={busy}
-                onClick={() => {
-                  setDeleting(true);
-                  setError(null);
-                  setMessage('');
-                }}
-              >
-                {t('recovery.remove')}
-              </button>
-            </div>
-            {deleting ? (
-              <div className="notice warn">
-                <p>{t('recovery.removeHint')}</p>
-                <div className="checkpoint-actions">
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={busy}
-                    onClick={() => setDeleting(false)}
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn danger"
-                    disabled={busy}
-                    onClick={() => void erase()}
-                  >
-                    {t('recovery.confirmRemove')}
-                  </button>
-                </div>
+                <span>
+                  {t('recovery.summary', {
+                    episodes: checkpoint.episode_count,
+                    assets: checkpoint.asset_count,
+                  })}
+                </span>
+                {checkpoint.deleted_episode_count ? (
+                  <span>
+                    {t('recovery.deletedCount', { count: checkpoint.deleted_episode_count })}
+                  </span>
+                ) : null}
               </div>
-            ) : null}
-          </>
-        )}
-        {action === 'preview' ? <p role="status">{t('recovery.previewing')}</p> : null}
-        {report ? (
-          <>
-            <RestorePreview preview={report} />
-            <div className="checkpoint-restore">
-              <p className="small muted">
-                {t(episodeId ? 'recovery.episodeProtection' : 'recovery.protectHint')}
-              </p>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || deleting || !canRestore}
-                onClick={() => void recover()}
-              >
-                {t(action === 'restore' ? 'recovery.restoring' : 'recovery.restore')}
-              </button>
-            </div>
-          </>
-        ) : null}
-        {needsPreview ? (
-          <p className="notice warn">
-            {t(
-              error instanceof ApiError && error.status === 409
-                ? 'recovery.changedSincePreview'
-                : 'recovery.previewAgain',
-            )}
-          </p>
-        ) : null}
-        {error ? <QueryError error={error} /> : null}
-        {message ? (
-          <p className="notice ok" role="status">
-            {message}
-          </p>
-        ) : null}
-      </div>
+              <div className="checkpoint-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void inspect()}
+                >
+                  {t('recovery.preview')}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeleting(true);
+                    setError(null);
+                    setMessage('');
+                  }}
+                >
+                  {t('recovery.remove')}
+                </button>
+              </div>
+              {deleting ? (
+                <div className="notice warn">
+                  <p>{t('recovery.removeHint')}</p>
+                  <div className="checkpoint-actions">
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() => setDeleting(false)}
+                    >
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn danger"
+                      disabled={busy}
+                      onClick={() => void erase()}
+                    >
+                      {t('recovery.confirmRemove')}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+          {action === 'preview' ? <p role="status">{t('recovery.previewing')}</p> : null}
+          {report ? (
+            <>
+              <RestorePreview preview={report} />
+              <div className="checkpoint-restore">
+                <p className="small muted">
+                  {t(episodeId ? 'recovery.episodeProtection' : 'recovery.protectHint')}
+                </p>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={busy || deleting || !canRestore}
+                  onClick={() => void recover()}
+                >
+                  {t(action === 'restore' ? 'recovery.restoring' : 'recovery.restore')}
+                </button>
+              </div>
+            </>
+          ) : null}
+          {needsPreview ? (
+            <p className="notice warn">
+              {t(
+                error instanceof ApiError && error.status === 409
+                  ? 'recovery.changedSincePreview'
+                  : 'recovery.previewAgain',
+              )}
+            </p>
+          ) : null}
+          {error ? <QueryError error={error} /> : null}
+          {message ? (
+            <p className="notice ok" role="status">
+              {message}
+            </p>
+          ) : null}
+        </div>
+      )}
     </Modal>
   );
 }
