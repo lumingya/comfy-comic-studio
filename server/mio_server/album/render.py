@@ -66,7 +66,7 @@ class Frame:
     palette: list[str] = field(default_factory=list)
     source_region: tuple[int, int, int, int] | None = None
     source_caption: str | None = None
-    model_lettered: bool = False
+    embedded_lettering: bool = False
 
 
 @dataclass
@@ -360,7 +360,7 @@ def album_metadata(books, assets, tagged, opts) -> str:
         for i, f in enumerate(book.frames):
             entry = {"stepIndex": i, "name": f.name}
             entry["caption"] = f.caption if opts.show_captions else ""
-            if f.model_lettered:
+            if f.embedded_lettering:
                 entry["captionWithoutModelText"] = entry["caption"]
             if opts.show_prompts:
                 entry["prompt"] = f.prompt
@@ -389,7 +389,7 @@ def album_metadata(books, assets, tagged, opts) -> str:
                 }
                 if frame.width is not None:
                     entry["width"] = frame.width
-                if frame.model_lettered:
+                if frame.embedded_lettering:
                     entry["captionWithoutModelText"] = frame.caption
                 if frame.height is not None:
                     entry["height"] = frame.height

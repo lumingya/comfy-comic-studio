@@ -51,7 +51,7 @@ class Page:
     source_region: tuple[int, int, int, int] | None = None
     composition: dict | None = None
     source_caption: str | None = None
-    model_lettered: bool = False
+    embedded_lettering: bool = False
 
 
 def palette(im: Image.Image, n: int = 3) -> list[str]:
@@ -310,11 +310,15 @@ def iter_episode_pages(
                         source_region=box,
                         composition=metadata(snapshot),
                         source_caption="　".join(filter(None, source_captions)),
-                        model_lettered=contains_model_text,
+                        embedded_lettering=contains_model_text,
                     )
             return
+        lettered_panels = set()
         if mode == "edition" and snapshot:
             _assign_edition_layers(snapshot)
+            # Imported editions have only the flattened artwork. Preserve its lettering
+            # just as we do for dialogue that was drawn in the original model output.
+            lettered_panels = {layer.panel_id for layer in snapshot.strip.lettering}
         for i, panel in enumerate(ep.ordered_panels(), start=1):
             checkpoint()
             take = ep.adopted(panel.id, variant_id)
@@ -322,7 +326,7 @@ def iter_episode_pages(
                 yield None
                 continue
             render = snapshot is not None and (
-                mode != "edition" or composed or any(ES.panel_lettering(snapshot.strip, panel.id))
+                mode != "edition" or composed or panel.id in lettered_panels
             )
             original = None if render else ctx.assets.read(take.asset_id)
             if render and mode == "edition":
@@ -361,7 +365,7 @@ def iter_episode_pages(
                     height=height,
                     palette=palette(im),
                     source_caption=_source_caption(series, panel, full_caption),
-                    model_lettered=model_lettered(take),
+                    embedded_lettering=model_lettered(take) or panel.id in lettered_panels,
                 )
             yield page
 
@@ -433,7 +437,7 @@ def episode_book(
                 palette=page.palette,
                 source_region=page.source_region,
                 source_caption=page.source_caption,
-                model_lettered=page.model_lettered,
+                embedded_lettering=page.embedded_lettering,
             )
         )
     # Text outside the panels uses the album's variables too: a synopsis written in the workshop

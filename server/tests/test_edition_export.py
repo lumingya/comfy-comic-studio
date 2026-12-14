@@ -303,6 +303,33 @@ class EditionExportTests(ApiCase):
         self._assert_portable_pixels(rendered)
         self.assertIsNone(self.ctx.store.get_episode(self.ep.id).strip.lettering[0].panel_id)
 
+    def test_html_round_trip_never_typesets_baked_local_dialogue_twice(self):
+        for source, deduplicate in ((False, False), (True, False), (True, True)):
+            with self.subTest(source=source, deduplicate=deduplicate):
+                options = {
+                    "image_profile": "clean",
+                    "include_source_data": source,
+                    "deduplicate_captions": deduplicate,
+                }
+                original = self.album(**options)
+                imported = self.ok(
+                    self.client.post(
+                        "/api/imports/album-html",
+                        content=original.content,
+                        headers={"Content-Type": "application/octet-stream"},
+                    ),
+                    201,
+                )
+                episode = self.ctx.store.get_episode(imported["episode_ids"][0])
+                self.assertEqual(
+                    [p.dialogues[0].text for p in episode.ordered_panels()],
+                    [f"台词{i}" for i in self.order],
+                )
+                repeated = self.album(episode_ids=[episode.id], **options)
+                before, after = Reader(original.text), Reader(repeated.text)
+                for a, b in ((before.art, after.art), (before.pages, after.pages)):
+                    self.assertEqual(list(map(fingerprint, a)), list(map(fingerprint, b)))
+
     def test_collection_starts_each_episode_on_a_new_sheet(self):
         ep = Episode(series_id=self.series.id, title="第二话", order=1)
         ep.panels = [Panel(order=0)]
