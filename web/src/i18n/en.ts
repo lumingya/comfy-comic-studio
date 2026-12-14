@@ -359,8 +359,11 @@ const en: Widen<Dict> = {
     },
     delete: 'Delete {{count}} panels',
     deleteTitle: 'Delete the {{count}} selected panels?',
-    deleteHint: 'They are removed from this episode; their images stay as hidden orphan takes.',
+    deleteHint:
+      'This removes the panels and their layout. Choose Undo in the notification to bring back their images, positions and bubbles.',
     deleted: '{{count}} panels deleted',
+    restored: 'Restored {{count}} panels',
+    selectionChanged: 'The panel list changed. Select the panels to delete again.',
     locked: '{{count}} panels locked',
     unlocked: '{{count}} panels unlocked',
     listHint:
@@ -492,7 +495,7 @@ const en: Widen<Dict> = {
           },
           history: {
             q: 'Broke something?',
-            a: 'Every save keeps a version; “History” restores this panel in place. Deleting a panel offers Undo in the toast.',
+            a: 'Choose History to restore one panel. After deleting one or more panels, choose Undo in the notification to restore the images, layout and bubbles together.',
           },
           preview: {
             q: 'Where do the compiled tags come from?',

@@ -346,8 +346,10 @@ const zh = {
     },
     delete: '删除 {{count}} 格',
     deleteTitle: '删除选中的 {{count}} 格？',
-    deleteHint: '这些格会从本话移除；已出的图仍保留在回收站式的孤儿记录里，但不再显示。',
+    deleteHint: '这些格和对应的排版会从本话移除。删除后可在提示中撤销，恢复原图、位置和气泡。',
     deleted: '已删除 {{count}} 格',
+    restored: '已恢复 {{count}} 格',
+    selectionChanged: '分镜列表已更新，请重新选择要删除的分镜。',
     locked: '已锁定 {{count}} 格',
     unlocked: '已解锁 {{count}} 格',
     listHint: 'Ctrl 点选 / Shift 连选 / 右键菜单；Ctrl+A 全选，Esc 取消，Delete 删除，↑↓ 切换',
@@ -470,7 +472,7 @@ const zh = {
           },
           history: {
             q: '改坏了怎么办？',
-            a: '每次保存都留有历史版本，「历史」里可回退这一格；删除格后 toast 里可撤销。',
+            a: '点「历史」可回退这一格。删除一格或多格后，点提示里的「撤销」，可一起恢复原图、排版和气泡。',
           },
           preview: {
             q: '编译结果里那些词哪来的？',

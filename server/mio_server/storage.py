@@ -77,6 +77,11 @@ CREATE TABLE IF NOT EXISTS assets (
 CREATE TABLE IF NOT EXISTS episode_snapshots (
     episode_id TEXT NOT NULL REFERENCES episodes(id) ON DELETE CASCADE, revision INTEGER NOT NULL,
     created_at TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(episode_id, revision));
+CREATE TABLE IF NOT EXISTS panel_deletions (
+    episode_id TEXT NOT NULL, prior_revision INTEGER NOT NULL, panel_ids_json TEXT NOT NULL,
+    PRIMARY KEY(episode_id, prior_revision),
+    FOREIGN KEY(episode_id, prior_revision) REFERENCES episode_snapshots(episode_id, revision)
+    ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS assembly_receipts (
     idempotency_key TEXT PRIMARY KEY, request_sha TEXT NOT NULL,
     series_id TEXT NOT NULL, episode_id TEXT NOT NULL);

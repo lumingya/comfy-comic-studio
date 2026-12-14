@@ -64,6 +64,7 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 [扩展 SDK](../server/mio_server/extensions/README.md#comfyui-输出与插件状态)。
 
 - `POST /series/{id}/panels/transfer`：同作品内跨话复制或移动，传来源 / 目标 ID、两边 revision 和选择的 panel IDs。
+- 批量删除可向 `POST /episodes/{id}/panels/batch-delete` 传入 `panel_ids` 和当前 `revision`。单格或批量删除成功后，向 `POST /episodes/{id}/panels/undo-delete` 提交原来的全部 `panel_ids` 和删除响应中的版本号 `deletion_revision`，原来的分镜、排版和跨格关系会一并恢复。每次删除可撤销一次。原稿被最近 60 版历史淘汰、顺序或画布有冲突时返回 409。
   复制会重映射候选和画布引用；锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。
   不同画布宽度且已有图形内容时拒绝自动搬运。追加选区保留相对位置，源画布留白不自动压缩。
 - `POST /episodes/{id}/copy` 和 `POST /series/{id}/episodes/reorder`：复制整话或按完整话列表与 revisions 原子重排。

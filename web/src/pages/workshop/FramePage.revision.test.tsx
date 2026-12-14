@@ -23,6 +23,8 @@ function editor() {
       used={new Map()}
       base=""
       onSelect={() => {}}
+      onDelete={() => {}}
+      removing={false}
       registerSave={registerSave}
       moveFrame={async () => {}}
       reordering={false}

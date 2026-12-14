@@ -168,3 +168,42 @@ class PanelDeleteCanvasTests(ApiCase):
         eid = before["id"]
         self.assertEqual(self.client.delete(f"/api/episodes/{eid}/panels/missing").status_code, 404)
         self.assertEqual(self.ok(self.client.get(f"/api/episodes/{eid}")), before)
+
+    def test_undo_single_and_batch_restore_exact_composition_and_export(self):
+        for ids in (["p1"], ["p1", "p3"], ["p1", "p2", "p3"]):
+            with self.subTest(ids=ids):
+                before, _ = self.laid_out_episode()
+                base = f"/api/episodes/{before['id']}"
+                export = self.client.get(base + "/export?fmt=long")
+                self.assertEqual(export.status_code, 200)
+                if len(ids) == 1:
+                    deleted = self.ok(self.client.delete(base + "/panels/p1"))
+                else:
+                    deleted = self.ok(
+                        self.client.post(
+                            base + "/panels/batch-delete",
+                            json={"panel_ids": ids, "revision": before["revision"]},
+                        )
+                    )
+                command = {"panel_ids": ids, "deletion_revision": deleted["revision"]}
+                restored = self.ok(self.client.post(base + "/panels/undo-delete", json=command))
+                self.assertEqual(restored["revision"], before["revision"] + 2)
+                self.assertEqual(
+                    restored,
+                    {
+                        **before,
+                        "updated_at": restored["updated_at"],
+                        "revision": restored["revision"],
+                    },
+                )
+                again = self.client.get(base + "/export?fmt=long")
+                self.assertEqual(again.status_code, 200)
+                with (
+                    Image.open(io.BytesIO(export.content)) as old,
+                    Image.open(io.BytesIO(again.content)) as new,
+                ):
+                    self.assertIsNone(
+                        ImageChops.difference(old.convert("RGB"), new.convert("RGB")).getbbox()
+                    )
+                self.ok(self.client.post(base + "/panels/undo-delete", json=command), 409)
+                self.assertEqual(self.ok(self.client.get(base)), restored)

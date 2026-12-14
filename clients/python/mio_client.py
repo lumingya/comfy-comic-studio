@@ -541,6 +541,13 @@ class MioClient(_Base):
         """POST /episodes/{episode_id}/panels/batch-delete — Delete Panels."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/batch-delete", json=body)
 
+    def undo_delete_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/panels/undo-delete — Undo Delete Panels.
+
+        Restore one deletion with its original panel IDs, crops, lettering and references.
+        """
+        return self._request("POST", f"/episodes/{_q(episode_id)}/panels/undo-delete", json=body)
+
     def import_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/panels/import — Import Panels."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/import", json=body)

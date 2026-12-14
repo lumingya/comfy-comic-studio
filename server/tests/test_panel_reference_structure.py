@@ -92,6 +92,95 @@ class PanelReferenceStructureTests(unittest.TestCase):
         self.assert_d_still_references_b(episode)
         self.assertIn("b", episode.panel("d").overrides.raw_prompt)
 
+    def test_undo_delete_restores_original_draft_and_keeps_new_take_and_survivor_edits(self):
+        before = self.current()
+        before.panel("a").overrides.raw_prompt = "refer_image(3)"
+        self.store.save_episode(before)
+        deleted = self.changed(
+            self.client.post(
+                self.prefix + "/panels/batch-delete",
+                json={"panel_ids": ["a", "c"], "revision": before.revision},
+            )
+        )
+        self.assert_d_still_references_b(deleted)
+        deleted.panel("b").description = "later refer_image(2)"
+        deleted.title = "Later"
+        deleted.takes.append(Take(id="new", panel_id="b", asset_id="late", status="adopted"))
+        command = {"deletion_revision": deleted.revision, "panel_ids": ["c", "a"]}
+        self.store.save_episode(deleted)
+        restored = self.changed(self.client.post(self.prefix + "/panels/undo-delete", json=command))
+        self.assertEqual([p.id for p in restored.ordered_panels()], list("abcd"))
+        self.assertEqual(restored.title, "Later")
+        self.assertEqual(restored.takes, deleted.takes)
+        self.assertEqual(restored.panel("b").description, "later refer_image(d)")
+        for pid in "acd":
+            self.assertEqual(restored.panel(pid), before.panel(pid))
+        self.assert_d_still_references_b(restored)
+
+    def test_undo_keeps_appended_panels_and_their_ordinal_references(self):
+        deleted = self.changed(self.client.delete(self.prefix + "/panels/a"))
+        self.changed(
+            self.client.post(
+                self.prefix + "/panels",
+                json={"panel": {"id": "extra", "description": "refer_image(1)"}},
+            ),
+            201,
+        )
+        restored = self.changed(
+            self.client.post(
+                self.prefix + "/panels/undo-delete",
+                json={"deletion_revision": deleted.revision, "panel_ids": ["a"]},
+            )
+        )
+        self.assertEqual([p.id for p in restored.panels], [*list("abcd"), "extra"])
+        self.assertEqual(restored.panel("extra").description, "refer_image(b)")
+
+    def test_invalid_deletes_and_conflicting_undo_keep_all_changes_and_history(self):
+        before = self.current()
+        for ids, rev, status in [([], 1, 400), (["a", "unknown"], 1, 404), (["a"], 0, 409)]:
+            response = self.client.post(
+                self.prefix + "/panels/batch-delete", json={"panel_ids": ids, "revision": rev}
+            )
+            self.assertEqual(response.status_code, status)
+            self.assertEqual(self.current(), before)
+        deleted = self.changed(self.client.delete(self.prefix + "/panels/a"))
+        revision = deleted.revision
+        url = self.prefix + "/panels/undo-delete"
+
+        def blocked(ids, rev=revision):
+            current = self.current()
+            history = self.store.episode_snapshots(current.id)
+            response = self.client.post(url, json={"panel_ids": ids, "deletion_revision": rev})
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertEqual(self.current(), current)
+            self.assertEqual(self.store.episode_snapshots(current.id), history)
+
+        blocked(["a", "c"])
+        blocked(["a"], rev=revision - 1)
+        blocked(["a"], rev=revision + 1)
+        deleted.strip.height = 1300
+        self.store.save_episode(deleted)
+        blocked(["a"])
+        deleted.strip.height = 0
+        deleted.panel("b").order, deleted.panel("c").order = 1, 0
+        self.store.save_episode(deleted)
+        blocked(["a"])
+
+    def test_old_undo_cannot_replace_a_later_deletion_of_the_same_panel(self):
+        url = self.prefix + "/panels/undo-delete"
+        deleted = self.changed(self.client.delete(self.prefix + "/panels/a"))
+        old = {"panel_ids": ["a"], "deletion_revision": deleted.revision}
+        restored = self.changed(self.client.post(url, json=old))
+        restored.panel("a").description = "Revised"
+        self.store.save_episode(restored)
+        latest = self.changed(self.client.delete(self.prefix + "/panels/a"))
+        self.assertEqual(self.client.post(url, json=old).status_code, 409)
+        self.assertEqual(self.current(), latest)
+        restored = self.changed(
+            self.client.post(url, json={**old, "deletion_revision": latest.revision})
+        )
+        self.assertEqual(restored.panel("a").description, "Revised")
+
     def test_delete_referenced_panel_rejects_literal_or_structured_reference_atomically(self):
         for kind in ("literal", "structured"):
             with self.subTest(kind=kind):

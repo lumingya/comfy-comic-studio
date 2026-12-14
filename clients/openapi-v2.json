@@ -9419,6 +9419,18 @@
       },
       "title": "Panel Ids",
       "type": "array"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
      }
     },
     "required": [
@@ -15072,6 +15084,32 @@
     "title": "TransferResult",
     "type": "object"
    },
+   "UndoPanelDeletion": {
+    "additionalProperties": false,
+    "properties": {
+     "deletion_revision": {
+      "description": "Episode revision returned by the deletion.",
+      "minimum": 1.0,
+      "title": "Deletion Revision",
+      "type": "integer"
+     },
+     "panel_ids": {
+      "description": "All panel IDs in that deletion.",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Panel Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "deletion_revision",
+     "panel_ids"
+    ],
+    "title": "UndoPanelDeletion",
+    "type": "object"
+   },
    "UpdatePreferences": {
     "properties": {
      "auto_check": {
@@ -19308,6 +19346,70 @@
      "payload"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/panels/reorder"
+   }
+  },
+  "/episodes/{episode_id}/panels/undo-delete": {
+   "post": {
+    "description": "Restore one deletion with its original panel IDs, crops, lettering and references.",
+    "operationId": "undo_delete_panels",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UndoPanelDeletion"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Episode"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Undo Delete Panels",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "payload"
+    ],
+    "x-mio-operation": "POST /episodes/{episode_id}/panels/undo-delete"
    }
   },
   "/episodes/{episode_id}/panels/{panel_id}": {

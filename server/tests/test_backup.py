@@ -25,6 +25,8 @@ from mio_server.checkpoints.models import CheckpointCreate
 from mio_server.context import AppContext
 from mio_server.jobs import ItemSpec, JobConflict
 from mio_server.jobs.lease import FileLease, LeaseHeld
+from mio_server.longform.deletion import remove_panels, undo_panel_deletion
+from mio_server.longform.models import UndoPanelDeletion
 from mio_server.models import Episode, Panel, Series, Take, WorkshopQueue
 from mio_server.render_models import ComfyInstance, WorkflowDoc
 from mio_server.settings import ExtensionState
@@ -166,6 +168,20 @@ class BackupTests(unittest.TestCase):
             store.close()
         self.assertEqual(self.ctx.settings().llm.api_key, "PRIVATE-TEST-CREDENTIAL-ONLY")
         self.assertEqual(self.service.download(backup.id).stat().st_size, backup.inspection.size)
+
+    def test_deleted_panel_can_be_restored_after_backup_without_touching_live_work(self):
+        pid = self.ep.panels[0].id
+        deleted = remove_panels(self.ctx.store, self.ep.id, {pid})
+        backup = self.export()
+        target = self.base / "verified"
+        inspect_archive(self.service.download(backup.id), target)
+        store = SQLiteStore(target / "mio.sqlite3")
+        self.addCleanup(store.close)
+        command = UndoPanelDeletion(deletion_revision=deleted.revision, panel_ids=[pid])
+        restored = undo_panel_deletion(store, self.ep.id, command)
+        self.assertEqual(restored.panels, self.ep.panels)
+        self.assertEqual(restored.takes, self.ep.takes)
+        self.assertEqual(self.ctx.store.get_episode(self.ep.id), deleted)
 
     def test_embedded_workflow_credentials_require_explicit_export_option(self):
         self.ctx.store.put_doc(

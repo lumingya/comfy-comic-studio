@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { keys } from '../../api/keys';
 import {
   useAddPanel,
-  useBatchDeletePanels,
   useBatchPatchPanels,
   useDuplicatePanel,
   useImportPanels,
@@ -13,13 +12,13 @@ import {
   usePatchPanel,
   useReorderPanels,
 } from '../../api/series';
-import type { Episode, Panel, PanelOverrides } from '../../api/types';
+import type { Episode, PanelOverrides } from '../../api/types';
 import { useSelection } from '../../app/selection';
 import { flushDraft, type AutosaveController } from '../../app/useAutoDraft';
-import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
+import { usePanelDeletion } from '../script/usePanelDeletion';
 import type { BatchFramesResult } from './BatchFramesDialog';
-import { MAX_FRAMES, restoredOrder } from './frameBatch';
+import { MAX_FRAMES } from './frameBatch';
 import { promptOf } from './storyboardPrompts';
 
 export function useStoryboardFrames(episode: Episode) {
@@ -50,7 +49,13 @@ export function useStoryboardFrames(episode: Episode) {
   const panelIds = useMemo(() => panels.map((p) => p.id!), [panels]);
   const selection = useSelection(panelIds);
   const duplicate = useDuplicatePanel(episode.id!);
-  const removeMany = useBatchDeletePanels(episode.id!);
+  const { removeSelected, removing } = usePanelDeletion({
+    episode,
+    activeId: active?.id,
+    clear: selection.clear,
+    select: (id) => setActiveId(id ?? undefined),
+    storyboard: true,
+  });
   const reorder = useReorderPanels(episode.id!);
   const patchOne = usePatchPanel(episode.id!);
   const patchMany = useBatchPatchPanels(episode.id!);
@@ -58,59 +63,6 @@ export function useStoryboardFrames(episode: Episode) {
     if (editorSave.current) await flushDraft(editorSave.current);
   };
   const basePrompt = () => episode.base_prompt ?? '';
-  const restore = useImportPanels(episode.id!);
-  /** Legacy workshop-frame-delete-bulk: at least one frame stays, and the deletion can be undone. */
-  const removeSelected = async (ids: string[]) => {
-    if (!ids.length || removeMany.isPending) return;
-    if (ids.length >= panels.length) {
-      toastError(new Error(t('ws.story.menu.keepOne')));
-      return;
-    }
-    if (
-      !(await confirm({
-        title: t('batch.deleteTitle', { count: ids.length }),
-        description: t('ws.story.deleteUndoable'),
-        danger: true,
-      }))
-    )
-      return;
-    try {
-      const openDraft = editorSave.current;
-      await flush();
-      const latest = qc.getQueryData<Episode>(keys.episode(episode.id)) ?? episode;
-      const savedPanels = [...latest.panels].sort((a, b) => a.order - b.order);
-      const original = savedPanels.map((p) => p.id!);
-      const gone = savedPanels.filter((p) => ids.includes(p.id!));
-      await removeMany.mutateAsync(ids);
-      if (active?.id && ids.includes(active.id)) openDraft?.discard();
-      selection.clear();
-      toast(t('ws.story.deleted', { count: gone.length }), {
-        duration: 10_000,
-        action: {
-          label: t('common.undo'),
-          onClick: () =>
-            void (async () => {
-              const ep = (await restore.mutateAsync({
-                panels: gone as unknown as Record<string, unknown>[],
-                after: null,
-              })) as unknown as { panels: Panel[] };
-              const current = [...ep.panels].sort((a, b) => a.order - b.order).map((p) => p.id!);
-              const fresh = current.slice(-gone.length);
-              await reorder.mutateAsync(
-                restoredOrder(
-                  original,
-                  gone.map((p) => p.id!),
-                  fresh,
-                  current,
-                ),
-              );
-            })().catch(toastError),
-        },
-      });
-    } catch (error) {
-      toastError(error);
-    }
-  };
   const copySelected = async (ids: string[]) => {
     try {
       await flush();
@@ -273,7 +225,7 @@ export function useStoryboardFrames(episode: Episode) {
     importing: addBusy || importPanels.isPending,
     remembering: patchBoard.isPending,
     duplicating: duplicate.isPending,
-    removing: removeMany.isPending,
+    removing,
     reordering,
     dropFrame,
   };

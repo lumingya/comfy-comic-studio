@@ -614,32 +614,21 @@ describe('负向「应用到所有分幕」', () => {
 });
 
 describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
+  let before: Episode;
   const routes = () => ({
     'GET /api/workshop': series,
     'POST /api/episodes/sb_test/panels/batch-delete': (body: unknown) => {
       const { panel_ids } = body as { panel_ids: string[] };
-      ep = { ...ep, panels: ep.panels.filter((p) => !panel_ids.includes(p.id!)) };
-      return ep;
-    },
-    'POST /api/episodes/sb_test/panels/import': (body: unknown) => {
-      const { panels } = body as { panels: object[] };
+      before = structuredClone(ep);
       ep = {
         ...ep,
-        panels: [
-          ...ep.panels,
-          ...panels.map(
-            (p, i) => ({ ...p, id: `back${i}`, order: 50 + i }) as Episode['panels'][0],
-          ),
-        ],
+        revision: ep.revision + 1,
+        panels: ep.panels.filter((p) => !panel_ids.includes(p.id!)),
       };
       return ep;
     },
-    'POST /api/episodes/sb_test/panels/reorder': (body: unknown) => {
-      const { order } = body as { order: string[] };
-      ep = {
-        ...ep,
-        panels: ep.panels.map((p) => ({ ...p, order: order.indexOf(p.id!) })),
-      };
+    'POST /api/episodes/sb_test/panels/undo-delete': () => {
+      ep = { ...before, revision: ep.revision + 1 };
       return ep;
     },
   });
@@ -661,10 +650,12 @@ describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Delete' });
     await waitFor(() => expect(toasts()).toContain('已删除 1 幕分镜'));
     const undo = useToasts.getState().items.find((i) => i.text === '已删除 1 幕分镜')!;
-    undo.action!.onClick();
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/panels/reorder'))).toBe(true));
-    const reorder = calls.find((c) => c.url.endsWith('/panels/reorder'))!;
-    expect(reorder.body).toMatchObject({ order: ['back0', 'p1'] });
+    act(() => undo.action!.onClick());
+    await waitFor(() => expect(ep.panels.map((p) => p.id)).toEqual(['p0', 'p1']));
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { panel_ids: ['p0'], revision: before.revision },
+      { panel_ids: ['p0'], deletion_revision: before.revision + 1 },
+    ]);
   });
 
   it('restores the last edit saved immediately before deleting a frame', async () => {
@@ -674,6 +665,7 @@ describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
         const changes = (body as { changes: object }).changes;
         ep = {
           ...ep,
+          revision: ep.revision + 1,
           panels: ep.panels.map((p) => (p.id === 'p0' ? { ...p, ...changes } : p)),
         };
         return ep;
@@ -686,11 +678,34 @@ describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
     await waitFor(() => expect(ep.panels).toHaveLength(1));
     await waitFor(() => expect(toasts()).toContain('已删除 1 幕分镜'));
     const undo = useToasts.getState().items.find((i) => i.text === '已删除 1 幕分镜')!;
-    undo.action!.onClick();
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/panels/reorder'))).toBe(true));
-    expect(ep.panels.find((p) => p.id === 'back0')?.overrides.raw_prompt).toBe(
+    act(() => undo.action!.onClick());
+    await waitFor(() => expect(ep.panels).toHaveLength(2));
+    expect(calls.find((c) => c.url.endsWith('/panels/batch-delete'))?.body).toEqual({
+      panel_ids: ['p0'],
+      revision: episode.revision + 1,
+    });
+    expect(ep.panels.find((p) => p.id === 'p0')?.overrides.raw_prompt).toBe(
       'last edit before deletion',
     );
+  });
+
+  it('shares the keep-one rule and deletion undo in the frame action menu', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch(routes());
+    renderWithProviders(<StoryboardEditor />);
+    await user.click(screen.getByRole('button', { name: '第 1 幕 · 更多' }));
+    await user.click(await screen.findByRole('menuitem', { name: '删除分幕' }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: '第 1 幕 · 更多' }));
+    expect(await screen.findByRole('menuitem', { name: '删除分幕' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.keyboard('{Escape}');
+    const undo = useToasts.getState().items.find((i) => i.text === '已删除 1 幕分镜')!;
+    act(() => undo.action!.onClick());
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(calls.map((c) => c.method)).not.toContain('DELETE');
   });
 
   it('keeps the frame and its draft if saving the undo snapshot fails', async () => {

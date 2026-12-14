@@ -1,16 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  useBatchPatchPanels,
-  useDeletePanel,
-  useDuplicatePanel,
-  usePatchPanel,
-} from '../../api/series';
+import { useBatchPatchPanels, useDuplicatePanel, usePatchPanel } from '../../api/series';
 import type { Panel, PanelOverrides } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { useAutoDraft, type AutosaveController } from '../../app/useAutoDraft';
 import { shortcutBlocked } from '../../app/shortcuts';
-import { confirm } from '../../components/confirm';
 import { SaveState } from '../../components/SaveState';
 import { ActionMenu } from '../../components/ui';
 import { toast, toastError } from '../../components/toast';
@@ -40,6 +34,8 @@ export function FramePage({
   used,
   base,
   onSelect,
+  onDelete,
+  removing,
   registerSave,
   moveFrame,
   reordering,
@@ -54,6 +50,8 @@ export function FramePage({
   /** The story's starting template (故事梗概 / 起手模板), '' when none. */
   base: string;
   onSelect: (id: string | undefined) => void;
+  onDelete: () => void;
+  removing: boolean;
   registerSave: (save: AutosaveController | null) => void;
   moveFrame: (id: string, dir: -1 | 1) => Promise<void>;
   reordering: boolean;
@@ -65,7 +63,6 @@ export function FramePage({
   const revision = useWorkshopRevision();
   const batch = useBatchPatchPanels(eid);
   const duplicate = useDuplicatePanel(eid);
-  const remove = useDeletePanel(eid);
   const initial = useMemo(
     () => ({
       description: panel.description,
@@ -176,6 +173,8 @@ export function FramePage({
   return (
     <section
       className="workshop-page"
+      inert={removing}
+      aria-busy={removing}
       data-editor-key={panel.id}
       onKeyDown={(event) => {
         if (
@@ -246,19 +245,8 @@ export function FramePage({
                 label: t('ws.story.remove'),
                 icon: <Icon name="trash" sm />,
                 danger: true,
-                disabled: remove.isPending,
-                onSelect: async () => {
-                  if (!(await confirm({ title: t('ws.story.removeConfirm'), danger: true })))
-                    return;
-                  await draft.flushAll().catch(() => undefined);
-                  remove.mutate(panel.id!, {
-                    onSuccess: () => {
-                      draft.discard();
-                      onSelect(panels[index + 1]?.id ?? panels[index - 1]?.id);
-                    },
-                    onError: toastError,
-                  });
-                },
+                disabled: removing || count <= 1,
+                onSelect: onDelete,
               },
             ]}
           />

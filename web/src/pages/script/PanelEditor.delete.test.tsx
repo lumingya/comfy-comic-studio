@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { keys } from '../../api/keys';
-import { useDeletePanel } from '../../api/series';
 import type { Episode, Panel } from '../../api/types';
 import { useUI } from '../../app/ui-store';
+import { useToasts } from '../../components/toast';
 import i18n from '../../i18n';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { PanelEditor } from './PanelEditor';
+import { usePanelDeletion } from './usePanelDeletion';
 
 vi.mock('./GenerateStage', () => ({ GenerateStage: () => null }));
 vi.mock('./parts', () => ({
@@ -18,15 +19,23 @@ vi.mock('./parts', () => ({
   DialogueEditor: () => null,
   PromptPreview: () => null,
 }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
+  vi.unstubAllGlobals();
+});
 
-function mount() {
+function mount(failSave = false) {
   let stored = structuredClone(episode);
   let finish!: (response: Response | Episode) => void;
   const deletion = new Promise<Response | Episode>((resolve) => (finish = resolve));
   const calls = mockFetch({
-    'DELETE /api/episodes/ep_1/panels/p0': () => deletion,
+    'POST /api/episodes/ep_1/panels/batch-delete': () => deletion,
+    'POST /api/episodes/ep_1/panels/undo-delete': () => ({
+      ...stored,
+      revision: stored.revision + 2,
+    }),
     'PATCH /api/episodes/ep_1/panels/p0': (body: unknown) => {
+      if (failSave) return Response.json({ detail: 'save offline' }, { status: 503 });
       const { changes } = body as { changes: Partial<Panel> };
       stored = {
         ...stored,
@@ -45,16 +54,19 @@ function mount() {
       queryFn: async () => stored,
       staleTime: Infinity,
     });
-    const remove = useDeletePanel(stored.id!);
-    const [selected, select] = useState('p0');
+    const [selected, select] = useState<string | null>('p0');
+    const { removeSelected } = usePanelDeletion({
+      episode: data,
+      activeId: selected,
+      select,
+      clear: () => {},
+    });
     const panel = data.panels.find((p) => p.id === selected);
     return (
       <>
         <button onClick={() => select('p0')}>first panel</button>
         <button onClick={() => select('p1')}>second panel</button>
-        <button onClick={() => void remove.mutateAsync('p0').catch(() => undefined)}>
-          delete from list
-        </button>
+        <button onClick={() => void removeSelected(['p0'])}>delete from list</button>
         {panel ? (
           <PanelEditor
             key={panel.id}
@@ -62,14 +74,7 @@ function mount() {
             panel={panel}
             series={series}
             index={0}
-            onDelete={async (snapshot) => {
-              try {
-                await remove.mutateAsync(snapshot.id!);
-                return true;
-              } catch {
-                return false;
-              }
-            }}
+            onDelete={() => void removeSelected([panel.id])}
           />
         ) : null}
       </>
@@ -83,7 +88,6 @@ function mount() {
   return { calls, finish, current: () => stored, client, unmount: rendered.unmount };
 }
 const title = () => screen.getByLabelText(i18n.t('classic.editor.title'));
-const save = () => fireEvent.keyDown(title(), { key: 's', ctrlKey: true });
 async function remove() {
   const user = userEvent.setup();
   const name = `${i18n.t('script.panelNo', { n: 1 })} · ${i18n.t('common.more')}`;
@@ -91,98 +95,83 @@ async function remove() {
   await user.click(screen.getByRole('menuitem', { name: i18n.t('script.deletePanel') }));
 }
 
-it('retains the dirty draft after failed deletion and saves it before revisiting', async () => {
+it('saves the last edit before deleting and uses that revision even before a rerender', async () => {
   const view = mount();
   fireEvent.change(title(), { target: { value: 'keep this draft' } });
   await remove();
-  await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
-  await act(async () => {
-    view.finish(new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }));
+  await waitFor(() => expect(view.calls.some((c) => c.url.endsWith('batch-delete'))).toBe(true));
+  expect(view.calls.filter((c) => c.method !== 'GET').map((c) => c.method)).toEqual([
+    'PATCH',
+    'POST',
+  ]);
+  expect(view.calls.find((c) => c.url.endsWith('batch-delete'))?.body).toEqual({
+    panel_ids: ['p0'],
+    revision: episode.revision + 1,
   });
-  expect(document.querySelector('.save-state')).toHaveTextContent(i18n.t('canvas.unsaved'));
+  await act(async () => {
+    view.finish(Response.json({ detail: 'offline' }, { status: 503 }));
+  });
   expect(title()).toHaveValue('keep this draft');
-  save();
-  await waitFor(() => expect(view.current().panels[0].description).toBe('keep this draft'));
   fireEvent.click(screen.getByText('second panel'));
   fireEvent.click(screen.getByText('first panel'));
   expect(title()).toHaveValue('keep this draft');
+  expect(useToasts.getState().items.some((item) => item.action)).toBe(false);
 });
 
-it('gates saving during deletion and never patches a successfully deleted panel on unmount', async () => {
-  const view = mount();
-  fireEvent.change(title(), { target: { value: 'delete this draft' } });
+it('blocks deletion on a failed save and leaves the text editable', async () => {
+  const view = mount(true);
+  fireEvent.change(title(), { target: { value: 'still here' } });
   await remove();
-  await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
-  save();
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-  await act(async () => {
-    view.finish({
-      ...view.current(),
-      revision: view.current().revision + 1,
-      panels: view.current().panels.filter((p) => p.id !== 'p0'),
-    });
-  });
-  await waitFor(() => expect(screen.queryByLabelText(i18n.t('classic.editor.title'))).toBeNull());
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  await waitFor(() =>
+    expect(useToasts.getState().items.some((item) => item.text === 'save offline')).toBe(true),
+  );
+  expect(title()).toHaveValue('still here');
+  expect(view.calls.some((call) => call.method === 'POST')).toBe(false);
 });
 
-it('resumes a save queued during deletion when the DELETE fails', async () => {
+it('coalesces repeated list actions and restores the same panel in a single write', async () => {
   const view = mount();
-  fireEvent.change(title(), { target: { value: 'queued draft' } });
-  await remove();
-  await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
-  save();
+  fireEvent.change(title(), { target: { value: 'Revised' } });
+  const button = screen.getByText('delete from list');
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(view.calls.some((c) => c.url.endsWith('batch-delete'))).toBe(true));
+  const saved = view.current();
   await act(async () => {
-    await Promise.resolve();
+    view.finish({ ...saved, revision: saved.revision + 1, panels: saved.panels.slice(1) });
   });
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-  await act(async () => {
-    view.finish(new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }));
-  });
-  await waitFor(() => expect(view.current().panels[0].description).toBe('queued draft'));
+  await waitFor(() => expect(title()).toHaveValue(saved.panels[1].description));
+  const undo = useToasts.getState().items.find((i) => i.action)!;
+  act(() => undo.action!.onClick());
+  await waitFor(() => expect(title()).toHaveValue('Revised'));
+  expect(view.calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { panel_ids: ['p0'], revision: saved.revision },
+    { panel_ids: ['p0'], deletion_revision: saved.revision + 1 },
+  ]);
   expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  expect(view.client.getQueryData<Episode>(keys.episode(saved.id))?.panels).toEqual(saved.panels);
 });
 
-it('gates unmount cleanup while deletion is pending without requiring a pre-delete save', async () => {
+it('can undo after leaving the editor without moving the new page', async () => {
   const view = mount();
-  fireEvent.change(title(), { target: { value: 'pending deletion draft' } });
-  await remove();
-  await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
-  fireEvent.click(screen.getByText('second panel'));
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-  await act(async () => {
-    view.finish({
-      ...view.current(),
-      revision: view.current().revision + 1,
-      panels: view.current().panels.filter((p) => p.id !== 'p0'),
-    });
-  });
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-});
-
-it('does not flush a dirty editor unmounted by a successful deletion from the list', async () => {
-  const view = mount();
-  fireEvent.change(title(), { target: { value: 'removed from list' } });
   fireEvent.click(screen.getByText('delete from list'));
-  await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
+  await waitFor(() => expect(view.calls.some((c) => c.url.endsWith('batch-delete'))).toBe(true));
+  const saved = view.current();
   await act(async () => {
-    view.finish({
-      ...view.current(),
-      revision: view.current().revision + 1,
-      panels: view.current().panels.filter((p) => p.id !== 'p0'),
-    });
+    view.finish({ ...saved, revision: saved.revision + 1, panels: saved.panels.slice(1) });
   });
-  await waitFor(() => expect(screen.queryByLabelText(i18n.t('classic.editor.title'))).toBeNull());
-  expect(
-    view.client.getQueryData<Episode>(keys.episode('ep_1'))?.panels.some((p) => p.id === 'p0'),
-  ).toBe(false);
-  expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  const undo = useToasts.getState().items.find((i) => i.action)!;
+  view.unmount();
+  view.client.setQueryData(keys.episode('elsewhere'), { id: 'elsewhere', revision: 0 });
+  act(() => undo.action!.onClick());
+  await waitFor(() =>
+    expect(view.client.getQueryData<Episode>(keys.episode(saved.id))?.panels).toHaveLength(2),
+  );
+  expect(view.client.getQueryData(keys.episode('elsewhere'))).toEqual({
+    id: 'elsewhere',
+    revision: 0,
+  });
+  expect(view.calls.at(-1)?.url).toBe('/api/episodes/ep_1/panels/undo-delete');
 });
 
 it('still flushes on unmount when the episode query cache is missing', async () => {

@@ -7,6 +7,11 @@ from pydantic import Field, model_validator
 from ..models import Episode, Series, StrictModel
 
 
+class UndoPanelDeletion(StrictModel):
+    deletion_revision: int = Field(ge=1, description="Episode revision returned by the deletion.")
+    panel_ids: list[str] = Field(min_length=1, description="All panel IDs in that deletion.")
+
+
 class PanelTransfer(StrictModel):
     source_episode_id: str
     target_episode_id: str

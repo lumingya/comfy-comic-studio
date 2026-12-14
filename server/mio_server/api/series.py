@@ -16,6 +16,8 @@ from ..longform.common import (
     preserve_resequenced_references,
     remap_panel_references,
 )
+from ..longform.deletion import remove_panels, undo_panel_deletion
+from ..longform.models import UndoPanelDeletion
 from ..models import (
     Episode,
     EpisodeCreate,
@@ -72,6 +74,7 @@ class PanelBatch(BaseModel):
 
 class PanelIds(BaseModel):
     panel_ids: list[str]
+    revision: int | None = Field(default=None, ge=0)
 
 
 class PanelImport(BaseModel):
@@ -307,21 +310,6 @@ def _sequence(ep: Episode, ids: list[str]) -> None:
     ep.panels = [by_id[pid] for pid in ids]
 
 
-def _remove_panels(ep: Episode, panel_ids: set[str], series: Series) -> None:
-    """Remove current canvas references with the panels, keeping artwork and manual spacing."""
-    order = [p.id for p in ep.ordered_panels() if p.id not in panel_ids]
-    preserve_resequenced_references(series, ep, order)
-    _sequence(ep, order)
-    strip = ep.strip
-    strip.panel_boxes = {pid: box for pid, box in strip.panel_boxes.items() if pid not in panel_ids}
-    strip.crops = {pid: crop for pid, crop in strip.crops.items() if pid not in panel_ids}
-    strip.lettering = [layer for layer in strip.lettering if layer.panel_id not in panel_ids]
-    for layer in strip.lettering:
-        if layer.bridge_to in panel_ids:
-            layer.bridge_to = None
-    # Takes and assets remain recoverable; surviving boxes and the canvas height stay put.
-
-
 @router.post("/episodes/{episode_id}/panels", response_model=Episode, status_code=201)
 def add_panel(ctx: Ctx, episode_id: str, payload: PanelCreate) -> Episode:
     def apply(ep: Episode) -> None:
@@ -389,10 +377,13 @@ def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
 
 @router.post("/episodes/{episode_id}/panels/batch-delete", response_model=Episode)
 def delete_panels(ctx: Ctx, episode_id: str, payload: PanelIds) -> Episode:
-    def apply(ep: Episode) -> None:
-        _remove_panels(ep, set(payload.panel_ids), ctx.store.get_series(ep.series_id))
+    return remove_panels(ctx.store, episode_id, set(payload.panel_ids), payload.revision)
 
-    return ctx.store.update_episode(episode_id, apply)
+
+@router.post("/episodes/{episode_id}/panels/undo-delete", response_model=Episode)
+def undo_delete_panels(ctx: Ctx, episode_id: str, payload: UndoPanelDeletion) -> Episode:
+    """Restore one deletion with its original panel IDs, crops, lettering and references."""
+    return undo_panel_deletion(ctx.store, episode_id, payload)
 
 
 @router.post("/episodes/{episode_id}/panels/import", response_model=Episode, status_code=201)
@@ -608,13 +599,7 @@ def restore_panel(ctx: Ctx, episode_id: str, panel_id: str, payload: PanelRestor
 @router.delete("/episodes/{episode_id}/panels/{panel_id}", response_model=Episode)
 def delete_panel(ctx: Ctx, episode_id: str, panel_id: str) -> Episode:
     """Removes the panel; its takes stay in the episode (orphaned takes are hidden, not lost)."""
-
-    def apply(ep: Episode) -> None:
-        if ep.panel(panel_id) is None:
-            raise NotFound(f"panel not found: {panel_id}")
-        _remove_panels(ep, {panel_id}, ctx.store.get_series(ep.series_id))
-
-    return ctx.store.update_episode(episode_id, apply)
+    return remove_panels(ctx.store, episode_id, {panel_id})
 
 
 @router.post("/episodes/{episode_id}/panels/reorder", response_model=Episode)

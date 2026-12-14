@@ -177,21 +177,20 @@ describe('120-frame storyboard data consistency', () => {
 
   it('restores a 40-frame range deletion with its saved draft, position and distinct LoRA overrides', async () => {
     const original = structuredClone(ep.panels);
+    let saved: Episode;
     const calls = start({
       'POST /api/episodes/sb_stress/panels/batch-delete': (body: unknown) => {
         const { panel_ids } = body as { panel_ids: string[] };
-        ep = { ...ep, panels: ep.panels.filter((panel) => !panel_ids.includes(panel.id!)) };
-        return ep;
-      },
-      'POST /api/episodes/sb_stress/panels/import': (body: unknown) => {
-        const { panels } = body as { panels: Panel[] };
+        saved = structuredClone(ep);
         ep = {
           ...ep,
-          panels: [
-            ...ep.panels,
-            ...panels.map((panel, i) => ({ ...panel, id: `restored${i}`, order: 120 + i })),
-          ],
+          revision: ep.revision + 1,
+          panels: ep.panels.filter((panel) => !panel_ids.includes(panel.id!)),
         };
+        return ep;
+      },
+      'POST /api/episodes/sb_stress/panels/undo-delete': () => {
+        ep = { ...saved, revision: ep.revision + 1 };
         return ep;
       },
     });
@@ -209,12 +208,12 @@ describe('120-frame storyboard data consistency', () => {
     );
     const undo = useToasts.getState().items.find((item) => item.text === '已删除 40 幕分镜')!;
     act(() => undo.action!.onClick());
-    const expected = [
-      ...Array.from({ length: 40 }, (_, i) => `restored${i}`),
-      ...original.slice(40).map((panel) => panel.id!),
-    ];
+    const expected = original.map((panel) => panel.id!);
     await waitFor(() => expect(ids()).toEqual(expected));
-    expect(calls.find((call) => call.url === orderUrl)?.body).toMatchObject({ order: expected });
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      { panel_ids: expected.slice(0, 40), revision: episode.revision + 1 },
+      { panel_ids: expected.slice(0, 40), deletion_revision: episode.revision + 2 },
+    ]);
     const restored = [...ep.panels].sort((a, b) => a.order - b.order);
     expect(restored).toHaveLength(120);
     expect(restored[0].overrides.raw_prompt).toBe('latest text before deleting range');

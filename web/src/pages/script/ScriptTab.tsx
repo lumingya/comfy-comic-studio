@@ -32,17 +32,14 @@ import { api, data } from '../../api/client';
 import { useRender } from '../../api/production';
 import {
   useAddPanel,
-  useBatchDeletePanels,
   useBatchPatchPanels,
-  useDeletePanel,
   useDuplicatePanel,
   useImportPanels,
   usePatchEpisode,
   useReorderPanels,
 } from '../../api/series';
-import type { Panel, PromptPreview } from '../../api/types';
+import type { PromptPreview } from '../../api/types';
 import { useSelection } from '../../app/selection';
-import { confirm } from '../../components/confirm';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Modal, NumberInput, TextArea } from '../../components/ui';
@@ -59,6 +56,7 @@ import { StoryImportDialog } from './StoryImportDialog';
 import { CheckpointDialog } from '../workshop/CheckpointDialog';
 import { PresetSyncDialog } from './PresetSyncDialog';
 import { editorPanel, rememberEditor } from './editorPosition';
+import { usePanelDeletion } from './usePanelDeletion';
 
 export default function ScriptTab() {
   const { t } = useTranslation();
@@ -66,9 +64,7 @@ export default function ScriptTab() {
   const { episode, series } = useEpisodeContext();
   const [params, setParams] = useSearchParams();
   const add = useAddPanel(episode.id!);
-  const remove = useDeletePanel(episode.id!);
   const duplicate = useDuplicatePanel(episode.id!);
-  const removeMany = useBatchDeletePanels(episode.id!);
   const patchMany = useBatchPatchPanels(episode.id!);
   const importPanels = useImportPanels(episode.id!);
   const reorder = useReorderPanels(episode.id!);
@@ -132,6 +128,12 @@ export default function ScriptTab() {
     revision: episode.revision,
   });
   const select = (id: string | null) => setParams(id ? { panel: id } : {}, { replace: true });
+  const { removeSelected: deleteMany, removing } = usePanelDeletion({
+    episode,
+    activeId: selectedId,
+    select,
+    clear: selection.clear,
+  });
   const byId = (list: string[]) =>
     list.map((id) => panels.find((p) => p.id === id)!).filter(Boolean);
   const indexOf = (id: string) => ids.indexOf(id);
@@ -167,64 +169,6 @@ export default function ScriptTab() {
         onError: toastError,
       },
     );
-
-  // Delete, land on the neighbour, and offer Undo (the panel's takes are kept server-side, so
-  // re-adding it with the same id brings its images back).
-  const deletePanel = async (snapshot: Panel) => {
-    const index = panels.findIndex((p) => p.id === snapshot.id);
-    const before = panels[index - 1]?.id ?? null;
-    const neighbour = panels[index + 1]?.id ?? before;
-    try {
-      await remove.mutateAsync(snapshot.id!);
-      if (snapshot.id === selectedId) select(neighbour);
-      toast(t('script.panelDeleted', { n: index + 1 }), {
-        action: { label: t('common.undo'), onClick: () => restorePanel(snapshot, before) },
-      });
-      return true;
-    } catch (error) {
-      toastError(error);
-      return false;
-    }
-  };
-
-  const restorePanel = async (snapshot: Panel, before: string | null) => {
-    try {
-      const ep = await add.mutateAsync({ panel: { ...snapshot }, after: before });
-      if (before === null) {
-        // `after: null` appends; move it back to the front.
-        const rest = [...ep.panels].sort((a, b) => a.order - b.order).map((p) => p.id!);
-        await reorder.mutateAsync([snapshot.id!, ...rest.filter((id) => id !== snapshot.id)]);
-      }
-      select(snapshot.id!);
-    } catch (error) {
-      toastError(error);
-    }
-  };
-
-  const deleteMany = async (list: string[]) => {
-    if (list.length === 1) {
-      deletePanel(byId(list)[0]);
-      return;
-    }
-    if (
-      !(await confirm({
-        title: t('batch.deleteTitle', { count: list.length }),
-        description: t('batch.deleteHint'),
-        confirmLabel: t('common.delete'),
-        danger: true,
-      }))
-    )
-      return;
-    removeMany.mutate(list, {
-      onSuccess: () => {
-        if (selectedId && list.includes(selectedId))
-          select(ids.find((id) => !list.includes(id)) ?? null);
-        selection.clear();
-        toast(t('batch.deleted', { count: list.length }));
-      },
-      onError: toastError,
-    });
-  };
 
   /** Move `list` (kept in order) so its first panel lands at 0-based `to`. */
   const moveTo = (list: string[], to: number) => {
@@ -515,7 +459,7 @@ export default function ScriptTab() {
   };
 
   return (
-    <div className="script-layout">
+    <div className="script-layout" inert={removing} aria-busy={removing}>
       <div
         className="script-rail desktop-list"
         ref={desktop.ref}
@@ -658,7 +602,7 @@ export default function ScriptTab() {
             series={series}
             panel={selected}
             index={panels.indexOf(selected)}
-            onDelete={deletePanel}
+            onDelete={() => void deleteMany([selected.id])}
           />
         ) : (
           <Empty

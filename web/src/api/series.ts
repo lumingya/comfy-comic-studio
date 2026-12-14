@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api, data } from './client';
 import { keys } from './keys';
 import type { Episode, EpisodeSummary, Page, Panel, PromptPreview, Series } from './types';
@@ -175,20 +181,23 @@ export function useTrashEpisode(seriesId: string) {
   });
 }
 
+/** Writes may finish after navigation. Always update the episode in the response. */
+function publishEpisode(qc: QueryClient, episodeId: string, ep: Episode) {
+  // Cancellation is synchronous; yielding here can reorder concurrent success writes.
+  void qc.cancelQueries({ queryKey: keys.episode(episodeId), exact: true });
+  qc.setQueryData<Episode>(keys.episode(episodeId), (current) =>
+    current && current.revision > ep.revision ? current : ep,
+  );
+  void qc.invalidateQueries({ queryKey: ['prompt', episodeId] });
+  void qc.invalidateQueries({ queryKey: keys.episodesOf(ep.series_id) });
+}
+
 /** Every episode mutation answers with the full Episode; keep the cache in sync. */
 function useEpisodeMutation<V>(episodeId: string, fn: (vars: V) => Promise<Episode>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (ep) => {
-      // Cancellation is synchronous; yielding here can reorder concurrent success writes.
-      void qc.cancelQueries({ queryKey: keys.episode(episodeId), exact: true });
-      qc.setQueryData<Episode>(keys.episode(episodeId), (current) =>
-        current && current.revision > ep.revision ? current : ep,
-      );
-      qc.invalidateQueries({ queryKey: ['prompt', episodeId] });
-      qc.invalidateQueries({ queryKey: keys.episodesOf(ep.series_id) });
-    },
+    onSuccess: (ep) => publishEpisode(qc, episodeId, ep),
   });
 }
 
@@ -289,14 +298,33 @@ export function useBatchPatchPanels(episodeId: string) {
 }
 
 export function useBatchDeletePanels(episodeId: string) {
-  return useEpisodeMutation(episodeId, async (panelIds: string[]) =>
-    data(
-      await api.POST('/api/episodes/{episode_id}/panels/batch-delete', {
-        params: ep(episodeId),
-        body: { panel_ids: panelIds },
-      }),
-    ),
+  return useEpisodeMutation(
+    episodeId,
+    async ({ panelIds, revision }: { panelIds: string[]; revision: number }) =>
+      data(
+        await api.POST('/api/episodes/{episode_id}/panels/batch-delete', {
+          params: ep(episodeId),
+          body: { panel_ids: panelIds, revision },
+        }),
+      ),
   );
+}
+
+/** An undo notification may outlive its editor and must keep the original episode ID. */
+export async function undoPanelDeletion(
+  qc: QueryClient,
+  episodeId: string,
+  panelIds: string[],
+  revision: number,
+) {
+  const saved = data(
+    await api.POST('/api/episodes/{episode_id}/panels/undo-delete', {
+      params: ep(episodeId),
+      body: { panel_ids: panelIds, deletion_revision: revision },
+    }),
+  );
+  publishEpisode(qc, episodeId, saved);
+  return saved;
 }
 
 /** Insert exported panels (ids re-issued) after `after`, or at the end. */

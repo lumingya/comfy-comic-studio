@@ -2,14 +2,48 @@ from unittest.mock import patch
 
 from mio_server.jobs import ItemSpec, JobConflict
 from mio_server.longform import copy_episode, reorder_episodes, transfer_panels
-from mio_server.longform.models import EpisodeCopy, EpisodeReorder
+from mio_server.longform.deletion import remove_panels, undo_panel_deletion
+from mio_server.longform.models import EpisodeCopy, EpisodeReorder, UndoPanelDeletion
 from mio_server.models import ControlInput, Episode, Series, Take
-from mio_server.storage import Conflict, NotFound
+from mio_server.storage import SNAPSHOT_LIMIT, Conflict, NotFound
 
 from .longform_fixture import LongformFixture
 
 
 class LongformPanelTests(LongformFixture):
+    def test_cannot_undo_a_cross_episode_move_as_a_plain_panel_deletion(self):
+        result = transfer_panels(
+            self.ctx,
+            self.series.id,
+            self.transfer(
+                source_episode_id="target", target_episode_id="source", panel_ids=["d"], mode="move"
+            ),
+        )
+        before = self.documents()
+        with self.assertRaises(Conflict):
+            undo_panel_deletion(
+                self.store,
+                "target",
+                UndoPanelDeletion(deletion_revision=result.source.revision, panel_ids=["d"]),
+            )
+        self.assertEqual(self.documents(), before)
+
+    def test_failed_undo_can_retry_and_old_receipts_expire_with_history(self):
+        deleted = remove_panels(self.store, "target", {"d"})
+        command = UndoPanelDeletion(deletion_revision=deleted.revision, panel_ids=["d"])
+        with patch.object(self.store, "save_episode", side_effect=ValueError("interrupted")):
+            with self.assertRaises(ValueError):
+                undo_panel_deletion(self.store, "target", command)
+        self.assertEqual(self.store.get_episode("target"), deleted)
+        restored = undo_panel_deletion(self.store, "target", command)
+        self.assertEqual(restored.strip, self.target.strip)
+        self.assertEqual(self.store._rows("SELECT * FROM panel_deletions"), [])
+        deleted = remove_panels(self.store, "target", {"d"})
+        self.assertEqual(len(self.store._rows("SELECT * FROM panel_deletions")), 1)
+        for _ in range(SNAPSHOT_LIMIT):
+            self.store.save_episode(deleted)
+        self.assertEqual(self.store._rows("SELECT * FROM panel_deletions"), [])
+
     def test_copy_remaps_closed_artwork_and_preserves_canvas_spacing(self):
         before = self.source.model_dump()
         result = transfer_panels(self.ctx, self.series.id, self.transfer(panel_ids=["b", "a"]))

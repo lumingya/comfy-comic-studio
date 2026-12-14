@@ -28,6 +28,7 @@ export default function StoryboardEditor() {
     panelIds,
     choose,
     removeSelected,
+    removing,
     registerSave,
     selection,
     basePrompt,
@@ -56,7 +57,7 @@ export default function StoryboardEditor() {
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
-    enabled: true,
+    enabled: !removing,
     pinned: false,
     marqueeFromBlankOnly: true,
     escapeFromFields: true,
@@ -154,9 +155,9 @@ export default function StoryboardEditor() {
           selection={selection}
           desktop={desktop}
           contextId={menu.state?.payload.focusId}
-          adding={adding}
-          importing={importing}
-          reordering={reordering}
+          adding={adding || removing}
+          importing={importing || removing}
+          reordering={reordering || removing}
           onDragStart={menu.close}
           onReorder={dropFrame}
           onAdd={() => addFrame()}
@@ -174,6 +175,8 @@ export default function StoryboardEditor() {
             used={used}
             base={basePrompt()}
             onSelect={(id) => void choose(id)}
+            onDelete={() => void removeSelected([active.id])}
+            removing={removing}
             registerSave={registerSave}
             moveFrame={moveFrame}
             reordering={reordering}

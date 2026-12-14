@@ -246,6 +246,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/panels/undo-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Delete Panels
+         * @description Restore one deletion with its original panel IDs, crops, lettering and references.
+         */
+        post: operations["undo_delete_panels_api_episodes__episode_id__panels_undo_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/panels/import": {
         parameters: {
             query?: never;
@@ -6475,6 +6495,8 @@ export interface components {
         PanelIds: {
             /** Panel Ids */
             panel_ids: string[];
+            /** Revision */
+            revision?: number | null;
         };
         /**
          * PanelImport
@@ -8660,6 +8682,19 @@ export interface components {
             /** Notes */
             notes: string[];
         };
+        /** UndoPanelDeletion */
+        UndoPanelDeletion: {
+            /**
+             * Deletion Revision
+             * @description Episode revision returned by the deletion.
+             */
+            deletion_revision: number;
+            /**
+             * Panel Ids
+             * @description All panel IDs in that deletion.
+             */
+            panel_ids: string[];
+        };
         /** UpdatePreferences */
         UpdatePreferences: {
             /** Auto Check */
@@ -10644,6 +10679,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PanelIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_delete_panels_api_episodes__episode_id__panels_undo_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoPanelDeletion"];
             };
         };
         responses: {

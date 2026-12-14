@@ -92,7 +92,7 @@ export function PanelEditor(props: {
   series: Series;
   panel: Panel;
   index: number;
-  onDelete: (snapshot: Panel) => Promise<boolean>;
+  onDelete: () => void;
 }) {
   const { t } = useTranslation();
   const { episode, series } = props;
@@ -109,14 +109,10 @@ export function PanelEditor(props: {
   const nodeOverrides = parseOverrides(nodeText);
   const promptRef = useRef<HTMLDivElement>(null);
   const [repairName, setRepairName] = useState<string | null>(null);
-  const deleting = useRef<Promise<boolean> | null>(null);
   const modeSave = useRef<Promise<void> | null>(null);
 
   const panelSave = useAutosave(async () => {
     if (modeSave.current) await modeSave.current;
-    // A successful DELETE can unmount this editor before its promise continuation runs.
-    // Gate timer/manual/unmount saves on the outcome so they never PATCH a deleted panel.
-    if (deleting.current && (await deleting.current)) return;
     // List/context/batch deletions remove the panel from the cache before unmounting us.
     const cached = queryClient.getQueryData<Episode>(keys.episode(episode.id!));
     if (cached && !cached.panels.some((panel) => panel.id === draft.id)) return;
@@ -139,20 +135,6 @@ export function PanelEditor(props: {
       if (modeSave.current) await modeSave.current;
       await panelSave.flush();
     },
-  };
-
-  const deletePanel = async () => {
-    if (deleting.current) return;
-    const snapshot = panelSnapshot(draft, nodeText);
-    const pending = Promise.resolve().then(() => props.onDelete(snapshot));
-    deleting.current = pending;
-    try {
-      if (await pending) autosave.discard();
-    } catch (error) {
-      toastError(error);
-    } finally {
-      if (deleting.current === pending) deleting.current = null;
-    }
   };
 
   // Server-side changes (undo, another tab) replace the draft unless edits are pending.
@@ -477,7 +459,7 @@ export function PanelEditor(props: {
                   label: t('script.deletePanel'),
                   icon: <Trash2 size={14} />,
                   danger: true,
-                  onSelect: () => void deletePanel(),
+                  onSelect: props.onDelete,
                 },
               ]}
             />
