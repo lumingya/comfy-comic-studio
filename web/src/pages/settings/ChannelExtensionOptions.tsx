@@ -116,6 +116,7 @@ function JsonOptionEditor({
     <Field label={t('config.cloud.extraOptionsJson')} hint={t('config.cloud.extraOptionHint')}>
       <TextArea
         mono
+        aria-invalid={invalid}
         rows={7}
         value={draft}
         onChange={(text) => {

@@ -207,14 +207,26 @@ export function ThemesSection() {
     });
   };
 
-  if (themes.isError) return <QueryError error={themes.error} onRetry={themes.refetch} />;
-  if (themes.isLoading) return <Loading />;
+  const heading = <h2 className="grow">{t('legacy.settings.themesTitle')}</h2>;
+  if (themes.isError || themes.isLoading) {
+    return (
+      <section className="settings-section">
+        {heading}
+        {themes.isError ? (
+          <QueryError error={themes.error} onRetry={themes.refetch} />
+        ) : (
+          <Loading />
+        )}
+      </section>
+    );
+  }
   const list = themes.data ?? [];
   const known = choice === SYSTEM || list.some((th) => th.id === choice);
 
   return (
-    <section className="col" style={{ gap: 14 }}>
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+    <section className="settings-section">
+      <div className="row wrap theme-gallery-heading">
+        {heading}
         <button
           ref={importButton}
           className="btn"

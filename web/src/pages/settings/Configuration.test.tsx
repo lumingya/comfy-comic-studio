@@ -376,6 +376,22 @@ describe('render profiles', () => {
 });
 
 describe('workflow editor', () => {
+  it('keeps the selected workflow open when no search results match', async () => {
+    mockFetch(configurationRoutes());
+    renderWithProviders(<WorkflowsSection />);
+    const search = await screen.findByRole('searchbox', { name: '搜索工作流或模型' });
+    const name = await screen.findByLabelText('名称');
+    fireEvent.change(search, { target: { value: 'no-such-workflow' } });
+    expect(screen.getByText('没有匹配项')).toBeVisible();
+    expect(name).toHaveValue('测试工作流');
+    fireEvent.change(search, { target: { value: ' 测试工作流 ' } });
+    expect(screen.queryByText('没有匹配项')).toBeNull();
+    expect(screen.getByRole('button', { name: /测试工作流/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   it('saves mappings without dropping advanced values, one-to-many mappings, notes or frontend state', async () => {
     let doc = structuredClone(configWorkflow);
     const calls = mockFetch(
@@ -407,6 +423,7 @@ describe('workflow editor', () => {
     fireEvent.change(screen.getByLabelText('高级映射与参数 JSON'), {
       target: { value: '{ invalid' },
     });
+    expect(screen.getByLabelText('高级映射与参数 JSON')).toBeInvalid();
     expect(screen.getByRole('alert')).toHaveTextContent('JSON');
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
@@ -427,7 +444,12 @@ describe('workflow editor', () => {
     await userEvent.click(screen.getByRole('button', { name: '参数配置' }));
     expect(screen.getByLabelText('高级映射与参数 JSON')).toHaveValue(config);
     fireEvent.change(screen.getByLabelText('名称'), { target: { value: '尚未保存的修改' } });
-    expect(screen.getByRole('button', { name: '导出工作流与映射' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: '更多' }));
+    expect(screen.getByRole('menuitem', { name: '导出工作流与映射' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('menuitem', { name: '复制' })).toHaveAttribute('aria-disabled', 'true');
     expect(calls.every((call) => call.method === 'GET')).toBe(true);
   });
 
@@ -443,8 +465,12 @@ describe('workflow editor', () => {
     await expand('编辑 JSON');
     await userEvent.click(screen.getByRole('button', { name: '节点图' }));
     expect(screen.getByLabelText('原始工作流 JSON')).toHaveAttribute('readonly');
-    expect(screen.getByRole('button', { name: '删除工作流' })).toBeDisabled();
     expect(screen.getByLabelText(/^正向提示词/)).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: '更多' }));
+    expect(screen.getByRole('menuitem', { name: '删除工作流' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('diagnosis chooses a real server immediately instead of starting with an unusable blank selection', async () => {

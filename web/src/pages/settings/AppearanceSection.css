@@ -8,9 +8,8 @@
 }
 
 .settings-row > .appearance-setting {
-  flex: 0 0 auto;
-  width: max-content;
-  min-width: min(10.5rem, 100%);
+  flex: 0 0 min(13rem, 100%);
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -19,7 +18,11 @@
   min-width: 0;
 }
 
-@media (max-width: 600px) {
+@container studio-settings (max-width: 32rem) {
+  .settings-row.appearance-row > .icon {
+    display: none;
+  }
+
   .settings-row > .appearance-setting {
     flex-basis: 100%;
     width: 100%;

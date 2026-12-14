@@ -1,7 +1,10 @@
 .updates-section {
+  container: updates / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
   max-width: 1120px;
+  overflow-wrap: anywhere;
 }
 
 .updates-summary {
@@ -16,29 +19,35 @@
   margin: 14px 0 0;
 }
 .updates-pending {
+  flex-wrap: wrap;
   margin-top: 18px;
   color: var(--accent);
 }
 .updates-catalog > h3 {
   margin: 0 0 16px;
+  font-size: 1rem;
+  font-weight: 550;
 }
 
 .updates-browser {
   display: grid;
-  grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 28%) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
 
 .updates-list {
   display: grid;
+  min-width: 0;
   gap: 4px;
 }
 .updates-release {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   padding: 12px;
   background: transparent;
   color: var(--text);
@@ -46,10 +55,11 @@
   cursor: pointer;
 }
 .updates-release:hover {
-  background: var(--tint);
+  background: var(--button-hover);
 }
 .updates-release.selected {
-  border-color: var(--accent);
+  background: var(--button-active);
+  color: var(--accent);
 }
 .updates-detail {
   min-width: 0;
@@ -84,25 +94,20 @@
   justify-content: flex-end;
   margin-top: 20px;
 }
-.updates-advanced {
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
-.updates-advanced summary {
-  color: var(--muted);
-  cursor: pointer;
-}
-.updates-advanced > .field {
+.updates-section details > .field {
   margin-top: 16px;
 }
 
-@media (max-width: 700px) {
+@container updates (max-width: 38rem) {
   .updates-browser {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
   .updates-list {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+    max-height: 14rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .updates-detail {
     padding: 20px 0 0;

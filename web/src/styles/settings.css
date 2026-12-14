@@ -5,15 +5,19 @@
 
 .theme-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
   gap: 14px;
 }
 
 .theme-card {
   position: relative;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-panel);
+  overflow-wrap: anywhere;
   transition: border-color 0.15s;
 }
 
@@ -28,6 +32,7 @@
 
 .theme-card-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 6px;
   width: 100%;
@@ -39,14 +44,13 @@
   cursor: pointer;
 }
 
-.theme-card-delete {
-  position: absolute;
-  top: 16px;
-  right: 16px;
+.theme-card-main > .row {
+  flex-wrap: nowrap;
 }
 
 .theme-preview {
   display: flex;
+  flex-shrink: 0;
   height: 104px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -130,13 +134,36 @@
 .ext-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .ext-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.ext-meta .chip,
+.settings-panel .tag-input .chip {
+  height: auto;
+  min-height: 22px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ext-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ext-actions a {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .secret-box {
@@ -153,19 +180,22 @@
 .scope-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 4px 18px;
 }
 
 .scope-row label {
   display: flex;
   gap: 6px;
   align-items: center;
+  min-height: var(--button-small-height);
   cursor: pointer;
 }
 
 .update-hero {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
   align-items: center;
 }
 
@@ -192,6 +222,212 @@
 /* ---- settings layout: grouped vertical nav + panel ---- */
 .settings-panel {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.settings-panel > .settings-section {
+  container: studio-settings / inline-size;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-panel .settings-section > h2 {
+  margin-bottom: 14px;
+}
+
+.studio-storage {
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+  color: var(--soft);
+}
+
+.studio-storage > .grow {
+  flex-basis: 9rem;
+}
+
+#studio-settings-content .identity-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 14px;
+}
+
+#studio-settings-content .identity-form .field,
+#studio-settings-content .identity-form .label {
+  margin: 0;
+}
+
+.identity-form .identity-sync {
+  margin: 0;
+  grid-column: 1 / -1;
+  border-block: 1px solid var(--line);
+}
+
+.identity-form > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+/* Keep the model form's floating save bar outside the settings query containers. */
+.access-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.access-form + .access-webhooks,
+.access-hook {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-section .access-form h2 {
+  margin: 0;
+}
+
+.access-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+#studio-settings-content .access-form .field {
+  max-width: none;
+  margin: 0;
+}
+
+.access-hook {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.access-endpoint {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.access-caption {
+  display: none;
+}
+
+@container studio-settings (max-width: 42rem) {
+  .access-tokens,
+  .access-tokens tbody {
+    display: block;
+  }
+
+  .access-tokens thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .access-tokens tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .access-tokens tbody td {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .access-tokens td:first-child {
+    grid-area: 1 / 1;
+    font-weight: 600;
+  }
+
+  .access-tokens td:last-child {
+    grid-area: 1 / 2;
+  }
+
+  .access-caption {
+    display: inline-block;
+    margin-inline-end: 12px;
+    color: var(--soft);
+  }
+}
+
+.history-toolbar {
+  justify-content: space-between;
+  margin-block: 12px;
+}
+
+.history-record {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.history-info {
+  display: flex;
+  flex: 1 1 17rem;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.history-info p,
+.backup-inspection p {
+  margin: 0;
+}
+
+.backup-inspection {
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+
+.trash-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-items li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+@container studio-settings (max-width: 36rem) {
+  .trash-items li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+  }
+
+  .trash-items .trash-title,
+  .trash-items .trash-actions {
+    grid-column: 1 / -1;
+  }
+
+  .trash-items time {
+    grid-area: 1 / 2;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 950px) and (hover: none) and (pointer: coarse) {
+  .settings-layout .settings-nav {
+    flex-direction: row;
+    position: static;
+  }
 }
 
 /* ---------------------------------------------------------------- 功能开关 (legacy settings rows) */

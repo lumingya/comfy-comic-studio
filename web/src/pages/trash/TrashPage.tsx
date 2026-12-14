@@ -36,49 +36,45 @@ export function TrashSection() {
         <Empty icon={<Trash2 size={24} />} title={t('trash.empty')} />
       ) : null}
       {trash.data?.items.length ? (
-        <div className="card flat">
-          <table className="table">
-            <tbody>
-              {trash.data.items.map((item) => (
-                <tr key={`${item.kind}:${item.id}`}>
-                  <td style={{ width: 1 }}>
-                    <span className="chip">{t(`trash.kinds.${item.kind}`)}</span>
-                  </td>
-                  <td>
-                    <strong>{item.title}</strong>
-                    {item.series_title ? (
-                      <div className="small muted">{item.series_title}</div>
-                    ) : null}
-                  </td>
-                  <td className="small muted" title={item.deleted_at ?? ''}>
-                    {relativeTime(item.deleted_at, i18n.language)}
-                  </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button
-                      className="btn sm"
-                      disabled={restore.isPending}
-                      onClick={() =>
-                        restore.mutate(item, {
-                          onSuccess: () => toast(t('trash.restored')),
-                          onError: toastError,
-                        })
-                      }
-                    >
-                      <RotateCcw size={13} /> {t('trash.restore')}
-                    </button>{' '}
-                    <button
-                      className="btn ghost sm danger"
-                      disabled={purge.isPending || restore.isPending}
-                      onClick={() => purgeItem(item)}
-                    >
-                      <Trash2 size={13} /> {t('trash.purge')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="trash-items">
+          {trash.data.items.map((item) => (
+            <li key={`${item.kind}:${item.id}`}>
+              <span className="chip">{t(`trash.kinds.${item.kind}`)}</span>
+              <div className="trash-title">
+                <strong>{item.title}</strong>
+                {item.series_title ? <div className="small muted">{item.series_title}</div> : null}
+              </div>
+              <time
+                className="small muted"
+                dateTime={item.deleted_at ?? undefined}
+                title={item.deleted_at ?? ''}
+              >
+                {relativeTime(item.deleted_at, i18n.language)}
+              </time>
+              <div className="row wrap trash-actions">
+                <button
+                  className="btn sm"
+                  disabled={restore.isPending}
+                  onClick={() =>
+                    restore.mutate(item, {
+                      onSuccess: () => toast(t('trash.restored')),
+                      onError: toastError,
+                    })
+                  }
+                >
+                  <RotateCcw size={13} /> {t('trash.restore')}
+                </button>
+                <button
+                  className="btn ghost sm danger"
+                  disabled={purge.isPending || restore.isPending}
+                  onClick={() => purgeItem(item)}
+                >
+                  <Trash2 size={13} /> {t('trash.purge')}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );

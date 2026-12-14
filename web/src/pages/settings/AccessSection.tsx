@@ -103,14 +103,14 @@ function TokensPanel() {
   };
 
   return (
-    <div className="card col" style={{ gap: 12 }}>
-      <h3 className="row" style={{ margin: 0 }}>
+    <div className="access-form">
+      <h2 className="row">
         <KeyRound size={16} /> {t('settings.access.tokens')}
-      </h3>
+      </h2>
       <p className="small muted" style={{ margin: 0 }}>
         {t('settings.access.tokensHint')}
       </p>
-      <div className="grid-3">
+      <div className="access-fields">
         <Field label={t('common.name')}>
           <TextInput value={name} onChange={setName} placeholder="astrbot" />
         </Field>
@@ -131,20 +131,20 @@ function TokensPanel() {
             </span>
           ) : null}
         </Field>
-        <div className="field" role="group" aria-labelledby="api-scopes-label">
-          <div className="concept-hint-heading concept-hint-field-label">
-            <span id="api-scopes-label">{t('settings.access.scopes')}</span>
-            <ConceptHint concept="apiScopes" />
-          </div>
-          <Checks
-            options={(tokens.data?.scopes ?? ['read', 'write', 'render', 'admin']).map((s) => ({
-              value: s,
-              label: t(`settings.access.scope.${s}`, { defaultValue: s }),
-            }))}
-            value={scopes}
-            onChange={setScopes}
-          />
+      </div>
+      <div className="field" role="group" aria-labelledby="api-scopes-label">
+        <div className="concept-hint-heading concept-hint-field-label">
+          <span id="api-scopes-label">{t('settings.access.scopes')}</span>
+          <ConceptHint concept="apiScopes" />
         </div>
+        <Checks
+          options={(tokens.data?.scopes ?? ['read', 'write', 'render', 'admin']).map((s) => ({
+            value: s,
+            label: t(`settings.access.scope.${s}`, { defaultValue: s }),
+          }))}
+          value={scopes}
+          onChange={setScopes}
+        />
       </div>
       <div>
         <button
@@ -166,7 +166,7 @@ function TokensPanel() {
       </div>
       {tokens.isError ? <QueryError error={tokens.error} onRetry={tokens.refetch} /> : null}
       {items.length ? (
-        <table className="table">
+        <table className="table access-tokens">
           <thead>
             <tr>
               <th>{t('common.name')}</th>
@@ -182,13 +182,31 @@ function TokensPanel() {
                 <td>
                   {tok.name} <span className="small muted mono">…{tok.hint}</span>
                 </td>
-                <td className="small">{tok.scopes.join(', ')}</td>
-                <td className="small muted">{tok.last_used_at || '—'}</td>
-                <td className="small muted">{tok.expires_at || t('settings.access.never')}</td>
+                <td className="small">
+                  <span className="access-caption" aria-hidden>
+                    {t('settings.access.scopes')}
+                  </span>
+                  {tok.scopes
+                    .map((scope) => t(`settings.access.scope.${scope}`, { defaultValue: scope }))
+                    .join(', ')}
+                </td>
+                <td className="small muted">
+                  <span className="access-caption" aria-hidden>
+                    {t('settings.access.lastUsed')}
+                  </span>
+                  {tok.last_used_at || '—'}
+                </td>
+                <td className="small muted">
+                  <span className="access-caption" aria-hidden>
+                    {t('settings.access.expires')}
+                  </span>
+                  {tok.expires_at || t('settings.access.never')}
+                </td>
                 <td>
                   <button
                     className="btn ghost icon sm danger"
                     aria-label={t('settings.access.revoke')}
+                    title={t('settings.access.revoke')}
                     disabled={revoke.isPending}
                     onClick={async () => {
                       if (
@@ -241,49 +259,54 @@ function HookRow({ hook, events }: { hook: WebhookInfo; events: Record<string, s
   const test = useTestWebhook();
   const [open, setOpen] = useState(false);
   return (
-    <div className="card col" style={{ gap: 8 }}>
-      <div className="row">
-        <strong className="grow">
-          {hook.name} <span className="small muted mono">{hook.url}</span>
-        </strong>
-        <Switch
-          checked={hook.enabled}
-          onChange={(enabled) =>
-            save.mutate({ id: hook.id, body: { enabled } }, { onError: toastError })
-          }
-        />
-        <button
-          className="btn sm"
-          disabled={test.isPending}
-          onClick={() =>
-            test.mutate(hook.id, {
-              onSuccess: (d) => (toast(d.error || `HTTP ${d.status}`), setOpen(true)),
-              onError: toastError,
-            })
-          }
-        >
-          <Send size={13} /> {t('settings.access.test')}
-        </button>
-        <button className="btn ghost sm" onClick={() => setOpen(!open)}>
-          {t('settings.access.log')}
-        </button>
-        <button
-          className="btn ghost icon sm danger"
-          aria-label={t('common.delete')}
-          disabled={remove.isPending}
-          onClick={async () => {
-            if (
-              await confirm({
-                title: `${t('common.delete')}「${hook.name}」？`,
-                confirmLabel: t('common.delete'),
-                danger: true,
+    <div className="col access-hook">
+      <div className="row wrap">
+        <div className="access-endpoint">
+          <strong>{hook.name}</strong>
+          <div className="small muted mono">{hook.url}</div>
+        </div>
+        <div className="row">
+          <Switch
+            label={<span className="sr-only">{hook.name}</span>}
+            checked={hook.enabled}
+            onChange={(enabled) =>
+              save.mutate({ id: hook.id, body: { enabled } }, { onError: toastError })
+            }
+          />
+          <button
+            className="btn sm"
+            disabled={test.isPending}
+            onClick={() =>
+              test.mutate(hook.id, {
+                onSuccess: (d) => (toast(d.error || `HTTP ${d.status}`), setOpen(true)),
+                onError: toastError,
               })
-            )
-              remove.mutate(hook.id, { onError: toastError });
-          }}
-        >
-          <Trash2 size={13} />
-        </button>
+            }
+          >
+            <Send size={13} /> {t('settings.access.test')}
+          </button>
+          <button className="btn ghost sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t('settings.access.log')}
+          </button>
+          <button
+            className="btn ghost icon sm danger"
+            aria-label={t('common.delete')}
+            title={t('common.delete')}
+            disabled={remove.isPending}
+            onClick={async () => {
+              if (
+                await confirm({
+                  title: `${t('common.delete')}「${hook.name}」？`,
+                  confirmLabel: t('common.delete'),
+                  danger: true,
+                })
+              )
+                remove.mutate(hook.id, { onError: toastError });
+            }}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
       </div>
       <div className="ext-meta">
         {hook.events.map((e) => (
@@ -308,15 +331,15 @@ function WebhooksPanel() {
   const valid = draft.name.trim() && /^https?:\/\//.test(draft.url) && draft.events.length;
 
   return (
-    <div className="col" style={{ gap: 12 }}>
-      <div className="card col" style={{ gap: 12 }}>
+    <div className="col access-webhooks">
+      <div className="access-form">
         <div className="concept-hint-heading">
-          <h3 className="row" style={{ margin: 0 }}>
+          <h2 className="row">
             <Webhook size={16} /> {t('settings.access.webhooks')}
-          </h3>
+          </h2>
           <ConceptHint concept="webhooks" />
         </div>
-        <div className="grid-2">
+        <div className="access-fields">
           <Field label={t('common.name')}>
             <TextInput value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
           </Field>
@@ -329,13 +352,14 @@ function WebhooksPanel() {
             />
           </Field>
         </div>
-        <Field label={t('settings.access.events')}>
+        <div className="field" role="group" aria-labelledby="webhook-events-label">
+          <span id="webhook-events-label">{t('settings.access.events')}</span>
           <Checks
             options={Object.entries(events).map(([value, label]) => ({ value, label }))}
             value={draft.events}
             onChange={(ev) => setDraft({ ...draft, events: ev })}
           />
-        </Field>
+        </div>
         <div>
           <button
             className="btn primary"
@@ -360,7 +384,7 @@ function WebhooksPanel() {
       {hooks.isError ? (
         <QueryError error={hooks.error} onRetry={hooks.refetch} />
       ) : !items.length && !hooks.isLoading ? (
-        <Empty>{t('settings.access.noWebhooks')}</Empty>
+        <Empty compact>{t('settings.access.noWebhooks')}</Empty>
       ) : null}
       {items.map((h) => (
         <HookRow key={h.id} hook={h} events={events} />
@@ -375,8 +399,9 @@ function WebhooksPanel() {
 }
 
 export function AccessSection() {
+  const { t } = useTranslation();
   return (
-    <section className="col" style={{ gap: 18 }}>
+    <section className="settings-section" aria-label={t('legacy.settings.accessTitle')}>
       <TokensPanel />
       <WebhooksPanel />
     </section>

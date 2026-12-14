@@ -112,7 +112,7 @@ export default function EnginePage() {
                     if (!group.active) open(group.tab);
                   }}
                 >
-                  <group.icon size={20} aria-hidden />
+                  <group.icon size={17} aria-hidden />
                   <span className="grow">
                     <strong>{group.title}</strong>
                   </span>

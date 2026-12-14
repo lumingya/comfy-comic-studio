@@ -62,6 +62,34 @@ const serialTheme: ThemeInfo = {
   ],
 };
 
+it('keeps typed theme values when the shared selector sends its string choice', async () => {
+  const requests = queuePreferences();
+  const theme: ThemeInfo = {
+    ...serialTheme,
+    settings_schema: [
+      {
+        id: 'scale',
+        type: 'select',
+        label: 'Scale',
+        default: 1,
+        options: [
+          { label: 'Original', value: 1 },
+          { label: 'Double', value: 2 },
+        ],
+      },
+    ],
+  };
+  renderWithProviders(<ThemeSettingsPanel theme={theme} onClose={() => undefined} />);
+  const selector = await screen.findByRole('combobox', { name: 'Scale' });
+  await waitFor(() => expect(screen.queryByText('加载中…')).not.toBeInTheDocument());
+  expect(selector).toHaveValue('1');
+  fireEvent.change(selector, { target: { value: '2' } });
+  await waitFor(() => expect(requests.puts).toHaveLength(1));
+  expect(requests.puts[0].value).toMatchObject({ scale: 2 });
+  await act(async () => requests.puts[0].respond());
+  expect(selector).toHaveValue('2');
+});
+
 it('bridges isolated theme settings pages to their own preferences', async () => {
   const response = (body: unknown) =>
     new Response(JSON.stringify(body), {

@@ -104,27 +104,31 @@ export function BackupHistory({
     </button>
   );
   return (
-    <details style={{ marginTop: 20 }} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details style={{ marginTop: 16 }} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t('workspaceBackups.history')}</summary>
       <p className="small muted">{t('workspaceBackups.historyHint')}</p>
-      <div className="row wrap" role="group" aria-label={t('workspaceBackups.history')}>
-        {(['backups', 'plans'] as const).map((value) => (
-          <button
-            key={value}
-            className={`btn sm ${kind === value ? '' : 'ghost'}`}
-            aria-pressed={kind === value}
-            disabled={busy}
-            onClick={() => {
-              setKind(value);
-              setOffset(0);
-              setError(null);
-            }}
-          >
-            {t(
-              value === 'backups' ? 'workspaceBackups.savedBackups' : 'workspaceBackups.savedPlans',
-            )}
-          </button>
-        ))}
+      <div className="row wrap history-toolbar">
+        <div className="segmented mini" role="group" aria-label={t('workspaceBackups.history')}>
+          {(['backups', 'plans'] as const).map((value) => (
+            <button
+              key={value}
+              className={kind === value ? 'active' : ''}
+              aria-pressed={kind === value}
+              disabled={busy}
+              onClick={() => {
+                setKind(value);
+                setOffset(0);
+                setError(null);
+              }}
+            >
+              {t(
+                value === 'backups'
+                  ? 'workspaceBackups.savedBackups'
+                  : 'workspaceBackups.savedPlans',
+              )}
+            </button>
+          ))}
+        </div>
         <button
           className="btn ghost sm"
           disabled={busy || query.isFetching}
@@ -139,23 +143,24 @@ export function BackupHistory({
       {query.data?.items.length === 0 ? <p className="small muted">{t('common.empty')}</p> : null}
       {query.data?.kind === 'backups'
         ? query.data.items.map((record) => (
-            <div key={record.id} role="group" aria-label={record.id} style={{ marginTop: 18 }}>
-              <p className="small" style={{ overflowWrap: 'anywhere' }}>
-                {record.id} · {new Date(record.created_at).toLocaleString()}
-              </p>
-              <p className="small muted">
-                {t('workspaceBackups.retainedSize', { size: sizeLabel(record.retained_bytes) })}
-              </p>
-              {record.includes_credentials ? (
-                <p className="small notice warn">{t('workspaceBackups.withCredentials')}</p>
-              ) : null}
-              {record.protection_plan_ids.length ? (
+            <div key={record.id} role="group" aria-label={record.id} className="history-record">
+              <div className="history-info">
+                <strong>{new Date(record.created_at).toLocaleString()}</strong>
+                <span className="small muted mono">{record.id}</span>
                 <p className="small muted">
-                  {t('workspaceBackups.protectedByPlans', {
-                    count: record.protection_plan_ids.length,
-                  })}
+                  {t('workspaceBackups.retainedSize', { size: sizeLabel(record.retained_bytes) })}
                 </p>
-              ) : null}
+                {record.includes_credentials ? (
+                  <p className="small notice warn">{t('workspaceBackups.withCredentials')}</p>
+                ) : null}
+                {record.protection_plan_ids.length ? (
+                  <p className="small muted">
+                    {t('workspaceBackups.protectedByPlans', {
+                      count: record.protection_plan_ids.length,
+                    })}
+                  </p>
+                ) : null}
+              </div>
               <div className="row wrap">
                 <a className="btn ghost sm" href={workspaceBackupDownloadUrl(record.id)} download>
                   <Download size={14} />
@@ -166,27 +171,30 @@ export function BackupHistory({
             </div>
           ))
         : query.data?.items.map((record) => (
-            <div key={record.id} role="group" aria-label={record.id} style={{ marginTop: 18 }}>
-              <p className="small" style={{ overflowWrap: 'anywhere' }}>
-                {record.id} · {new Date(record.created_at).toLocaleString()}
-              </p>
-              <p className="small">{t(`workspaceBackups.states.${record.state}`)}</p>
-              <p className="small muted">
-                {t('workspaceBackups.planSizes', {
-                  total: sizeLabel(record.retained_bytes),
-                  staged: sizeLabel(record.staged_bytes),
-                  previous: sizeLabel(record.previous_bytes),
-                })}
-              </p>
-              {!record.can_delete ? (
+            <div key={record.id} role="group" aria-label={record.id} className="history-record">
+              <div className="history-info">
+                <div className="row wrap">
+                  <strong>{new Date(record.created_at).toLocaleString()}</strong>
+                  <span className="chip">{t(`workspaceBackups.states.${record.state}`)}</span>
+                </div>
+                <span className="small muted mono">{record.id}</span>
                 <p className="small muted">
-                  {t(
-                    record.state === 'pending'
-                      ? 'workspaceBackups.cancelBeforeDelete'
-                      : 'workspaceBackups.startupProtected',
-                  )}
+                  {t('workspaceBackups.planSizes', {
+                    total: sizeLabel(record.retained_bytes),
+                    staged: sizeLabel(record.staged_bytes),
+                    previous: sizeLabel(record.previous_bytes),
+                  })}
                 </p>
-              ) : null}
+                {!record.can_delete ? (
+                  <p className="small muted">
+                    {t(
+                      record.state === 'pending'
+                        ? 'workspaceBackups.cancelBeforeDelete'
+                        : 'workspaceBackups.startupProtected',
+                    )}
+                  </p>
+                ) : null}
+              </div>
               <div className="row wrap">
                 <button
                   className="btn ghost sm"

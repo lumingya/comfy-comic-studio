@@ -1,5 +1,4 @@
-import * as Dialog from '@radix-ui/react-dialog';
-import { Check, Trash2, Upload, X } from 'lucide-react';
+import { Check, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +13,7 @@ import {
   type ThemeWallpaper,
 } from '../../api/open';
 import { toastError } from '../../components/toast';
+import { Modal, Select } from '../../components/ui';
 import { effectiveThemeBackground } from '../../app/theme';
 import { ThemeBackgroundSettings } from './ThemeBackgroundSettings';
 import {
@@ -105,33 +105,31 @@ function SettingField(props: {
         </span>
       ) : null}
       {field.type === 'switch' ? (
-        <input
-          id={labelId}
-          type="checkbox"
-          checked={Boolean(props.value ?? field.default ?? false)}
-          onChange={(event) => props.onChange(event.currentTarget.checked)}
-        />
+        <span className="switch">
+          <input
+            id={labelId}
+            type="checkbox"
+            checked={Boolean(props.value ?? field.default ?? false)}
+            onChange={(event) => props.onChange(event.currentTarget.checked)}
+          />
+          <span className="switch-track" aria-hidden="true" />
+        </span>
       ) : null}
       {field.type === 'select' ? (
-        <select
+        <Select
           id={labelId}
           value={String(props.value ?? field.default ?? '')}
-          onChange={(event) => {
-            const selected = wallpaperOptions.find(
-              (option) => String(option.value) === event.currentTarget.value,
-            );
-            props.onChange(selected?.value ?? event.currentTarget.value);
+          onChange={(value) => {
+            const selected = wallpaperOptions.find((option) => String(option.value) === value);
+            props.onChange(selected?.value ?? value);
           }}
-        >
-          {field.options_source === 'wallpapers' ? (
-            <option value="">{t('settings.themes.noWallpaper')}</option>
-          ) : null}
-          {wallpaperOptions.map((option, index) => (
-            <option key={`${String(option.value)}-${index}`} value={String(option.value)}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={[
+            ...(field.options_source === 'wallpapers'
+              ? [{ value: '', label: t('settings.themes.noWallpaper') }]
+              : []),
+            ...wallpaperOptions.map((option) => ({ ...option, value: String(option.value) })),
+          ]}
+        />
       ) : null}
     </label>
   );
@@ -329,85 +327,76 @@ export function ThemeSettingsPanel({ theme, onClose }: { theme: ThemeInfo; onClo
   const background = effectiveThemeBackground(theme, draft, wallpapers.data?.items);
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="theme-settings-overlay" />
-        <Dialog.Content className="theme-settings-dialog">
-          <header className="theme-settings-header">
-            <div>
-              <Dialog.Title>{t('settings.themes.moreSettings', { name: theme.name })}</Dialog.Title>
-              <Dialog.Description>{t('settings.themes.privateSettingsHint')}</Dialog.Description>
-            </div>
-            <Dialog.Close asChild>
-              <button className="btn ghost icon sm" aria-label={t('common.close')}>
-                <X size={16} />
-              </button>
-            </Dialog.Close>
-          </header>
-          <div className="theme-settings-body">
-            <ThemeBackgroundSettings themeId={theme.id} background={background} />
-            {theme.settings_page_url ? (
-              preferences.isPending ? (
-                <p>{t('common.loading')}</p>
-              ) : preferences.isError ? (
-                <p>{t('common.error')}</p>
-              ) : (
-                <ThemeSettingsFrame
-                  theme={theme}
-                  pageUrl={theme.settings_page_url}
-                  settings={draft}
-                  save={saveFromFrame}
-                />
-              )
-            ) : (
-              <>
-                {preferences.isLoading ? <p>{t('common.loading')}</p> : null}
-                {(theme.settings_schema ?? []).map((field) => (
-                  <SettingField
-                    key={field.id}
-                    field={field}
-                    value={draft[field.id] ?? field.default}
-                    wallpapers={wallpapers.data?.items ?? []}
-                    onChange={(value) => update(field.id, value, field.type !== 'slider')}
-                    onCommit={() => void commit(field.id).catch(() => undefined)}
-                    onUpload={(file) => void upload(file)}
-                    busy={uploadWallpaper.isPending}
-                  />
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t('settings.themes.moreSettings', { name: theme.name })}
+      description={t('settings.themes.privateSettingsHint')}
+    >
+      <div className="theme-settings-body">
+        <ThemeBackgroundSettings themeId={theme.id} background={background} />
+        {theme.settings_page_url ? (
+          preferences.isPending ? (
+            <p>{t('common.loading')}</p>
+          ) : preferences.isError ? (
+            <p>{t('common.error')}</p>
+          ) : (
+            <ThemeSettingsFrame
+              theme={theme}
+              pageUrl={theme.settings_page_url}
+              settings={draft}
+              save={saveFromFrame}
+            />
+          )
+        ) : (
+          <>
+            {preferences.isLoading ? <p>{t('common.loading')}</p> : null}
+            {(theme.settings_schema ?? []).map((field) => (
+              <SettingField
+                key={field.id}
+                field={field}
+                value={draft[field.id] ?? field.default}
+                wallpapers={wallpapers.data?.items ?? []}
+                onChange={(value) => update(field.id, value, field.type !== 'slider')}
+                onCommit={() => void commit(field.id).catch(() => undefined)}
+                onUpload={(file) => void upload(file)}
+                busy={uploadWallpaper.isPending}
+              />
+            ))}
+            {wallpapers.data?.items.length ? (
+              <ul className="theme-wallpaper-manage-list">
+                {wallpapers.data.items.map((wallpaper) => (
+                  <li key={wallpaper.id}>
+                    <button
+                      className="btn ghost sm"
+                      aria-pressed={draft.wallpaper_id === wallpaper.id}
+                      onClick={() => update('wallpaper_id', wallpaper.id)}
+                    >
+                      {draft.wallpaper_id === wallpaper.id ? <Check size={14} /> : null}
+                      <span className="ellipsis" title={wallpaper.filename}>
+                        {wallpaper.filename}
+                      </span>
+                    </button>
+                    <button
+                      className="btn ghost icon sm danger"
+                      aria-label={t('settings.themes.deleteWallpaper', {
+                        name: wallpaper.filename,
+                      })}
+                      disabled={deleteWallpaper.isPending}
+                      onClick={() => void remove(wallpaper.id)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </li>
                 ))}
-                {wallpapers.data?.items.length ? (
-                  <ul className="theme-wallpaper-manage-list">
-                    {wallpapers.data.items.map((wallpaper) => (
-                      <li key={wallpaper.id}>
-                        <button
-                          className="btn ghost sm"
-                          aria-pressed={draft.wallpaper_id === wallpaper.id}
-                          onClick={() => update('wallpaper_id', wallpaper.id)}
-                        >
-                          {draft.wallpaper_id === wallpaper.id ? <Check size={14} /> : null}
-                          {wallpaper.filename}
-                        </button>
-                        <button
-                          className="btn ghost icon sm danger"
-                          aria-label={t('settings.themes.deleteWallpaper', {
-                            name: wallpaper.filename,
-                          })}
-                          disabled={deleteWallpaper.isPending}
-                          onClick={() => void remove(wallpaper.id)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {!theme.settings_schema?.length && !background ? (
-                  <p className="small muted">{t('settings.themes.noSettings')}</p>
-                ) : null}
-              </>
-            )}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              </ul>
+            ) : null}
+            {!theme.settings_schema?.length && !background ? (
+              <p className="small muted">{t('settings.themes.noSettings')}</p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }

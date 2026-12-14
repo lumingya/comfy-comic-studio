@@ -45,7 +45,7 @@ function sizeLabel(bytes: number) {
 function Inspection({ report }: { report: BackupInspection }) {
   const { t } = useTranslation();
   return (
-    <div className="col" style={{ gap: 10 }}>
+    <div className="col backup-inspection">
       <p>
         {t('workspaceBackups.summary', {
           series: report.series_count,
@@ -338,7 +338,7 @@ function RestoreDialog({
             {t('workspaceBackups.choose')}
           </FilePick>
           {file ? (
-            <span className="small muted">
+            <span className="small muted" style={{ overflowWrap: 'anywhere' }}>
               {file.name} · {sizeLabel(file.size)}
             </span>
           ) : null}
@@ -421,7 +421,7 @@ export function BackupsSection() {
     <section className="settings-section">
       <h2>{t('workspaceBackups.title')}</h2>
       <div className="row wrap">
-        <button className="btn" onClick={() => setDialog('export')}>
+        <button className="btn primary" onClick={() => setDialog('export')}>
           <Download size={15} />
           {t('workspaceBackups.export')}
         </button>

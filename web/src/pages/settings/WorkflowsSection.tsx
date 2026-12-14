@@ -15,7 +15,16 @@ import type { WorkflowConfig } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import { Empty, Field, FilePick, Loading, Modal, Select, TextInput } from '../../components/ui';
+import {
+  ActionMenu,
+  Empty,
+  Field,
+  FilePick,
+  Loading,
+  Modal,
+  Select,
+  TextInput,
+} from '../../components/ui';
 import { ConfigurationGuard, jsonObject, saveJson, useDiscardChanges } from './ConfigurationParts';
 import { WorkflowEditor } from './WorkflowEditor';
 import { DiagnosisView, WorkflowImportPreview } from './WorkflowInspection';
@@ -45,6 +54,10 @@ export function WorkflowsSection() {
     notes: string;
   } | null>(null);
   const list = workflows.data ?? [];
+  const query = search.trim().toLowerCase();
+  const filtered = list.filter((w) =>
+    `${w.name} ${w.checkpoint ?? ''}`.toLowerCase().includes(query),
+  );
   const active = list.find((w) => w.id === selected) ?? list[0];
   const detail = useWorkflow(active?.id);
   const busy = importWf.isPending || copy.isPending || remove.isPending;
@@ -107,34 +120,36 @@ export function WorkflowsSection() {
         >
           <nav className="config-rail" aria-label={t('config.workflow.list')}>
             <TextInput
+              type="search"
               value={search}
               onChange={setSearch}
               aria-label={t('config.workflow.search')}
               placeholder={t('config.workflow.search')}
             />
-            {list
-              .filter((w) =>
-                `${w.name} ${w.checkpoint ?? ''}`.toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((w) => (
-                <button
-                  type="button"
-                  key={w.id}
-                  className={`config-rail-item ${active?.id === w.id ? 'active' : ''}`}
-                  aria-pressed={active?.id === w.id}
-                  onClick={() => void choose(w.id)}
-                >
-                  <strong>{w.name}</strong>
-                  <small>
-                    {t('settings.nodes', { count: w.nodes })} ·{' '}
-                    {t(`config.workflow.sources.${w.source}`)}
-                  </small>
-                </button>
-              ))}
+            {!filtered.length ? (
+              <p className="small muted" role="status">
+                {t('config.selector.empty')}
+              </p>
+            ) : null}
+            {filtered.map((w) => (
+              <button
+                type="button"
+                key={w.id}
+                className={`config-rail-item ${active?.id === w.id ? 'active' : ''}`}
+                aria-pressed={active?.id === w.id}
+                onClick={() => void choose(w.id)}
+              >
+                <strong>{w.name}</strong>
+                <small>
+                  {t('settings.nodes', { count: w.nodes })} ·{' '}
+                  {t(`config.workflow.sources.${w.source}`)}
+                </small>
+              </button>
+            ))}
           </nav>
           {active ? (
             <div className="config-editor">
-              <div className="config-toolbar">
+              <div className="config-toolbar config-workflow-actions">
                 <button
                   type="button"
                   className="btn sm primary"
@@ -159,77 +174,70 @@ export function WorkflowsSection() {
                   <Stethoscope size={14} />
                   {t('config.workflow.check')}
                 </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={busy || dirty}
-                  title={dirty ? t('config.workflow.saveFirst') : undefined}
-                  onClick={() =>
-                    copy.mutate(active.id, {
-                      onSuccess: (doc) => {
-                        setSelected(doc.id);
-                        toast(t('config.workflow.copied'));
+                <ActionMenu
+                  actions={[
+                    {
+                      label: t('common.duplicate'),
+                      icon: <Copy size={14} />,
+                      disabled: busy || dirty,
+                      onSelect: () =>
+                        copy.mutate(active.id, {
+                          onSuccess: (doc) => {
+                            setSelected(doc.id);
+                            toast(t('config.workflow.copied'));
+                          },
+                          onError: toastError,
+                        }),
+                    },
+                    {
+                      label: t('config.workflow.export'),
+                      icon: <Download size={14} />,
+                      disabled: !detail.data || dirty,
+                      onSelect: () => {
+                        if (!detail.data) return;
+                        const { name, graph, config, notes } = detail.data;
+                        saveJson(
+                          { name, graph, config, notes },
+                          `${active.name}.mio-workflow.json`,
+                        );
                       },
-                      onError: toastError,
-                    })
-                  }
-                >
-                  <Copy size={14} />
-                  {t('common.duplicate')}
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  disabled={!detail.data || dirty}
-                  title={dirty ? t('config.workflow.saveFirst') : undefined}
-                  onClick={() =>
-                    detail.data &&
-                    saveJson(
-                      {
-                        name: detail.data.name,
-                        graph: detail.data.graph,
-                        config: detail.data.config,
-                        notes: detail.data.notes,
+                    },
+                    {
+                      label: (
+                        <span
+                          title={
+                            active.source === 'builtin'
+                              ? t('config.workflow.builtinHint')
+                              : undefined
+                          }
+                        >
+                          {t('config.workflow.delete')}
+                        </span>
+                      ),
+                      icon: <Trash2 size={14} />,
+                      danger: true,
+                      disabled: active.source === 'builtin' || busy,
+                      onSelect: async () => {
+                        if (
+                          !(await confirm({
+                            title: t('config.workflow.deleteTitle', { name: active.name }),
+                            description: t('config.workflow.deleteHint'),
+                            confirmLabel: t('common.delete'),
+                            danger: true,
+                          }))
+                        )
+                          return;
+                        remove.mutate(active.id, {
+                          onSuccess: () => {
+                            setDirty(false);
+                            setSelected('');
+                          },
+                          onError: toastError,
+                        });
                       },
-                      `${active.name}.mio-workflow.json`,
-                    )
-                  }
-                >
-                  <Download size={14} />
-                  {t('config.workflow.export')}
-                </button>
-                <span className="grow" />
-                <button
-                  type="button"
-                  className="btn ghost sm danger"
-                  title={
-                    active.source === 'builtin'
-                      ? t('config.workflow.builtinHint')
-                      : t('common.delete')
-                  }
-                  disabled={active.source === 'builtin' || busy}
-                  onClick={async () => {
-                    if (
-                      !(await confirm({
-                        title: t('config.workflow.deleteTitle', { name: active.name }),
-                        description: t('config.workflow.deleteHint'),
-                        confirmLabel: t('common.delete'),
-                        danger: true,
-                      }))
-                    )
-                      return;
-                    remove.mutate(active.id, {
-                      onSuccess: () => {
-                        setDirty(false);
-                        setSelected('');
-                      },
-                      onError: toastError,
-                    });
-                  }}
-                >
-                  <Trash2 size={14} />
-                  {t('config.workflow.delete')}
-                </button>
+                    },
+                  ]}
+                />
               </div>
               {dirty ? <p className="small muted">{t('config.workflow.trial.saveFirst')}</p> : null}
               <WorkflowEditor key={active.id} id={active.id} onDirty={setDirty} />

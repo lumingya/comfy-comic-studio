@@ -112,7 +112,11 @@ function WorkflowForm({
     >
       <fieldset disabled={save.isPending}>
         <Field label={t('common.name')}>
-          <TextInput value={form.name} onChange={(name) => set({ name })} />
+          <TextInput
+            aria-invalid={!form.name.trim()}
+            value={form.name}
+            onChange={(name) => set({ name })}
+          />
         </Field>
         {doc.describe.problems?.map((problem, i) => (
           <div className="notice warn" key={i}>
@@ -133,46 +137,50 @@ function WorkflowForm({
           onChange={(config) => set({ config: pretty(config) })}
           disabled={!graph || form.graph !== original.graph}
         />
-        <div className="config-workflow-tools">
-          <Advanced lazy title={t('config.workflow.editJson')}>
-            <div className="config-toolbar" role="group" aria-label={t('config.workflow.editJson')}>
-              {(['config', 'graph'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className={`btn sm${jsonTab === tab ? ' active' : ''}`}
-                  aria-pressed={jsonTab === tab}
-                  onClick={() => setJsonTab(tab)}
-                >
-                  {t(`config.workflow.${tab}Tab`)}
-                </button>
-              ))}
-            </div>
-            {jsonTab === 'config' ? (
+        <Advanced lazy title={t('config.workflow.editJson')}>
+          <div
+            className="segmented config-json-tabs"
+            role="group"
+            aria-label={t('config.workflow.editJson')}
+          >
+            {(['config', 'graph'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                className={jsonTab === tab ? 'active' : undefined}
+                aria-pressed={jsonTab === tab}
+                onClick={() => setJsonTab(tab)}
+              >
+                {t(`config.workflow.${tab}Tab`)}
+              </button>
+            ))}
+          </div>
+          {jsonTab === 'config' ? (
+            <TextArea
+              aria-label={t('config.workflow.configJson')}
+              aria-invalid={!config}
+              mono
+              rows={14}
+              value={form.config}
+              onChange={(config) => set({ config })}
+            />
+          ) : (
+            <>
+              {doc.source === 'builtin' ? (
+                <p className="small muted">{t('config.workflow.builtinHint')}</p>
+              ) : null}
               <TextArea
-                aria-label={t('config.workflow.configJson')}
+                aria-label={t('config.workflow.graphJson')}
+                aria-invalid={!graph}
                 mono
                 rows={14}
-                value={form.config}
-                onChange={(config) => set({ config })}
+                readOnly={doc.source === 'builtin'}
+                value={form.graph}
+                onChange={(graph) => set({ graph })}
               />
-            ) : (
-              <>
-                {doc.source === 'builtin' ? (
-                  <p className="small muted">{t('config.workflow.builtinHint')}</p>
-                ) : null}
-                <TextArea
-                  aria-label={t('config.workflow.graphJson')}
-                  mono
-                  rows={14}
-                  readOnly={doc.source === 'builtin'}
-                  value={form.graph}
-                  onChange={(graph) => set({ graph })}
-                />
-              </>
-            )}
-          </Advanced>
-        </div>
+            </>
+          )}
+        </Advanced>
         {jsonError ? (
           <p className="notice error" role="alert">
             {jsonError}

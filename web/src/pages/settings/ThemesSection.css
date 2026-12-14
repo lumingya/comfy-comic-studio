@@ -1,3 +1,7 @@
+.settings-section .theme-gallery-heading h2 {
+  margin: 0;
+}
+
 .theme-card-actions {
   display: flex;
   align-items: center;
@@ -9,8 +13,17 @@
 .theme-card-actions-left,
 .theme-card-actions-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+.theme-card-actions-right:empty {
+  display: none;
+}
+
+.theme-card-actions-right {
+  flex: none;
 }
 
 .theme-script-toggle {
@@ -20,8 +33,4 @@
   padding: 0 12px 10px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.theme-script-toggle input {
-  accent-color: var(--accent);
 }

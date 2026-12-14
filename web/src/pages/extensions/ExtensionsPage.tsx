@@ -114,7 +114,7 @@ export default function ExtensionsPage() {
   return (
     <div className="view extension-center">
       <div className="extension-toolbar">
-        <div className="extension-tabs" role="tablist" aria-label={text.market}>
+        <div className="segmented extension-tabs" role="tablist" aria-label={text.market}>
           <button
             className={!installed ? 'active' : ''}
             role="tab"
@@ -138,7 +138,7 @@ export default function ExtensionsPage() {
             onClick={() => setParams({ tab: 'installed' })}
           >
             {text.installed}
-            <span className="small muted">{local.data?.items.length ?? ''}</span>
+            <span className="small">{local.data?.items.length ?? ''}</span>
           </button>
         </div>
         <div className="extension-search">

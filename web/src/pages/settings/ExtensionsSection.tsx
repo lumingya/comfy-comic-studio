@@ -152,17 +152,13 @@ function ExtensionCard({
           {t('settings.ext.restartNeeded')}
         </p>
       ) : null}
-      <div className="row" style={{ gap: 6 }}>
+      <div className="row wrap ext-actions">
         {ext.status === 'active' ? (
           <button className="btn sm" disabled={action.isPending} onClick={() => run('disable')}>
             <PowerOff size={13} /> {t('settings.ext.disable')}
           </button>
         ) : ext.status !== 'invalid' ? (
-          <button
-            className="btn primary sm"
-            disabled={action.isPending || safeMode}
-            onClick={onTrust}
-          >
+          <button className="btn sm" disabled={action.isPending || safeMode} onClick={onTrust}>
             <Power size={13} /> {t('settings.ext.enable')}
           </button>
         ) : null}
@@ -177,6 +173,7 @@ function ExtensionCard({
           <button
             className="btn ghost icon sm danger"
             aria-label={t('settings.ext.uninstall')}
+            title={t('settings.ext.uninstall')}
             disabled={action.isPending}
             onClick={() => {
               setDeleteData(false);
@@ -261,7 +258,7 @@ export function ExtensionsSection({
           <ConceptHint concept="safeMode" />
         </div>
       ) : null}
-      <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
+      <div className="row wrap extension-install">
         <Switch checked={replace} onChange={setReplace} label={t('settings.ext.replace')} />
         <input
           ref={(element) => {
@@ -301,6 +298,7 @@ export function ExtensionsSection({
         </button>
         <FilePick
           accept=".zip"
+          className="btn primary"
           disabled={install.isPending}
           onFile={(file) =>
             install.mutate(
@@ -328,7 +326,7 @@ export function ExtensionsSection({
           {searching ? marketText.noMatches : t('settings.ext.none')}
         </Empty>
       ) : null}
-      <div className="grid-2">
+      <div className="extension-installed-grid">
         {items.map((ext) => (
           <ExtensionCard
             key={ext.id}

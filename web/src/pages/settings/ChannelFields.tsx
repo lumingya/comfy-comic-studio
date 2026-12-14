@@ -71,6 +71,7 @@ export function ChannelFields({
         <TextInput
           mono
           type="url"
+          aria-invalid={!validHttpUrl(c.base_url, true)}
           value={c.base_url}
           onChange={(base_url) => set({ base_url })}
           placeholder={base}

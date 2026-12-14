@@ -127,11 +127,12 @@ function WorkspaceSection() {
       </section>
       <section className="settings-section">
         <h2>{t('legacy.settings.storageTitle')}</h2>
-        <div className="service-context">{t('legacy.storage')}</div>
-        <div className="row">
+        <div className="row wrap studio-storage">
+          <Icon name="disk" />
+          <span className="grow">{t('legacy.storage')}</span>
           <Link className="btn" to="/settings?tab=data">
-            <Icon name="disk" />
             {t('legacy.settings.tabs.data')}
+            <Icon name="arrow" sm />
           </Link>
         </div>
       </section>
@@ -178,14 +179,10 @@ function DataSection() {
 
 /** 外观与阅读: interface and reading preferences, then the theme gallery. */
 function AppearanceAndThemes() {
-  const { t } = useTranslation();
   return (
     <>
       <AppearanceSection />
-      <section className="settings-section">
-        <h2>{t('legacy.settings.themesTitle')}</h2>
-        <ThemesSection />
-      </section>
+      <ThemesSection />
     </>
   );
 }
@@ -195,9 +192,7 @@ function ModelsAndConnections() {
   return (
     <>
       <GeneralSection />
-      <section className="settings-section">
-        <AccessSection />
-      </section>
+      <AccessSection />
     </>
   );
 }

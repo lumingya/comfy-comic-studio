@@ -13,7 +13,6 @@ import {
 } from '../../api/system';
 import type { RenderProfile, RenderStage, WorkflowSummary } from '../../api/types';
 import { QueryError } from '../../app/errors';
-import { ConceptHint } from '../../components/ConceptHint';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { Empty, Field, Loading, Select, Switch, TextInput } from '../../components/ui';
@@ -116,6 +115,7 @@ function StageRow({
             className="btn ghost icon sm"
             disabled={first}
             aria-label={t('config.profile.moveUp')}
+            title={t('config.profile.moveUp')}
             onClick={() => onMove(-1)}
           >
             <ArrowUp size={13} />
@@ -125,6 +125,7 @@ function StageRow({
             className="btn ghost icon sm"
             disabled={last}
             aria-label={t('config.profile.moveDown')}
+            title={t('config.profile.moveDown')}
             onClick={() => onMove(1)}
           >
             <ArrowDown size={13} />
@@ -133,6 +134,7 @@ function StageRow({
             type="button"
             className="btn ghost icon sm danger"
             aria-label={t('common.remove')}
+            title={t('common.remove')}
             onClick={() => onChange(null)}
           >
             <X size={14} />
@@ -327,9 +329,13 @@ function ProfileEditor({
         {p.binding_required ? (
           <p className="notice">{t('config.profile.bindingRequired')}</p>
         ) : null}
-        <div className="config-section-head">
+        <div className="config-section-head config-name-row">
           <Field label={t('common.name')}>
-            <TextInput value={p.name} onChange={(name) => set({ name })} />
+            <TextInput
+              aria-invalid={!p.name.trim()}
+              value={p.name}
+              onChange={(name) => set({ name })}
+            />
           </Field>
           {!isNew ? (
             <button
@@ -358,23 +364,21 @@ function ProfileEditor({
             </button>
           ) : null}
         </div>
-        <div className="grid-2">
-          <Field label={t('config.profile.route')}>
-            <Select
-              value={p.cloud_shape ? (p.cloud_refine ? 'hybrid' : 'cloud') : 'local'}
-              onChange={(value) =>
-                set({ cloud_shape: value !== 'local', cloud_refine: value === 'hybrid' })
-              }
-              options={[
-                { value: 'local', label: t('config.profile.local') },
-                { value: 'cloud', label: t('config.profile.cloud') },
-                ...(p.cloud_shape && p.cloud_refine
-                  ? [{ value: 'hybrid', label: t('route.hybrid') }]
-                  : []),
-              ]}
-            />
-          </Field>
-        </div>
+        <Field label={t('config.profile.route')}>
+          <Select
+            value={p.cloud_shape ? (p.cloud_refine ? 'hybrid' : 'cloud') : 'local'}
+            onChange={(value) =>
+              set({ cloud_shape: value !== 'local', cloud_refine: value === 'hybrid' })
+            }
+            options={[
+              { value: 'local', label: t('config.profile.local') },
+              { value: 'cloud', label: t('config.profile.cloud') },
+              ...(p.cloud_shape && p.cloud_refine
+                ? [{ value: 'hybrid', label: t('route.hybrid') }]
+                : []),
+            ]}
+          />
+        </Field>
         {p.cloud_shape ? (
           <>
             {p.cloud_refine ? <p className="notice">{t('route.hybridHint')}</p> : null}
@@ -428,10 +432,12 @@ function ProfileEditor({
                       })
                     }
                   />
-                  {instance.name}{' '}
-                  <small className="muted">
-                    {instance.enabled ? instance.base_url : t('config.instance.disabled')}
-                  </small>
+                  <span>
+                    {instance.name}
+                    <small className="muted">
+                      {instance.enabled ? instance.base_url : t('config.instance.disabled')}
+                    </small>
+                  </span>
                 </label>
               ))}
               {p.instances
@@ -442,7 +448,7 @@ function ProfileEditor({
                   <button
                     type="button"
                     key={id}
-                    className="btn sm danger"
+                    className="btn sm danger config-missing-instance"
                     onClick={() => set({ instances: p.instances.filter((value) => value !== id) })}
                   >
                     {t('config.missing', { id })} · {t('common.remove')}
@@ -505,10 +511,13 @@ export function ProfilesSection() {
     <section className="config-form">
       <ConfigurationGuard dirty={dirty} />
       <div className="config-section-head">
-        <div className="concept-hint-heading">
-          <h2>{t('config.profile.title')}</h2>
-          <ConceptHint concept="profiles" />
-        </div>
+        <h2>{t('config.profile.title')}</h2>
+        {profiles.isSuccess ? (
+          <button type="button" className="btn" onClick={() => void create()}>
+            <Plus size={15} />
+            {t('settings.newProfile')}
+          </button>
+        ) : null}
       </div>
       {profiles.isError ? (
         <QueryError error={profiles.error} onRetry={profiles.refetch} />
@@ -545,10 +554,12 @@ export function ProfilesSection() {
                 </small>
               </button>
             ))}
-            <button type="button" className="btn sm" onClick={() => void create()}>
-              <Plus size={14} />
-              {t('settings.newProfile')}
-            </button>
+            {creating ? (
+              <div className="config-rail-item active">
+                <strong>{creating.name}</strong>
+                <small>{t('config.unsaved')}</small>
+              </div>
+            ) : null}
           </nav>
           <section className="config-editor">
             {current ? (

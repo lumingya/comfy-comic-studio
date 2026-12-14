@@ -1,45 +1,40 @@
 /* Configuration workbench: familiar shell, one selected item, progressive disclosure.
    Loaded after the legacy skin; all rules are scoped to avoid changing other workspaces. */
 .config-navigation {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.config-navigation > .btn {
-  flex-shrink: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 .config-services {
-  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 .config-service {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  padding: 11px 14px;
+  min-height: var(--control-height);
+  padding: 6px 11px;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--text);
+  color: var(--soft);
   text-align: left;
   cursor: pointer;
   font: inherit;
   transition:
-    border-color 0.15s,
+    color 0.15s,
     background 0.15s;
 }
-.config-service:hover,
-.config-service.active {
-  border-color: var(--accent);
-  background: var(--tint);
+.config-service:hover {
+  color: var(--text);
+  background: var(--button-hover);
 }
 .config-service.active {
+  background: var(--button-active);
   color: var(--accent);
 }
 .config-service-secondary {
@@ -49,28 +44,25 @@
   gap: 4px;
   margin-left: auto;
 }
-.config-service-secondary > .config-service:not(:hover, .active) {
-  border-color: var(--line);
-}
 .config-service > svg {
   flex-shrink: 0;
 }
 .config-service strong {
   display: block;
-  color: var(--text);
-  font-size: 14px;
+  color: inherit;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .config-count {
   flex-shrink: 0;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--soft);
-  font: 12px var(--mono);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .config-panel {
-  margin-top: 22px;
+  margin-top: 16px;
 }
 .config-form {
   display: flex;
@@ -91,7 +83,7 @@
   margin: 0;
 }
 .config-form h2 {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
 }
@@ -129,7 +121,8 @@
 }
 .config-form .grid-2 {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* The split can shrink independently from the viewport. Keep at most two columns. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 50% - 8px)), 1fr));
   gap: 16px;
 }
 .config-secret {
@@ -154,7 +147,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.config-section-head.config-name-row {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+}
+.config-section-head.config-name-row > .field {
+  min-width: 0;
+}
+.config-name-row > button {
+  margin-bottom: max(0px, (var(--control-height) - 32px) / 2);
 }
 .config-section-head > .field {
   flex: 1;
@@ -180,8 +184,8 @@
   gap: 16px;
   padding: 16px 18px;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  border-radius: var(--radius-card);
+  background: var(--surface-panel);
 }
 .config-default > .field {
   display: grid;
@@ -216,11 +220,11 @@
 .config-rail-item {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   width: 100%;
-  padding: 13px 14px;
+  padding: 10px 12px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -229,11 +233,10 @@
   min-width: 0;
 }
 .config-rail-item:hover {
-  background: var(--panel);
+  background: var(--button-hover);
 }
 .config-rail-item.active {
-  border-color: var(--line);
-  background: var(--tint);
+  background: var(--button-active);
 }
 .config-rail-item.active strong {
   color: var(--accent);
@@ -245,25 +248,24 @@
   overflow-wrap: anywhere;
 }
 .config-rail-item small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.config-rail > .btn {
-  justify-content: flex-start;
-  margin-top: 4px;
-  white-space: normal;
+.config-rail > p {
+  padding: 10px 12px;
 }
 .config-editor {
   display: flex;
   flex-direction: column;
   gap: 18px;
   min-width: 0;
-  padding: 22px;
+  padding: var(--space-panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  border-radius: var(--radius-card);
+  background: var(--surface-panel);
+  overflow-wrap: anywhere;
 }
 .config-explainer {
   padding: 11px 13px;
@@ -275,7 +277,7 @@
 }
 .config-advanced {
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: transparent;
   min-width: 0;
 }
@@ -294,6 +296,9 @@
 .config-advanced > summary strong {
   font-size: 13px;
   font-weight: 500;
+}
+.config-advanced > summary:hover {
+  color: var(--text);
 }
 .config-advanced > summary small {
   display: block;
@@ -320,7 +325,10 @@
   min-width: 0;
 }
 .config-form:has(> .config-save-bar) {
-  padding-bottom: 78px;
+  padding-bottom: calc(var(--button-height) + 44px);
+}
+.config-form:has(> .config-save-bar) :is(input, textarea, select, summary, button) {
+  scroll-margin-bottom: calc(var(--button-height) + 54px);
 }
 .config-save-bar {
   position: fixed;
@@ -335,9 +343,9 @@
   gap: 10px;
   padding: 12px 16px;
   border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--panel);
-  box-shadow: 0 5px 20px #00000012;
+  border-radius: var(--radius-card);
+  background: var(--modal-surface);
+  box-shadow: var(--shadow-sm);
 }
 /* Keep transient feedback above the persistent actions, not over the save button. */
 .app:has(.config-save-bar) ~ .toasts {
@@ -367,9 +375,22 @@
   gap: 7px;
   flex-wrap: wrap;
 }
+.config-workflow-actions > [aria-haspopup='menu'] {
+  margin-inline-start: auto;
+}
+.config-connection-actions {
+  gap: 12px 20px;
+  justify-content: space-between;
+}
+.config-json-tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
 .config-mapping-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(230px, 50% - 8px)), 1fr));
   gap: 16px;
 }
 .config-mappings,
@@ -394,10 +415,12 @@
 .config-mapping-label {
   justify-content: space-between;
   min-height: 24px;
+  overflow-wrap: anywhere;
+  color: var(--soft);
 }
 .config-mapping-field > small {
-  color: var(--soft);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .config-mapping-field .searchable-select-trigger {
@@ -405,25 +428,14 @@
 }
 .config-mapping-add {
   max-width: 560px;
+  flex-wrap: wrap;
+}
+.config-mapping-add > .input {
+  flex: 1 1 180px;
 }
 .config-mapping-add > button,
 .config-mapping-target > button:last-child:not(:first-child) {
   flex-shrink: 0;
-}
-.config-workflow-tools {
-  border-top: 1px solid var(--line);
-}
-.config-workflow-tools > .config-advanced {
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-}
-.config-workflow-tools > .config-advanced > summary {
-  padding: 12px 0;
-  color: var(--text);
-}
-.config-workflow-tools > .config-advanced > .config-advanced-body {
-  padding: 16px 0;
 }
 .config-trial-result {
   display: flex;
@@ -443,7 +455,7 @@
 }
 .config-form .config-stage {
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   padding: 12px;
   min-width: 0;
 }
@@ -468,18 +480,38 @@
   flex-wrap: nowrap;
 }
 .config-stages {
+  container: config-stages / inline-size;
   gap: 12px;
 }
 .config-check {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
   font-size: 13px;
 }
-.config-check input {
-  accent-color: var(--accent);
+.config-check small {
+  display: block;
+  font-size: 12px;
+}
+.config-check:hover {
+  background: var(--button-hover);
+}
+.config-check:has(:checked) {
+  background: var(--button-active);
+}
+.config-check:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.config-missing-instance {
+  max-width: 100%;
+  margin-top: 8px;
+  white-space: normal;
 }
 .config-facts {
   margin: 0;
@@ -496,6 +528,7 @@
 }
 .config-facts dt {
   color: var(--soft);
+  overflow-wrap: anywhere;
 }
 .config-facts dd {
   color: var(--muted);
@@ -516,11 +549,12 @@
 }
 .config-result {
   margin-top: 16px;
+  overflow-wrap: anywhere;
 }
 .config-form .notice {
   overflow-wrap: anywhere;
 }
-.config-form :is(button, summary, input, select, textarea):focus-visible,
+.config-form :is(button, summary):focus-visible,
 .config-page .config-service:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -539,38 +573,42 @@
   .config-editor {
     padding: 16px;
   }
-  .config-service {
-    padding: 14px;
-    gap: 10px;
-  }
+}
+@container config-stages (max-width: 480px) {
   .config-form .config-stage-main {
-    grid-template-columns: 1fr 2fr;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .config-stage-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
   }
 }
+@container config-stages (max-width: 330px) {
+  .config-form .config-stage-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 760px) {
   .config-default > .field {
     display: flex;
+    align-items: stretch;
     flex: 1 1 240px;
   }
-  .config-navigation {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .config-navigation > .btn {
-    align-self: flex-end;
-  }
   .config-services {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
   }
   .config-service-secondary {
     margin-left: 0;
   }
   .config-service {
-    padding: 13px 15px;
+    padding: 7px 8px;
+    gap: 6px;
+  }
+  .config-service-secondary > .config-service {
+    flex: 1;
+    align-self: stretch;
   }
   .config-split {
     grid-template-columns: 1fr;
@@ -584,7 +622,7 @@
   .config-rail-item {
     flex: 0 0 180px;
   }
-  .config-rail > :is(.btn, .input) {
+  .config-rail > .input {
     flex: 0 0 160px;
     align-self: center;
   }
@@ -611,6 +649,16 @@
   .config-facts > div {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+}
+@media (max-width: 480px) {
+  .config-service > svg {
+    display: none;
+  }
+  .config-editor,
+  .config-default,
+  .config-advanced-body {
+    padding: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

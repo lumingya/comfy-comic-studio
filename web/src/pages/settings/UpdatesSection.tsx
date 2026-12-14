@@ -91,9 +91,8 @@ export function UpdatesSection() {
             <span className="version">v{s.current}</span>
             {s.dev_checkout ? <span className="small soft">开发环境</span> : null}
           </div>
-          <span className="grow" />
           <button
-            className="btn"
+            className="btn primary"
             disabled={busy}
             onClick={() => action.mutate({ type: 'check' }, { onError: toastError })}
           >
@@ -171,10 +170,10 @@ export function UpdatesSection() {
                   onClick={() => setSelected(item.tag)}
                   aria-pressed={selected === item.tag}
                 >
-                  <span className="row">
+                  <span className="row wrap">
                     <strong>{item.tag}</strong>
-                    {item.prerelease ? <span className="badge">预览版</span> : null}
-                    {item.version === s.current ? <span className="badge">当前</span> : null}
+                    {item.prerelease ? <span className="chip">预览版</span> : null}
+                    {item.version === s.current ? <span className="chip ok">当前</span> : null}
                   </span>
                   <span className="small soft">
                     {item.published_at ? new Date(item.published_at).toLocaleDateString() : ''}
@@ -260,7 +259,7 @@ export function UpdatesSection() {
           </div>
         ) : null}
       </div>
-      <details className="updates-advanced">
+      <details>
         <summary>更新来源</summary>
         <FeedField />
         {check?.source === 'feed' && check.available ? (

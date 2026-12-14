@@ -9,28 +9,16 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.extension-tabs {
-  display: flex;
-  align-self: stretch;
-  gap: 24px;
+.extension-toolbar .extension-tabs {
+  margin-bottom: 0;
   margin-right: auto;
-  border-bottom: 1px solid var(--line);
 }
 .extension-tabs button {
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: 0;
   gap: 8px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--soft);
-  padding: 12px 0;
-  cursor: pointer;
-  font: inherit;
-}
-.extension-tabs button.active {
-  border-bottom-color: var(--accent);
-  color: var(--text);
 }
 .extension-search {
   display: flex;
@@ -39,8 +27,13 @@
   padding: 0 12px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  min-width: 180px;
+  min-width: min(100%, 180px);
+  background: var(--control-surface);
   color: var(--muted);
+}
+.extension-search:focus-within {
+  border-color: var(--control-focus);
+  box-shadow: var(--ring);
 }
 .extension-search input {
   border: 0;
@@ -48,6 +41,7 @@
   background: transparent;
   color: var(--text);
   min-width: 0;
+  flex: 1;
   height: var(--control-height);
   font: inherit;
   width: 190px;
@@ -69,10 +63,21 @@
   background: var(--button-hover);
   color: var(--text);
 }
+.extension-install {
+  justify-content: flex-end;
+}
+.extension-install > label {
+  margin-right: auto;
+}
+.extension-installed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+}
 .extension-market-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 .extension-market-card {
   display: flex;
@@ -81,20 +86,25 @@
   border-radius: var(--radius-card);
   background: transparent;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .extension-card-detail {
   display: grid;
-  grid-template-columns: 46px 1fr;
-  gap: 18px 14px;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-content: start;
+  gap: 14px 12px;
   width: 100%;
   text-align: left;
   background: transparent;
   border: 0;
   color: inherit;
   font: inherit;
-  padding: 24px;
+  padding: var(--space-panel);
   cursor: pointer;
   flex: 1;
+}
+.extension-card-detail:focus-visible {
+  outline-offset: -3px;
 }
 .extension-card-detail:hover {
   background: var(--button-hover);
@@ -103,8 +113,8 @@
   align-self: start;
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   background: var(--tint);
   color: var(--accent);
   border-radius: var(--radius-control);
@@ -112,7 +122,7 @@
 .extension-card-heading {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
   min-width: 0;
 }
 .extension-card-description {
@@ -125,21 +135,37 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 24px 20px;
+  padding: 12px 0;
+  margin-inline: var(--space-panel);
+  border-top: 1px solid var(--line);
 }
 .extension-detail-description {
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.8;
 }
 @media (max-width: 700px) {
   .extension-search {
     flex: 1;
+    min-width: min(100%, 9rem);
   }
   .extension-search input {
     width: 100%;
   }
   .extension-tabs {
     flex-basis: 100%;
+  }
+  .extension-tabs button {
+    flex: 1;
+  }
+}
+@media (max-width: 480px) {
+  .extension-install > label {
+    flex-basis: 100%;
+  }
+  .extension-install > button {
+    flex: 1 1 auto;
+    white-space: normal;
   }
 }

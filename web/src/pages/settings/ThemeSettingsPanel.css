@@ -1,55 +1,8 @@
-.theme-settings-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  background: var(--overlay-background);
-}
-
-.theme-settings-dialog {
-  position: fixed;
-  inset: 50% auto auto 50%;
-  z-index: 121;
-  display: flex;
-  flex-direction: column;
-  width: min(560px, calc(100vw - 32px));
-  max-height: min(720px, calc(100dvh - 32px));
-  transform: translate(-50%, -50%);
-  overflow: hidden;
-  background: var(--modal-surface, var(--panel-solid, var(--surface-panel)));
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow);
-}
-
-.theme-settings-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.theme-settings-header h2,
-.theme-settings-header [data-radix-dialog-title] {
-  margin: 0;
-}
-
-.theme-settings-header [data-radix-dialog-description] {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .theme-settings-body {
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-  overflow: auto;
-  padding: 16px;
+  gap: 16px;
+  overflow-wrap: anywhere;
 }
 
 .theme-setting-field {
@@ -67,7 +20,23 @@
 
 .theme-setting-field small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.theme-setting-field:has(> .switch) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 12px;
+  cursor: pointer;
+}
+
+.theme-setting-field > .switch {
+  grid-area: 1 / 2 / 3;
+}
+
+.theme-setting-field:has(> .switch) > small {
+  grid-area: 2 / 1;
 }
 
 .theme-setting-slider {
@@ -105,6 +74,11 @@
   overflow: hidden;
 }
 
+.theme-upload-button:focus-within {
+  box-shadow: var(--ring);
+  border-color: var(--control-focus);
+}
+
 .theme-upload-button input {
   position: absolute;
   inset: 0;
@@ -128,6 +102,12 @@
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
+}
+
+.theme-wallpaper-manage-list li > :first-child {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .theme-settings-frame {

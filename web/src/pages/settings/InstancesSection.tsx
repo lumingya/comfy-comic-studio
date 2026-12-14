@@ -99,14 +99,20 @@ function InstanceEditor({
       }}
     >
       <fieldset disabled={pending}>
-        <div className="config-section-head">
+        <div className="config-section-head config-name-row">
           <Field label={t('common.name')}>
-            <TextInput value={d.name} onChange={(name) => set({ name })} />
+            <TextInput
+              aria-invalid={!d.name.trim()}
+              value={d.name}
+              onChange={(name) => set({ name })}
+            />
           </Field>
           {!isNew ? (
             <button
               type="button"
-              className="btn ghost danger"
+              className="btn ghost icon danger"
+              aria-label={t('config.instance.delete')}
+              title={t('config.instance.delete')}
               onClick={async () => {
                 if (
                   await confirm({
@@ -120,7 +126,6 @@ function InstanceEditor({
               }}
             >
               <Trash2 size={15} />
-              {t('config.instance.delete')}
             </button>
           ) : null}
         </div>
@@ -128,13 +133,14 @@ function InstanceEditor({
           <TextInput
             mono
             type="url"
+            aria-invalid={!validHttpUrl(d.base_url)}
             value={d.base_url}
             onChange={(base_url) => set({ base_url })}
             placeholder="http://127.0.0.1:8188"
             autoComplete="off"
           />
         </Field>
-        <div className="config-toolbar">
+        <div className="config-toolbar config-connection-actions">
           <button
             type="button"
             className="btn"
@@ -154,10 +160,6 @@ function InstanceEditor({
             label={t('config.instance.enabled')}
           />
         </div>
-        <ModelCatalog
-          request={{ kind: 'comfyui', base_url: d.base_url, api_key: '' }}
-          disabled={!validHttpUrl(d.base_url) || pending}
-        />
         {health.data ? (
           <div className={`notice ${health.data.ok ? 'ok' : 'error'}`} role="status">
             {health.data.ok ? t('config.instance.connected') : t('config.instance.failed')}
@@ -172,6 +174,10 @@ function InstanceEditor({
             {t('config.invalidUrl')}
           </p>
         ) : null}
+        <ModelCatalog
+          request={{ kind: 'comfyui', base_url: d.base_url, api_key: '' }}
+          disabled={!validHttpUrl(d.base_url) || pending}
+        />
         <Advanced title={t('config.instance.advanced')}>
           <div className="grid-2">
             <Field label={t('settings.capacity')} hint={t('config.instance.capacityHint')}>

@@ -7,6 +7,7 @@ import type {
   WorkflowLoraOverride,
 } from '../../api/workflowTrial';
 import { ConceptHint } from '../../components/ConceptHint';
+import { Select } from '../../components/ui';
 import './lora-toggle-list.css';
 
 export function defaultLoraOverrides(groups: WorkflowLoraGroup[]): WorkflowLoraGroupOverride[] {
@@ -138,26 +139,27 @@ export function LoraToggleList({
                   <div className="lora-toggle-row" data-off={off || undefined} key={source.key}>
                     <div className="lora-toggle-identity">
                       <label className="lora-toggle-switch">
-                        <span>{source.name}</span>
+                        <span className="lora-toggle-name" title={source.name}>
+                          {source.name}
+                        </span>
                         {toggleOverride ? (
-                          <select
+                          <Select
                             disabled={!source.supports_independent_toggle}
                             aria-label={source.name}
                             value={mode === undefined ? 'inherit' : mode ? 'on' : 'off'}
-                            onChange={(event) =>
+                            onChange={(value) =>
                               toggleOverride.set(
                                 group.key,
                                 source.key,
-                                event.target.value === 'inherit'
-                                  ? undefined
-                                  : event.target.value === 'on',
+                                value === 'inherit' ? undefined : value === 'on',
                               )
                             }
-                          >
-                            <option value="inherit">{t('ws.generation.loraInherit')}</option>
-                            <option value="on">{t('ws.generation.loraOn')}</option>
-                            <option value="off">{t('ws.generation.loraOff')}</option>
-                          </select>
+                            options={[
+                              { value: 'inherit', label: t('ws.generation.loraInherit') },
+                              { value: 'on', label: t('ws.generation.loraOn') },
+                              { value: 'off', label: t('ws.generation.loraOff') },
+                            ]}
+                          />
                         ) : (
                           <input
                             type="checkbox"

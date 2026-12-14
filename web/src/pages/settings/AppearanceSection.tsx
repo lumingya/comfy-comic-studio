@@ -25,6 +25,7 @@ function SettingsRow(props: { icon: IconName; title: string; body?: string; cont
 }
 
 function SettingSelect<K extends string | number>(props: {
+  id?: string;
   label: string;
   value: K;
   options: readonly K[];
@@ -34,6 +35,7 @@ function SettingSelect<K extends string | number>(props: {
   const values = new Map(props.options.map((value) => [String(value), value]));
   return (
     <Select
+      id={props.id}
       aria-label={props.label}
       className="appearance-setting"
       value={String(props.value)}
@@ -104,7 +106,7 @@ export function AppearanceSection() {
       <section className="settings-section">
         <h2>{t('legacy.settings.preferences.displayTitle')}</h2>
         <SettingsRow
-          icon="list"
+          icon="brush"
           title={t('legacy.settings.preferences.lettering')}
           body={t('legacy.settings.preferences.letteringHint')}
           control={
@@ -155,7 +157,7 @@ export function AppearanceSection() {
           }
         />
         <SettingsRow
-          icon="book"
+          icon="pause"
           title={t('legacy.settings.preferences.reduceMotion')}
           control={
             <SettingSwitch
@@ -169,7 +171,7 @@ export function AppearanceSection() {
       <section className="settings-section">
         <h2>{t('settings.themes.wallpaperMotion')}</h2>
         <SettingsRow
-          icon="image"
+          icon="clock"
           title={t('settings.themes.wallpaperIdleTimeout')}
           control={
             <SettingSelect
@@ -187,7 +189,7 @@ export function AppearanceSection() {
           }
         />
         <SettingsRow
-          icon="image"
+          icon="pause"
           title={t('settings.themes.pauseWallpaperWhenUnfocused')}
           control={
             <SettingSwitch
@@ -232,20 +234,20 @@ export function AppearanceSection() {
       </section>
       <section className="settings-section">
         <h2>{t('legacy.settings.preferences.languageTitle')}</h2>
-        <div className="field">
-          <label className="label" htmlFor="ui-language">
-            {t('legacy.settings.language')}
-          </label>
-          <Select
-            id="ui-language"
-            value={i18n.language === 'en' ? 'en' : 'zh-CN'}
-            onChange={setLocale}
-            options={[
-              { value: 'zh-CN', label: '简体中文' },
-              { value: 'en', label: 'English' },
-            ]}
-          />
-        </div>
+        <SettingsRow
+          icon="settings"
+          title={t('legacy.settings.language')}
+          control={
+            <SettingSelect
+              id="ui-language"
+              label={t('legacy.settings.language')}
+              value={i18n.language === 'en' ? 'en' : 'zh-CN'}
+              onChange={setLocale}
+              options={['zh-CN', 'en']}
+              labels={{ 'zh-CN': '简体中文', en: 'English' }}
+            />
+          }
+        />
       </section>
     </>
   );

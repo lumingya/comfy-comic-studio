@@ -70,14 +70,26 @@
   max-width: 100%;
 }
 
-.lora-toggle-switch span {
+.lora-toggle-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.lora-toggle-switch:has(.select-wrap) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.lora-toggle-list :is(legend, small) {
+  overflow-wrap: anywhere;
+}
+
 .lora-toggle-switch input[type='checkbox'] {
   order: -1;
+  flex: none;
 }
 
 .lora-toggle-weight label,
@@ -102,6 +114,8 @@
 .lora-toggle-weight input[type='range'] {
   min-width: 0;
   width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
 }
 
 .lora-toggle-list .lora-toggle-number,
