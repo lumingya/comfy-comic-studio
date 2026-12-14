@@ -6,7 +6,7 @@ import { keys } from '../../api/keys';
 import { usePatchPanel } from '../../api/series';
 import type { Episode } from '../../api/types';
 import { toastError } from '../../components/toast';
-import { Modal } from '../../components/ui';
+import { Field, Modal, TextArea } from '../../components/ui';
 
 /** An explicit panel-local override: never edit a preset or the album's source recipe. */
 export function PanelVariableFix({
@@ -88,7 +88,7 @@ export function PanelVariableFix({
       description={t('bibleAssist.fillScope')}
       footer={
         <>
-          <button type="button" className="btn" disabled={busy} onClick={onClose}>
+          <button type="button" className="btn ghost" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </button>
           <button
@@ -109,30 +109,30 @@ export function PanelVariableFix({
           void save();
         }}
       >
-        <div className="field">
-          <label className="label" htmlFor="panel-variable-value">
-            {t('bibleAssist.value')} <code>{`{${name}}`}</code>
-          </label>
-          <textarea
+        <Field
+          label={
+            <>
+              {t('bibleAssist.value')} <code>{`{${name}}`}</code>
+            </>
+          }
+        >
+          <TextArea
             id="panel-variable-value"
             autoFocus
             rows={4}
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={setValue}
           />
-        </div>
+        </Field>
         {currentValue !== null ? (
-          <p className="help">{t('bibleAssist.currentValue', { value: currentValue || '∅' })}</p>
+          <p className="small muted">
+            {t('bibleAssist.currentValue', { value: currentValue || '∅' })}
+          </p>
         ) : null}
         {conflict ? (
           <div className="notice warn" role="alert">
             <p>{t('bibleAssist.conflict')}</p>
-            <button
-              type="button"
-              className="btn small"
-              disabled={busy}
-              onClick={() => void reload()}
-            >
+            <button type="button" className="btn sm" disabled={busy} onClick={() => void reload()}>
               {t('bibleAssist.reload')}
             </button>
           </div>

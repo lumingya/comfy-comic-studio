@@ -1,9 +1,11 @@
 import {
+  LayoutGrid,
   LayoutTemplate,
   Plus,
   Redo2,
   Save,
   Sparkles,
+  Type,
   Undo2,
   Wand2,
   ZoomIn,
@@ -17,7 +19,7 @@ import { shortcutBlocked } from '../../app/shortcuts';
 import { useUnsavedGuard } from '../../app/autosave';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { toast, toastError } from '../../components/toast';
-import { Empty, Field, NumberInput, Select, TextInput } from '../../components/ui';
+import { ActionMenu, Empty, Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { pickAdopted } from './adopted';
 import { LetterInspector } from './LetterInspector';
@@ -219,73 +221,105 @@ export default function CanvasTab() {
       }}
     >
       <div className="canvas-toolbar">
-        <button
-          className="btn ghost icon"
-          aria-label={t('canvas.undo')}
-          title={t('canvas.undoHint')}
-          disabled={!history.canUndo}
-          onClick={history.undo}
-        >
-          <Undo2 size={15} />
-        </button>
-        <button
-          className="btn ghost icon"
-          aria-label={t('canvas.redo')}
-          title={t('canvas.redoHint')}
-          disabled={!history.canRedo}
-          onClick={history.redo}
-        >
-          <Redo2 size={15} />
-        </button>
-        <button
-          className="btn"
-          onClick={() => setPacing(true)}
-          disabled={dirty || save.isPending || layout.isPending}
-        >
-          <Wand2 size={15} /> {t('pacing.open')}
-        </button>
-        <button
-          className="btn"
-          disabled={dirty || save.isPending || layout.isPending}
-          title={dirty ? t('canvas.unsaved') : undefined}
-          onClick={() => autoLayout(false)}
-        >
-          <LayoutTemplate size={15} /> {t('canvas.relayoutPanels')}
-        </button>
-        <button
-          className="btn"
-          disabled={dirty || save.isPending || layout.isPending}
-          title={dirty ? t('canvas.unsaved') : undefined}
-          onClick={() => autoLayout(true)}
-        >
-          {t('canvas.relayoutAll')}
-        </button>
-        <button className="btn ghost" onClick={() => addLayer('caption')}>
-          <Plus size={15} /> {t('canvas.addText')}
-        </button>
-        <button className="btn ghost" onClick={() => addLayer('sfx')}>
-          <Sparkles size={15} /> {t('canvas.addSfx')}
-        </button>
-        <span className="grow" />
-        {!dirty ? (
-          <ReadabilityBadge episodeId={episode.id} bust={String(episode.revision)} />
-        ) : null}
-        <button className="btn ghost icon" aria-label="zoom out" onClick={() => zoom(-0.1)}>
-          <ZoomOut size={15} />
-        </button>
-        <span className="mono small muted">{Math.round(scale * 100)}%</span>
-        <button className="btn ghost icon" aria-label="zoom in" onClick={() => zoom(0.1)}>
-          <ZoomIn size={15} />
-        </button>
-        {dirty ? <span className="chip warn">{t('canvas.unsaved')}</span> : null}
-        <button
-          className="btn primary"
-          disabled={!dirty || save.isPending || layout.isPending}
-          title="Ctrl+S"
-          onClick={saveStrip}
-        >
-          <Save size={15} /> {t('common.save')}
-        </button>
+        <div className="strip-tools">
+          <div className="strip-history">
+            <button
+              className="btn ghost icon"
+              aria-label={t('canvas.undo')}
+              title={t('canvas.undoHint')}
+              disabled={!history.canUndo}
+              onClick={history.undo}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              className="btn ghost icon"
+              aria-label={t('canvas.redo')}
+              title={t('canvas.redoHint')}
+              disabled={!history.canRedo}
+              onClick={history.redo}
+            >
+              <Redo2 size={15} />
+            </button>
+          </div>
+          <ActionMenu
+            triggerIcon={<LayoutTemplate size={15} />}
+            label={t('canvas.autoLayout')}
+            disabled={dirty || save.isPending || layout.isPending}
+            title={dirty ? t('canvas.saveBeforeLayout') : undefined}
+            actions={[
+              {
+                label: t('pacing.open'),
+                icon: <Wand2 size={15} />,
+                onSelect: () => setPacing(true),
+              },
+              {
+                label: t('canvas.relayoutPanels'),
+                icon: <LayoutGrid size={15} />,
+                onSelect: () => autoLayout(false),
+              },
+              {
+                label: t('canvas.relayoutAll'),
+                icon: <LayoutTemplate size={15} />,
+                onSelect: () => autoLayout(true),
+              },
+            ]}
+          />
+          <ActionMenu
+            triggerIcon={<Plus size={15} />}
+            label={t('canvas.insert')}
+            actions={[
+              {
+                label: t('canvas.addText'),
+                icon: <Type size={15} />,
+                onSelect: () => addLayer('caption'),
+              },
+              {
+                label: t('canvas.addSfx'),
+                icon: <Sparkles size={15} />,
+                onSelect: () => addLayer('sfx'),
+              },
+            ]}
+          />
+        </div>
+        <div className="strip-view">
+          <div className="strip-zoom">
+            <button
+              className="btn ghost icon"
+              aria-label={t('canvas.zoomOut')}
+              title={t('canvas.zoomOut')}
+              disabled={scale <= 0.2}
+              onClick={() => zoom(-0.1)}
+            >
+              <ZoomOut size={15} />
+            </button>
+            <span className="small soft">{Math.round(scale * 100)}%</span>
+            <button
+              className="btn ghost icon"
+              aria-label={t('canvas.zoomIn')}
+              title={t('canvas.zoomIn')}
+              disabled={scale >= 1.5}
+              onClick={() => zoom(0.1)}
+            >
+              <ZoomIn size={15} />
+            </button>
+          </div>
+          <div className="strip-status" role="status">
+            {dirty ? (
+              <span className="small">{t('canvas.unsaved')}</span>
+            ) : (
+              <ReadabilityBadge episodeId={episode.id} bust={String(episode.revision)} />
+            )}
+          </div>
+          <button
+            className="btn primary"
+            disabled={!dirty || save.isPending || layout.isPending}
+            title="Ctrl+S"
+            onClick={saveStrip}
+          >
+            <Save size={15} /> {t('common.save')}
+          </button>
+        </div>
       </div>
       <div className="canvas-body">
         <div ref={scroll} className="canvas-scroll">
@@ -325,7 +359,6 @@ export default function CanvasTab() {
               <LetterTools
                 strip={strip}
                 selected={selectedIds}
-                source={letter}
                 onToggle={(id) => setSelection(toggleLetter(selection, id, true))}
                 onAlign={(alignment) => change(alignLetters(strip, selectedIds, alignment))}
                 onSync={() => change(syncLetterStyle(strip, selectedIds, letter))}

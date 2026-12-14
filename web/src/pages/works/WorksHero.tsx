@@ -60,7 +60,7 @@ export function WorksHero(props: { onCreate: () => void; importAction?: ReactNod
         <div className="hero-copy">
           <h2>{t('classic.hero.title')}</h2>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-            <button className="btn primary lg glow" onClick={props.onCreate}>
+            <button className="btn primary" onClick={props.onCreate}>
               <Sparkles size={16} /> {t('classic.hero.start')}
             </button>
             {props.importAction}

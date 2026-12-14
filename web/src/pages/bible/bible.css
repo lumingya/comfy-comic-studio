@@ -1,0 +1,67 @@
+.bible-layout .rail-group-head {
+  font: 500 12px var(--sans);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.bible-layout .rail-item.active {
+  font-weight: 600;
+}
+
+.bible-layout .var-row > code {
+  overflow-wrap: anywhere;
+}
+
+.bible-layout .outfit-row > .chip {
+  display: block;
+  justify-self: start;
+  max-width: 100%;
+}
+
+.bible-layout .ref-strip {
+  align-items: flex-start;
+}
+
+.bible-layout .ref-card figcaption {
+  display: grid;
+  gap: var(--space-control);
+  min-width: 0;
+}
+
+.bible-layout .ref-add {
+  background: transparent;
+}
+
+.bible-layout .ref-remove {
+  background: var(--surface-panel);
+}
+
+.bible-layout .ref-card:focus-within .ref-remove {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .bible-layout .ref-remove {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1100px) {
+  .bible-layout .split-rail {
+    max-height: min(33dvh, 270px);
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .bible-layout :is(.outfit-row, .var-row) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .bible-layout :is(.outfit-row, .var-row) > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

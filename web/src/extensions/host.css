@@ -77,8 +77,13 @@
   right: 24px;
   bottom: 50px;
   z-index: 95;
+  max-width: calc(100vw - 48px);
   background: var(--surface-panel);
   box-shadow: var(--shadow-sm);
+}
+.workspace-extension-launcher > svg,
+.workspace-extension-handle > :is(button, a) {
+  flex: none;
 }
 @media (max-width: 700px) {
   .workspace-extension-floating {

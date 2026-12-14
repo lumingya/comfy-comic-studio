@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -47,12 +48,19 @@ function mount(routes: Record<string, unknown> = {}) {
   );
   return calls;
 }
+async function choose(menu: string, action: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: menu }));
+  await user.click(screen.getByRole('menuitem', { name: action }));
+}
+
 describe('canvas save and layout ordering', () => {
   it('does not silently relayout the server while a different local layout is unsaved', () => {
     const calls = mount();
     fireEvent.change(screen.getByLabelText(i18n.t('canvas.width')), { target: { value: '900' } });
-    const relayout = screen.getByRole('button', { name: i18n.t('canvas.relayoutAll') });
+    const relayout = screen.getByRole('button', { name: i18n.t('canvas.autoLayout') });
     expect(relayout).toBeDisabled();
+    expect(relayout).toHaveAttribute('title', i18n.t('canvas.saveBeforeLayout'));
     fireEvent.click(relayout);
     expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
   });
@@ -135,7 +143,7 @@ describe('canvas save and layout ordering', () => {
           finish = resolve;
         }),
     });
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.relayoutAll') }));
+    await choose(i18n.t('canvas.autoLayout'), i18n.t('canvas.relayoutAll'));
     await waitFor(() => expect(finish).toBeTypeOf('function'));
     const width = screen.getByLabelText(i18n.t('canvas.width'));
     fireEvent.change(width, { target: { value: '900' } });
@@ -150,12 +158,12 @@ describe('canvas save and layout ordering', () => {
     expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull();
   });
 
-  it('undoes moves and lettering deletion; a fresh edit discards the redo branch', () => {
+  it('undoes moves and lettering deletion; a fresh edit discards the redo branch', async () => {
     mount();
     const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
     fireEvent.click(screen.getByRole('button', { name: 'move panel' }));
     expect(strip().panel_boxes.p0[1]).toBe(200);
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.addText') }));
+    await choose(i18n.t('canvas.insert'), i18n.t('canvas.addText'));
     const id = strip().lettering.at(-1)!.id;
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.delete') }));
     expect(strip().lettering.some((l) => l.id === id)).toBe(false);
@@ -166,7 +174,7 @@ describe('canvas save and layout ordering', () => {
     fireEvent.click(undo);
     expect(strip().panel_boxes.p0).toEqual(episode.strip.panel_boxes.p0);
     expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.addText') }));
+    await choose(i18n.t('canvas.insert'), i18n.t('canvas.addText'));
     expect(screen.getByRole('button', { name: i18n.t('canvas.redo') })).toBeDisabled();
   });
 
@@ -217,12 +225,12 @@ describe('canvas save and layout ordering', () => {
     expect(width).toHaveValue(900);
   });
 
-  it('aligns and synchronizes only selected layers in independent undo steps', () => {
+  it('aligns and synchronizes only selected layers in independent undo steps', async () => {
     mount();
     const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.addText') }));
+    await choose(i18n.t('canvas.insert'), i18n.t('canvas.addText'));
     const second = strip().lettering[1].id;
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.addSfx') }));
+    await choose(i18n.t('canvas.insert'), i18n.t('canvas.addSfx'));
     const untouched = strip().lettering[2];
     fireEvent.click(screen.getByRole('button', { name: 'select text' }));
     fireEvent.change(screen.getByLabelText(i18n.t('canvas.fontSize')), { target: { value: '24' } });
@@ -230,6 +238,7 @@ describe('canvas save and layout ordering', () => {
     fireEvent.click(
       screen.getByRole('checkbox', { name: i18n.t('canvas.selectLetter', { n: 2, text: '…' }) }),
     );
+    expect(screen.getByText('2 / 3')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.syncLetterStyle') }));
     expect(strip().lettering.find((layer) => layer.id === second)!.font_size).toBe(24);
     expect(strip().lettering[2]).toEqual(untouched);

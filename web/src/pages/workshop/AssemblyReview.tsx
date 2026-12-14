@@ -218,7 +218,7 @@ export function AssemblyReview({
           <Tabs.Content ref={details} className="assembly-review-detail" value={scene.panel_id}>
             {report && problems.length > (current?.problems.length ?? 0) ? (
               <select
-                className="assembly-review-jump"
+                className="input assembly-review-jump"
                 aria-label={t('ws.assemble.review.jumpToProblem')}
                 value=""
                 onChange={(event) => {
@@ -263,6 +263,7 @@ export function AssemblyReview({
                     <label>
                       <span>{`{${key}}`}</span>
                       <input
+                        className="input"
                         aria-label={t('ws.assemble.review.variable', { name: key })}
                         value={variables[key] ?? ''}
                         placeholder={t('ws.assemble.review.variableHint')}

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,12 @@ vi.mock('./StripStage', () => ({
   ),
 }));
 afterEach(() => vi.unstubAllGlobals());
+
+async function chooseLayout(name: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: i18n.t('canvas.autoLayout') }));
+  await user.click(screen.getByRole('menuitem', { name }));
+}
 
 function mount(routes: Record<string, unknown> = {}) {
   const initial = { ...episode, revision: 3 };
@@ -98,7 +105,7 @@ describe('canvas revision ownership', () => {
       'POST /api/episodes/ep_1/pacing/apply': { ...episode, revision: 4 },
       'POST /api/episodes/ep_1/strip/layout': { ...episode.strip, height: 1800 },
     });
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('pacing.open') }));
+    await chooseLayout(i18n.t('pacing.open'));
     fireEvent.click(
       await screen.findByRole('button', { name: i18n.t('pacing.applyN', { count: 1 }) }),
     );
@@ -125,7 +132,7 @@ describe('canvas revision ownership', () => {
         'PUT /api/episodes/ep_1/strip': () =>
           new Response(JSON.stringify({ detail: 'episode changed' }), { status: 409 }),
       });
-      fireEvent.click(screen.getByRole('button', { name: i18n.t('pacing.open') }));
+      await chooseLayout(i18n.t('pacing.open'));
       fireEvent.click(
         await screen.findByRole('button', { name: i18n.t('pacing.applyN', { count: 1 }) }),
       );
@@ -165,7 +172,7 @@ describe('canvas revision ownership', () => {
       if (action === 'save') {
         fireEvent.change(width(), { target: { value: '900' } });
         fireEvent.click(save());
-      } else fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.relayoutAll') }));
+      } else await chooseLayout(i18n.t('canvas.relayoutAll'));
       await waitFor(() => expect(finish).toBeTypeOf('function'));
       expect(calls.find((call) => call.method !== 'GET')!.url).toBe(
         `/api/episodes/ep_1/strip${action === 'layout' ? '/layout' : ''}?base_revision=3`,

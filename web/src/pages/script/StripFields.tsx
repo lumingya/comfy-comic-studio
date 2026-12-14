@@ -81,6 +81,7 @@ export function StripFields(props: { draft: Panel; set: (changes: Partial<Panel>
             key={p.id}
             className={`swatch-btn ${spec === p.spec ? 'active' : ''}`}
             title={t(`script.transitions.${p.id}`)}
+            aria-pressed={spec === p.spec}
             aria-label={t(`script.transitions.${p.id}`)}
             onClick={() => set({ transition_background: p.spec })}
           >

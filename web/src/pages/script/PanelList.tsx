@@ -70,6 +70,7 @@ function Row(props: {
       <button
         className="panel-row-body"
         data-selection-open
+        aria-current={props.active ? 'true' : undefined}
         onClick={(e) =>
           props.onSelect({ ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })
         }
@@ -79,13 +80,15 @@ function Row(props: {
           <img className="panel-thumb" src={assetUrl(props.cover, 96)} alt="" loading="lazy" />
         ) : null}
         <span className="grow">
-          <span className="row small" style={{ gap: 6 }}>
+          <span className="row wrap small" style={{ gap: 6 }}>
             {p.shot ? <span className="chip">{t(`script.shots.${p.shot}`)}</span> : null}
             {p.locked ? <Lock size={12} className="muted" /> : null}
             {props.referencesChanged ? (
               <span className="chip warn">{t('lettering.referenceChip')}</span>
             ) : null}
-            <span className="muted ellipsis">{cast}</span>
+            <span className="muted ellipsis" title={cast}>
+              {cast}
+            </span>
           </span>
           <span className={`panel-row-text ${firstLine || p.description ? '' : 'mono muted'}`}>
             {text}

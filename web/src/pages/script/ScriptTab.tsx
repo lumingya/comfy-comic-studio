@@ -23,6 +23,7 @@ import {
   Trash2,
   Unlock,
   Upload,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,7 +45,7 @@ import { useSelection } from '../../app/selection';
 import { confirm } from '../../components/confirm';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError } from '../../components/toast';
-import { Empty, Modal, NumberInput, TextArea } from '../../components/ui';
+import { ActionMenu, Empty, Modal, NumberInput, TextArea } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { TransferDialog } from '../longform/TransferDialog';
 import { BatchEditDialog, type BatchBody } from './BatchEditDialog';
@@ -527,48 +528,41 @@ export default function ScriptTab() {
         onPointerDown={desktop.onPointerDown}
         onDragStartCapture={desktop.onDragStartCapture}
       >
-        <div className="row" style={{ padding: '0 4px 10px' }}>
+        <div className="script-rail-tools">
           <span className="small muted grow">{t('series.panels', { count: panels.length })}</span>
-          {canSync ? (
-            <button
-              type="button"
-              className="btn icon sm"
-              title={t('presetSync.title')}
-              aria-label={t('presetSync.title')}
-              onClick={() => void openSavedEpisode(() => setSyncPanels(scopePanels))}
-            >
-              <RefreshCw size={14} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn icon sm"
-            title={t('recovery.episodeTitle')}
-            aria-label={t('recovery.episodeTitle')}
-            onClick={() => void openSavedEpisode(() => setHistoryOpen(true))}
-          >
-            <History size={14} />
+          <button className="btn sm" onClick={addAfter}>
+            <Plus size={14} /> {t('script.addPanel')}
           </button>
-          <button
-            className="btn icon sm"
-            title={t('batch.import')}
-            aria-label={t('batch.import')}
-            onClick={() => pickImport(selectedId)}
-          >
-            <Upload size={14} />
-          </button>
-          <button
-            className="btn icon sm"
-            title={t('ws.story.textImport.open')}
-            aria-label={t('ws.story.textImport.open')}
-            ref={storyImportTrigger}
-            onClick={() => setStoryImportOpen(true)}
-          >
-            <FileText size={14} />
-          </button>
-          <button className="btn icon sm" title={t('script.addPanel')} onClick={addAfter}>
-            <Plus size={14} />
-          </button>
+          <ActionMenu
+            triggerRef={storyImportTrigger}
+            label={`${t('episode.script')} · ${t('common.more')}`}
+            actions={[
+              {
+                label: t('ws.story.textImport.open'),
+                icon: <FileText size={14} />,
+                onSelect: () => setStoryImportOpen(true),
+              },
+              {
+                label: t('batch.import'),
+                icon: <Upload size={14} />,
+                onSelect: () => pickImport(selectedId),
+              },
+              ...(canSync
+                ? [
+                    {
+                      label: t('presetSync.title'),
+                      icon: <RefreshCw size={14} />,
+                      onSelect: () => void openSavedEpisode(() => setSyncPanels(scopePanels)),
+                    },
+                  ]
+                : []),
+              {
+                label: t('recovery.episodeTitle'),
+                icon: <History size={14} />,
+                onSelect: () => void openSavedEpisode(() => setHistoryOpen(true)),
+              },
+            ]}
+          />
           <input
             ref={fileInput}
             type="file"
@@ -581,9 +575,14 @@ export default function ScriptTab() {
             }}
           />
         </div>
-        <details className="synopsis">
+        <details className="synopsis editor-fold">
           <summary className="small muted">{t('episode.synopsis')}</summary>
-          <TextArea rows={3} value={synopsis ?? episode.synopsis ?? ''} onChange={setSynopsis} />
+          <TextArea
+            aria-label={t('episode.synopsis')}
+            rows={3}
+            value={synopsis ?? episode.synopsis ?? ''}
+            onChange={setSynopsis}
+          />
           {synopsis !== null && synopsis !== episode.synopsis ? (
             <button
               className="btn sm"
@@ -605,17 +604,34 @@ export default function ScriptTab() {
             <button className="btn ghost sm" onClick={() => setBatch(multi)}>
               <ListChecks size={13} /> {t('batch.edit')}
             </button>
-            <button className="btn ghost sm" onClick={() => renderMany(multi)}>
-              <Play size={13} /> {t('board.render')}
-            </button>
-            <button className="btn ghost sm" onClick={() => exportMany(multi)}>
-              <Download size={13} /> {t('common.export')}
-            </button>
-            <button className="btn ghost sm danger" onClick={() => void deleteMany(multi)}>
-              <Trash2 size={13} /> {t('common.delete')}
-            </button>
-            <button className="btn ghost sm" onClick={selection.clear} title="Esc">
-              {t('common.cancel')}
+            <ActionMenu
+              label={`${t('batch.selected', { count: multi.length })} · ${t('common.more')}`}
+              actions={[
+                {
+                  label: t('batch.render', { count: multi.length }),
+                  icon: <Play size={14} />,
+                  onSelect: () => renderMany(multi),
+                },
+                {
+                  label: t('batch.export', { count: multi.length }),
+                  icon: <Download size={14} />,
+                  onSelect: () => exportMany(multi),
+                },
+                {
+                  label: t('batch.delete', { count: multi.length }),
+                  icon: <Trash2 size={14} />,
+                  danger: true,
+                  onSelect: () => void deleteMany(multi),
+                },
+              ]}
+            />
+            <button
+              className="btn ghost icon sm"
+              onClick={selection.clear}
+              aria-label={t('common.cancel')}
+              title={`${t('common.cancel')} (Esc)`}
+            >
+              <X size={14} />
             </button>
           </div>
         ) : null}

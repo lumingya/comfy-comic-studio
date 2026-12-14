@@ -92,7 +92,7 @@ export function BindingsSection({
                 </button>
                 <button
                   type="button"
-                  className="btn ghost icon sm"
+                  className="btn ghost icon sm danger"
                   aria-label={t('ws.presets.binding.removeOf', { target })}
                   title={t('ws.presets.binding.remove')}
                   onClick={() => onRemove(i)}
@@ -174,6 +174,7 @@ export function BindingDialog({
             </label>
             <input
               id="preset-binding-node"
+              className="input"
               autoFocus
               value={b.node_id}
               placeholder="12"
@@ -186,6 +187,7 @@ export function BindingDialog({
             </label>
             <input
               id="preset-binding-path"
+              className="input"
               value={b.path}
               placeholder={t('ws.presets.binding.pathPlaceholder')}
               onChange={(e) => set({ path: e.target.value })}
@@ -199,6 +201,7 @@ export function BindingDialog({
             </label>
             <select
               id="preset-binding-source"
+              className="select"
               value={b.source}
               onChange={(e) => set({ source: e.target.value as Binding['source'] })}
             >
@@ -212,6 +215,7 @@ export function BindingDialog({
             </label>
             <select
               id="preset-binding-type"
+              className="select"
               value={b.type}
               onChange={(e) => set({ type: e.target.value as Binding['type'] })}
             >
@@ -231,6 +235,7 @@ export function BindingDialog({
           </label>
           <input
             id="preset-binding-value"
+            className="input"
             value={b.value}
             list={b.source === 'variable' ? listId : undefined}
             placeholder={b.source === 'variable' ? 'lora' : 'nanami.safetensors'}

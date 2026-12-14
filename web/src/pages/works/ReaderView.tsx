@@ -1,3 +1,4 @@
+import { Captions, Film } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { Outlet } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -295,16 +296,10 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             </div>
           </div>
         )}
-        {cur && !info && nativeStage ? (
-          <button type="button" className="room-open-details" onClick={() => setInfo(true)}>
-            <Icon name="eye" sm />
-            {t('reader.info')}
-          </button>
-        ) : null}
         {cur && nativeStage ? (
           <aside className="room-info" id="room-info" hidden={!info} aria-label={t('reader.info')}>
             <h3>{t('reader.pageN', { n: current + 1 })}</h3>
-            <p>{cur.caption || t('reader.noCaption')}</p>
+            <p className="room-caption">{cur.caption || t('reader.noCaption')}</p>
           </aside>
         ) : null}
       </section>
@@ -354,57 +349,55 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       ) : null}
       {nativeStage ? (
         <footer className="room-footer">
-          {nativeStage ? (
-            <>
-              <span className="native-reading-controls" hidden={layout !== 'webtoon'}>
-                {READING_MODES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    data-mode={m}
-                    aria-pressed={mode === m}
-                    onClick={() => setModeSaved(m)}
-                  >
-                    {t(`reader.mode.${m}`)}
-                  </button>
-                ))}
-              </span>
-              <span className="spacer" />
-              <div className="room-pagination">
-                <button
-                  type="button"
-                  className="ibtn"
-                  title={t('reader.prev')}
-                  aria-label={t('reader.prev')}
-                  disabled={first <= 0}
-                  onClick={() => step(-1)}
-                >
-                  <Icon name="up" />
-                </button>
-                <span className="page-label" id="page-position">
-                  {String(pages.length ? first + 1 : 0).padStart(2, '0')}
-                  {range > 1 ? `–${String(first + range).padStart(2, '0')}` : ''} /{' '}
-                  {String(pages.length).padStart(2, '0')}
-                </span>
-                <button
-                  type="button"
-                  className="ibtn"
-                  title={t('reader.next')}
-                  aria-label={t('reader.next')}
-                  disabled={first + range >= pages.length}
-                  onClick={() => step(1)}
-                >
-                  <Icon name="down" />
-                </button>
-              </div>
-              <span className="spacer" />
-            </>
-          ) : (
-            <span className="spacer" />
-          )}
-          <span className="room-scene-title" aria-hidden="true" />
-          {nativeStage ? (
-            <>
+          <span
+            className="native-reading-controls"
+            role="group"
+            aria-label={t('reader.readMode')}
+            hidden={layout !== 'webtoon'}
+          >
+            {READING_MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                data-mode={m}
+                aria-pressed={mode === m}
+                onClick={() => setModeSaved(m)}
+              >
+                {t(`reader.mode.${m}`)}
+              </button>
+            ))}
+          </span>
+          <span className="spacer" />
+          <div className="room-pagination">
+            <button
+              type="button"
+              className="ibtn"
+              title={t('reader.prev')}
+              aria-label={t('reader.prev')}
+              disabled={first <= 0}
+              onClick={() => step(-1)}
+            >
+              <Icon name="up" />
+            </button>
+            <span className="page-label" id="page-position">
+              {String(pages.length ? first + 1 : 0).padStart(2, '0')}
+              {range > 1 ? `–${String(first + range).padStart(2, '0')}` : ''} /{' '}
+              {String(pages.length).padStart(2, '0')}
+            </span>
+            <button
+              type="button"
+              className="ibtn"
+              title={t('reader.next')}
+              aria-label={t('reader.next')}
+              disabled={first + range >= pages.length}
+              onClick={() => step(1)}
+            >
+              <Icon name="down" />
+            </button>
+          </div>
+          <span className="spacer" />
+          <div className="room-tools">
+            {layout !== 'gallery' ? (
               <button
                 type="button"
                 className="ibtn"
@@ -414,21 +407,25 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                 aria-controls="room-filmstrip"
                 onClick={() => setFilm(!film)}
               >
-                <Icon name="list" />
+                <Film size={16} />
               </button>
+            ) : null}
+            {cur ? (
               <button
                 ref={infoToggle}
                 type="button"
-                className="ibtn"
+                className="room-caption-toggle"
                 title={t('reader.info')}
                 aria-label={t('reader.info')}
                 aria-pressed={info}
+                aria-controls="room-info"
                 onClick={() => setInfo(!info)}
               >
-                <Icon name="help" />
+                <Captions size={18} />
+                <span>{t('reader.info')}</span>
               </button>
-            </>
-          ) : null}
+            ) : null}
+          </div>
         </footer>
       ) : null}
       <PresentationDrawer

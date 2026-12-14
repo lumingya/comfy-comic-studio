@@ -158,6 +158,7 @@ export function GenerationSettings({
           {t('ws.generation.route')}
         </label>
         <select
+          className="input"
           id={`${id}-route`}
           value={selected}
           disabled={disabled || loading}
@@ -213,6 +214,7 @@ export function GenerationSettings({
             {t('ws.generation.count')}
           </label>
           <input
+            className="input"
             id={`${id}-count`}
             type="number"
             min={1}
@@ -239,6 +241,7 @@ export function GenerationSettings({
             {t('ws.generation.size')}
           </label>
           <select
+            className="input"
             id={`${id}-size`}
             value={sized ? 'custom' : 'original'}
             disabled={disabled || !exists}
@@ -263,6 +266,7 @@ export function GenerationSettings({
                 {t(`ws.generation.${key}`)}
               </label>
               <input
+                className="input"
                 id={`${id}-${key}`}
                 type="number"
                 min={64}
@@ -288,7 +292,7 @@ export function GenerationSettings({
       ) : null}
       {lora && exists && value?.workflow_id ? (
         <details
-          className="quiet-advanced"
+          className="disclosure"
           open={showLora}
           onToggle={(event) => setShowLora(event.currentTarget.open)}
         >

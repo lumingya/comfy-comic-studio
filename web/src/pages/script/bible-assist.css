@@ -3,9 +3,38 @@
   margin-block: 12px;
 }
 
-.cast-search {
-  width: min(100%, 320px);
-  margin-block-end: 8px;
+.cast-picker .cast-search {
+  max-width: 320px;
+}
+
+.cast-picker .cast-chip,
+.panel-editor .var-chip {
+  max-width: 100%;
+}
+
+.panel-editor .var-line,
+.panel-editor .var-chip,
+#panel-variable-fix {
+  overflow-wrap: anywhere;
+}
+
+.cast-picker > p,
+.bible-reference-card p {
+  margin: 0;
+}
+
+.cast-picker {
+  container: cast-picker / inline-size;
+}
+
+@container cast-picker (max-width: 420px) {
+  .cast-picker .cast-new {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cast-new .input {
+    grid-column: 1 / -1;
+  }
 }
 
 .variable-fix-token {

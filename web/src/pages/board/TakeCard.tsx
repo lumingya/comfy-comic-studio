@@ -6,7 +6,6 @@ import type { ActiveItem } from '../../api/jobs';
 import { useLive } from '../../api/jobs';
 import type { Take } from '../../api/types';
 import type { TakeAction } from '../../api/series';
-import { ActionMenu } from '../../components/ui';
 
 export const TakeCard = memo(function TakeCard(props: {
   take: Take;
@@ -38,8 +37,10 @@ export const TakeCard = memo(function TakeCard(props: {
           } else props.onZoom(take.id);
         }}
         aria-label={t('board.zoom')}
+        title={t('board.zoom')}
       >
         <img draggable={false} src={assetUrl(take.asset_id, 480)} alt="" loading="lazy" />
+        <Maximize2 aria-hidden="true" className="take-zoom-icon" size={14} />
       </button>
       <div className="take-badges">
         {take.stage !== 'draft' ? <span className="chip">{take.stage}</span> : null}
@@ -67,24 +68,15 @@ export const TakeCard = memo(function TakeCard(props: {
               {take.status === 'adopted' ? t('board.adoptedShort') : t('board.adopt')}
             </button>
             <button
-              className="btn ghost icon sm"
+              className="btn ghost sm"
               aria-label={t('board.reject')}
+              title={t('board.reject')}
               onClick={() => props.onAction(take, 'reject')}
             >
-              <X size={14} />
+              <X size={14} /> {t('board.reject')}
             </button>
           </>
         )}
-        <span className="grow" />
-        <ActionMenu
-          actions={[
-            {
-              label: t('board.zoom'),
-              icon: <Maximize2 size={14} />,
-              onSelect: () => props.onZoom(take.id),
-            },
-          ]}
-        />
       </figcaption>
     </figure>
   );

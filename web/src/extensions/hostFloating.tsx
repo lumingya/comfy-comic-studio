@@ -188,7 +188,7 @@ export function FloatingSurface({
           onClick={() => setOpen(true)}
         >
           <Puzzle size={18} />
-          {surface.title}
+          <span className="ellipsis">{surface.title}</span>
         </button>
       )}
       <div
@@ -256,8 +256,7 @@ export function FloatingSurface({
             drag.current = null;
           }}
         >
-          <span>{surface.title}</span>
-          <span className="spacer" />
+          <span className="grow ellipsis">{surface.title}</span>
           <Link
             className="btn ghost icon sm"
             to={`/extensions/${surface.extension_id}/${surface.id}`}

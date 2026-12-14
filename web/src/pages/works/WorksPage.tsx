@@ -278,6 +278,18 @@ export default function WorksPage() {
       onError: toastError,
     });
 
+  const emptyShelf = list.data?.length === 0;
+  const importAction = (
+    <CreationKitImport
+      label={t('works.importMenu')}
+      legacyLabel={t('works.importAlbumZip')}
+      legacyAccept=".zip"
+      onLegacyFile={onBundle}
+      extraItems={[{ label: t('works.importHtmlMenu'), onSelect: () => setAlbumImportOpen(true) }]}
+      disabled={importBundle.isPending}
+    />
+  );
+
   return (
     <div className="art-fade">
       <section
@@ -297,30 +309,18 @@ export default function WorksPage() {
               }}
             />
           </div>
-          <div className="resource-actions">
-            <CreationKitImport
-              label={t('works.importMenu')}
-              legacyLabel={t('works.importAlbumZip')}
-              legacyAccept=".zip"
-              onLegacyFile={onBundle}
-              extraItems={[
-                { label: t('works.importHtmlMenu'), onSelect: () => setAlbumImportOpen(true) },
-              ]}
-              disabled={importBundle.isPending}
-            />
-            <AlbumHtmlImport
-              hideTrigger
-              open={albumImportOpen}
-              onOpenChange={setAlbumImportOpen}
-              onDialogChange={setAlbumImportOpen}
-            />
-            <button className="btn primary" onClick={create}>
-              <Icon name="plus" />
-              {t('works.newSeries')}
-            </button>
-          </div>
+          {!emptyShelf ? (
+            <div className="resource-actions">
+              {importAction}
+              <button className="btn primary" onClick={create}>
+                <Icon name="plus" />
+                {t('works.newSeries')}
+              </button>
+            </div>
+          ) : null}
         </div>
 
+        <AlbumHtmlImport hideTrigger open={albumImportOpen} onOpenChange={setAlbumImportOpen} />
         <CollectionTabs
           index={collections.query.data}
           value={collection}
@@ -337,23 +337,7 @@ export default function WorksPage() {
 
         {list.isLoading ? <SkeletonGrid /> : null}
         {list.error ? <QueryError error={list.error} onRetry={list.refetch} /> : null}
-        {list.data && !list.data.length ? (
-          <WorksHero
-            onCreate={create}
-            importAction={
-              <CreationKitImport
-                label={t('works.importMenu')}
-                legacyLabel={t('works.importAlbumZip')}
-                legacyAccept=".zip"
-                onLegacyFile={onBundle}
-                extraItems={[
-                  { label: t('works.importHtmlMenu'), onSelect: () => setAlbumImportOpen(true) },
-                ]}
-                disabled={importBundle.isPending}
-              />
-            }
-          />
-        ) : null}
+        {emptyShelf ? <WorksHero onCreate={create} importAction={importAction} /> : null}
         {list.data?.length ? (
           <FilterBar
             counts={counts}

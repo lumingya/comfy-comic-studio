@@ -48,6 +48,7 @@ import {
   useWorkshopRevision,
   workshopHref,
 } from './workshopSource';
+import './workshop.css';
 
 /** Where the template lived before it moved onto the storyboard (moved over once on open). */
 const basePromptKey = (id: string) => `mio.basePrompt.${id}`;
@@ -97,19 +98,6 @@ export function WorkshopFrame({
         {children}
       </div>
     </div>
-  );
-}
-
-export function Autosave({ saving, error }: { saving?: boolean; error?: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <span
-      className="workshop-autosave"
-      data-state={error ? 'error' : saving ? 'saving' : 'saved'}
-      role="status"
-    >
-      {error ? t('ws.saveFailed') : saving ? t('ws.saving') : t('ws.autosaved')}
-    </span>
   );
 }
 
@@ -354,21 +342,6 @@ function StoryTabContent() {
       tab="story"
       actions={
         <>
-          <CreationKitImport
-            label={t('ws.import')}
-            legacyLabel={t('kits.json')}
-            onLegacy={() => void importBoards()}
-          />
-          <button
-            type="button"
-            className="btn"
-            disabled={patch.isPending || renaming}
-            title={t('ws.exportPick.storyHint')}
-            onClick={exporter.open}
-          >
-            <Icon name="upload" />
-            {t('ws.exportDots')}
-          </button>
           <button
             type="button"
             className="btn"
@@ -378,6 +351,17 @@ function StoryTabContent() {
             <Icon name="plus" />
             {t('ws.story.new')}
           </button>
+          <CreationKitImport
+            label={t('ws.story.menu.libraryGroup')}
+            legacyLabel={t('ws.story.importHint')}
+            onLegacy={() => void importBoards()}
+            libraryExport={{
+              label: t('ws.exportDots'),
+              icon: <Icon name="download" sm />,
+              disabled: patch.isPending || renaming,
+              onSelect: exporter.open,
+            }}
+          />
         </>
       }
     >
@@ -419,6 +403,7 @@ function StoryTabContent() {
           ) : (
             <select
               id="workshop-story-select"
+              title={ep.title}
               value={ep.id}
               onChange={(e) =>
                 navigate(workshopHref(`/workshop/story/${e.target.value}`, ws.kitId))
@@ -436,23 +421,26 @@ function StoryTabContent() {
             </select>
           )}
         </label>
-        <Autosave saving={patch.isPending} error={patch.isError} />
+        <SaveState
+          state={patch.isError ? 'error' : patch.isPending ? 'saving' : titleDraft.state}
+        />
         <div>
           <button
             ref={renameButton}
             type="button"
-            className="btn"
+            className="btn ghost icon"
+            aria-label={renaming ? t('ws.done') : t('ws.rename')}
+            title={renaming ? t('ws.done') : t('ws.rename')}
             onClick={() => {
               if (renaming) return saveTitle();
               setRenaming(true);
             }}
           >
-            <Icon name="edit" />
-            {renaming ? t('ws.done') : t('ws.rename')}
+            <Icon name={renaming ? 'check' : 'edit'} />
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn primary"
             onClick={() => navigate(workshopHref('/workshop/assembly', ws.kitId, { story: ep.id }))}
           >
             <Icon name="arrow" />
@@ -461,7 +449,13 @@ function StoryTabContent() {
           <EpisodeOrganizeMenu
             episode={ep}
             onCopied={(copy) => navigate(workshopHref(`/workshop/story/${copy.id}`, ws.kitId))}
-            actions={[{ label: t('recovery.title'), onSelect: () => setCheckpointsOpen(true) }]}
+            actions={[
+              {
+                label: t('recovery.title'),
+                icon: <Icon name="clock" sm />,
+                onSelect: () => setCheckpointsOpen(true),
+              },
+            ]}
           />
         </div>
       </div>
@@ -646,25 +640,27 @@ export function TaskDetail() {
       <div className="workshop-asset-head is-task">
         <label>
           {t('ws.task.album')}
-          <strong>{series.data.title}</strong>
+          <strong title={series.data.title}>{series.data.title}</strong>
         </label>
-        <div className="segmented" role="group" aria-label={t('ws.task.views')}>
-          <button
-            type="button"
-            className={board ? 'active' : ''}
-            aria-pressed={board}
-            onClick={() => navigate(base)}
-          >
-            {t('ws.task.candidates')}
-          </button>
-          <button
-            type="button"
-            className={script ? 'active' : ''}
-            aria-pressed={script}
-            onClick={() => navigate(`/workshop/assembly/${episodeId}/script`)}
-          >
-            {t('ws.task.script')}
-          </button>
+        <div className="workshop-task-views">
+          <div className="segmented" role="group" aria-label={t('ws.task.views')}>
+            <button
+              type="button"
+              className={board ? 'active' : ''}
+              aria-pressed={board}
+              onClick={() => navigate(base)}
+            >
+              {t('ws.task.candidates')}
+            </button>
+            <button
+              type="button"
+              className={script ? 'active' : ''}
+              aria-pressed={script}
+              onClick={() => navigate(`/workshop/assembly/${episodeId}/script`)}
+            >
+              {t('ws.task.script')}
+            </button>
+          </div>
           <EpisodeExtensionMenu episodeId={episode.data.id} />
         </div>
       </div>

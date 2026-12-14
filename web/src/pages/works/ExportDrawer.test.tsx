@@ -765,6 +765,27 @@ it('keeps the completed source for another download when the browser receives HT
   expect(calls.filter((call) => call.url.endsWith('/file'))).toHaveLength(2);
 });
 
+it('opens the full gallery and keeps the current choice visible when collapsed', () => {
+  mockFetch(routes());
+  const view = mount({
+    templates: Array.from({ length: 8 }, (_, index) => ({
+      id: index ? `template-${index}` : 'export-monograph',
+      title: `画册 ${index}`,
+      description: '',
+    })),
+  });
+  const toggle = screen.getByRole('button', { name: '画册 0', expanded: true });
+  fireEvent.click(screen.getByRole('button', { name: '画册 7' }));
+  expect(toggle).toHaveTextContent('画册 7');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: '画册 7' })).toBe(toggle);
+  expect(screen.getByRole('button', { name: '全屏试读' })).toBeEnabled();
+  view.rerender({ open: false });
+  view.rerender({ open: true });
+  expect(screen.getByRole('button', { name: '画册 0' })).toBeVisible();
+});
+
 it('selects visual template cards and opens a sandboxed full-screen trial read', async () => {
   const calls = mockFetch({
     ...routes(),

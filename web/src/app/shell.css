@@ -1,0 +1,153 @@
+/* Preserve icon and shortcut alignment even when an extension has a long name. */
+#sidebar .nav-item > svg,
+#sidebar .nav-key,
+#topbar .top-queue {
+  flex-shrink: 0;
+}
+
+#sidebar .nav-item > span,
+#topbar .breadcrumb strong,
+#statusbar .status-version {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#sidebar .nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
+#topbar .breadcrumb {
+  min-width: 0;
+}
+
+#topbar .top-queue {
+  min-height: var(--button-height);
+  padding-inline: 10px;
+  border-radius: var(--radius-control);
+}
+
+#topbar .top-queue:hover,
+#project-popover .project-new:hover {
+  background: var(--button-hover);
+  color: var(--text);
+}
+
+#topbar .mobile-command {
+  display: none;
+}
+
+#topbar .ibtn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+#statusbar .status-version {
+  margin-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#project-popover .project-choice,
+#project-popover .project-new {
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+#project-popover .project-new {
+  align-items: center;
+  border: 0;
+  margin-top: 4px;
+}
+
+/* Keep the search and hints in place while only the results scroll. */
+#command-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(76dvh, 600px);
+  border-radius: var(--radius-card);
+}
+
+#command-dialog .command-input {
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+#command-dialog .command-input:focus-within {
+  border-color: var(--control-focus);
+}
+
+#command-dialog .command-input input {
+  min-width: 0;
+  font-size: 0.9375rem;
+}
+
+#command-icon {
+  display: flex;
+  color: var(--muted);
+}
+
+#command-results {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+#command-results .command-item {
+  border-radius: var(--radius-control);
+  font-size: 0.8125rem;
+  padding: 10px 12px;
+}
+
+#command-results .command-item small {
+  flex-shrink: 0;
+}
+
+.route-message .empty-body,
+.query-error > .grow {
+  overflow-wrap: anywhere;
+}
+
+.route-message .empty-body {
+  max-inline-size: min(100%, 46ch);
+}
+
+@media (max-width: 1200px) {
+  #topbar .top-separator {
+    display: none;
+  }
+}
+
+@media (max-width: 760px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
+  #topbar .mobile-command {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  #sidebar .nav-settings {
+    border: none;
+  }
+
+  #command-dialog[open] {
+    margin-top: max(12px, env(safe-area-inset-top));
+    max-height: calc(100dvh - 36px);
+  }
+
+  #command-dialog .command-input {
+    padding: 6px 8px 6px 14px;
+  }
+
+  #command-dialog .command-input input {
+    font-size: 1rem;
+  }
+
+  #command-results .command-item {
+    min-height: 44px;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #command-dialog .command-footer {
+    display: none;
+  }
+}

@@ -637,9 +637,13 @@ describe('saved reading composition', () => {
     const image = await screen.findByAltText('第 1 格');
     expect(image).toHaveAttribute('src', expect.stringContaining('/panels/p0/image'));
     expect(document.querySelector('.scroll-caption')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: '本幕文字' })[0]);
+    const details = screen.getByRole('button', { name: '本幕文字' });
+    fireEvent.click(details);
+    expect(details).toHaveAttribute('aria-pressed', 'true');
     expect(document.getElementById('room-info')).not.toHaveAttribute('hidden');
     expect(document.getElementById('room-info')).toHaveTextContent('Resolved caption from server');
+    fireEvent.click(details);
+    expect(document.getElementById('room-info')).toHaveAttribute('hidden');
   });
 
   it('keeps uncovered panel text and partial captions beside a saved composition', async () => {

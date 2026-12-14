@@ -13,7 +13,13 @@ it('cancels a rename before closing the collection menu and restores focus at ea
   const trigger = screen.getByRole('button', { name: '画册集菜单' });
   await screen.findByText('Original name');
   fireEvent.click(trigger);
+  const current = screen.getByRole('menuitem', { name: /Original name/ });
   const rename = screen.getByRole('menuitem', { name: '重命名当前画册集' });
+  expect(current).toHaveFocus();
+  fireEvent.keyDown(current, { key: 'ArrowDown' });
+  expect(rename).toHaveFocus();
+  fireEvent.keyDown(rename, { key: 'ArrowUp' });
+  expect(current).toHaveFocus();
   fireEvent.click(rename);
   const edit = screen.getByRole('textbox', { name: '重命名当前画册集' });
   fireEvent.change(edit, { target: { value: 'Discarded name' } });

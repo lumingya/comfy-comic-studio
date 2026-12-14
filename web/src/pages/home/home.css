@@ -1,0 +1,172 @@
+/* Keep the primary actions together and use the album itself as the reading shortcut. */
+#mio-home .home-hero {
+  display: flex;
+  justify-content: space-between;
+  gap: clamp(20px, 5cqi, 68px);
+  padding-block: 12px 28px;
+}
+
+#mio-home .home-intro {
+  min-width: 0;
+}
+
+#mio-home h1 {
+  font-size: clamp(2rem, 5cqi, 3.75rem);
+  text-wrap: balance;
+}
+
+#mio-home .home-hero-actions {
+  margin-bottom: 0;
+  gap: 10px;
+}
+
+#mio-home .home-hero-actions .btn {
+  min-height: max(42px, var(--button-large-height));
+  padding: 8px 18px;
+  white-space: normal;
+}
+
+#mio-home .home-book {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2cqi, 24px);
+  flex: 0 0 40%;
+  min-width: 0;
+  max-width: 460px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+#mio-home .home-book:hover {
+  background: var(--hover);
+}
+
+.home-book > img {
+  width: 40%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 2px var(--radius-control) var(--radius-control) 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.home-book > span {
+  min-width: 0;
+}
+
+.home-book strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font: 500 clamp(1.125rem, 2cqi, 1.5rem) / 1.5 var(--serif);
+}
+
+.home-book > span > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  color: var(--accent);
+}
+
+#mio-home .first-run {
+  border-radius: var(--radius-card);
+  padding: var(--space-panel);
+}
+
+#mio-home .first-run > header {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#mio-home .first-run[data-folded='true'] > header {
+  margin-bottom: 0;
+}
+
+#mio-home .first-run #first-run-title {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+  letter-spacing: 0.02em;
+  font: 500 1.25rem / 1.4 var(--serif);
+}
+
+#mio-home .first-run-paths {
+  gap: 10px;
+}
+
+#mio-home .first-run-path {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+#mio-home .first-run-path strong {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+#mio-home .first-run-path > svg:last-child {
+  color: var(--muted);
+}
+
+#mio-home .home-learning {
+  gap: 12px;
+  padding: 12px var(--space-panel);
+  border-color: var(--line);
+  border-radius: var(--radius-card);
+  background: transparent;
+}
+
+#mio-home .home-learning:hover {
+  background: var(--hover);
+}
+
+#mio-home .home-learning > span {
+  min-width: 0;
+}
+
+#mio-home .home-learning b {
+  margin: 0;
+}
+
+@container (max-width: 760px) {
+  #mio-home .home-hero {
+    align-items: stretch;
+    flex-direction: column;
+    padding-block: 8px 18px;
+  }
+
+  #mio-home .home-book {
+    max-width: none;
+    padding: 0;
+    flex: auto;
+  }
+
+  .home-book > img {
+    width: 76px;
+  }
+
+  #mio-home .first-run-paths,
+  #mio-home .home-checklist .help-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 480px) {
+  #mio-home .first-run,
+  #mio-home .home-learning {
+    padding: 14px;
+  }
+
+  #mio-home .home-hero-actions .btn {
+    flex: 1 1 130px;
+    padding-inline: 8px;
+  }
+}

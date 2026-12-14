@@ -1,12 +1,29 @@
+import {
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  Layers,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { LetteringLayer, Strip } from '../../api/types';
+import type { Strip } from '../../api/types';
 import { LETTER_ALIGNMENTS, type LetterAlignment } from './canvasTools';
+
+const alignmentIcons = {
+  left: AlignHorizontalJustifyStart,
+  center: AlignHorizontalJustifyCenter,
+  right: AlignHorizontalJustifyEnd,
+  top: AlignVerticalJustifyStart,
+  middle: AlignVerticalJustifyCenter,
+  bottom: AlignVerticalJustifyEnd,
+};
 
 /** Batch actions stay next to an explicitly selected text layer, including on touch devices. */
 export function LetterTools(props: {
   strip: Strip;
   selected: string[];
-  source: LetteringLayer;
   onToggle: (id: string) => void;
   onAlign: (alignment: LetterAlignment) => void;
   onSync: () => void;
@@ -20,12 +37,21 @@ export function LetterTools(props: {
       props.selected.includes(layer.id) && (layer.kind === 'speech' || layer.kind === 'thought'),
   );
   return (
-    <div className="col" style={{ gap: 10 }}>
-      <details>
-        <summary>{t('canvas.letterSelection')}</summary>
-        <div className="col" style={{ gap: 6, maxHeight: 180, overflowY: 'auto' }}>
+    <div className="col letter-tools">
+      <details className="disclosure">
+        <summary>
+          <Layers size={15} />
+          <span>{t('canvas.letterSelection')}</span>
+          <span
+            className="letter-count"
+            aria-label={t('canvas.selectedLetters', { count: props.selected.length })}
+          >
+            {props.selected.length} / {props.strip.lettering.length}
+          </span>
+        </summary>
+        <div className="letter-list">
           {props.strip.lettering.map((layer, index) => (
-            <label key={layer.id} className="row small">
+            <label key={layer.id} className="letter-choice small" title={layer.text}>
               <input
                 type="checkbox"
                 checked={props.selected.includes(layer.id)}
@@ -35,34 +61,31 @@ export function LetterTools(props: {
                 })}
                 onChange={() => props.onToggle(layer.id)}
               />
-              <span>
-                {index + 1} · {layer.text.slice(0, 40)}
-              </span>
+              <span className="muted">{index + 1}</span>
+              <span className="letter-copy">{layer.text || t(`script.kinds.${layer.kind}`)}</span>
             </label>
           ))}
         </div>
       </details>
       {props.selected.length > 1 ? (
         <>
-          <span className="small muted">
-            {t('canvas.selectedLetters', { count: props.selected.length })}
-          </span>
-          <div
-            className="row"
-            role="group"
-            aria-label={t('canvas.align')}
-            style={{ flexWrap: 'wrap' }}
-          >
-            {LETTER_ALIGNMENTS.map((alignment) => (
-              <button
-                key={alignment}
-                type="button"
-                className="btn sm"
-                onClick={() => props.onAlign(alignment)}
-              >
-                {t(`canvas.alignments.${alignment}`)}
-              </button>
-            ))}
+          <div className="letter-align" role="group" aria-label={t('canvas.align')}>
+            {LETTER_ALIGNMENTS.map((alignment) => {
+              const Icon = alignmentIcons[alignment];
+              const label = t(`canvas.alignments.${alignment}`);
+              return (
+                <button
+                  key={alignment}
+                  type="button"
+                  className="btn ghost"
+                  aria-label={label}
+                  title={label}
+                  onClick={() => props.onAlign(alignment)}
+                >
+                  <Icon size={16} />
+                </button>
+              );
+            })}
           </div>
           <button type="button" className="btn sm" onClick={props.onSync}>
             {t('canvas.syncLetterStyle')}

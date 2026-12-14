@@ -67,23 +67,25 @@ function ControlRow(props: {
       ) : (
         <span className="small muted">{t('composition.autoHint')}</span>
       )}
-      <label className="small soft strength">
-        {t('composition.strength')} {c.strength.toFixed(2)}
-        <input
-          type="range"
-          min={0}
-          max={200}
-          value={Math.round(c.strength * 100)}
-          onChange={(e) => props.onChange({ ...c, strength: Number(e.target.value) / 100 })}
-        />
-      </label>
-      <button
-        className="btn ghost icon sm"
-        aria-label={t('common.remove')}
-        onClick={props.onRemove}
-      >
-        <X size={14} />
-      </button>
+      <div className="row control-settings">
+        <label className="small soft strength grow">
+          {t('composition.strength')} {c.strength.toFixed(2)}
+          <input
+            type="range"
+            min={0}
+            max={200}
+            value={Math.round(c.strength * 100)}
+            onChange={(e) => props.onChange({ ...c, strength: Number(e.target.value) / 100 })}
+          />
+        </label>
+        <button
+          className="btn ghost icon sm"
+          aria-label={t('common.remove')}
+          onClick={props.onRemove}
+        >
+          <X size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -120,7 +122,7 @@ export function CompositionEditor(props: {
               onRemove={() => set({ controls: controls.filter((_, j) => j !== i) })}
             />
           ))}
-          <div className="row">
+          <div className="row wrap">
             <button
               className="btn sm"
               onClick={() =>

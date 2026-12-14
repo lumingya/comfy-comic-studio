@@ -12,6 +12,7 @@ import { QueryError } from '../../app/errors';
 import { flushEditors } from '../../app/useAutoDraft';
 import { toast } from '../../components/toast';
 import { Field, Loading, Modal, Select } from '../../components/ui';
+import './longform.css';
 
 export function TransferDialog({
   episode,
@@ -105,7 +106,7 @@ export function TransferDialog({
         </>
       }
     >
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
+      <fieldset disabled={busy} className="longform-fields">
         {choices.isLoading ? <Loading /> : null}
         {choices.error ? <QueryError error={choices.error} onRetry={choices.refetch} /> : null}
         {!choices.isLoading && !choices.error && !candidates.length ? (
@@ -126,7 +127,10 @@ export function TransferDialog({
         </Field>
         {target.isFetching ? <Loading /> : null}
         {target.error ? <QueryError error={target.error} onRetry={target.refetch} /> : null}
-        <Field label={t('longform.action')}>
+        <Field
+          label={t('longform.action')}
+          hint={mode === 'move' ? t('longform.moveHint') : undefined}
+        >
           <Select
             value={mode}
             onChange={setMode}
@@ -136,10 +140,9 @@ export function TransferDialog({
             ]}
           />
         </Field>
-        {mode === 'move' ? <p className="small muted">{t('longform.moveHint')}</p> : null}
         <details>
           <summary>{t('longform.options')}</summary>
-          <label className="row" style={{ marginTop: 12 }}>
+          <label className="row">
             <input
               type="checkbox"
               checked={includeLocked}
@@ -147,7 +150,7 @@ export function TransferDialog({
             />
             {t('longform.includeLocked')}
           </label>
-          <label className="row" style={{ marginTop: 12 }}>
+          <label className="row">
             <input
               type="checkbox"
               checked={breakBridges}
@@ -158,9 +161,9 @@ export function TransferDialog({
         </details>
       </fieldset>
       {error ? (
-        <div role="alert" style={{ marginTop: 16 }}>
-          <p>{error.message}</p>
-          <button className="btn" disabled={busy} onClick={() => void refresh()}>
+        <div role="alert" className="notice error longform-issue">
+          <span>{error.message}</span>
+          <button className="btn sm" disabled={busy} onClick={() => void refresh()}>
             {t('longform.refresh')}
           </button>
         </div>

@@ -2,6 +2,30 @@
   width: min(1320px, calc(100vw - 32px));
 }
 
+#board-zoom .dialog-foot {
+  justify-content: flex-start;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.board-review-nav,
+.board-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.board-review-nav {
+  padding-inline-end: 8px;
+  border-inline-end: 1px solid var(--line);
+}
+
+.board-review-actions {
+  margin-inline-start: auto;
+}
+
 .board-compare {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -24,19 +48,29 @@
 
 .board-compare-choice {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 0;
+  min-width: 0;
+  gap: 4px;
+  padding: 4px;
   border-bottom: 1px solid var(--control-border);
-  color: var(--text);
+  color: var(--soft);
   background: var(--surface-panel);
-  font: inherit;
+}
+
+.board-compare-choice[data-selected='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.board-compare-choice > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--button-small-height);
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  text-align: start;
   font-size: 12px;
-  text-align: left;
   cursor: pointer;
 }
 
@@ -65,8 +99,9 @@
 }
 
 .board-compare-hint {
-  flex-basis: 100%;
-  margin: 0 0 4px;
+  order: 1;
+  width: 100%;
+  margin: 0;
 }
 
 .board-split-compare {
@@ -173,7 +208,7 @@
   top: 15px;
   width: 1px;
   height: 12px;
-  background: var(--text-muted);
+  background: var(--muted);
   content: '';
 }
 
@@ -189,7 +224,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -217,8 +252,17 @@
   }
 
   .board-compare-choice {
-    padding-inline: 6px;
-    font-size: 11px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .board-compare-choice > button:first-child {
+    text-align: center;
+  }
+
+  .board-review-nav {
+    padding: 0;
+    border: 0;
   }
 
   .board-compare-hint {

@@ -12,6 +12,7 @@ import { useAutoDraft, type AutosaveController } from '../../app/useAutoDraft';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { confirm } from '../../components/confirm';
 import { SaveState } from '../../components/SaveState';
+import { ActionMenu } from '../../components/ui';
 import { toast, toastError } from '../../components/toast';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { variableTable } from '../script/variables';
@@ -188,87 +189,80 @@ export function FramePage({
       }}
     >
       <WorkshopDraftGuard save={draft} />
-      <div className="row" style={{ marginBottom: 10 }}>
-        <SaveState state={draft.state} />
-        <span className="grow" />
-        <button
-          type="button"
-          className="btn ghost small"
-          disabled={!draft.busy() || draft.state === 'saving'}
-          onClick={commit}
-        >
-          {t('common.save')}
-        </button>
-      </div>
       <div className="workshop-page-title">
         <input
           value={name.value}
+          placeholder={t('ws.story.frameN', { n: index + 1 })}
           aria-label={t('ws.story.frameName')}
           onChange={(e) => name.onChange(e.target.value)}
           onBlur={name.onBlur}
         />
-        <button
-          type="button"
-          className="ibtn"
-          title={t('ws.story.moveUp')}
-          aria-label={t('ws.story.moveUp')}
-          disabled={index === 0 || reordering}
-          onClick={() => void moveFrame(panel.id!, -1)}
-        >
-          <Icon name="up" />
-        </button>
-        <button
-          type="button"
-          className="ibtn"
-          title={t('ws.story.moveDown')}
-          aria-label={t('ws.story.moveDown')}
-          disabled={index === count - 1 || reordering}
-          onClick={() => void moveFrame(panel.id!, 1)}
-        >
-          <Icon name="down" />
-        </button>
-        <button
-          type="button"
-          className="ibtn"
-          title={t('ws.story.copy')}
-          aria-label={t('ws.story.copy')}
-          onClick={async () => {
-            try {
-              await draft.flushAll();
-            } catch (error) {
-              toastError(error);
-              return;
-            }
-            duplicate.mutate(panel.id!, {
-              onSuccess: (ep) => {
-                const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
-                onSelect(sorted[index + 1]?.id);
+        <div className="workshop-frame-actions">
+          <SaveState state={draft.state} />
+          <button
+            type="button"
+            className="btn sm"
+            disabled={!draft.busy() || draft.state === 'saving'}
+            onClick={commit}
+          >
+            {t('common.save')}
+          </button>
+          <ActionMenu
+            label={`${t('ws.story.frameN', { n: index + 1 })} · ${t('common.more')}`}
+            actions={[
+              {
+                label: t('ws.story.moveUp'),
+                icon: <Icon name="up" sm />,
+                disabled: index === 0 || reordering,
+                onSelect: () => void moveFrame(panel.id!, -1),
               },
-              onError: toastError,
-            });
-          }}
-        >
-          <Icon name="copy" />
-        </button>
-        <button
-          type="button"
-          className="ibtn"
-          title={t('ws.story.remove')}
-          aria-label={t('ws.story.remove')}
-          onClick={async () => {
-            if (!(await confirm({ title: t('ws.story.removeConfirm'), danger: true }))) return;
-            await draft.flushAll().catch(() => undefined);
-            remove.mutate(panel.id!, {
-              onSuccess: () => {
-                draft.discard();
-                onSelect(panels[index + 1]?.id ?? panels[index - 1]?.id);
+              {
+                label: t('ws.story.moveDown'),
+                icon: <Icon name="down" sm />,
+                disabled: index === count - 1 || reordering,
+                onSelect: () => void moveFrame(panel.id!, 1),
               },
-              onError: toastError,
-            });
-          }}
-        >
-          <Icon name="trash" />
-        </button>
+              {
+                label: t('ws.story.copy'),
+                icon: <Icon name="copy" sm />,
+                disabled: duplicate.isPending,
+                onSelect: async () => {
+                  try {
+                    await draft.flushAll();
+                  } catch (error) {
+                    toastError(error);
+                    return;
+                  }
+                  duplicate.mutate(panel.id!, {
+                    onSuccess: (ep) => {
+                      const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
+                      onSelect(sorted[index + 1]?.id);
+                    },
+                    onError: toastError,
+                  });
+                },
+              },
+              {
+                label: t('ws.story.remove'),
+                icon: <Icon name="trash" sm />,
+                danger: true,
+                disabled: remove.isPending,
+                onSelect: async () => {
+                  if (!(await confirm({ title: t('ws.story.removeConfirm'), danger: true })))
+                    return;
+                  await draft.flushAll().catch(() => undefined);
+                  remove.mutate(panel.id!, {
+                    onSuccess: () => {
+                      draft.discard();
+                      onSelect(panels[index + 1]?.id ?? panels[index - 1]?.id);
+                    },
+                    onError: toastError,
+                  });
+                },
+              },
+            ]}
+          />
+        </div>
       </div>
       <div className="negative-heading prompt-heading">
         <label htmlFor="workshop-frame-prompt">{t('ws.story.prompt')}</label>

@@ -149,7 +149,12 @@ export function WorkshopSourcePicker({ tab }: { tab: 'story' | 'presets' }) {
     <div className="workshop-asset-head">
       <label>
         {t('workshopSource.label')}
-        <select value={kitId} disabled={busy} onChange={(event) => void change(event.target.value)}>
+        <select
+          className="input"
+          value={kitId}
+          disabled={busy}
+          onChange={(event) => void change(event.target.value)}
+        >
           <option value="">{t('kits.workshop')}</option>
           {kitId && !kits.data?.some((item) => item.id === kitId) ? (
             <option value={kitId}>

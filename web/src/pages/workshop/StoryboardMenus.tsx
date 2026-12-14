@@ -160,7 +160,7 @@ export function StoryboardMenus({
           },
           {
             label: t('ws.story.menu.exportThis'),
-            icon: <Icon name="upload" sm />,
+            icon: <Icon name="download" sm />,
             onSelect: go(() => exportStoryboard(qc, episode)),
           },
         ],
@@ -170,7 +170,7 @@ export function StoryboardMenus({
         items: [
           {
             label: t('ws.story.menu.importDots'),
-            icon: <Icon name="download" sm />,
+            icon: <Icon name="upload" sm />,
             hint: t('ws.story.menu.importHint'),
             onSelect: go(async () => {
               const { last, count } = await importStoryboards(createBoard);
@@ -182,7 +182,7 @@ export function StoryboardMenus({
           },
           {
             label: t('ws.story.menu.exportPickDots'),
-            icon: <Icon name="upload" sm />,
+            icon: <Icon name="download" sm />,
             onSelect: exporter.open,
           },
         ],

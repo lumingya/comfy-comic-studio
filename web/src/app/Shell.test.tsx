@@ -1,9 +1,39 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockFetch, renderWithProviders } from '../test/utils';
 import { Shell } from './Shell';
+import { useCommand } from './CommandPalette';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useCommand.setState({ open: false });
+});
+
+it('connects the compact search trigger to the current command and resets it after filtering', async () => {
+  mockFetch({
+    'GET /api/settings': { studio_name: 'Mio Studio', collection_title: 'Test' },
+    'GET /api/update': { current: '4.0.0' },
+    'GET /api/jobs': [],
+    'GET /api/series': [],
+    'GET /api/extension-surfaces': { items: [] },
+  });
+  renderWithProviders(<Shell />);
+  const topbar = within(screen.getByRole('banner'));
+  fireEvent.click(topbar.getByRole('button', { name: '搜索和快捷操作' }));
+  const search = await screen.findByRole('combobox', { name: '全局命令面板' });
+  const list = screen.getByRole('listbox', { name: '全局命令面板' });
+  expect(search).toHaveAttribute('aria-controls', list.id);
+  const options = within(list).getAllByRole('option');
+  expect(search).toHaveAttribute('aria-activedescendant', options[0].id);
+  fireEvent.keyDown(search, { key: 'ArrowDown' });
+  expect(search).toHaveAttribute('aria-activedescendant', options[1].id);
+  list.scrollTop = 100;
+  fireEvent.change(search, { target: { value: '不存在的命令' } });
+  expect(list.scrollTop).toBe(0);
+  expect(search).not.toHaveAttribute('aria-activedescendant');
+  expect(within(list).getByRole('status')).toHaveTextContent('没有匹配的结果');
+  fireEvent.click(screen.getByRole('button', { name: '关闭快捷操作' }));
+});
 
 describe('Shell sidebar active state', () => {
   it.each([

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditionOrder } from '../../api/edition';
 import { QueryError } from '../../app/errors';
@@ -35,8 +35,16 @@ export function AlbumTemplatePicker(
   const { t } = useTranslation();
   const { draft: d, accent, images = [], portable } = props;
   const [editing, setEditing] = useState(false);
+  const pickerId = useId();
+  const [expanded, setExpanded] = useState(true);
+  useEffect(() => {
+    if (!props.open) setExpanded(true);
+  }, [props.open]);
   const editions = props.infos.filter((item) => item.edition);
   const selected = editions.find((item) => item.id === props.look);
+  const currentName =
+    selected?.title ?? props.templates.find((item) => item.id === props.look)?.title;
+  const collapsible = !portable && props.templates.length > 6 && !!currentName;
   const reorder = !!selected?.edition?.actions.includes('reorder') && images.length > 1;
   const { order, save } = useEditionOrder(
     props.seriesId,
@@ -86,7 +94,26 @@ export function AlbumTemplatePicker(
         ) : null}
       </div>
       {order.isError && reorder ? <QueryError error={order.error} onRetry={order.refetch} /> : null}
-      <div className="export-template-cards" role="group" aria-label={t('exportUi.layout')}>
+      {collapsible ? (
+        <button
+          type="button"
+          className="btn export-template-toggle"
+          aria-expanded={expanded}
+          aria-controls={pickerId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <Icon name="book" sm />
+          <span>{currentName}</span>
+          <Icon name={expanded ? 'up' : 'down'} sm />
+        </button>
+      ) : null}
+      <div
+        id={pickerId}
+        className="export-template-cards"
+        role="group"
+        aria-label={t('exportUi.layout')}
+        hidden={collapsible && !expanded}
+      >
         {editions.length ? (
           <div className="edition-cards">
             {editions.map((item) => (
@@ -166,7 +193,7 @@ export function AlbumTemplatePicker(
                 </span>
                 <span className="export-template-card-copy">
                   <strong>{template.title}</strong>
-                  <small className="export-template-layout">
+                  <small className="export-template-layout" title={info?.description || layoutName}>
                     {info?.reader && info.description ? info.description : layoutName}
                   </small>
                 </span>

@@ -183,7 +183,7 @@ export function CommandPalette() {
       const next =
         (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % Math.max(shown.length, 1);
       setActive(next);
-      list.current?.children[next]?.scrollIntoView({ block: 'nearest' });
+      list.current?.children[next]?.scrollIntoView?.({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
       run(shown[at]);
@@ -210,6 +210,11 @@ export function CommandPalette() {
               <input
                 type="text"
                 id="command-input"
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls="command-results"
+                aria-activedescendant={shown.length ? `command-option-${at}` : undefined}
                 autoComplete="off"
                 autoFocus
                 value={query}
@@ -218,6 +223,7 @@ export function CommandPalette() {
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setActive(0);
+                  if (list.current) list.current.scrollTop = 0;
                 }}
                 onKeyDown={onKeyDown}
               />
@@ -233,15 +239,24 @@ export function CommandPalette() {
                 </button>
               </span>
             </div>
-            <div className="command-results" id="command-results" ref={list} role="listbox">
+            <div
+              className="command-results"
+              id="command-results"
+              ref={list}
+              role="listbox"
+              aria-label={t('legacy.palette.label')}
+            >
               {shown.length ? (
                 shown.map((c, i) => (
                   <button
                     key={c.id}
+                    id={`command-option-${i}`}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={i === at}
+                    title={c.label}
                     className={`command-item ${i === at ? 'active' : ''}`}
-                    onMouseEnter={() => setActive(i)}
+                    onMouseMove={() => setActive(i)}
                     onClick={() => run(c)}
                   >
                     <Icon name={c.icon} />
@@ -250,7 +265,9 @@ export function CommandPalette() {
                   </button>
                 ))
               ) : (
-                <p className="command-empty">{t('legacy.palette.empty')}</p>
+                <p className="command-empty" role="status">
+                  {t('legacy.palette.empty')}
+                </p>
               )}
             </div>
             <div className="command-footer">{t('legacy.palette.footer')}</div>

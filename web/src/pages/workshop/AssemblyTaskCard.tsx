@@ -153,7 +153,7 @@ export function AssemblyTaskCard({
             title={t('ws.queue.grip')}
             onPointerDown={onGripDown}
           >
-            ⠿
+            <Icon name="grip" />
           </button>
           <span className={`production-state state-${state}`}>
             {blocked
@@ -202,6 +202,7 @@ export function AssemblyTaskCard({
       <p className="production-meta">
         {task.chapters && task.chapters.length > 1 ? (
           <select
+            className="input"
             aria-label={t('longform.episode')}
             value={episode?.id}
             disabled={retrying || starting || render.isPending}

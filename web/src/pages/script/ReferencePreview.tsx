@@ -69,7 +69,7 @@ export function ReferenceCards({
                     #{ref.slot} · {owner}
                   </strong>
                   <span>{ref.role}</span>
-                  <p className="help">{reason}</p>
+                  <p className="small muted">{reason}</p>
                 </figcaption>
               )}
             </figure>
@@ -124,7 +124,7 @@ export function ReferencePreview({
   };
   return (
     <>
-      <button type="button" className="btn small ghost" disabled={busy} onClick={() => void open()}>
+      <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void open()}>
         {busy ? t('common.loading') : t('bibleAssist.references')}
       </button>
       {references ? (
@@ -136,7 +136,7 @@ export function ReferencePreview({
           {references.length ? (
             <ReferenceCards references={references} episode={episode} series={series} />
           ) : (
-            <p className="help">{t('bibleAssist.noReferences')}</p>
+            <p className="small muted">{t('bibleAssist.noReferences')}</p>
           )}
         </Modal>
       ) : null}

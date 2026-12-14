@@ -150,6 +150,7 @@ export function PreviewDialog({
           </label>
           <textarea
             id="preset-preview-prompt"
+            className="textarea"
             autoFocus
             rows={5}
             value={prompt}

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Episode, Series } from '../../api/types';
@@ -132,6 +133,18 @@ function mount(path = '/workshop/presets?kit=kit') {
 }
 
 describe('workshop creation-kit sources', () => {
+  it('keeps library transfer actions together and opens export for the current storyboard', async () => {
+    mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '分镜库' }));
+    expect(screen.getByRole('menuitem', { name: '导入分镜 JSON' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '导入创作套装' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: '导出…' }));
+    expect(await screen.findByRole('dialog', { name: '导出分镜' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Kit story/ })).toBeChecked();
+  });
+
   it('opens and saves a storyboard when browser preferences cannot be read or written', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage is disabled', 'SecurityError');

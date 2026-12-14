@@ -186,9 +186,19 @@
 }
 
 /* ---- menus / tooltips ---- */
+.menu-trigger[data-state='open'] {
+  color: var(--accent);
+  background: var(--button-active);
+  border-color: var(--control-focus);
+}
+
 .menu {
   z-index: 60;
   min-width: 170px;
+  max-width: calc(100vw - 16px);
+  max-height: var(--radix-dropdown-menu-content-available-height, calc(100dvh - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   background: var(--panel-solid, var(--surface-panel));
   border: 1px solid var(--line-strong);
@@ -203,7 +213,8 @@
   align-items: center;
   gap: 9px;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--soft);
   cursor: pointer;
@@ -211,6 +222,7 @@
 }
 
 .menu-item svg {
+  flex: none;
   color: var(--muted);
 }
 

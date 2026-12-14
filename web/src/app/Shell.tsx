@@ -17,6 +17,7 @@ import { ThemeProvider, useThemeToggle } from './useTheme';
 import { useUI } from './ui-store';
 import { useWorkspaceSurfaces, WorkspaceExtensionOverlays } from '../extensions/host';
 import { compareSurfaces, type WorkspaceSurface } from '../extensions/hostSurfaces';
+import './shell.css';
 
 function selectedSurface(items: WorkspaceSurface[], path: string) {
   return items
@@ -59,11 +60,12 @@ function useSection(): string {
       : t('legacy.nav.workshop');
   }
   if (path.startsWith('/gallery/')) return t('legacy.nav.gallery');
-  if (path.startsWith('/jobs')) return t('legacy.workshop.heads.board');
+  if (path.startsWith('/jobs')) return t('guide.pages.jobs.title');
   if (path.startsWith('/series/')) return t('legacy.nav.gallery');
   if (path.startsWith('/trash')) return t('legacy.settings.trashTitle');
   const item = NAV.find((n) => n.match(path));
-  return item ? t(item.label) : t('legacy.nav.home');
+  if (path.startsWith('/extensions/')) return t('settings.tabs.extensions');
+  return item ? t(item.label) : '';
 }
 
 function Sidebar() {
@@ -90,6 +92,9 @@ function Sidebar() {
       <button
         className="side-search"
         aria-label={t('legacy.searchLabel')}
+        aria-haspopup="dialog"
+        aria-controls="command-dialog"
+        title={t('legacy.searchLabel')}
         onClick={() => openCommand(true)}
       >
         <Icon name="search" />
@@ -108,7 +113,9 @@ function Sidebar() {
                 `nav-item ${active ? 'active' : ''} ${n.key === ',' ? 'nav-settings' : ''}`
               }
               aria-current={active ? 'page' : undefined}
-              title={t(n.label)}
+              aria-label={t(n.label)}
+              aria-keyshortcuts={`Alt+${n.key}`}
+              title={`${t(n.label)} (Alt + ${n.key})`}
             >
               <Icon name={n.icon} />
               <span>{t(n.label)}</span>
@@ -117,7 +124,9 @@ function Sidebar() {
                   {t(n.short)}
                 </span>
               ) : null}
-              <b className="nav-key">{n.key}</b>
+              <b className="nav-key" aria-hidden>
+                {n.key}
+              </b>
             </NavLink>
           );
           return n.key === ',' ? (
@@ -134,7 +143,7 @@ function Sidebar() {
                       aria-current={active ? 'page' : undefined}
                       title={surface.title}
                     >
-                      <Puzzle size={20} />
+                      <Puzzle size={17} aria-hidden />
                       <span>{surface.title}</span>
                     </Link>
                   );
@@ -178,14 +187,19 @@ function Topbar() {
   const navigate = useNavigate();
   const theme = useThemeToggle();
   const openHelp = useHelp((s) => s.set);
+  const openCommand = useCommand((s) => s.set);
   const section = useSection();
   return (
     <header aria-label={t('legacy.toolbar')} className="topbar" id="topbar">
       <CollectionSwitch />
-      <div className="top-separator" />
-      <div className="breadcrumb">
-        <strong>{section}</strong>
-      </div>
+      {section && (
+        <>
+          <div className="top-separator" />
+          <div className="breadcrumb">
+            <strong title={section}>{section}</strong>
+          </div>
+        </>
+      )}
       <span className="spacer" />
       <button
         className="top-queue"
@@ -194,6 +208,16 @@ function Topbar() {
       >
         <Icon name="nodes" sm />
         {t('ws.head.assembly')}
+      </button>
+      <button
+        type="button"
+        className="ibtn mobile-command"
+        aria-label={t('legacy.searchLabel')}
+        aria-haspopup="dialog"
+        aria-controls="command-dialog"
+        onClick={() => openCommand(true)}
+      >
+        <Icon name="search" />
       </button>
       <button
         type="button"
@@ -243,7 +267,7 @@ function StatusBar() {
       ) : null}
       <span className="spacer" />
       <span>{t('legacy.storage')}</span>
-      {version ? <span style={{ marginLeft: 17 }}>Mio v{version}</span> : null}
+      {version ? <span className="status-version">Mio v{version}</span> : null}
     </footer>
   );
 }

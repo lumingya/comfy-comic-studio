@@ -1,0 +1,141 @@
+/* Keep the library tools separate from the actions on the current document. */
+.assembly-workshop .workshop-toolbar {
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.workshop-toolbar .workshop-tabs,
+.workshop-toolbar .workshop-heading-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.assembly-workshop .workshop-asset-head {
+  align-items: center;
+  flex-flow: row wrap;
+  justify-content: flex-start;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+}
+
+.assembly-workshop .workshop-asset-head > label {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 min(100%, 280px);
+}
+
+.workshop-asset-head > label > select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.workshop-asset-head > .small {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+}
+
+.workshop-asset-head > div:last-child {
+  margin-inline-start: auto;
+  min-width: 0;
+}
+
+.assembly-workshop .workshop-asset-head.is-task > label {
+  max-width: none;
+}
+
+.workshop-asset-head.is-task strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.assembly-workshop .story-synopsis {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.story-synopsis > summary {
+  padding-block: 8px 12px;
+  color: var(--soft);
+}
+
+.assembly-workshop .workshop-editor {
+  margin-top: 16px;
+}
+
+/* Keep the preset name and disclosure in one keyboard stop. */
+.is-presets .setting-group-heading {
+  min-height: 0;
+  padding: 12px 16px;
+  gap: 8px;
+}
+
+.is-presets .group-toggle {
+  display: flex;
+  gap: 8px;
+  height: auto;
+  min-height: var(--button-height);
+  border-radius: var(--radius-control);
+}
+
+.is-presets .group-toggle:has(.group-title),
+.is-presets .group-title-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.is-presets .group-chevron {
+  flex: none;
+}
+
+.is-presets .setting-group-heading .group-add {
+  margin-left: 0;
+  opacity: 1;
+}
+
+.is-presets .group-content {
+  padding: 8px 16px 18px;
+}
+
+.is-presets .setting-cards .character-settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+
+.is-presets .character-setting-head label,
+.is-presets .character-setting .help {
+  overflow-wrap: anywhere;
+}
+
+.is-presets .setting-selection-target {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.is-presets .setting-selection-target select {
+  min-width: 0;
+  max-width: min(48vw, 280px);
+  text-overflow: ellipsis;
+}
+
+.is-presets .setting-pick {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .assembly-workshop .workshop-asset-head > label {
+    flex-basis: 100%;
+  }
+
+  .is-presets .preset-binding-row {
+    flex-wrap: wrap;
+  }
+
+  .is-presets .preset-binding-row > .grow {
+    flex-basis: 100%;
+  }
+}

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Episode, Panel, Series } from '../../api/types';
+import { Field, Select } from '../../components/ui';
 import { CastPicker } from './CastPicker';
 import { ReferencePreview } from './ReferencePreview';
 import './bible-assist.css';
@@ -28,20 +29,19 @@ export function BibleAssist({
         onChange={(characters) => onChange({ characters })}
       />
       {series.bible.locations.length ? (
-        <label className="field">
-          <span>{t('script.location')}</span>
-          <select
+        <Field label={t('script.location')}>
+          <Select
             value={panel.location_id ?? ''}
-            onChange={(event) => onChange({ location_id: event.target.value || null })}
-          >
-            <option value="">{t('common.none')}</option>
-            {series.bible.locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(location_id) => onChange({ location_id: location_id || null })}
+            options={[
+              { value: '', label: t('common.none') },
+              ...series.bible.locations.map((location) => ({
+                value: location.id,
+                label: location.name,
+              })),
+            ]}
+          />
+        </Field>
       ) : null}
       <ReferencePreview
         episode={episode}

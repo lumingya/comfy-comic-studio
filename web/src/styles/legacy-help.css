@@ -1,6 +1,4 @@
-/* Verbatim from legacy/styles.css: the help drawer (T5), 开箱检查 / quick start (T9) and the
-   presentation preview. genlegacy.py only captured rules for states it rendered, so these are
-   copied by hand; keep them byte-identical with the legacy source. */
+/* Help drawer, onboarding and presentation preview in the React workspace. */
 /* T5 · help drawer: the “?” in the top bar opens page help, the setup checklist, tutorials, shortcuts and diagnostics. */
 /* The id outranks the generic (and phone) dialog rules, which centre dialogs with margin:auto !important. */
 body dialog#help-drawer {
@@ -12,6 +10,9 @@ body dialog#help-drawer {
   height: var(--mobile-vh, 100dvh);
   max-height: none;
   overflow: hidden;
+  padding: 0;
+  color: var(--text);
+  background: var(--modal-surface);
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0;
@@ -44,7 +45,7 @@ dialog.help-drawer::backdrop {
 }
 .help-drawer-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   padding: 18px 20px 14px 22px;
   border-bottom: 1px solid var(--line);
@@ -58,14 +59,14 @@ dialog.help-drawer::backdrop {
 .help-drawer-head h2:focus {
   outline: none;
 }
-.help-kicker {
-  margin: 0 0 4px;
-  font: 0.75rem/1.4 var(--mono);
-  letter-spacing: 0.16em;
-  color: var(--muted);
+.help-drawer-head > .icon,
+.guide-dialog .modal-head > .icon {
+  color: var(--accent);
 }
 .help-drawer-body {
   flex: 1;
+  min-height: 0;
+  overflow-wrap: anywhere;
   overflow: auto;
   padding: 0 22px 28px;
   overscroll-behavior: contain;
@@ -79,6 +80,7 @@ dialog.help-drawer::backdrop {
 }
 .help-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -109,11 +111,6 @@ dialog.help-drawer::backdrop {
   font-size: 0.75rem;
   color: var(--muted);
 }
-.help-drawer .btn.small {
-  min-height: 30px;
-  padding: 0 11px;
-  font-size: 0.75rem;
-}
 .help-actions {
   display: flex;
   flex-wrap: wrap;
@@ -127,8 +124,12 @@ dialog.help-drawer::backdrop {
 }
 .help-terms div {
   display: grid;
-  grid-template-columns: 5.5em 1fr;
+  grid-template-columns: 6.5em minmax(0, 1fr);
   gap: 10px;
+}
+.help-questions > div {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
 }
 .help-terms dt {
   font-weight: 600;
@@ -155,7 +156,7 @@ dialog.help-drawer::backdrop {
 }
 .help-check {
   display: grid;
-  grid-template-columns: 22px 1fr auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: start;
   gap: 10px;
 }
@@ -183,6 +184,7 @@ dialog.help-drawer::backdrop {
   display: grid;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .help-check-body strong {
   font-weight: 600;
@@ -325,12 +327,6 @@ dialog.help-drawer::backdrop {
 .guide-dialog h2:focus {
   outline: none;
 }
-.help-check > .btn.small {
-  min-height: 30px;
-  padding: 0 11px;
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
 .home-checklist {
   margin-top: 22px;
   padding-top: 20px;
@@ -343,10 +339,6 @@ dialog.help-drawer::backdrop {
 }
 .home-checklist h3:focus {
   outline: none;
-}
-.checklist-progress {
-  font-size: 0.75rem;
-  color: var(--amber);
 }
 .home-checklist .help-checks {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -386,13 +378,26 @@ dialog.help-drawer::backdrop {
 .setup-remaining:focus-visible {
   background: var(--panel2);
 }
-.guide-dialog {
-  width: 720px;
+.guide-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--radius-card);
+}
+.guide-dialog .modal-head,
+.guide-dialog .service-footer,
+.guide-dialog .guide-progress {
+  flex-shrink: 0;
+}
+.guide-dialog .modal-head {
+  padding: 18px 22px;
 }
 .quickstart-body {
-  padding: 8px 28px 22px;
+  min-height: 0;
+  padding: 16px 24px 22px;
   overflow: auto;
-  max-height: calc(100dvh - 230px);
+  overscroll-behavior: contain;
 }
 .quickstart-steps {
   gap: 0;
@@ -415,7 +420,7 @@ dialog.help-drawer::backdrop {
 }
 .quickstart-more-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .quickstart-more-item {
@@ -424,14 +429,15 @@ dialog.help-drawer::backdrop {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--text);
   text-align: left;
   cursor: pointer;
 }
 .quickstart-more-item:hover,
 .quickstart-more-item:focus-visible {
+  background: var(--button-hover);
   border-color: var(--accent);
 }
 .quickstart-more-item .icon {
@@ -458,19 +464,28 @@ dialog.help-drawer::backdrop {
     grid-template-columns: 1fr;
   }
   .quickstart-body {
-    padding: 4px 18px 18px;
-    max-height: calc(100dvh - 250px);
+    padding: 12px 16px 16px;
   }
   .quickstart-more-list {
     grid-template-columns: 1fr;
   }
-  .help-check > .btn.small {
+  .help-check > .btn.sm,
+  .help-actions > .btn.sm {
     min-height: 44px;
   }
-  .home-checklist .help-check > .btn,
-  .quickstart-steps .help-check > .btn {
+  .help-check {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .help-check > .btn {
     grid-column: 2;
     justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .guide-dialog .modal-head,
+  .guide-dialog .service-footer {
+    padding: 10px 16px;
   }
 }
 .service-footer {

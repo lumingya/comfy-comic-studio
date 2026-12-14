@@ -194,22 +194,32 @@ describe('WorksPage', () => {
     });
   });
 
-  it('consolidates .mio.zip, HTML album, and kit imports into one 导入 menu', async () => {
-    mockFetch({ 'GET /api/series': items, 'GET /api/update': {}, 'GET /api/jobs': [] });
-    renderWithProviders(<WorksPage />);
-    await screen.findByText('雨夜便利店');
-    expect(screen.queryByRole('button', { name: '导入 HTML 画册' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '导入画册' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: '导入' }));
-    const menu = await screen.findByRole('menu');
-    expect(
-      within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.textContent),
-    ).toEqual(['导入画册备份 (.mio.zip)', '导入离线网页画册 (.html)', '导入创作套装']);
-    await userEvent.click(within(menu).getByRole('menuitem', { name: '导入离线网页画册 (.html)' }));
-    expect(await screen.findByRole('dialog', { name: '导入离线画册' })).toBeInTheDocument();
-  });
+  it.each([true, false])(
+    'offers one import menu and creation action on the shelf (empty=%s)',
+    async (empty) => {
+      mockFetch({
+        'GET /api/series': empty ? [] : items,
+        'GET /api/update': {},
+        'GET /api/jobs': [],
+      });
+      renderWithProviders(<WorksPage />);
+      await screen.findByText(empty ? '还没有画册' : '雨夜便利店');
+      expect(screen.getAllByRole('button', { name: /创作(第一本|新)画册/ })).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: '导入 HTML 画册' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '导入画册' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '导入' }));
+      const menu = await screen.findByRole('menu');
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent),
+      ).toEqual(['导入画册备份 (.mio.zip)', '导入离线网页画册 (.html)', '导入创作套装']);
+      await userEvent.click(
+        within(menu).getByRole('menuitem', { name: '导入离线网页画册 (.html)' }),
+      );
+      expect(await screen.findByRole('dialog', { name: '导入离线画册' })).toBeInTheDocument();
+    },
+  );
 });
 
 const routes = (extra: Record<string, unknown> = {}) => ({

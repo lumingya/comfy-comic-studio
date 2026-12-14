@@ -112,6 +112,7 @@ export function BulkBar(props: {
           </button>
         </>
       ) : null}
+      <span className="spacer" />
       {props.moveAction}
       <button
         type="button"
@@ -124,23 +125,25 @@ export function BulkBar(props: {
       </button>
       <button
         type="button"
-        className="selection-action danger"
-        disabled={!n || a.busy}
-        onClick={() => void a.remove(chosen)}
-      >
-        <Icon name="trash" sm />
-        {t('classic.shelf.deleteMany')}
-      </button>
-      <button
-        type="button"
-        className="selection-action"
+        className="btn ghost icon"
         disabled={!n}
         onClick={props.onMore}
         aria-haspopup="menu"
+        aria-label={t('classic.shelf.selectionMore')}
+        title={t('classic.shelf.selectionMore')}
       >
-        {t('classic.shelf.selectionMore')}
+        <Icon name="more" />
       </button>
-      <span className="spacer" />
+      <button
+        type="button"
+        className="btn ghost icon danger"
+        disabled={!n || a.busy}
+        onClick={() => void a.remove(chosen)}
+        aria-label={t('classic.shelf.deleteMany')}
+        title={t('classic.shelf.deleteMany')}
+      >
+        <Icon name="trash" />
+      </button>
       <button
         type="button"
         className="ibtn"

@@ -32,6 +32,7 @@ export function CollectionSwitch() {
 
   useEffect(() => {
     if (!open) return;
+    popover.current?.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!popover.current?.contains(target) && !button.current?.contains(target)) setOpen(false);
@@ -87,6 +88,7 @@ export function CollectionSwitch() {
         aria-expanded={open}
         aria-controls="project-popover"
         aria-label={t('legacy.switchCollection')}
+        title={title}
         onClick={toggle}
       >
         <Icon name="folder" sm />
@@ -101,6 +103,24 @@ export function CollectionSwitch() {
           role="menu"
           aria-label={t('legacy.collectionMenu')}
           style={{ left: pos.left, top: pos.top }}
+          onBlur={(e) => {
+            const next = e.relatedTarget;
+            if (
+              next instanceof Node &&
+              !e.currentTarget.contains(next) &&
+              next !== button.current
+            ) {
+              setOpen(false);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (renaming || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+            e.preventDefault();
+            const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+            const index = items.findIndex((item) => item === e.target);
+            const offset = e.key === 'ArrowDown' ? 1 : -1;
+            items[(index + offset + items.length) % items.length]?.focus();
+          }}
         >
           <div className="project-popover-label row">
             {t('legacy.switchCollection')}

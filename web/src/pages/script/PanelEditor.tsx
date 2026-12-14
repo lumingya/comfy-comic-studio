@@ -30,7 +30,7 @@ import { useUI } from '../../app/ui-store';
 import { insertVariable, scanVariables } from '../../components/PromptField';
 import { SaveState } from '../../components/SaveState';
 import { toast, toastError } from '../../components/toast';
-import { Field, NumberInput, Select, TagInput, TextArea } from '../../components/ui';
+import { ActionMenu, Field, NumberInput, Select, TagInput, TextArea } from '../../components/ui';
 import { CastPicker } from './CastPicker';
 import { CompositionEditor } from './CompositionEditor';
 import { GenerateStage } from './GenerateStage';
@@ -436,45 +436,13 @@ export function PanelEditor(props: {
           <SaveState state={autosave.state} invalid={nodeOverrides === null} />
           <span className="editor-actions">
             <button
-              className="btn ghost icon sm"
-              onClick={() =>
-                void flushDraft(autosave)
-                  .then(() => setHistory(true))
-                  .catch(toastError)
-              }
-              title={t('history.hint')}
-              aria-label={t('history.button')}
-            >
-              <History size={14} />
-            </button>
-            <button
               className={`btn ghost icon sm ${draft.locked ? 'active' : ''}`}
               onClick={() => set({ locked: !draft.locked })}
               title={draft.locked ? t('script.unlock') : t('script.lock')}
               aria-label={draft.locked ? t('script.unlock') : t('script.lock')}
+              aria-pressed={draft.locked}
             >
               {draft.locked ? <Lock size={14} /> : <Unlock size={14} />}
-            </button>
-            <button
-              className="btn ghost icon sm"
-              disabled={duplicate.isPending}
-              title={t('script.duplicate')}
-              aria-label={t('script.duplicate')}
-              onClick={() =>
-                flushDraft(autosave)
-                  .then(() => duplicate.mutateAsync(draft.id!))
-                  .catch(toastError)
-              }
-            >
-              <Copy size={14} />
-            </button>
-            <button
-              className="btn ghost icon sm danger"
-              title={t('script.deletePanel')}
-              aria-label={t('script.deletePanel')}
-              onClick={() => void deletePanel()}
-            >
-              <Trash2 size={14} />
             </button>
             {!inspectorOpen ? (
               <button
@@ -485,6 +453,34 @@ export function PanelEditor(props: {
                 <PanelRightOpen size={14} /> {t('classic.inspector.title')}
               </button>
             ) : null}
+            <ActionMenu
+              label={`${t('script.panelNo', { n: props.index + 1 })} · ${t('common.more')}`}
+              actions={[
+                {
+                  label: t('history.button'),
+                  icon: <History size={14} />,
+                  onSelect: () =>
+                    void flushDraft(autosave)
+                      .then(() => setHistory(true))
+                      .catch(toastError),
+                },
+                {
+                  label: t('script.duplicate'),
+                  icon: <Copy size={14} />,
+                  disabled: duplicate.isPending,
+                  onSelect: () =>
+                    void flushDraft(autosave)
+                      .then(() => duplicate.mutateAsync(draft.id!))
+                      .catch(toastError),
+                },
+                {
+                  label: t('script.deletePanel'),
+                  icon: <Trash2 size={14} />,
+                  danger: true,
+                  onSelect: () => void deletePanel(),
+                },
+              ]}
+            />
           </span>
         </div>
 
@@ -547,7 +543,7 @@ export function PanelEditor(props: {
                 <button
                   key={name}
                   type="button"
-                  className="btn small ghost"
+                  className="btn sm ghost"
                   onClick={() => setRepairName(name)}
                 >
                   {t('bibleAssist.fill', { name: `{${name}}` })}

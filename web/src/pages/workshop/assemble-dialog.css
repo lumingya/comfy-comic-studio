@@ -130,12 +130,13 @@
   margin-bottom: 14px;
 }
 
+#modal.assembly-designer .generation-settings .field,
 #modal.assembly-designer .designer-card .field:last-child {
   margin-bottom: 0;
 }
 
 #modal.assembly-designer .designer-card .label {
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 
 #modal.assembly-designer .designer-card .field > p {
@@ -159,6 +160,10 @@
   font-size: 0.75rem;
 }
 
+#modal.assembly-designer .designer-summary-row dd {
+  overflow-wrap: anywhere;
+}
+
 #modal.assembly-designer .designer-presets {
   min-height: 0;
   padding: 10px;
@@ -179,6 +184,54 @@
 
 #modal.assembly-designer .canvas-environment {
   margin: 16px 0 0;
+}
+
+#modal.assembly-designer .canvas-environment .generation-settings {
+  grid-column: 1 / -1;
+}
+
+.assembly-node-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.assembly-node-tools label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.assembly-node-tools .input {
+  text-overflow: ellipsis;
+}
+
+.assembly-designer .canvas-accessible fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  min-inline-size: 0;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+.assembly-designer .canvas-accessible label {
+  min-width: 0;
+  min-height: var(--button-height);
+  margin: 0;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.assembly-designer .canvas-accessible input[type='checkbox'] {
+  flex: none;
+  margin: 0;
 }
 
 #modal.assembly-designer .canvas-help-row {
@@ -243,6 +296,7 @@
 #modal.assembly-designer > .designer-footer {
   position: static;
   flex: none;
+  flex-wrap: wrap;
   min-height: 64px;
   margin: 0;
   padding: 12px 24px;
@@ -254,13 +308,36 @@
 
 .generation-settings {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+
+.generation-settings .input {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .generation-settings-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+@media (min-width: 850px) {
+  #modal.assembly-designer[data-mode='canvas'] .generation-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #modal.assembly-designer[data-mode='canvas'] .generation-settings > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 849px) {
+  .assembly-node-tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 @media (max-width: 700px) {
@@ -314,5 +391,31 @@
 
   #modal.assembly-designer .assembly-stepper li:last-child {
     flex: 1 1 0;
+  }
+}
+
+@media (max-width: 580px) {
+  #modal.assembly-designer > .designer-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  #modal.assembly-designer > .designer-footer > .grow,
+  #modal.assembly-designer[data-mode='wizard'] > .designer-footer > .designer-footer-hint {
+    display: none;
+  }
+
+  #modal.assembly-designer > .designer-footer > .designer-footer-hint {
+    grid-column: 1 / -1;
+  }
+
+  #modal.assembly-designer > .designer-footer > .btn {
+    padding-inline: 8px;
+    white-space: normal;
+  }
+
+  #modal.assembly-designer > .designer-footer > .btn.primary:nth-child(5) {
+    grid-column: 1 / -1;
   }
 }

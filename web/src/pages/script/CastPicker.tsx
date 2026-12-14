@@ -98,7 +98,7 @@ export function CastPicker(props: {
       {chars.length ? (
         <input
           type="search"
-          className="cast-search"
+          className="input cast-search"
           value={search}
           aria-label={t('bibleAssist.searchCast')}
           placeholder={t('bibleAssist.searchCast')}
@@ -129,7 +129,7 @@ export function CastPicker(props: {
             onClick={() => toggle(c.id!)}
           >
             <Avatar character={c} size={22} />
-            <span>{c.name}</span>
+            <span className="ellipsis">{c.name}</span>
             {on.has(c.id!) ? <Check size={13} /> : <Plus size={13} className="muted" />}
           </button>
         ))}
@@ -139,9 +139,9 @@ export function CastPicker(props: {
           </button>
         ) : null}
       </div>
-      {needle && !matches.length ? <p className="field-hint">{t('bibleAssist.noCast')}</p> : null}
+      {needle && !matches.length ? <p className="small muted">{t('bibleAssist.noCast')}</p> : null}
       {!chars.length && !adding ? (
-        <p className="field-hint">{t('classic.cast.emptyHint')}</p>
+        <p className="small muted">{t('classic.cast.emptyHint')}</p>
       ) : null}
       {adding ? (
         <div className="cast-new">

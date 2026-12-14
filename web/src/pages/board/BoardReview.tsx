@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Columns2, Scan, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Columns2, Pin, Scan, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
@@ -103,6 +103,30 @@ export function BoardReview(props: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const choice = (take: Take, index: number) => {
+    const label = t(index === 0 ? 'board.compareReference' : 'board.compareCandidate');
+    const adopted = take.status === 'adopted';
+    return (
+      <div className="board-compare-choice" data-selected={side === index}>
+        <button type="button" aria-pressed={side === index} onClick={() => setSide(index)}>
+          <span className="kbd">{index + 1}</span> {label}
+        </button>
+        <button
+          type="button"
+          className={side === index && !adopted ? 'btn sm primary' : 'btn sm ghost'}
+          aria-label={`${t(adopted ? 'board.adopted' : 'board.adopt')} · ${label}`}
+          disabled={adopted}
+          onClick={() => {
+            setSide(index);
+            props.onAction(take, 'adopt');
+          }}
+        >
+          <Check size={14} /> {t(adopted ? 'board.adopted' : 'board.adopt')}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <BoardZoomDialog
       open
@@ -119,12 +143,26 @@ export function BoardReview(props: {
           {pinned ? (
             <p className="board-compare-hint small muted">{t('board.compareHint')}</p>
           ) : null}
-          <button className="btn ghost" disabled={!canStep} onClick={() => step(-1)}>
-            <ChevronLeft size={15} /> <span className="kbd">←</span>
-          </button>
-          <button className="btn ghost" disabled={!canStep} onClick={() => step(1)}>
-            <span className="kbd">→</span> <ChevronRight size={15} />
-          </button>
+          <div className="board-review-nav">
+            <button
+              className="btn icon ghost"
+              aria-label={t('common.prev')}
+              title={`${t('common.prev')} (←)`}
+              disabled={!canStep}
+              onClick={() => step(-1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              className="btn icon ghost"
+              aria-label={t('common.next')}
+              title={`${t('common.next')} (→)`}
+              disabled={!canStep}
+              onClick={() => step(1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
           <button
             className="btn"
             aria-pressed={!!pinned}
@@ -137,11 +175,13 @@ export function BoardReview(props: {
           {pinned ? (
             <button
               type="button"
-              className="btn ghost sm"
+              className="btn ghost icon"
+              title={t('board.comparePinCandidate')}
+              aria-label={t('board.comparePinCandidate')}
               disabled={props.panelTakes.length < 2}
               onClick={pinCandidate}
             >
-              {t('board.comparePinCandidate')}
+              <Pin size={15} />
             </button>
           ) : null}
           {pinned ? (
@@ -162,49 +202,31 @@ export function BoardReview(props: {
               <Scan size={15} /> {t('board.compareDetail')}
             </button>
           ) : null}
-          {pinned ? (
-            <>
-              <button
-                className="btn ghost sm"
-                disabled={pinned.status === 'adopted'}
-                onClick={() => {
-                  setSide(0);
-                  props.onAction(pinned, 'adopt');
-                }}
-              >
-                {t('board.adopt')} · {t('board.compareReference')}
+          <div className="board-review-actions">
+            {selected.status === 'rejected' ? (
+              <button className="btn" onClick={() => props.onAction(selected, 'restore')}>
+                {t('board.restore')}
               </button>
+            ) : (
               <button
-                className="btn ghost sm"
-                disabled={props.take.status === 'adopted'}
-                onClick={() => {
-                  setSide(1);
-                  props.onAction(props.take, 'adopt');
-                }}
+                className="btn ghost danger"
+                onClick={() => props.onAction(selected, 'reject')}
               >
-                {t('board.adopt')} · {t('board.compareCandidate')}
+                <X size={15} /> {t('board.reject')} <span className="kbd">X</span>
               </button>
-            </>
-          ) : null}
-          <span className="grow" />
-          {selected.status === 'rejected' ? (
-            <button className="btn" onClick={() => props.onAction(selected, 'restore')}>
-              {t('board.restore')}
-            </button>
-          ) : (
-            <button className="btn ghost danger" onClick={() => props.onAction(selected, 'reject')}>
-              <X size={15} /> {t('board.reject')} <span className="kbd">X</span>
-            </button>
-          )}
-          <button
-            className="btn primary"
-            disabled={selected.status === 'adopted'}
-            onClick={() => props.onAction(selected, 'adopt')}
-          >
-            <Check size={15} />
-            {selected.status === 'adopted' ? t('board.adopted') : t('board.adopt')}
-            {selected.status === 'adopted' ? null : <span className="kbd">A</span>}
-          </button>
+            )}
+            {!pinned ? (
+              <button
+                className="btn primary"
+                disabled={selected.status === 'adopted'}
+                onClick={() => props.onAction(selected, 'adopt')}
+              >
+                <Check size={15} />
+                {selected.status === 'adopted' ? t('board.adopted') : t('board.adopt')}
+                {selected.status === 'adopted' ? null : <span className="kbd">A</span>}
+              </button>
+            ) : null}
+          </div>
         </>
       }
     >
@@ -212,25 +234,8 @@ export function BoardReview(props: {
         splitMode ? (
           <div className="board-split-compare">
             <div className="board-split-choices">
-              {[pinned, props.take].map((take, index) => {
-                const label = t(index === 0 ? 'board.compareReference' : 'board.compareCandidate');
-                return (
-                  <button
-                    key={take.id}
-                    className="board-compare-choice"
-                    data-selected={side === index}
-                    aria-pressed={side === index}
-                    onClick={() => setSide(index)}
-                  >
-                    <span>
-                      <span className="kbd">{index + 1}</span> {label}
-                    </span>
-                    {take.status === 'adopted' ? (
-                      <Check size={14} aria-label={t('board.adopted')} />
-                    ) : null}
-                  </button>
-                );
-              })}
+              {choice(pinned, 0)}
+              {choice(props.take, 1)}
             </div>
             <SplitCompare reference={pinned} candidate={props.take} onSelect={setSide} />
           </div>
@@ -244,18 +249,7 @@ export function BoardReview(props: {
                   className="board-compare-side"
                   data-selected={side === index}
                 >
-                  <button
-                    className="board-compare-choice"
-                    aria-pressed={side === index}
-                    onClick={() => setSide(index)}
-                  >
-                    <span>
-                      <span className="kbd">{index + 1}</span> {label}
-                    </span>
-                    {take.status === 'adopted' ? (
-                      <Check size={14} aria-label={t('board.adopted')} />
-                    ) : null}
-                  </button>
+                  {choice(take, index)}
                   <div
                     className="board-compare-viewport"
                     role="region"

@@ -12,8 +12,9 @@ import { useSelection } from '../../app/selection';
 import { usePageTitle } from '../../app/title';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError } from '../../components/toast';
-import { Empty, Loading, Switch } from '../../components/ui';
+import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
+import './jobs.css';
 
 const ACTIVE = new Set(['queued', 'running', 'paused', 'blocked']);
 
@@ -99,7 +100,9 @@ export default function JobsPage() {
           disabled: control.isPending || !list.some(canResume),
         },
         {
-          label: t('jobs.retryFailed'),
+          label: t('jobs.retryFailed', {
+            count: list.reduce((sum, id) => sum + (jobOf(id)?.failed ?? 0), 0),
+          }),
           icon: <RotateCcw size={14} />,
           onSelect: () => void retryMany(list),
           disabled: retry.isPending || !list.some((id) => (jobOf(id)?.failed ?? 0) > 0),
@@ -159,7 +162,7 @@ export default function JobsPage() {
         />
       ) : null}
       {jobs.data && (jobs.data.length || selected) ? (
-        <div className="split">
+        <div className="split jobs-split">
           <div
             className="split-rail desktop-list"
             ref={desktop.ref}
@@ -174,30 +177,10 @@ export default function JobsPage() {
             {(desktop.snapshot ?? selection.ids).length > 1 ? (
               <div className="selection-bar" role="status">
                 <span className="count">
-                  {t('jobs.batch.selected', { count: selection.ids.length })}
+                  {t('jobs.batch.selected', { count: (desktop.snapshot ?? selection.ids).length })}
                 </span>
                 <span className="grow" />
-                <button
-                  className="btn ghost sm"
-                  onClick={() => void controlMany(selection.ids, 'pause')}
-                >
-                  <Pause size={13} /> {t('jobs.pause')}
-                </button>
-                <button
-                  className="btn ghost sm"
-                  onClick={() => void controlMany(selection.ids, 'resume')}
-                >
-                  <Play size={13} /> {t('jobs.resume')}
-                </button>
-                <button className="btn ghost sm" onClick={() => void retryMany(selection.ids)}>
-                  <RotateCcw size={13} /> {t('jobs.retryFailed')}
-                </button>
-                <button
-                  className="btn ghost sm danger"
-                  onClick={() => void controlMany(selection.ids, 'cancel')}
-                >
-                  <Ban size={13} /> {t('jobs.cancel')}
-                </button>
+                <ActionMenu actions={menuGroups(selection.ids).flatMap((group) => group.items)} />
                 <button className="btn ghost sm" onClick={selection.clear} title="Esc">
                   {t('common.cancel')}
                 </button>
@@ -209,11 +192,17 @@ export default function JobsPage() {
                 className={`rail-item job-item ${j.id === selected ? 'active' : ''} ${selection.has(j.id) ? 'checked' : ''} ${menu.state?.payload.focusId === j.id ? 'is-context' : ''}`}
                 data-selection-id={j.id}
                 data-selection-open
+                title={j.title}
+                aria-current={j.id === selected ? 'true' : undefined}
                 aria-selected={selection.has(j.id) || undefined}
               >
-                <span className={`dot state-${j.state}`} />
-                <span className="grow ellipsis">
-                  {j.title}
+                <span className={`dot state-${j.state}`} aria-hidden="true" />
+                <span className="job-item-info">
+                  <span className="ellipsis">{j.title}</span>
+                  <span className="job-item-meta small muted">
+                    <span>{t(`jobs.states.${j.state}`)}</span>
+                    <span>{shortDateTime(j.updated, i18n.language)}</span>
+                  </span>
                   {j.total ? (
                     <span
                       className="job-progress"
@@ -226,11 +215,10 @@ export default function JobsPage() {
                   ) : null}
                 </span>
                 {j.total ? (
-                  <span className={`small mono ${j.failed ? 'bad' : 'muted'}`}>
+                  <span className={`small mono ${j.failed ? 'danger' : 'muted'}`}>
                     {j.done ?? 0}/{j.total}
                   </span>
                 ) : null}
-                <span className="small muted mono">{shortDateTime(j.updated, i18n.language)}</span>
               </button>
             ))}
           </div>

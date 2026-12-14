@@ -20,6 +20,7 @@ import { useAssemblyMenus } from './assemblyMenus';
 import { AssemblyToolbar } from './AssemblyToolbar';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
 import { cloneRestriction } from './taskChapter';
+import './assembly-queue.css';
 
 export type { Task } from './assemblyTasks';
 type MenuPayload = DesktopContext;
@@ -107,7 +108,7 @@ export default function AssemblyTab() {
         >
           {(desktop.snapshot ?? selection.ids).length ? (
             <div className="selection-bar" role="status">
-              <span>
+              <span className="count">
                 {t('interaction.selected', { count: (desktop.snapshot ?? selection.ids).length })}
               </span>
               <button
@@ -218,7 +219,7 @@ export default function AssemblyTab() {
           aria-hidden="true"
           style={{ transform: `translate(${drag.x + 14}px, ${drag.y + 12}px)` }}
         >
-          ⠿ {drag.title}
+          <Icon name="grip" sm /> {drag.title}
         </div>
       ) : null}
       {menu.state ? (

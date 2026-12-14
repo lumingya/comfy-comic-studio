@@ -14,6 +14,7 @@ import {
 import { flushEditors } from '../../app/useAutoDraft';
 import { toast } from '../../components/toast';
 import { Field, Modal, Select, TextArea, TextInput } from '../../components/ui';
+import './longform.css';
 
 const validKey = (key: string) => /^[^\s{}]{1,64}$/u.test(key);
 
@@ -110,35 +111,39 @@ export function VariableToolsDialog({
         </>
       }
     >
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
-        <div className="row" style={{ alignItems: 'end' }}>
-          <div className="grow">
-            <Field label={t('longform.key')} hint={t('longform.keyHint')}>
-              <TextInput
-                aria-label={t('longform.key')}
-                autoFocus
-                value={key}
-                maxLength={64}
-                onChange={(next) => {
-                  setKey(next);
-                  setFound(null);
-                  setPreview(null);
-                  setError(null);
-                }}
-              />
-            </Field>
+      <fieldset disabled={busy} className="longform-fields">
+        <div>
+          <div className="row longform-search">
+            <div className="grow">
+              <Field label={t('longform.key')}>
+                <TextInput
+                  autoFocus
+                  value={key}
+                  maxLength={64}
+                  onChange={(next) => {
+                    setKey(next);
+                    setFound(null);
+                    setPreview(null);
+                    setError(null);
+                  }}
+                />
+              </Field>
+            </div>
+            <button className="btn" disabled={!validKey(key)} onClick={() => void run('find')}>
+              {t('longform.find')}
+            </button>
           </div>
-          <button className="btn" disabled={!validKey(key)} onClick={() => void run('find')}>
-            {t('longform.find')}
-          </button>
+          <small className="muted">{t('longform.keyHint')}</small>
         </div>
         {found ? (
+          <p className="small muted" role="status">
+            {t(found.occurrences.length ? 'longform.found' : 'longform.notFound', {
+              count: found.occurrences.length,
+            })}
+          </p>
+        ) : null}
+        {found?.occurrences.length ? (
           <>
-            <p className="small muted">
-              {t(found.occurrences.length ? 'longform.found' : 'longform.notFound', {
-                count: found.occurrences.length,
-              })}
-            </p>
             <Field label={t('longform.action')}>
               <Select
                 value={action}
@@ -179,7 +184,7 @@ export function VariableToolsDialog({
             </Field>
             <details>
               <summary>{t('longform.options')}</summary>
-              <label className="row" style={{ marginTop: 12 }}>
+              <label className="row">
                 <input
                   type="checkbox"
                   checked={includeLocked}
@@ -199,9 +204,13 @@ export function VariableToolsDialog({
           {t('common.loading')}
         </p>
       ) : null}
-      {error ? <p role="alert">{error.message}</p> : null}
+      {error ? (
+        <p role="alert" className="notice error longform-issue">
+          {error.message}
+        </p>
+      ) : null}
       {preview?.conflicts.length ? (
-        <div role="alert">
+        <div role="alert" className="notice warn longform-issue">
           <strong>{t('longform.blocked')}</strong>
           <ul>
             {preview.conflicts.map((message) => (
@@ -211,41 +220,36 @@ export function VariableToolsDialog({
         </div>
       ) : null}
       {preview ? (
-        <section style={{ marginTop: 20 }} aria-label={t('longform.preview')}>
+        <section className="longform-results" aria-label={t('longform.preview')}>
           <p className="small muted">
             {t(preview.changes.length ? 'longform.changes' : 'longform.noChanges', {
               count: preview.changes.length,
             })}
           </p>
           {preview.changes.map((change, index) => (
-            <article
-              key={index}
-              style={{ padding: '14px 0', borderTop: '1px solid var(--border)' }}
-            >
+            <article key={index}>
               <strong className="small">
                 {location(change.owner_id, change.path)}
                 {change.locked ? ` · ${t('longform.locked')}` : ''}
               </strong>
-              <p className="small muted">{t('longform.before')}</p>
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {change.before || t('longform.empty')}
-              </div>
-              <p className="small muted">{t('longform.after')}</p>
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {change.after || t('longform.empty')}
-              </div>
+              <dl className="longform-diff">
+                <dt>{t('longform.before')}</dt>
+                <dd>{change.before || t('longform.empty')}</dd>
+                <dt>{t('longform.after')}</dt>
+                <dd>{change.after || t('longform.empty')}</dd>
+              </dl>
             </article>
           ))}
         </section>
-      ) : found ? (
-        <ul style={{ paddingLeft: 20, marginTop: 20 }}>
+      ) : found?.occurrences.length ? (
+        <ul className="longform-results">
           {found.occurrences.map((item, index) => (
-            <li key={index} style={{ marginBottom: 12 }}>
+            <li key={index}>
               <span className="small muted">
                 {location(item.owner_id, item.path)}
                 {item.locked ? ` · ${t('longform.locked')}` : ''}
               </span>
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.value}</div>
+              <div>{item.value}</div>
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-import { Compass, RotateCw } from 'lucide-react';
+import { CircleAlert, Compass, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, isRouteErrorResponse, useRouteError } from 'react-router-dom';
 import { Empty } from '../components/ui';
@@ -11,7 +11,7 @@ function describe(error: unknown): string {
 export function NotFound() {
   const { t } = useTranslation();
   return (
-    <div className="page">
+    <div className="page route-message">
       <Empty
         icon={<Compass size={24} />}
         title={t('common.notFoundTitle')}
@@ -31,8 +31,9 @@ export function RouteError() {
   const { t } = useTranslation();
   const error = useRouteError();
   return (
-    <div className="page">
+    <div className="page route-message" role="alert">
       <Empty
+        icon={<CircleAlert size={24} />}
         title={t('common.error')}
         action={
           <>

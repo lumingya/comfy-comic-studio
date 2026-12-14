@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { assetUrl, uploadAsset } from '../../api/client';
 import { REF_ROLES, type AssetRef, type RefRole } from '../../api/types';
 import { toastError } from '../../components/toast';
-import { FilePick } from '../../components/ui';
+import { FilePick, Select } from '../../components/ui';
 
 /** Reference images. Callers key this component by the edited entry's id. */
 export function References(props: {
@@ -67,39 +67,29 @@ export function References(props: {
         <figure key={`${ref.asset_id}-${i}`} className="ref-card">
           <img src={assetUrl(ref.asset_id, 256)} alt={ref.label || ref.role} loading="lazy" />
           <button
-            className="ref-remove"
+            className="btn icon sm ref-remove"
             aria-label={t('common.remove')}
             onClick={() => props.onChange(refs.filter((_, j) => j !== i))}
           >
             <X size={12} />
           </button>
           <figcaption>
-            <select
-              className="select"
+            <Select
               value={ref.role}
               aria-label={t('bible.role')}
-              onChange={(e) => update(i, { role: e.target.value as RefRole })}
-            >
-              {REF_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+              onChange={(role) => update(i, { role })}
+              options={REF_ROLES.map((role) => ({ value: role, label: role }))}
+            />
             {props.outfits?.length ? (
-              <select
-                className="select"
+              <Select
                 value={ref.outfit ?? ''}
                 aria-label={t('script.outfit')}
-                onChange={(e) => update(i, { outfit: e.target.value || null })}
-              >
-                <option value="">{t('common.auto')}</option>
-                {props.outfits.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+                onChange={(outfit) => update(i, { outfit: outfit || null })}
+                options={[
+                  { value: '', label: t('common.auto') },
+                  ...props.outfits.map((outfit) => ({ value: outfit, label: outfit })),
+                ]}
+              />
             ) : null}
           </figcaption>
         </figure>

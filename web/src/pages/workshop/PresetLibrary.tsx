@@ -70,6 +70,7 @@ export function PresetHeader({
         ) : (
           <select
             id="workshop-preset-select"
+            title={current.title}
             value={current.id}
             onChange={(e) => choose(e.target.value)}
           >
@@ -105,7 +106,7 @@ export function PresetHeader({
         ) : null}
         <button
           type="button"
-          className="btn"
+          className="btn primary"
           title={t('ws.presets.previewDesc')}
           onClick={onPreview}
         >
@@ -145,7 +146,7 @@ export function PresetHeader({
             },
             {
               label: t('ws.presets.menu.exportThis'),
-              icon: <Icon name="upload" sm />,
+              icon: <Icon name="download" sm />,
               onSelect: () => {
                 void draft
                   .flushAll()
@@ -203,12 +204,12 @@ export function PresetLibraryActions({
         actions={[
           {
             label: t('ws.presets.menu.importDots'),
-            icon: <Icon name="download" sm />,
+            icon: <Icon name="upload" sm />,
             onSelect: () => void importPresets(),
           },
           {
             label: t('ws.exportDots'),
-            icon: <Icon name="upload" sm />,
+            icon: <Icon name="download" sm />,
             disabled: !presets.length,
             onSelect: () => onExportingChange(true),
           },

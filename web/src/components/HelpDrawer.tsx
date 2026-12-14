@@ -16,6 +16,8 @@ import {
 } from '../app/onboarding';
 import { useUI } from '../app/ui-store';
 import { Icon, type IconName } from '../app/icons';
+import { NAV } from '../app/nav';
+import { isMac } from '../app/shortcuts';
 import { useSetupChecks, useNewStory, type SetupCheck } from '../app/setup';
 import { toast, toastError } from './toast';
 import { ownCancel } from './topLayer';
@@ -40,7 +42,15 @@ export const useQuickStart = create<{ open: boolean; set: (open: boolean) => voi
 
 /** The legacy pages of the help drawer; Studio pages fall back to their own help text. */
 type LegacyPage =
-  'home' | 'gallery' | 'stories' | 'presets' | 'production' | 'workflow' | 'settings' | 'jobs';
+  | 'home'
+  | 'gallery'
+  | 'stories'
+  | 'presets'
+  | 'production'
+  | 'workflow'
+  | 'settings'
+  | 'jobs'
+  | 'extensions';
 type StudioPage = 'script' | 'board' | 'canvas' | 'bible';
 export type HelpPage = LegacyPage | StudioPage;
 
@@ -55,6 +65,7 @@ export function helpPageFor(pathname: string): HelpPage {
   if (pathname.startsWith('/workshop/presets')) return 'presets';
   if (pathname.startsWith('/workshop')) return 'stories';
   if (pathname.startsWith('/engine')) return 'workflow';
+  if (pathname.startsWith('/extensions')) return 'extensions';
   if (pathname.startsWith('/settings') || pathname.startsWith('/trash')) return 'settings';
   if (pathname.startsWith('/jobs')) return 'jobs';
   return 'home';
@@ -145,6 +156,7 @@ const PAGE: Record<
     actions: ['testComfy'],
   },
   settings: { terms: [], docs: ['files', 'backup', 'mobile'], actions: [] },
+  extensions: { terms: [], docs: ['troubleshooting'], actions: [] },
   jobs: { terms: [], docs: ['troubleshooting'], actions: [] },
   script: { terms: ['分幕', '变量'], docs: ['variables'], actions: [] },
   board: { terms: ['生成任务'], docs: ['tasks'], actions: [] },
@@ -161,7 +173,6 @@ const ACTION_ICONS = {
 
 const isEditable = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest('input, textarea, select, [contenteditable=true]');
-const isMac = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || '');
 
 /** `?` anywhere (outside text fields) opens the help for the current page. */
 export function useHelpShortcut() {
@@ -219,12 +230,9 @@ export function CheckItem({
   onAct?: () => void;
 }) {
   const { t } = useTranslation();
-  const mark = { done: '✓', todo: '!', checking: '…' }[check.state];
   return (
     <li className={`help-check is-${check.state}`} data-check={check.id}>
-      <span className="help-check-mark" aria-hidden>
-        {mark}
-      </span>
+      <CheckMark state={check.state} />
       <span className="help-check-body">
         <strong>
           {check.title}
@@ -239,7 +247,7 @@ export function CheckItem({
       {check.fix && check.state !== 'done' ? (
         <button
           type="button"
-          className={`btn small${primary ? ' primary' : ''}`}
+          className={`btn sm${primary ? ' primary' : ''}`}
           onClick={() => {
             onAct?.();
             check.fix!.run();
@@ -249,6 +257,14 @@ export function CheckItem({
         </button>
       ) : null}
     </li>
+  );
+}
+
+function CheckMark({ state }: { state: SetupCheck['state'] }) {
+  return (
+    <span className="help-check-mark" aria-hidden>
+      <Icon name={state === 'done' ? 'check' : state === 'checking' ? 'more' : 'clock'} sm />
+    </span>
   );
 }
 
@@ -265,34 +281,26 @@ export function SetupRemaining() {
 }
 
 function Keys() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mod = isMac() ? '⌘' : 'Ctrl';
+  const click = i18n.language.startsWith('en') ? 'Click' : '点击';
   const k = (s: string) => t(`guide.keyNames.${s}`);
   const groups: [string, [string, string][]][] = [
     [
       'general',
       [
         [`${mod} K`, k('search')],
-        ['Alt ,', k('settings')],
         ['?', k('help')],
         ['Esc', k('esc')],
         [`${mod} S`, k('save')],
       ],
     ],
-    [
-      'pages',
-      [
-        ['Alt 0', k('home')],
-        ['Alt 1', k('gallery')],
-        ['Alt 2', k('workshop')],
-        ['Alt 3', k('engine')],
-      ],
-    ],
+    ['pages', NAV.map((entry) => [`Alt ${entry.key}`, t(entry.label)])],
     [
       'select',
       [
-        [`${mod} 点击`, k('toggle')],
-        ['Shift 点击', k('range')],
+        [`${mod} ${click}`, k('toggle')],
+        [`Shift ${click}`, k('range')],
         [`${mod} A`, k('all')],
         ['Delete', k('delete')],
         ['Shift F10', k('menu')],
@@ -367,8 +375,10 @@ function useDiagnostics(page: HelpPage, checks: SetupCheck[]) {
   ].join('\n');
 }
 
-const PAGE_TITLE = (page: HelpPage, t: (k: string) => string) =>
-  page in STUDIO_ITEMS ? t(`help.pages.${page}.title`) : t(`guide.pages.${page}.title`);
+const PAGE_TITLE = (page: HelpPage, t: (k: string) => string) => {
+  if (page === 'extensions') return t('settings.tabs.extensions');
+  return page in STUDIO_ITEMS ? t(`help.pages.${page}.title`) : t(`guide.pages.${page}.title`);
+};
 
 /** The legacy help drawer: this page, 开箱检查, 教程, 快捷键 and 诊断信息. */
 export function HelpDrawer() {
@@ -424,7 +434,7 @@ function HelpDrawerBody() {
     context = (
       <>
         <p className="help-lead">{t(`help.pages.${studioPage}.intro`)}</p>
-        <dl className="help-terms">
+        <dl className="help-terms help-questions">
           {STUDIO_ITEMS[studioPage].map((key) => (
             <div key={key}>
               <dt>{t(`help.pages.${studioPage}.items.${key}.q`)}</dt>
@@ -434,17 +444,20 @@ function HelpDrawerBody() {
         </dl>
       </>
     );
-  else context = <p className="help-lead">{t(`guide.pages.${page}.text`)}</p>;
+  else
+    context = (
+      <p className="help-lead">
+        {page === 'extensions' ? t('settings.ext.hint') : t(`guide.pages.${page}.text`)}
+      </p>
+    );
 
   return (
     <dialog id="help-drawer" className="help-drawer" aria-labelledby="help-drawer-title" {...modal}>
       <header className="help-drawer-head">
-        <div className="grow">
-          <p className="help-kicker">{t('guide.kicker')}</p>
-          <h2 id="help-drawer-title" tabIndex={-1}>
-            {PAGE_TITLE(page, t)}
-          </h2>
-        </div>
+        <Icon name="help" />
+        <h2 id="help-drawer-title" className="grow" tabIndex={-1}>
+          {PAGE_TITLE(page, t)}
+        </h2>
         <button
           type="button"
           className="ibtn"
@@ -465,7 +478,7 @@ function HelpDrawerBody() {
           {actions.length ? (
             <div className="help-actions">
               {actions.map((a) => (
-                <button key={a} type="button" className="btn small" onClick={() => run(a)}>
+                <button key={a} type="button" className="btn sm" onClick={() => run(a)}>
                   <Icon name={ACTION_ICONS[a]} />
                   {t(`guide.act.${a}`)}
                 </button>
@@ -532,7 +545,7 @@ function HelpDrawerBody() {
           <div className="help-actions">
             <button
               type="button"
-              className="btn small ghost"
+              className="btn sm ghost"
               onClick={() => {
                 close();
                 openQuick(true);
@@ -555,7 +568,7 @@ function HelpDrawerBody() {
             </h3>
             <button
               type="button"
-              className="btn small"
+              className="btn sm"
               onClick={() => copyText(diagnostics).then(() => toast(t('guide.copied')), toastError)}
             >
               <Icon name="copy" />
@@ -628,7 +641,7 @@ function QuickStartBody() {
     state: books.isPending ? 'checking' : opened ? 'done' : 'todo',
     action: t('guide.quick.items.reader.title'),
     run: () => navigate(book ? `/gallery/${book.id}` : '/gallery'),
-  };
+  } as const;
   const createStep = {
     id: 'create',
     title: t('guide.quick.onboarding.createTitle'),
@@ -642,7 +655,7 @@ function QuickStartBody() {
           : 'todo',
     action: t('guide.quick.onboarding.createAction'),
     run: () => navigate('/workshop/story'),
-  };
+  } as const;
   const steps = [serviceStep, workflowStep, readerStep, createStep] as const;
   const done = steps.filter((step) => step.state === 'done').length;
   const next = steps.find((step) => step.state !== 'done');
@@ -678,7 +691,14 @@ function QuickStartBody() {
           <Icon name="close" />
         </button>
       </header>
-      <div className="guide-progress">
+      <div
+        className="guide-progress"
+        role="progressbar"
+        aria-label={t('guide.quick.steps')}
+        aria-valuenow={done}
+        aria-valuemin={0}
+        aria-valuemax={steps.length}
+      >
         <i style={{ width: `${(done / steps.length) * 100}%` }} />
       </div>
       <div className="quickstart-body">
@@ -686,9 +706,7 @@ function QuickStartBody() {
         <ol className="help-checks quickstart-steps" aria-label={t('guide.quick.steps')}>
           {steps.map((step, index) => (
             <li key={step.id} className={`help-check is-${step.state}`} data-check={step.id}>
-              <span className="help-check-mark" aria-hidden>
-                {{ done: '✓', todo: '!', checking: '…' }[step.state]}
-              </span>
+              <CheckMark state={step.state} />
               <span className="help-check-body">
                 <strong>
                   {index + 1}. {step.title}
@@ -699,7 +717,7 @@ function QuickStartBody() {
               </span>
               <button
                 type="button"
-                className={`btn small${step === next ? ' primary' : ''}`}
+                className={`btn sm${step === next ? ' primary' : ''}`}
                 onClick={() => {
                   close();
                   step.run();

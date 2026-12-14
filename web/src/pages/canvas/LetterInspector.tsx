@@ -104,14 +104,15 @@ export function LetterInspector(props: {
   const bubble = letter.kind === 'speech' || letter.kind === 'thought';
   const [x0, , x1, y1] = letter.box;
   return (
-    <div className="col" style={{ gap: 12 }}>
+    <div className="col letter-properties">
       <div className="row">
         <h2 className="grow" style={{ margin: 0 }}>
           {letter.kind === 'sfx' ? t('sfx.heading') : t('canvas.text')}
         </h2>
         <button
           className="btn ghost icon sm"
-          title={t('script.locked')}
+          title={t(letter.locked ? 'script.unlock' : 'script.lock')}
+          aria-label={t(letter.locked ? 'script.unlock' : 'script.lock')}
           onClick={() => props.onEdit({ locked: !letter.locked })}
         >
           {letter.locked ? <Lock size={14} /> : <Unlock size={14} />}
@@ -126,42 +127,45 @@ export function LetterInspector(props: {
       </div>
       {letter.bridge_to ? <span className="chip">{t('canvas.bridge')}</span> : null}
       <TextArea
+        aria-label={t('canvas.text')}
         rows={3}
         value={letter.source_text ?? letter.text}
         onChange={(text) => edit({ text, source_text: null, source_location_id: null })}
       />
-      <Field label={t('script.kind')}>
-        <Select
-          value={letter.kind}
-          options={DIALOGUE_KINDS.map((k) => ({ value: k, label: t(`script.kinds.${k}`) }))}
-          onChange={(kind) =>
-            edit({ kind, style: kind === 'sfx' ? (letter.style ?? DEFAULT_STYLE) : letter.style })
-          }
-        />
-      </Field>
-      {letter.kind !== 'sfx' ? (
-        <Field label={t('script.speaker')}>
+      <div className="letter-fields">
+        <Field label={t('script.kind')}>
           <Select
-            value={letter.speaker_id ?? ''}
-            options={speakers}
-            onChange={(s) => props.onEdit({ speaker_id: s || null })}
+            value={letter.kind}
+            options={DIALOGUE_KINDS.map((k) => ({ value: k, label: t(`script.kinds.${k}`) }))}
+            onChange={(kind) =>
+              edit({ kind, style: kind === 'sfx' ? (letter.style ?? DEFAULT_STYLE) : letter.style })
+            }
           />
         </Field>
-      ) : null}
-      <Field label={t('canvas.fontSize')}>
-        <NumberInput
-          value={letter.font_size}
-          min={10}
-          max={200}
-          placeholder={t('common.auto')}
-          onChange={(font_size) => edit({ font_size })}
+        {letter.kind !== 'sfx' ? (
+          <Field label={t('script.speaker')}>
+            <Select
+              value={letter.speaker_id ?? ''}
+              options={speakers}
+              onChange={(s) => props.onEdit({ speaker_id: s || null })}
+            />
+          </Field>
+        ) : null}
+        <Field label={t('canvas.fontSize')}>
+          <NumberInput
+            value={letter.font_size}
+            min={10}
+            max={200}
+            placeholder={t('common.auto')}
+            onChange={(font_size) => edit({ font_size })}
+          />
+        </Field>
+        <Switch
+          checked={letter.vertical}
+          onChange={(vertical) => edit({ vertical })}
+          label={t('canvas.vertical')}
         />
-      </Field>
-      <Switch
-        checked={letter.vertical}
-        onChange={(vertical) => edit({ vertical })}
-        label={t('canvas.vertical')}
-      />
+      </div>
       {bubble ? (
         <button
           className="btn sm"

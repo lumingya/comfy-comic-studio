@@ -373,6 +373,111 @@ input[type='range'] {
   accent-color: var(--accent-strong);
 }
 
+/* Keep switches and the high-contrast system controls native. */
+input[type='checkbox']:where(:not([role='switch'], .switch input)) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+@media (forced-colors: none) {
+  input[type='checkbox']:where(:not([role='switch'], .switch input)) {
+    appearance: none;
+    border: 1px solid var(--muted);
+    border-radius: min(4px, var(--radius-control));
+    background: var(--control-surface);
+    display: inline-grid;
+    place-content: center;
+  }
+  input[type='checkbox']:where(:not([role='switch'], .switch input)):is(:checked, :indeterminate) {
+    border-color: var(--button-primary);
+    background: var(--button-primary);
+    color: var(--button-primary-text);
+  }
+  input[type='checkbox']:where(:not([role='switch'], .switch input)):checked::before {
+    content: '';
+    width: 5px;
+    height: 9px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  input[type='checkbox']:where(:not([role='switch'], .switch input)):indeterminate::before {
+    content: '';
+    width: 8px;
+    height: 2px;
+    background: currentColor;
+    border: 0;
+    transform: none;
+  }
+  input[type='checkbox']:where(:not([role='switch'], .switch input)):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+:where(details:not([class]), details.disclosure, details.quiet-advanced, details.cloud-request)
+  > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--button-height);
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-control);
+}
+
+:where(details:not([class]), details.disclosure, details.quiet-advanced, details.cloud-request)
+  > summary::-webkit-details-marker {
+  display: none;
+}
+
+:where(details:not([class]), details.disclosure, details.quiet-advanced, details.cloud-request)
+  > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-inline: auto 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform var(--fast) var(--ease);
+}
+
+:where(
+    details:not([class]),
+    details.disclosure,
+    details.quiet-advanced,
+    details.cloud-request
+  )[open]
+  > summary {
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+:where(
+    details:not([class]),
+    details.disclosure,
+    details.quiet-advanced,
+    details.cloud-request
+  )[open]
+  > summary::after {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+:where(details:not([class]), details.disclosure, details.quiet-advanced, details.cloud-request)
+  > summary:hover {
+  color: var(--accent);
+}
+
 input[type='range'] {
   width: 100%;
 }

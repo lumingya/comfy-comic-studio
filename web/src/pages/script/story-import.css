@@ -21,7 +21,7 @@
 }
 
 .story-import-limit {
-  color: var(--danger, #b54b43);
+  color: var(--red);
 }
 
 .story-import-preview {
@@ -41,7 +41,7 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--panel) 68%, transparent);
 }
 
@@ -101,7 +101,7 @@
 }
 
 .dialogue-row .prompt-surface > textarea.dialogue-prompt {
-  min-height: 40px;
-  height: 58px;
+  min-height: 62px;
+  height: 62px;
   resize: vertical;
 }

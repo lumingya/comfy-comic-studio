@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PresetSyncPreview } from '../../api/presetSync';
@@ -88,7 +89,9 @@ describe('selective preset sync', () => {
       '/?panel=p0',
     );
     fireEvent.click(screen.getByText('第 2 格'), { ctrlKey: true });
-    fireEvent.click(screen.getByRole('button', { name: '同步预设' }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '剧本 · 更多' }));
+    await user.click(screen.getByRole('menuitem', { name: '同步预设' }));
     await screen.findByText('{画风}');
     expect(checkbox('第 1 幕')).not.toBeChecked();
     expect(checkbox('第 2 幕')).toBeChecked();

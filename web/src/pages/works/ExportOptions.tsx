@@ -278,7 +278,7 @@ export function AlbumExportOptions(
             {edition && selectedInfo.source === 'user' ? (
               <button
                 type="button"
-                className="btn sm"
+                className="btn sm danger"
                 disabled={managing}
                 onClick={() => void remove()}
               >
@@ -311,7 +311,7 @@ export function AlbumSourceDataOption(props: {
 }) {
   const { t } = useTranslation();
   return (
-    <div>
+    <div className="export-consent">
       <label className="export-check">
         <input
           type="checkbox"

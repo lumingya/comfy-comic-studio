@@ -1,4 +1,4 @@
-import { Pencil } from 'lucide-react';
+import { Images, Pencil } from 'lucide-react';
 import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
@@ -8,7 +8,7 @@ import { Icon } from '../../app/icons';
 import { usePageTitle } from '../../app/title';
 import { useUI } from '../../app/ui-store';
 import { toastError } from '../../components/toast';
-import { InlineTitle } from '../../components/ui';
+import { InlineTitle, Select } from '../../components/ui';
 import { BookMenuButton, Parchment, StarButton } from './Showcase';
 import { ContinueEditing } from './ContinueEditing';
 import {
@@ -36,10 +36,11 @@ export function FilterBar(props: {
   const setView = useUI((s) => s.setWorksView);
   const starredOnly = props.filter.filter === 'starred';
   return (
-    <div className="collection-toolbar shelf-toolbar" role="search">
-      <div className="search-field">
-        <Icon name="search" />
+    <div className="album-shelf-controls" role="search">
+      <div className="album-search">
+        <Icon name="search" sm />
         <input
+          className="input"
           type="search"
           id="gallery-search"
           value={props.filter.q}
@@ -50,10 +51,9 @@ export function FilterBar(props: {
           onChange={(e) => props.onChange({ q: e.target.value })}
         />
       </div>
-      <span className="spacer" />
       <button
         type="button"
-        className={`filter-link ${starredOnly ? 'active' : ''}`}
+        className={`btn ghost ${starredOnly ? 'active' : ''}`}
         aria-pressed={starredOnly}
         onClick={() => props.onChange({ filter: starredOnly ? 'all' : 'starred' })}
       >
@@ -63,7 +63,7 @@ export function FilterBar(props: {
       {props.touch ? (
         <button
           type="button"
-          className={`filter-link bulk-toggle ${props.bulk ? 'active' : ''}`}
+          className={`btn ghost ${props.bulk ? 'active' : ''}`}
           aria-pressed={props.bulk}
           title={t('classic.shelf.bulkHint')}
           onClick={() => props.onBulk(!props.bulk)}
@@ -72,41 +72,34 @@ export function FilterBar(props: {
           {t('classic.shelf.bulk')}
         </button>
       ) : null}
-      <select
-        id="gallery-filter"
-        aria-label={t('classic.shelf.filterLabel')}
-        value={props.filter.filter}
-        onChange={(e) => props.onChange({ filter: e.target.value as ShelfFilter })}
-      >
-        {SHELF_FILTERS.map((f) =>
-          f === 'all' ? (
-            <option key={f} value={f}>
-              {t('legacy.allAlbums')}
-            </option>
-          ) : (
-            <option key={f} value={f}>
-              {t(`classic.shelf.filter.${f}`)} · {props.counts[f]}
-            </option>
-          ),
-        )}
-      </select>
-      <select
-        id="gallery-sort"
-        aria-label={t('classic.shelf.sortLabel')}
-        value={props.filter.sort}
-        onChange={(e) => props.onChange({ sort: e.target.value as ShelfSort })}
-      >
-        {SHELF_SORTS.map((v) => (
-          <option key={v} value={v}>
-            {t(`classic.shelf.sort.${v}`)}
-          </option>
-        ))}
-      </select>
-      <div className="shelf-view-switch" role="group" aria-label={t('classic.shelf.view')}>
+      <div className="album-filters">
+        <Select
+          id="gallery-filter"
+          aria-label={t('classic.shelf.filterLabel')}
+          value={props.filter.filter}
+          onChange={(filter: ShelfFilter) => props.onChange({ filter })}
+          options={SHELF_FILTERS.map((value) => ({
+            value,
+            label:
+              value === 'all'
+                ? t('legacy.allAlbums')
+                : `${t(`classic.shelf.filter.${value}`)} · ${props.counts[value]}`,
+          }))}
+        />
+        <Select
+          id="gallery-sort"
+          aria-label={t('classic.shelf.sortLabel')}
+          value={props.filter.sort}
+          onChange={(sort: ShelfSort) => props.onChange({ sort })}
+          options={SHELF_SORTS.map((value) => ({ value, label: t(`classic.shelf.sort.${value}`) }))}
+        />
+      </div>
+      <div className="segmented album-views" role="group" aria-label={t('classic.shelf.view')}>
         <button
           type="button"
           className={view === 'showcase' ? 'active' : ''}
           aria-pressed={view === 'showcase'}
+          aria-label={t('classic.shelf.showcase')}
           title={t('classic.shelf.showcase')}
           onClick={() => setView('showcase')}
         >
@@ -117,6 +110,7 @@ export function FilterBar(props: {
           type="button"
           className={view === 'grid' ? 'active' : ''}
           aria-pressed={view === 'grid'}
+          aria-label={t('classic.shelf.grid')}
           title={t('classic.shelf.grid')}
           onClick={() => setView('grid')}
         >
@@ -179,10 +173,15 @@ export function SeriesCardView(props: {
           <Parchment series={series} />
         )}
         <span className="cover-paper" aria-hidden />
-        <span className="pic-count">▧ {series.adopted_count ?? 0}</span>
+        <span
+          className="pic-count"
+          title={t('classic.shelf.pics', { count: series.adopted_count ?? 0 })}
+        >
+          <Images size={13} /> {series.adopted_count ?? 0}
+        </span>
       </button>
       <div className="edition-tile-footer">
-        <h3>{series.title}</h3>
+        <h3 title={series.title}>{series.title}</h3>
         {!props.selecting ? <ContinueEditing seriesId={series.id} compact /> : null}
         <StarButton series={series} small />
         <BookMenuButton label={t('classic.shelf.menu')} onMenu={props.onMenu} />

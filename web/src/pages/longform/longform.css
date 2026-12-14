@@ -1,0 +1,65 @@
+.longform-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.longform-fields p {
+  margin: 0;
+}
+
+.longform-search {
+  align-items: end;
+  margin-bottom: var(--space-control);
+}
+
+.longform-fields details label {
+  margin-top: 10px;
+  cursor: pointer;
+}
+
+.longform-issue {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.longform-results {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.longform-results :is(article, li) {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.longform-diff {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 8px 0 0;
+}
+
+.longform-diff dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.longform-diff dd,
+.longform-results li > div {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.longform-diff dd:last-child {
+  color: var(--accent);
+}

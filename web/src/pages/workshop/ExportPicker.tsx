@@ -96,7 +96,7 @@ export function ExportPicker({
             disabled={!n || busy || (exportingKit && !source.data)}
             onClick={run}
           >
-            <Icon name="upload" sm />
+            <Icon name="download" sm />
             {exportingKit
               ? t('kits.export')
               : n > 1
@@ -163,7 +163,7 @@ export function ExportPicker({
                 onChange={() => toggle(x.id)}
               />
               <span className="grow">
-                <strong>{x.title || t('ws.exportPick.untitled')}</strong>
+                <strong title={x.title}>{x.title || t('ws.exportPick.untitled')}</strong>
                 <small>{x.meta}</small>
               </span>
               {x.id === current ? <em>{t('ws.exportPick.currentTag')}</em> : null}

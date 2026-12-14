@@ -61,7 +61,7 @@ export function AssemblyTaskActions({
           )}
           <button
             type="button"
-            className="btn ghost"
+            className="btn ghost danger"
             title={t('ws.queue.stopHint')}
             onClick={onStop}
           >
@@ -107,7 +107,7 @@ export function AssemblyTaskActions({
       )}
       <button
         type="button"
-        className="btn ghost small"
+        className="btn ghost sm"
         disabled={!episode}
         title={t('ws.queue.candidatesHint')}
         onClick={() => navigate(`/workshop/assembly/${episode!.id}`)}
@@ -118,7 +118,7 @@ export function AssemblyTaskActions({
       {state !== 'done' || a.busy || a.queued ? (
         <button
           type="button"
-          className="btn ghost small"
+          className="btn ghost sm"
           disabled={!reader}
           onClick={() => reader && navigate(reader)}
         >
@@ -126,27 +126,29 @@ export function AssemblyTaskActions({
           {t('ws.queue.read')}
         </button>
       ) : null}
-      <CloneButton task={task} disabled={removing} />
-      <ConcurrencyInput
-        caption={t('ws.queue.concurrency')}
-        label={t('ws.queue.concurrencyOf', { title: album.title })}
-        hint={t('ws.queue.concurrencyHint', { n: globalConcurrency })}
-        value={album.concurrency ?? null}
-        placeholder={t('ws.queue.concurrencyGlobal', { n: globalConcurrency })}
-        onCommit={(concurrency) => patch.mutate({ concurrency }, { onError: toastError })}
-      />
-      <span className="grow" />
-      {album.status === 'draft' ? (
-        <button
-          type="button"
-          className="btn ghost small production-remove"
-          disabled={!task.ready || removing}
-          onClick={onRemove}
-        >
-          <Icon name="trash" sm />
-          {t('ws.queue.remove')}
-        </button>
-      ) : null}
+      <div className="production-task-options">
+        <ConcurrencyInput
+          caption={t('ws.queue.concurrency')}
+          label={t('ws.queue.concurrencyOf', { title: album.title })}
+          hint={t('ws.queue.concurrencyHint', { n: globalConcurrency })}
+          value={album.concurrency ?? null}
+          placeholder={t('ws.queue.concurrencyGlobal', { n: globalConcurrency })}
+          onCommit={(concurrency) => patch.mutate({ concurrency }, { onError: toastError })}
+        />
+        <CloneButton task={task} disabled={removing} />
+        {album.status === 'draft' ? (
+          <button
+            type="button"
+            className="btn ghost icon sm danger"
+            aria-label={t('ws.queue.remove')}
+            title={t('ws.queue.remove')}
+            disabled={!task.ready || removing}
+            onClick={onRemove}
+          >
+            <Icon name="trash" sm />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -158,7 +160,8 @@ function CloneButton({ task, disabled }: { task: Task; disabled: boolean }) {
   return (
     <button
       type="button"
-      className="btn ghost small production-clone"
+      className="btn ghost icon sm"
+      aria-label={t('ws.queue.clone')}
       disabled={disabled || !!reason || clone.isPending}
       title={t(reason ?? 'ws.queue.cloneHint')}
       onClick={() => {
@@ -170,7 +173,6 @@ function CloneButton({ task, disabled }: { task: Task; disabled: boolean }) {
       }}
     >
       <Icon name="copy" sm />
-      {t('ws.queue.clone')}
     </button>
   );
 }

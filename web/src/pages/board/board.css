@@ -1,0 +1,96 @@
+.board .board-toolbar {
+  gap: 10px 18px;
+}
+
+.board-filters,
+.board-render-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.board-render-actions {
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.board .board-jump {
+  min-width: 0;
+  flex: 0 1 13rem;
+  text-overflow: ellipsis;
+}
+
+.board-row-head .grow {
+  overflow-wrap: anywhere;
+}
+
+.board .take-strip {
+  padding: 4px;
+}
+
+/* Script history uses the same strip names with figure/img rules of its own. */
+.board .take-strip .take {
+  flex: 0 0 min(200px, 88%);
+  min-width: 0;
+}
+
+.board .take-image {
+  position: relative;
+}
+
+.take-zoom-icon {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  box-sizing: content-box;
+  padding: 6px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.take-image:is(:hover, :focus-visible) .take-zoom-icon {
+  opacity: 1;
+}
+
+.board .take-strip .take-image img {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.board .take-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.board .take-actions .ellipsis {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .board .board-toolbar {
+    position: static;
+  }
+
+  .board .board-jump {
+    flex-grow: 1;
+  }
+
+  .board-render-actions {
+    margin-inline-start: 0;
+  }
+
+  .board-row-head {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    justify-content: flex-end;
+  }
+
+  .board-row-head .grow {
+    flex-basis: calc(100% - 4rem);
+  }
+}

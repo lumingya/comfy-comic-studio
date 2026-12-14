@@ -594,6 +594,10 @@ const zh = {
   canvas: {
     undo: '撤销',
     redo: '重做',
+    insert: '插入',
+    zoomOut: '缩小画布',
+    zoomIn: '放大画布',
+    saveBeforeLayout: '保存修改后即可自动排版',
     letterSelection: '多选文字与气泡',
     selectLetter: '选择第 {{n}} 个文字：{{text}}',
     selectedLetters: '已选 {{count}} 个文字',

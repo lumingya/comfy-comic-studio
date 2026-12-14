@@ -164,6 +164,7 @@ export function AlbumHtmlImport({
               disabled={busy}
               onClick={() => input.current?.click()}
             >
+              <Icon name="upload" sm />
               {t('albumImport.chooseFile')}
             </button>
             <input
@@ -179,7 +180,7 @@ export function AlbumHtmlImport({
                 if (value) choose(value);
               }}
             />
-            {file ? <p className="small muted">{file.name}</p> : null}
+            {file ? <p className="album-import-file">{file.name}</p> : null}
             {error ? (
               <p className="notice error" role="alert">
                 {error}

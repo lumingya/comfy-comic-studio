@@ -129,7 +129,7 @@ export function CollectionTabs(props: {
             data-shelf-collection={entry.id ? (entry.id === 'unfiled' ? '' : entry.id) : undefined}
             onClick={() => props.onChange(entry.id)}
           >
-            <span>{entry.name}</span>
+            <span title={entry.name}>{entry.name}</span>
             {entry.count !== undefined ? <span className="mono">{entry.count}</span> : null}
           </button>
         ))}
@@ -191,6 +191,7 @@ export function CollectionTabs(props: {
         >
           <Field label={t('works.collections.name', { defaultValue: '合集名称' })}>
             <input
+              className="input"
               autoFocus
               value={name}
               maxLength={80}

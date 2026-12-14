@@ -250,7 +250,7 @@ export default function AssembleDialog({
           disabled={busy}
           onClick={close}
         >
-          ✕
+          <Icon name="close" />
         </button>
       </header>
       <div className="modal-body" inert={busy}>
@@ -260,6 +260,7 @@ export default function AssembleDialog({
               {t('kits.source')}
             </label>
             <select
+              className="input"
               id="designer-source"
               value={kitId}
               disabled={assemble.isPending || busy}
@@ -351,6 +352,7 @@ export default function AssembleDialog({
                         {t('ws.assemble.story')}
                       </label>
                       <select
+                        className="input"
                         id="designer-story"
                         value={storyId ?? ''}
                         onChange={(e) => {
@@ -418,6 +420,7 @@ export default function AssembleDialog({
                           {t('ws.assemble.albumName')}
                         </label>
                         <input
+                          className="input"
                           id="designer-title"
                           value={name}
                           disabled={busy}
@@ -430,7 +433,7 @@ export default function AssembleDialog({
                         <label className="label" htmlFor="designer-project">
                           {t('ws.assemble.collection')}
                         </label>
-                        <select id="designer-project" value="default" disabled>
+                        <select className="input" id="designer-project" value="default" disabled>
                           <option value="default">{collection}</option>
                         </select>
                       </div>
@@ -498,6 +501,12 @@ export default function AssembleDialog({
         <button type="button" className="btn ghost" disabled={busy} onClick={close}>
           {t('ws.cancel')}
         </button>
+        {mode === 'wizard' && step > 0 ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => setStep(step - 1)}>
+            <Icon name="arrow" className="is-back" />
+            {t('ws.assemble.prev')}
+          </button>
+        ) : null}
         {mode === 'canvas' || step === STEPS.length - 1 ? (
           <button
             type="button"
@@ -520,11 +529,6 @@ export default function AssembleDialog({
           >
             <Icon name="plus" />
             {startLabel}
-          </button>
-        ) : step > 0 ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => setStep(step - 1)}>
-            <Icon name="arrow" className="is-back" />
-            {t('ws.assemble.prev')}
           </button>
         ) : null}
         {mode === 'canvas' ? null : step < STEPS.length - 1 ? (

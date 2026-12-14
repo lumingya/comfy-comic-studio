@@ -29,7 +29,9 @@ function Outfits({
     <div className="col">
       {Object.entries(value).map(([key, tags]) => (
         <div key={key} className="outfit-row">
-          <span className="chip">{key}</span>
+          <span className="chip ellipsis" title={key}>
+            {key}
+          </span>
           <div className="grow">
             <TagInput value={tags} onChange={(v) => onChange({ ...value, [key]: v })} />
           </div>
@@ -261,7 +263,11 @@ export function VariablesEditor({
       {entries.map(([key, v]) => (
         <div key={key} className="var-row">
           <code className="mono">{`{${key}}`}</code>
-          <TextInput value={v} onChange={(nv) => onChange({ ...value, [key]: nv })} />
+          <TextInput
+            aria-label={key}
+            value={v}
+            onChange={(nv) => onChange({ ...value, [key]: nv })}
+          />
           <button
             className="btn ghost icon sm"
             aria-label={t('common.remove')}

@@ -228,6 +228,7 @@ export function ConcurrencyInput({
     <label className={`production-concurrency ${className}`} title={hint}>
       <span>{caption}</span>
       <input
+        className="input"
         type="number"
         inputMode="numeric"
         min={1}

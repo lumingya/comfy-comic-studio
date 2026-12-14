@@ -94,7 +94,7 @@
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   overflow-wrap: anywhere;
 }
 .assembly-review-jump {
@@ -102,6 +102,8 @@
   min-width: 0;
 }
 .assembly-review-no-problems {
+  height: auto;
+  padding-block: 16px;
   color: var(--muted);
 }
 .assembly-review h5 {
@@ -184,15 +186,4 @@
   flex: 1 1 9rem;
   min-width: 0;
   max-width: 100%;
-}
-.assembly-preset-order {
-  margin: 12px 0;
-  padding-left: 24px;
-}
-.assembly-preset-order li {
-  padding: 4px 0;
-}
-.assembly-preset-order .btn {
-  margin-left: 6px;
-  padding: 3px 6px;
 }

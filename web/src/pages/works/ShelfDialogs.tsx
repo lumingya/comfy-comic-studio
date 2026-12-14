@@ -312,19 +312,19 @@ export function ExportBooks(props: {
               </Field>
             ) : null}
             {format !== 'pdf' && !fullPages && controls.captions ? (
-              <label>
+              <label className="export-check">
                 <input
                   type="checkbox"
                   checked={captions}
                   onChange={(event) => setCaptions(event.target.checked)}
-                />{' '}
+                />
                 {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
               </label>
             ) : null}
           </>
         ) : null}
         {format === 'kit' ? (
-          <label>
+          <label className="export-check">
             <input
               type="checkbox"
               checked={includePresets}
@@ -333,7 +333,7 @@ export function ExportBooks(props: {
                 setCompleted([]);
                 setError('');
               }}
-            />{' '}
+            />
             {t('exportUi.includePresets')}
           </label>
         ) : null}

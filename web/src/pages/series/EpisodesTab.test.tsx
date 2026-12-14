@@ -130,6 +130,8 @@ describe('EpisodesTab pagination', () => {
     await deleteOnlyEpisode();
 
     await screen.findByText(i18n.t('series.emptyTitle'));
+    expect(screen.getByRole('button', { name: i18n.t('series.newEpisode') })).toBeEnabled();
+    expect(screen.getByRole('button', { name: i18n.t('series.generate') })).toBeEnabled();
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
     expect(requestedOffsets).toEqual([0, 0]);
   });

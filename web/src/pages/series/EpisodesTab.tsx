@@ -67,6 +67,7 @@ function GenerateDialog(props: {
     >
       <TextArea
         autoFocus
+        aria-label={t('series.generate')}
         rows={3}
         value={sentence}
         onChange={setSentence}
@@ -101,7 +102,9 @@ function EpisodeRow({
         </span>
         <span className="episode-main">
           <span className="episode-no">{t('series.episodeNo', { n: ep.order + 1 })}</span>
-          <strong className="episode-title">{ep.title}</strong>
+          <strong className="episode-title" title={ep.title}>
+            {ep.title}
+          </strong>
         </span>
         <span
           className="episode-progress"
@@ -178,15 +181,17 @@ export default function EpisodesTab() {
 
   return (
     <section>
-      <div className="row wrap" style={{ marginBottom: 18 }}>
-        <span className="muted small grow">{t('works.episodes', { count: total })}</span>
-        <button className="btn" onClick={() => setAdding(true)}>
-          <Plus size={15} /> {t('series.newEpisode')}
-        </button>
-        <button className="btn primary" onClick={() => setGenerating(true)}>
-          <Sparkles size={15} /> {t('series.generate')}
-        </button>
-      </div>
+      {page.data && total === 0 ? null : (
+        <div className="page-toolbar">
+          <span className="muted small grow">{t('works.episodes', { count: total })}</span>
+          <button className="btn" onClick={() => setAdding(true)}>
+            <Plus size={15} /> {t('series.newEpisode')}
+          </button>
+          <button className="btn primary" onClick={() => setGenerating(true)}>
+            <Sparkles size={15} /> {t('series.generate')}
+          </button>
+        </div>
+      )}
       {page.isLoading ? <Loading /> : null}
       {page.error ? <QueryError error={page.error} onRetry={page.refetch} /> : null}
       {page.data && total === 0 ? (

@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Puzzle } from 'lucide-react';
-import { Loading } from '../components/ui';
+import { Empty, Loading } from '../components/ui';
 import { QueryError } from '../app/errors';
 import { compareSurfaces, surfaceIdentity, useWorkspaceSurfaces } from './hostSurfaces';
 import { WorkspaceFrame } from './hostFrame';
@@ -23,12 +23,15 @@ export function WorkspaceExtensionPage() {
     .sort(compareSurfaces)[0];
   if (!surface)
     return (
-      <div className="empty">
-        <Link className="btn" to="/extensions?tab=installed">
-          <Puzzle size={18} />
-          {t('settings.tabs.extensions')}
-        </Link>
-      </div>
+      <Empty
+        icon={<Puzzle size={24} />}
+        title={t('settings.ext.panelGone')}
+        action={
+          <Link className="btn" to="/extensions?tab=installed">
+            {t('settings.tabs.extensions')}
+          </Link>
+        }
+      />
     );
   return (
     <div className="workspace-extension-page">

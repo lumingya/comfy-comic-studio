@@ -96,6 +96,7 @@ export function BatchFramesDialog({
             </label>
             <input
               id="batch-frames-count"
+              className="input"
               type="number"
               min={1}
               max={remaining}
@@ -114,6 +115,7 @@ export function BatchFramesDialog({
             </label>
             <input
               id="batch-frames-pattern"
+              className="input"
               maxLength={60}
               autoComplete="off"
               value={pattern}

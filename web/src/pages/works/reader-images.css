@@ -1,3 +1,122 @@
+/* Let the actual header height determine where the stage and export drawer start. */
+#reader {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+#reader .room-head {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  height: auto;
+  min-height: 56px;
+  padding: max(8px, env(safe-area-inset-top)) clamp(10px, 2vw, 24px) 8px;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+#reader .room-title {
+  display: flex;
+  min-width: 0;
+  max-width: none;
+  align-items: center;
+  gap: 12px;
+}
+#reader-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#reader .room-episode {
+  width: min(48%, 240px);
+  flex-shrink: 0;
+  font: 13px var(--sans);
+  --muted: var(--reader-soft);
+}
+#reader .room-episode option {
+  background: var(--reader-surface);
+  color: var(--reader-text);
+}
+#reader .room-head button {
+  flex: none;
+}
+#reader .room-head button:is([aria-expanded='true'], [aria-pressed='true']),
+#reader .room-tools button:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--reader-soft) 14%, transparent);
+  color: var(--reader-text);
+}
+#reader[data-reader-view='layout'] .room-head {
+  --reader-surface: var(--surface-panel);
+  --reader-soft: var(--soft);
+  --reader-text: var(--text);
+  border-bottom-color: var(--line);
+}
+#reader[data-reader-view='layout'] .room-head .btn {
+  border-color: var(--button-border);
+}
+#reader[data-reader-view='layout'] .room-head .btn[aria-pressed='true'] {
+  background: var(--button-active);
+  color: var(--accent);
+  border-color: var(--accent-strong);
+}
+#reader .room-stage,
+#reader .room-filmstrip,
+#reader .reader-fullscreen-hint,
+#reader .room-footer {
+  grid-column: 1;
+  min-width: 0;
+  margin-right: 0;
+}
+#reader .room-stage {
+  grid-row: 2;
+}
+#reader .room-footer {
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-inline: clamp(8px, 1.5vw, 20px);
+}
+#reader .room-caption {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.room-tools,
+.room-caption-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#reader .room-caption-toggle {
+  padding: 5px 8px;
+  border-radius: var(--radius-control);
+  font: 12px var(--sans);
+  color: var(--reader-soft);
+}
+#reader .native-reading-controls {
+  color: var(--reader-soft);
+  font-family: var(--sans);
+  letter-spacing: normal;
+  border-radius: var(--radius-control);
+}
+#reader .native-reading-controls button {
+  border-radius: max(0px, calc(var(--radius-control) - 2px));
+}
+@media (max-width: 540px) {
+  #reader .room-head .btn {
+    padding: 0 10px;
+  }
+  #reader .room-head .btn > span,
+  .room-caption-toggle > span {
+    display: none;
+  }
+  #reader .room-title:has(.room-episode) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  #reader .room-episode {
+    width: 100%;
+  }
+}
+
 #reader .room-template,
 #reader .room-layout {
   padding: 0;
@@ -16,6 +135,10 @@
 }
 
 /* The layout toolbar occupies its own row; only the canvas and inspector scroll. */
+#reader .room-layout {
+  background: var(--bg);
+  color: var(--text);
+}
 #reader .room-layout .canvas-layout {
   display: flex;
   flex-direction: column;
@@ -26,7 +149,17 @@
   position: static;
   flex: none;
   margin: 0;
-  padding: 10px 16px;
+  padding: 8px 16px;
+  background: var(--surface-panel);
+}
+#reader .canvas-inspector {
+  padding: min(var(--space-panel), 16px);
+}
+#reader .canvas-inspector .field {
+  margin: 0;
+}
+#reader .canvas-inspector p {
+  margin: 0;
 }
 #reader .room-layout .canvas-body {
   flex: 1 1 0;

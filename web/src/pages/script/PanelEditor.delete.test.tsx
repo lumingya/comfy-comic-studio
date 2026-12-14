@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { keys } from '../../api/keys';
@@ -83,13 +84,17 @@ function mount() {
 }
 const title = () => screen.getByLabelText(i18n.t('classic.editor.title'));
 const save = () => fireEvent.keyDown(title(), { key: 's', ctrlKey: true });
-const remove = () =>
-  fireEvent.click(screen.getByRole('button', { name: i18n.t('script.deletePanel') }));
+async function remove() {
+  const user = userEvent.setup();
+  const name = `${i18n.t('script.panelNo', { n: 1 })} · ${i18n.t('common.more')}`;
+  await user.click(screen.getByRole('button', { name }));
+  await user.click(screen.getByRole('menuitem', { name: i18n.t('script.deletePanel') }));
+}
 
 it('retains the dirty draft after failed deletion and saves it before revisiting', async () => {
   const view = mount();
   fireEvent.change(title(), { target: { value: 'keep this draft' } });
-  remove();
+  await remove();
   await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
   await act(async () => {
     view.finish(new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }));
@@ -106,7 +111,7 @@ it('retains the dirty draft after failed deletion and saves it before revisiting
 it('gates saving during deletion and never patches a successfully deleted panel on unmount', async () => {
   const view = mount();
   fireEvent.change(title(), { target: { value: 'delete this draft' } });
-  remove();
+  await remove();
   await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
   save();
   await act(async () => {
@@ -127,7 +132,7 @@ it('gates saving during deletion and never patches a successfully deleted panel 
 it('resumes a save queued during deletion when the DELETE fails', async () => {
   const view = mount();
   fireEvent.change(title(), { target: { value: 'queued draft' } });
-  remove();
+  await remove();
   await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
   save();
   await act(async () => {
@@ -144,7 +149,7 @@ it('resumes a save queued during deletion when the DELETE fails', async () => {
 it('gates unmount cleanup while deletion is pending without requiring a pre-delete save', async () => {
   const view = mount();
   fireEvent.change(title(), { target: { value: 'pending deletion draft' } });
-  remove();
+  await remove();
   await waitFor(() => expect(view.calls.some((c) => c.method === 'DELETE')).toBe(true));
   fireEvent.click(screen.getByText('second panel'));
   await act(async () => {

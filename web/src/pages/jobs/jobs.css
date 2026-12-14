@@ -1,0 +1,91 @@
+.jobs-split .job-item {
+  flex: none;
+}
+
+.job-item-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.job-item-meta,
+.job-detail-meta,
+.job-detail-head,
+.job-detail-actions,
+.job-line,
+.job-line-images {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.job-item-meta {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.job-item-meta + .job-progress {
+  margin-top: 2px;
+}
+
+.jobs-split .selection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  margin-bottom: 4px;
+}
+
+.col.job-detail {
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.job-detail-head {
+  gap: 12px;
+}
+
+.job-detail-title {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.job-detail-title h2 {
+  margin: 0 0 6px;
+}
+
+.job-detail-actions {
+  gap: 6px;
+}
+
+.job-line {
+  justify-content: space-between;
+}
+
+.job-line-images {
+  gap: 4px;
+}
+
+.job-line-state {
+  display: grid;
+  gap: var(--space-control);
+}
+
+.job-detail .table :is(th, td):not(:nth-child(2)) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .jobs-split .split-rail {
+    max-height: min(34dvh, 280px);
+  }
+}
+
+@media (max-width: 600px) {
+  .job-detail .table :is(th, td) {
+    padding-inline: 6px;
+  }
+}

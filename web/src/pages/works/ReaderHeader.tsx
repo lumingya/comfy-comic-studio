@@ -1,4 +1,5 @@
 import { Icon } from '../../app/icons';
+import { Select } from '../../components/ui';
 import type { ReaderState } from './readerController';
 
 export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string } }) {
@@ -28,25 +29,22 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
         <Icon name="close" />
       </button>
       <span className="room-title grow" id="reader-panel-label">
-        {series.data?.title ?? 'Mio'}
+        <span id="reader-title" title={series.data?.title}>
+          {series.data?.title ?? 'Mio'}
+        </span>
         {items.length > 1 ? (
-          <select
+          <Select
             className="room-episode"
             aria-label={t('reader.episode')}
             value={epId ?? ''}
-            onChange={(e) => {
+            options={items.map((e) => ({ value: e.id!, label: e.title }))}
+            onChange={(id) => {
               setPage(0);
               const next = new URLSearchParams(params);
-              next.set('ep', e.target.value);
+              next.set('ep', id);
               setParams(next, { replace: true });
             }}
-          >
-            {items.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.title}
-              </option>
-            ))}
-          </select>
+          />
         ) : null}
       </span>
       <button
@@ -61,22 +59,26 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
       </button>
       <button
         type="button"
-        className="btn small room-export"
+        className="btn room-export"
+        aria-label={t('reader.export')}
+        title={t('reader.export')}
         aria-expanded={panel === 'export'}
         aria-controls="presentation-drawer"
         onClick={() => togglePanel('export')}
       >
         <Icon name="download" sm />
-        {t('reader.export')}
+        <span>{t('reader.export')}</span>
       </button>
       <button
         type="button"
-        className="btn small"
+        className="btn"
+        aria-label={t('reader.layout')}
+        title={t('reader.layout')}
         aria-pressed={panel === 'layout'}
         onClick={() => togglePanel('layout')}
       >
         <Icon name="grid" sm />
-        {t('reader.layout')}
+        <span>{t('reader.layout')}</span>
       </button>
     </header>
   );

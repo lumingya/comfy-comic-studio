@@ -1,0 +1,78 @@
+.production-cards,
+.production-cards .production-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.production-card .production-meta {
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.production-card .production-meta span + span {
+  margin-left: 0;
+}
+
+.production-meta .input {
+  width: auto;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.production-card .production-overrides {
+  margin-bottom: 0;
+}
+
+.production-card :is(.production-meta, .production-overrides, .production-error-panel) {
+  overflow-wrap: anywhere;
+}
+
+.production-task-options {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+.production-task-options .production-concurrency {
+  margin-inline-end: 8px;
+}
+
+.production-card .production-page-excerpt b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.production-card .production-page-excerpt:has(.production-page-prompt:not(:empty)) b {
+  max-width: 55%;
+}
+
+.production-pager .production-pager-numbers {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .production-card .production-meta {
+    align-items: stretch;
+  }
+
+  .production-card .production-card-actions {
+    gap: 6px 4px;
+  }
+
+  .production-task-options {
+    flex: 1 0 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .production-task-options .production-concurrency,
+  .production-toolbar .production-concurrency {
+    width: auto;
+    margin-inline-end: auto;
+    white-space: normal;
+  }
+}

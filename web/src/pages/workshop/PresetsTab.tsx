@@ -269,7 +269,7 @@ function PresetsEditor({ workshop }: { workshop: Series }) {
           },
           {
             label: t('ws.presets.menu.exportThis'),
-            icon: <Icon name="upload" sm />,
+            icon: <Icon name="download" sm />,
             onSelect: go(async () => {
               await draft.flushAll();
               const latest = draft.read().find((x) => x.id === p.id);
@@ -283,13 +283,13 @@ function PresetsEditor({ workshop }: { workshop: Series }) {
         items: [
           {
             label: t('ws.presets.menu.importDots'),
-            icon: <Icon name="download" sm />,
+            icon: <Icon name="upload" sm />,
             hint: t('ws.presets.menu.importHint'),
             onSelect: () => void importPresets(),
           },
           {
             label: t('ws.presets.menu.exportPickDots'),
-            icon: <Icon name="upload" sm />,
+            icon: <Icon name="download" sm />,
             onSelect: () => setExporting(true),
           },
         ],

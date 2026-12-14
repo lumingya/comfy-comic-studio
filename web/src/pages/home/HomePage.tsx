@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { assetUrl } from '../../api/client';
 import { useSeriesList } from '../../api/series';
 import { Icon, type IconName } from '../../app/icons';
 import { useSetupChecks } from '../../app/setup';
@@ -8,6 +9,7 @@ import { usePageTitle } from '../../app/title';
 import { useUI } from '../../app/ui-store';
 import { CheckItem, manualHref, useQuickStart } from '../../components/HelpDrawer';
 import { quickStartBook, quickStartDismissed, setQuickStartDismissed } from '../../app/onboarding';
+import './home.css';
 
 const PATHS: { id: 'comfy' | 'novelai' | 'openai'; icon: IconName; to: string }[] = [
   { id: 'comfy', icon: 'nodes', to: '/engine?tab=instances' },
@@ -15,41 +17,13 @@ const PATHS: { id: 'comfy' | 'novelai' | 'openai'; icon: IconName; to: string }[
   { id: 'openai', icon: 'link', to: '/engine?tab=channels' },
 ];
 
-function FirstRun() {
+function SetupChecklist() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const checks = useSetupChecks();
-  const openQuickStart = useQuickStart((s) => s.set);
-  const [dismissed, setDismissed] = useState(quickStartDismissed);
-  const hidden = useUI((s) => s.homeGuideHidden);
-  const setHidden = useUI((s) => s.setHomeGuideHidden);
   const done = checks.filter((c) => c.state === 'done').length;
-  if (hidden || dismissed) return null;
   return (
-    <section className="first-run" aria-labelledby="first-run-title">
-      <header>
-        <div>
-          <h2 id="first-run-title">{t('legacy.home.firstTitle')}</h2>
-        </div>
-        <div className="first-run-actions">
-          <button type="button" className="btn small" onClick={() => openQuickStart(true)}>
-            <Icon name="play" />
-            {t('guide.quickstart')}
-          </button>
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() => {
-              setHidden(true);
-              setDismissed(true);
-              setQuickStartDismissed(true);
-            }}
-          >
-            <Icon name="close" />
-            {t('legacy.home.hide')}
-          </button>
-        </div>
-      </header>
+    <>
       <div className="first-run-paths">
         {PATHS.map((p) => (
           <button key={p.id} className="first-run-path" onClick={() => navigate(p.to)}>
@@ -57,7 +31,7 @@ function FirstRun() {
             <span>
               <strong>{t(`legacy.home.paths.${p.id}`)}</strong>
             </span>
-            <span aria-hidden>↗</span>
+            <Icon name="arrow" sm />
           </button>
         ))}
       </div>
@@ -70,7 +44,7 @@ function FirstRun() {
           <h3 id="home-checklist-title" tabIndex={-1}>
             {t('legacy.home.checklist')}
           </h3>
-          <span className="checklist-progress">
+          <span className={`help-progress ${done === checks.length ? 'is-done' : ''}`}>
             {t('legacy.home.progress', { done, total: checks.length })}
           </span>
         </header>
@@ -80,6 +54,45 @@ function FirstRun() {
           ))}
         </ol>
       </section>
+    </>
+  );
+}
+
+function FirstRun() {
+  const { t } = useTranslation();
+  const openQuickStart = useQuickStart((s) => s.set);
+  const [dismissed, setDismissed] = useState(quickStartDismissed);
+  const hidden = useUI((s) => s.homeGuideHidden);
+  const setHidden = useUI((s) => s.setHomeGuideHidden);
+  const folded = hidden || dismissed;
+  return (
+    <section className="first-run" aria-labelledby="first-run-title" data-folded={folded}>
+      <header>
+        <h2 id="first-run-title">{t('legacy.home.firstTitle')}</h2>
+        <div className="first-run-actions">
+          <button type="button" className="btn sm" onClick={() => openQuickStart(true)}>
+            <Icon name="play" sm />
+            {t('guide.quickstart')}
+          </button>
+          <button
+            type="button"
+            className="btn ghost sm"
+            aria-expanded={!folded}
+            aria-controls="first-run-body"
+            onClick={() => {
+              setHidden(!folded);
+              setDismissed(!folded);
+              setQuickStartDismissed(!folded);
+            }}
+          >
+            <Icon name={folded ? 'down' : 'up'} sm />
+            {t(folded ? 'legacy.home.show' : 'legacy.home.hide')}
+          </button>
+        </div>
+      </header>
+      <div id="first-run-body" hidden={folded}>
+        {!folded && <SetupChecklist />}
+      </div>
     </section>
   );
 }
@@ -109,21 +122,29 @@ export default function HomePage() {
               <Icon name="plus" />
               {t('legacy.home.start')}
             </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!sample}
-              onClick={() => sample && navigate(`/gallery/${sample.id}`)}
-            >
-              <Icon name="play" />
-              {t('legacy.home.sample')}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => navigate('/gallery')}>
-              <Icon name="arrow" />
+            <button type="button" className="btn" onClick={() => navigate('/gallery')}>
+              <Icon name="book" />
               {t('legacy.home.browse')}
             </button>
           </div>
         </div>
+        {sample && (
+          <button
+            type="button"
+            className="home-book"
+            onClick={() => navigate(`/gallery/${sample.id}`)}
+          >
+            {sample.cover_asset_id && (
+              <img src={assetUrl(sample.cover_asset_id, 512)} alt="" decoding="async" />
+            )}
+            <span>
+              <strong>{sample.title}</strong>
+              <span>
+                {t('legacy.home.sample')} <Icon name="arrow" sm />
+              </span>
+            </span>
+          </button>
+        )}
       </header>
       <section className="home-section home-get-started" aria-label={t('legacy.home.guide')}>
         <FirstRun />

@@ -36,7 +36,16 @@ export function CastEditor(props: {
         const outfits = Object.keys(ch?.outfits ?? {});
         return (
           <div key={pc.character_id} className="cast-row">
-            <strong className="cast-name">{ch?.name ?? pc.character_id}</strong>
+            <div className="row cast-name">
+              <strong className="grow">{ch?.name ?? pc.character_id}</strong>
+              <button
+                className="btn ghost icon sm"
+                aria-label={t('common.remove')}
+                onClick={() => props.onChange(props.value.filter((_, j) => j !== i))}
+              >
+                <X size={14} />
+              </button>
+            </div>
             <TextInput
               value={pc.expression}
               onChange={(expression) => edit(i, { expression })}
@@ -56,16 +65,7 @@ export function CastEditor(props: {
                   ...outfits.map((o) => ({ value: o, label: o })),
                 ]}
               />
-            ) : (
-              <span />
-            )}
-            <button
-              className="btn ghost icon sm"
-              aria-label={t('common.remove')}
-              onClick={() => props.onChange(props.value.filter((_, j) => j !== i))}
-            >
-              <X size={14} />
-            </button>
+            ) : null}
             <div className="cast-tags">
               <TagInput
                 value={pc.tags ?? []}
@@ -77,7 +77,7 @@ export function CastEditor(props: {
         );
       })}
       {free.length ? (
-        <div className="row wrap">
+        <div className="row wrap cast-available">
           {free.map((c) => (
             <button
               key={c.id}
@@ -96,7 +96,7 @@ export function CastEditor(props: {
                 ])
               }
             >
-              <Plus size={13} /> {c.name}
+              <Plus size={13} /> <span className="ellipsis">{c.name}</span>
             </button>
           ))}
         </div>
@@ -124,11 +124,13 @@ export function DialogueEditor(props: {
       {props.value.map((d, i) => (
         <div key={i} className="dialogue-row">
           <Select
+            aria-label={t('script.speaker')}
             value={d.speaker_id ?? ''}
             options={speakers}
             onChange={(s) => edit(i, { speaker_id: s || null })}
           />
           <Select
+            aria-label={t('script.kind')}
             value={d.kind}
             options={DIALOGUE_KINDS.map((k) => ({ value: k, label: t(`script.kinds.${k}`) }))}
             onChange={(kind) => edit(i, { kind })}
@@ -227,7 +229,7 @@ export function PromptPreview(props: { episode: Episode; panelId: string; series
   const hasSources = sources.length > 0 && !prompt.raw;
   return (
     <div className="col prompt-preview">
-      <div className="row small muted">
+      <div className="row wrap small muted">
         <span className="chip">
           {prompt.width}×{prompt.height}
         </span>

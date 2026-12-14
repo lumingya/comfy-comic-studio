@@ -635,6 +635,10 @@ const en: Widen<Dict> = {
   canvas: {
     undo: 'Undo',
     redo: 'Redo',
+    insert: 'Insert',
+    zoomOut: 'Zoom out',
+    zoomIn: 'Zoom in',
+    saveBeforeLayout: 'Save your changes to use auto layout',
     letterSelection: 'Select text and bubbles',
     selectLetter: 'Select text {{n}}: {{text}}',
     selectedLetters: '{{count}} text layers selected',

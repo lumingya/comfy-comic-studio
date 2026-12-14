@@ -311,6 +311,10 @@ describe('candidate board updates', () => {
     fireEvent.click(imageButton(cards()[0]));
     fireEvent.keyDown(window, { key: 'c' });
     expectComparison('t3', 't2');
+    const review = within(screen.getByRole('dialog'));
+    expect(review.getByRole('button', { name: '已采用 · 固定候选' })).toBeDisabled();
+    expect(review.getByRole('button', { name: '采用 · 浏览候选' })).toBeEnabled();
+    expect(review.queryByRole('button', { name: '采用 A' })).toBeNull();
     expect(actions.mutate).not.toHaveBeenCalled();
   });
 

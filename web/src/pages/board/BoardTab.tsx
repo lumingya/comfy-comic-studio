@@ -17,6 +17,7 @@ import { useEpisodeContext } from '../episode/EpisodePage';
 import { rememberEditor } from '../script/editorPosition';
 import { BoardRow } from './BoardRow';
 import { BoardReview } from './BoardReview';
+import './board.css';
 
 export default function BoardTab() {
   const { t } = useTranslation();
@@ -212,12 +213,18 @@ export default function BoardTab() {
     <div className="board">
       {unavailable ? <QueryError error={unavailable.error} onRetry={unavailable.refetch} /> : null}
       <div className="board-toolbar">
-        <Switch checked={showRejected} onChange={setShowRejected} label={t('board.showRejected')} />
-        <Switch
-          checked={unadoptedOnly}
-          onChange={setUnadoptedOnly}
-          label={t('board.unadoptedOnly')}
-        />
+        <div className="board-filters">
+          <Switch
+            checked={showRejected}
+            onChange={setShowRejected}
+            label={t('board.showRejected')}
+          />
+          <Switch
+            checked={unadoptedOnly}
+            onChange={setUnadoptedOnly}
+            label={t('board.unadoptedOnly')}
+          />
+        </div>
         <span className="board-summary small muted">
           {t('series.adoptedOf', { done: adoptedPanels, total: panels.length })}
           <Progress
@@ -225,7 +232,6 @@ export default function BoardTab() {
             className={adoptedPanels >= panels.length ? 'done' : ''}
           />
         </span>
-        <span className="grow" />
         {rows.length > 12 ? (
           <select
             className="input board-jump"
@@ -250,20 +256,22 @@ export default function BoardTab() {
             ))}
           </select>
         ) : null}
-        <button
-          className="btn"
-          disabled={!missing.length || rendering || checking}
-          onClick={() => run(missing.map((p) => p.id))}
-        >
-          {t('board.renderMissing', { count: missing.length })}
-        </button>
-        <button
-          className="btn primary"
-          disabled={rendering || checking || panels.some((p) => occupied(p.id))}
-          onClick={() => run(null)}
-        >
-          <Play size={15} /> {t('board.renderAll')}
-        </button>
+        <div className="board-render-actions">
+          <button
+            className="btn"
+            disabled={!missing.length || rendering || checking}
+            onClick={() => run(missing.map((p) => p.id))}
+          >
+            {t('board.renderMissing', { count: missing.length })}
+          </button>
+          <button
+            className="btn primary"
+            disabled={rendering || checking || panels.some((p) => occupied(p.id))}
+            onClick={() => run(null)}
+          >
+            <Play size={15} /> {t('board.renderAll')}
+          </button>
+        </div>
       </div>
 
       <div
@@ -280,7 +288,7 @@ export default function BoardTab() {
         {(desktop.snapshot ?? selection.ids).length > 1 ? (
           <div className="selection-bar" role="status">
             <span className="count">
-              {t('board.batch.selected', { count: selection.ids.length })}
+              {t('board.batch.selected', { count: (desktop.snapshot ?? selection.ids).length })}
             </span>
             <span className="grow" />
             <button className="btn ghost sm" onClick={() => void actMany(selection.ids, 'adopt')}>

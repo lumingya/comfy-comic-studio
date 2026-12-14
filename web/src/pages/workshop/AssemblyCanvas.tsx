@@ -168,10 +168,11 @@ export function AssemblyCanvas({
 
   return (
     <>
-      <div className="canvas-toolbar">
+      <div className="assembly-node-tools">
         <label>
           {t('ws.canvas.story')}
           <select
+            className="input"
             id="canvas-story-choice"
             value={storyChoice || boards[0]?.id || ''}
             onChange={(e) => setStoryChoice(e.target.value)}
@@ -190,6 +191,7 @@ export function AssemblyCanvas({
         <label>
           {t('ws.canvas.preset')}
           <select
+            className="input"
             id="canvas-preset-choice"
             value={presetChoice || presets[0]?.id || ''}
             onChange={(e) => setPresetChoice(e.target.value)}
@@ -353,7 +355,7 @@ export function AssemblyCanvas({
           })}
         </div>
       </div>
-      <details className="canvas-accessible">
+      <details className="canvas-accessible disclosure">
         <summary>{t('ws.canvas.checklist')}</summary>
         {d.stories.map((s) => (
           <fieldset key={s.id}>

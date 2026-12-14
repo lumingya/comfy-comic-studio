@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PresetEntry, PresetGroup } from '../../api/workshop';
@@ -83,9 +84,8 @@ export function Group({
           }
           onClick={() => setOpen(!open)}
         >
-          <span className="group-chevron" aria-hidden="true">
-            ›
-          </span>
+          <ChevronRight className="group-chevron" size={16} aria-hidden="true" />
+          {!editing ? <span className="group-title">{group.title}</span> : null}
         </button>
         {editing ? (
           <input
@@ -94,25 +94,25 @@ export function Group({
             aria-label={t('ws.presets.groupName')}
             onBlur={(e) => e.target.value.trim() && onRename(e.target.value.trim())}
           />
-        ) : (
-          <button
-            type="button"
-            className="group-title"
-            aria-expanded={open}
-            aria-controls={body}
-            onClick={() => setOpen(!open)}
-          >
-            {group.title}
-          </button>
-        )}
+        ) : null}
         <span className="setting-count">{t('ws.presets.count', { count: entries.length })}</span>
         {editing ? (
-          <button type="button" className="btn small ghost group-add" onClick={onRemove}>
+          <button
+            type="button"
+            className="btn sm ghost danger group-add"
+            title={t('ws.presets.removeGroup')}
+            onClick={onRemove}
+          >
             <Icon name="trash" sm />
             {t('ws.presets.removeGroup')}
           </button>
         ) : (
-          <button type="button" className="btn small ghost group-add" onClick={onAdd}>
+          <button
+            type="button"
+            className="btn sm ghost group-add"
+            title={t('ws.presets.addToGroup')}
+            onClick={onAdd}
+          >
             <Icon name="plus" sm />
             {t('ws.presets.addToGroup')}
           </button>
@@ -197,7 +197,7 @@ export function EntryCard({
         <code>{`{${entry.key}}`}</code>
         <button
           type="button"
-          className="ibtn"
+          className={`btn ghost icon sm${meta ? ' active' : ''}`}
           title={t('ws.presets.editMeta')}
           aria-label={t('ws.presets.editMeta')}
           aria-pressed={meta}
@@ -207,7 +207,7 @@ export function EntryCard({
         </button>
         <button
           type="button"
-          className="ibtn"
+          className="btn ghost icon sm danger"
           title={t('ws.presets.removeVar')}
           aria-label={t('ws.presets.removeVarOf', { label })}
           onClick={onRemove}

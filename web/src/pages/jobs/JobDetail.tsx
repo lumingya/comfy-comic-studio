@@ -26,20 +26,28 @@ function ItemRow({
   return (
     <tr className={`item-${item.state}`}>
       <td className="mono muted">{item.idx}</td>
-      <td>{item.label}</td>
       <td>
-        <span className={`chip state-${item.state}`}>{t(`jobs.states.${item.state}`)}</span>
-        {item.state === 'running' && progress !== undefined ? <Progress value={progress} /> : null}
-      </td>
-      <td className="small muted">
-        {item.error ? <span className="danger">{item.error.message}</span> : null}
-        {item.attempts > 1 ? ` ×${item.attempts}` : ''}
+        <div className="job-line">
+          <span>
+            {item.label}
+            {item.attempts > 1 ? <span className="small muted"> ×{item.attempts}</span> : null}
+          </span>
+          {images.length ? (
+            <div className="job-line-images">
+              {images.slice(0, 3).map((im) => (
+                <img key={im.asset_id} className="thumb" src={assetUrl(im.asset_id, 96)} alt="" />
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {item.error ? <div className="small danger">{item.error.message}</div> : null}
       </td>
       <td>
-        <div className="row" style={{ gap: 4 }}>
-          {images.slice(0, 3).map((im) => (
-            <img key={im.asset_id} className="thumb" src={assetUrl(im.asset_id, 96)} alt="" />
-          ))}
+        <div className="job-line-state">
+          <span className={`chip state-${item.state}`}>{t(`jobs.states.${item.state}`)}</span>
+          {item.state === 'running' && progress !== undefined ? (
+            <Progress value={progress} />
+          ) : null}
           {item.state === 'uncertain' ? (
             <button className="btn sm" onClick={() => onResolve(item)}>
               {t('jobs.resolve')}
@@ -88,52 +96,57 @@ export function JobDetail({ id }: { id: string }) {
     );
 
   return (
-    <div className="col" style={{ gap: 16 }}>
-      <header className="row">
-        <div className="grow">
-          <div className="overline">{j.kind}</div>
-          <h2 style={{ margin: 0 }}>{j.title}</h2>
-          <div className="small muted">
-            <span className={`chip state-${j.state}`}>{t(`jobs.states.${j.state}`)}</span> {done}/
-            {items.length}
+    <div className="col job-detail">
+      <header className="job-detail-head">
+        <div className="job-detail-title">
+          <h2>{j.title}</h2>
+          <div className="job-detail-meta small muted">
+            <span className={`chip state-${j.state}`}>{t(`jobs.states.${j.state}`)}</span>
+            <span>
+              {done}/{items.length}
+            </span>
+            <span>{j.kind}</span>
             {j.owner ? (
-              <>
-                {' · '}
-                <Link to={`/workshop/${j.owner}/board`}>{t('jobs.openEpisode')}</Link>
-              </>
+              <Link to={`/workshop/${j.owner}/board`}>{t('jobs.openEpisode')}</Link>
             ) : null}
           </div>
         </div>
-        {j.kind === 'export.render' && j.state === 'completed' ? (
-          <button
-            className="btn"
-            onClick={() =>
-              void downloadFile(`/api/export/jobs/${id}/file`, j.title).catch(toastError)
-            }
-          >
-            {t('common.download')}
-          </button>
-        ) : null}
-        {ACTIVE.includes(j.state) && !j.paused ? (
-          <button className="btn" disabled={control.isPending} onClick={() => act('pause')}>
-            <Pause size={14} /> {t('jobs.pause')}
-          </button>
-        ) : null}
-        {j.paused || j.state === 'blocked' ? (
-          <button className="btn" disabled={control.isPending} onClick={() => act('resume')}>
-            <Play size={14} /> {t('jobs.resume')}
-          </button>
-        ) : null}
-        {ACTIVE.includes(j.state) ? (
-          <button className="btn danger" disabled={control.isPending} onClick={() => act('cancel')}>
-            <Ban size={14} /> {t('jobs.cancel')}
-          </button>
-        ) : null}
-        {failed.length ? (
-          <button className="btn" disabled={retry.isPending} onClick={() => retryFailed()}>
-            <RotateCcw size={14} /> {t('jobs.retryFailed', { count: failed.length })}
-          </button>
-        ) : null}
+        <div className="job-detail-actions">
+          {j.kind === 'export.render' && j.state === 'completed' ? (
+            <button
+              className="btn"
+              onClick={() =>
+                void downloadFile(`/api/export/jobs/${id}/file`, j.title).catch(toastError)
+              }
+            >
+              {t('common.download')}
+            </button>
+          ) : null}
+          {ACTIVE.includes(j.state) && !j.paused ? (
+            <button className="btn" disabled={control.isPending} onClick={() => act('pause')}>
+              <Pause size={14} /> {t('jobs.pause')}
+            </button>
+          ) : null}
+          {j.paused || j.state === 'blocked' ? (
+            <button className="btn" disabled={control.isPending} onClick={() => act('resume')}>
+              <Play size={14} /> {t('jobs.resume')}
+            </button>
+          ) : null}
+          {ACTIVE.includes(j.state) ? (
+            <button
+              className="btn danger"
+              disabled={control.isPending}
+              onClick={() => act('cancel')}
+            >
+              <Ban size={14} /> {t('jobs.cancel')}
+            </button>
+          ) : null}
+          {failed.length ? (
+            <button className="btn" disabled={retry.isPending} onClick={() => retryFailed()}>
+              <RotateCcw size={14} /> {t('jobs.retryFailed', { count: failed.length })}
+            </button>
+          ) : null}
+        </div>
       </header>
       <Progress value={items.length ? done / items.length : 0} />
       {j.error ? <div className="notice error">{j.error}</div> : null}
@@ -146,8 +159,6 @@ export function JobDetail({ id }: { id: string }) {
             <th>#</th>
             <th>{t('jobs.item')}</th>
             <th>{t('jobs.state')}</th>
-            <th />
-            <th />
           </tr>
         </thead>
         <tbody>

@@ -82,7 +82,9 @@ export function AssemblyTaskPages({
                       <small>{t('ws.queue.tries', { count: tries })}</small>
                     </span>
                     <span className="production-page-excerpt">
-                      <b>{p.description || t('ws.story.frameN', { n: i + 1 })}</b>
+                      <b title={p.description || undefined}>
+                        {p.description || t('ws.story.frameN', { n: i + 1 })}
+                      </b>
                       <span className="production-page-prompt">{p.prompt}</span>
                     </span>
                   </button>
@@ -97,7 +99,7 @@ export function AssemblyTaskPages({
                 <div>
                   <button
                     type="button"
-                    className="btn small"
+                    className="btn sm"
                     disabled={rerunning || busy || p.locked}
                     title={again ? t('ws.queue.rerunHint') : undefined}
                     onClick={() => onRerun([p.id!])}
@@ -107,7 +109,7 @@ export function AssemblyTaskPages({
                   </button>
                   <button
                     type="button"
-                    className="btn small ghost"
+                    className="btn sm ghost"
                     disabled={rerunning || tailBusy || p.locked || !tail.length}
                     title={tailAgain ? t('ws.queue.rerunHint') : undefined}
                     onClick={() => onRerun(tail.map((x) => x.id!))}

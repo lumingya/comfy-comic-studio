@@ -12,6 +12,7 @@ import { toast, toastError } from '../../components/toast';
 import { Empty } from '../../components/ui';
 import { useSeriesContext } from '../series/SeriesPage';
 import { CharacterEditor, LocationEditor, StyleEditor, VariablesEditor } from './editors';
+import './bible.css';
 
 type Kind = 'characters' | 'locations' | 'styles';
 type Selection = { kind: Kind; id: string } | { kind: 'variables' };
@@ -144,7 +145,7 @@ export default function BibleTab() {
 
   return (
     <div
-      className="split"
+      className="split bible-layout"
       onKeyDown={(e) => {
         if (
           !shortcutBlocked(e, e.currentTarget, true) &&
@@ -179,7 +180,9 @@ export default function BibleTab() {
               {items.map((item) => (
                 <button
                   key={item.id}
-                  className={`rail-item ${sel && 'id' in sel && sel.id === item.id ? 'active' : ''}`}
+                  className={`rail-item ${sel?.kind === g.kind && sel.id === item.id ? 'active' : ''}`}
+                  aria-current={sel?.kind === g.kind && sel.id === item.id ? 'true' : undefined}
+                  title={item.name || item.id}
                   onClick={() => setSel({ kind: g.kind, id: item.id })}
                 >
                   {g.kind === 'characters' ? (
@@ -193,6 +196,7 @@ export default function BibleTab() {
         })}
         <button
           className={`rail-item ${sel?.kind === 'variables' ? 'active' : ''}`}
+          aria-current={sel?.kind === 'variables' ? 'true' : undefined}
           onClick={() => setSel({ kind: 'variables' })}
         >
           <Variable size={14} /> {t('bible.variables')}

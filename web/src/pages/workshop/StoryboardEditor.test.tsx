@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
@@ -45,6 +46,27 @@ function start(fail = false, routes: Parameters<typeof mockFetch>[0] = {}) {
   return calls;
 }
 describe('storyboard editing recovery', () => {
+  it('opens the current frame actions by keyboard and returns focus on Escape', async () => {
+    start();
+    const user = userEvent.setup();
+    const trigger = screen.getByRole('button', { name: '第 1 幕 · 更多' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByRole('menuitem', { name: '分幕前移' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(menu.getByRole('menuitem', { name: '分幕后移' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(menu.getByRole('menuitem', { name: '复制分幕' })).toBeInTheDocument();
+    expect(menu.getByRole('menuitem', { name: '删除分幕' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it('saves a workflow-specific scene LoRA and can restore task inheritance', async () => {
     ep.panels[0].overrides.slot_overrides = { model: 'manual.safetensors' };
     const calls = start(false, {

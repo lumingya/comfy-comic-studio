@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { MoreHorizontal, X } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -267,6 +267,10 @@ export interface MenuAction {
 export function ActionMenu(props: {
   actions: MenuAction[];
   label?: string;
+  /** Show a labelled command in toolbars, otherwise use the compact overflow button. */
+  triggerIcon?: ReactNode;
+  disabled?: boolean;
+  title?: string;
   triggerRef?: Ref<HTMLButtonElement>;
   onCloseAutoFocus?: ComponentProps<typeof Menu.Content>['onCloseAutoFocus'];
 }) {
@@ -279,16 +283,27 @@ export function ActionMenu(props: {
         <button
           ref={props.triggerRef}
           type="button"
-          className="btn ghost icon sm"
+          className={props.triggerIcon ? 'btn menu-trigger' : 'btn ghost icon sm'}
           aria-label={props.label ?? t('common.more')}
+          title={props.title ?? props.label ?? t('common.more')}
+          disabled={props.disabled}
         >
-          <MoreHorizontal size={16} />
+          {props.triggerIcon ? (
+            <>
+              {props.triggerIcon}
+              <span>{props.label}</span>
+              <ChevronDown size={13} />
+            </>
+          ) : (
+            <MoreHorizontal size={16} />
+          )}
         </button>
       </Menu.Trigger>
       <Menu.Portal container={host}>
         <Menu.Content
           className="menu"
-          align="end"
+          align={props.triggerIcon ? 'start' : 'end'}
+          collisionPadding={8}
           sideOffset={4}
           onCloseAutoFocus={props.onCloseAutoFocus}
         >

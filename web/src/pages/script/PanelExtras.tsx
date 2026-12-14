@@ -50,7 +50,7 @@ export function RenderValuesFields(props: {
   const sampler = typeof props.values.sampler === 'string' ? props.values.sampler : '';
   return (
     <div className="col" style={{ gap: 10 }}>
-      <div className="grid-3">
+      <div className="grid-2 render-fields">
         <Field label={t('render.profile')}>
           <Select
             value={props.overrides.profile_id ?? ''}

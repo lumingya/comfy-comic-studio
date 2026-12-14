@@ -109,23 +109,23 @@ export function CoverPicker(props: {
       description={t('classic.shelf.coverHint')}
       footer={
         <>
-          <span className="cover-picker-state">
-            {manual ? null : (
-              <>
-                <i className="dot" /> {t('classic.shelf.coverIsAuto')}
-              </>
-            )}
-          </span>
+          {manual ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={uploading || patch.isPending}
+              onClick={() => choose(null)}
+            >
+              <RotateCcw size={14} /> {t('classic.shelf.coverAuto')}
+            </button>
+          ) : (
+            <span className="cover-picker-state">
+              <i className="dot" /> {t('classic.shelf.coverIsAuto')}
+            </span>
+          )}
           <FilePick accept="image/*" onFile={upload} disabled={uploading || patch.isPending}>
             <ImagePlus size={15} /> {t('classic.shelf.coverUpload')}
           </FilePick>
-          <button
-            className="btn"
-            disabled={!manual || patch.isPending}
-            onClick={() => choose(null)}
-          >
-            <RotateCcw size={14} /> {t('classic.shelf.coverAuto')}
-          </button>
         </>
       }
     >
@@ -147,7 +147,7 @@ export function CoverPicker(props: {
                 aria-selected={current}
                 className={`cover-choice ${current ? 'is-current' : ''}`}
                 title={c.label}
-                disabled={patch.isPending}
+                disabled={uploading || patch.isPending}
                 onClick={() => choose(c.asset_id)}
               >
                 <img src={assetUrl(c.asset_id, 320)} alt={c.label} loading="lazy" />

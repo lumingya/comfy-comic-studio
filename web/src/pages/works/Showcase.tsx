@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ImageIcon,
+  Images,
   MoreHorizontal,
   RefreshCw,
   Star,
@@ -189,7 +190,7 @@ export function Showcase(props: {
         </Link>
         {pics ? (
           <span className="pic-count mono" title={t('classic.shelf.pics', { count: pics })}>
-            ▧ {pics}
+            <Images size={13} /> {pics}
           </span>
         ) : null}
         <button

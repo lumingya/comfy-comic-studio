@@ -14,7 +14,7 @@ import { useInstances, useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
-import { Field, Loading, Modal, Select } from '../../components/ui';
+import { ActionMenu, Field, Loading, Modal, Select, type MenuAction } from '../../components/ui';
 import { Advanced } from '../settings/ConfigurationParts';
 import { AssemblyIntents } from './assemblyIntent';
 import './creation-kits.css';
@@ -27,6 +27,7 @@ export function CreationKitImport({
   onLegacy,
   onLegacyFile,
   extraItems,
+  libraryExport,
   disabled,
 }: {
   label: string;
@@ -35,41 +36,50 @@ export function CreationKitImport({
   onLegacy?: () => void;
   onLegacyFile?: (file: File) => void;
   extraItems?: { label: string; onSelect: () => void }[];
+  libraryExport?: MenuAction;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const kitInput = useRef<HTMLInputElement>(null);
   const legacyInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const imports: MenuAction[] = [
+    {
+      label: legacyLabel,
+      icon: <Icon name="upload" sm />,
+      onSelect: () => (onLegacy ? onLegacy() : legacyInput.current?.click()),
+    },
+    ...(extraItems ?? []).map((item) => ({ ...item, icon: <Icon name="upload" sm /> })),
+    {
+      label: t('kits.import'),
+      icon: <Icon name="box" sm />,
+      onSelect: () => kitInput.current?.click(),
+    },
+  ];
   return (
     <>
-      <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-        <Menu.Trigger asChild>
-          <button type="button" className="btn" disabled={disabled}>
-            <Icon name="download" />
-            {label}
-          </button>
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content className="menu" align="end" sideOffset={4}>
-            <Menu.Item
-              className="menu-item"
-              onSelect={() => (onLegacy ? onLegacy() : legacyInput.current?.click())}
-            >
-              {legacyLabel}
-            </Menu.Item>
-            {extraItems?.map((item, index) => (
-              <Menu.Item key={index} className="menu-item" onSelect={item.onSelect}>
-                {item.label}
-              </Menu.Item>
-            ))}
-            <Menu.Item className="menu-item" onSelect={() => kitInput.current?.click()}>
-              {t('kits.import')}
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
+      {libraryExport ? (
+        <ActionMenu label={label} actions={[...imports, libraryExport]} />
+      ) : (
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <button type="button" className="btn" disabled={disabled}>
+              <Icon name="upload" />
+              {label}
+            </button>
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content className="menu" align="end" sideOffset={4}>
+              {imports.map((item, index) => (
+                <Menu.Item key={index} className="menu-item" onSelect={item.onSelect}>
+                  {item.icon}
+                  {item.label}
+                </Menu.Item>
+              ))}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
       <input
         ref={legacyInput}
         hidden
@@ -248,7 +258,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
             {settings.isError ? (
               <QueryError error={settings.error} onRetry={settings.refetch} />
             ) : null}
-            <fieldset disabled={busy} className="creation-kit-bindings">
+            <fieldset
+              disabled={busy}
+              className="creation-kit-bindings"
+              hidden={!report.external.length}
+            >
               <legend>{t('kits.binding')}</legend>
               {report.external.map((requirement) => {
                 const binding = bindings[requirement.profile_id] ?? emptyBinding();
