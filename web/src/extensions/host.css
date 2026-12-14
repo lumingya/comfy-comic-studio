@@ -38,6 +38,8 @@
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 60px);
   resize: both;
+  /* Dragging and viewport clamping must measure the new bounds immediately. */
+  transition-property: none;
   overflow: hidden;
   background: var(--surface-panel);
   border: 1px solid var(--line-strong);

@@ -303,6 +303,27 @@ describe('generic workspace extensions', () => {
     expect(getComputedStyle(panel).resize).toBe('none');
   });
 
+  it('corrects a floating panel once when resize still reports the previous frame', async () => {
+    mockFetch({
+      ...preferenceRoutes('widget', {
+        floating_surfaces: { pet: { size: { width: 480, height: 510 } } },
+      }),
+      'GET /api/extension-surfaces': {
+        items: [
+          { extension_id: 'widget', id: 'pet', title: 'Pet', mode: 'floating', url: '/pet.html' },
+        ],
+      },
+    });
+    renderWithProviders(<WorkspaceExtensionOverlays path="/" />);
+    const frame = await screen.findByTitle('Pet');
+    const panel = frame.closest<HTMLElement>('.workspace-extension-floating')!;
+    await waitFor(() => expect(panel.style.height).toBe('510px'));
+    vi.stubGlobal('innerWidth', 390);
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(-114, 20, 480, 510));
+    fireEvent.resize(window);
+    expect(panel.style.transform).toBe('translate(114px, 0px)');
+  });
+
   it('clamps restored offsets and dimensions to a narrow viewport before displaying saved data', async () => {
     vi.stubGlobal('innerWidth', 320);
     vi.stubGlobal('innerHeight', 480);

@@ -157,14 +157,20 @@ export function FloatingSurface({
           ? -rect.top
           : Math.max(0, -rect.top) - Math.max(0, rect.bottom - innerHeight)),
     };
-    if (next.x !== current.x || next.y !== current.y) {
+    if (Math.abs(next.x - current.x) >= 0.5 || Math.abs(next.y - current.y) >= 0.5) {
       positionRef.current = next;
       setPosition(next);
     }
   }, [open, visible]);
-  useLayoutEffect(() => {
-    clamp();
-  });
+  // Position corrections must not trigger another measurement of the same frame.
+  useLayoutEffect(clamp, [
+    clamp,
+    size,
+    baseStyle.left,
+    baseStyle.right,
+    baseStyle.top,
+    baseStyle.bottom,
+  ]);
   useEffect(() => {
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
