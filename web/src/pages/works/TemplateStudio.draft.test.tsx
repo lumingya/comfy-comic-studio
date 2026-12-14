@@ -102,6 +102,14 @@ it('fetches current artwork when reopening the studio', async () => {
       '<p>OLD ARTWORK</p>',
     ),
   );
+  expect(document.querySelector('.album-preview-frame')).toBeNull();
+  fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.readFullscreen')));
+  expect(document.querySelector('.album-preview-frame')).toHaveAttribute(
+    'srcdoc',
+    '<p>OLD ARTWORK</p>',
+  );
+  fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.closePreview')));
+  expect(document.querySelector('.album-preview-frame')).toBeNull();
   view.unmount();
   artwork = '<p>NEW ARTWORK</p>';
   // Match the job-event invalidation roots after adopting a new candidate.

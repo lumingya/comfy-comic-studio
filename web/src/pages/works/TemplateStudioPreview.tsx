@@ -98,7 +98,7 @@ export function TemplateStudioPreview(props: {
           </button>
         </header>
         <div className="album-preview-body">
-          {props.html ? (
+          {fullPreview && props.html ? (
             <iframe
               className="album-preview-frame"
               title={t('reader.studio.previewTitle')}
