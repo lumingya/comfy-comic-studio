@@ -59,6 +59,9 @@ class CloudOutputValidationTests(Harness):
             with self.assertRaises(JobConflict):
                 self.engine.retry(job["id"])
             backend.panel.assert_called_once()
+            # Each following sample is an independent submission for the same panel.
+            # Settle this one explicitly so the dispatch guard can allow the next.
+            self.engine.resolve(job["id"], 0, "failed")
 
     def test_non_image_downloads_never_publish_or_repost(self):
         for data in (b"<html>proxy error</html>", b'{"error":"upstream busy"}', b""):

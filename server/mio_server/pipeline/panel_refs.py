@@ -43,13 +43,14 @@ def references_in(text: str, episode: Episode) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def authored_texts(series, episode, panel, variant):
+def authored_texts(series, episode, panel, variant, *, active_only=False):
+    """Draft edits must track all three fields in order. Rendering uses the active ones."""
     bible = apply_variant(series.bible, variant)
     table = V.table(series, panel, bible, variant.style_id if variant else None, variant)
-    return [
-        V.expand(value, table) if value else value
-        for value in (panel.description, panel.overrides.raw_prompt, panel.overrides.append_prompt)
-    ]
+    authored = (panel.description, panel.overrides.raw_prompt, panel.overrides.append_prompt)
+    if active_only and panel.overrides.raw_prompt is not None:
+        authored = (panel.overrides.raw_prompt,)
+    return [V.expand(value, table) if value else value for value in authored]
 
 
 def choices(series, episode, panel, variant=None, *, selected=None):
@@ -61,7 +62,7 @@ def choices(series, episode, panel, variant=None, *, selected=None):
     for ref in refs:
         if ref.owner.startswith("panel:"):
             sources.append(ref.owner[6:])
-    for text in authored_texts(series, episode, panel, variant):
+    for text in authored_texts(series, episode, panel, variant, active_only=True):
         for source in references_in(text or "", episode):
             if source not in sources:
                 refs.append(
@@ -132,20 +133,85 @@ def rewrite_prompt(text, episode, refs):
     return DIRECTIVE.sub(replace, text)
 
 
-def connect_items(specs, dependencies):
-    """Connect candidate zero's final output; other candidates never delay a dependent panel."""
+def connect_items(specs, dependencies, episode):
+    """Freeze existing takes and group alternative final outputs for one reference."""
+    existing = {}
+    for take in episode.takes:
+        if take.status != "rejected":
+            existing.setdefault((take.variant_id, take.panel_id), []).append(take.id)
+    locked = {p.id for p in episode.panels if p.locked}
     outputs = {}
     for idx, spec in enumerate(specs):
         meta = spec.input.get("meta", {})
-        if meta.get("candidate") == 0 and not spec.input.get("refinement_item"):
-            outputs[(meta.get("variant_id"), meta.get("panel_id"))] = idx
+        key = (meta.get("variant_id"), meta.get("panel_id"))
+        spec.input["_draft_guard"] = {
+            "existing": existing.get(key, []),
+            "locked": key[1] in locked,
+        }
+        if not spec.input.get("refinement_item"):
+            outputs.setdefault(key, []).append(idx)
+    alternatives = {}
     for spec in specs:
         meta = spec.input.get("meta", {})
         key = (meta.get("variant_id"), meta.get("panel_id"))
         if spec.input.get("mode") != "refine":
-            spec.depends_on = tuple(
-                outputs[(key[0], source)] for source in dependencies.get(key, ())
-            )
+            sources = [outputs[key[0], source] for source in dependencies.get(key, ())]
+            spec.depends_on = tuple(indices[0] for indices in sources)
+            for indices in sources:
+                if len(indices) > 1:
+                    alternatives[str(indices[0])] = indices
+    return alternatives
+
+
+def check_before_dispatch(store, ctx):
+    """A revived or queued draft must not pay again for an independently filled panel."""
+    guard = ctx.input.get("_draft_guard")
+    if ctx.kind not in ("comfy.render", "cloud.render") or guard is None:
+        return None
+    meta = ctx.input["meta"]
+    episode_id, panel_id = meta["episode_id"], meta["panel_id"]
+    variant_id = meta.get("variant_id")
+    request = ctx.snapshot.get("render_request") or {}
+    # The editor offers "generate more" while an earlier submission is running.
+    # Keep both explicit single-panel requests, but never duplicate an unknown outcome.
+    explicit = (
+        ctx.attempt == 1
+        and request.get("panel_ids") == [panel_id]
+        and not request.get("only_missing")
+    )
+    with ctx.engine.lock:
+        # A later request can already own this panel before it has delivered a take.
+        occupied = ctx.engine.db.execute(
+            """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id
+               WHERE j.owner = ? AND j.id != ? AND j.kind IN ('comfy.render', 'cloud.render')
+                 AND (i.state = 'uncertain' OR (NOT ? AND i.state IN ('pending', 'running') AND
+                      j.created > (SELECT created FROM jobs WHERE id = ?)))
+                 AND json_extract(i.input_json, '$.meta.panel_id') = ?
+                 AND json_extract(i.input_json, '$.meta.variant_id') IS ?
+                 AND json_extract(i.input_json, '$.meta.edit') IS NULL LIMIT 1""",
+            (episode_id, ctx.job_id, explicit, ctx.job_id, panel_id, variant_id),
+        ).fetchone()
+    if occupied:
+        return {"kind": "panel_occupied", "message": "此幕已有新任务或待核对的结果，已跳过。"}
+    try:
+        episode = store.get_episode(episode_id)
+    except NotFound:
+        return {"kind": "panel_missing", "message": "此话已删除，已跳过。"}
+    panel = episode.panel(panel_id)
+    if panel is None:
+        return {"kind": "panel_missing", "message": "此幕已删除，已跳过。"}
+    if panel.locked and not (guard["locked"] and explicit):
+        return {"kind": "panel_locked", "message": "此幕已锁定，已跳过。"}
+    if not explicit and any(
+        take.panel_id == panel_id
+        and take.variant_id == variant_id
+        and take.job_id != ctx.job_id
+        and take.id not in guard["existing"]
+        and take.status != "rejected"
+        for take in episode.takes
+    ):
+        return {"kind": "panel_filled", "message": "此幕已有其他任务的图片，已跳过。"}
+    return None
 
 
 def bind_sources(store, ctx):

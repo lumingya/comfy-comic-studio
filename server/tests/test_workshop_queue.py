@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from mio_server.jobs import ExecError, ItemSpec
-from mio_server.models import Panel, PanelOverrides
+from mio_server.models import Panel, PanelOverrides, Take
 from mio_server.queue import lane_finished
 
 from .api_harness import ApiCase
@@ -99,6 +99,80 @@ class QueueTest(ApiCase):
         q = self.ok(self.client.post("/api/workshop/queue/resume"))
         self.assertEqual((q["active"], q["paused"]), (b, False))
 
+    def test_lane_skips_locked_and_undecided_panels_until_last_candidate_is_rejected(self):
+        album, episode_id = self.assemble("Selected")
+        episode = self.ctx.store.get_episode(episode_id)
+        first, second = episode.ordered_panels()
+        first.locked = True
+        one, two = (Take(panel_id=second.id, asset_id=f"img-{n}") for n in (1, 2))
+        episode.takes = [one, two]
+        self.ctx.store.save_episode(episode)
+        self.assertIsNone(self.ctx.queue.start([album]).active_job)
+        self.ok(self.client.post(f"/api/episodes/{episode_id}/takes/{one.id}/reject"))
+        self.assertIsNone(self.ctx.queue.start([album]).active_job)
+        self.assertEqual(self.jobs_of(episode_id), [])
+
+        self.ok(self.client.post(f"/api/episodes/{episode_id}/takes/{two.id}/reject"))
+        started = self.ctx.queue.start([album])
+        job = self.ctx.engine.get(started.active_job)
+        self.assertEqual([i["input"]["meta"]["panel_id"] for i in job["items"]], [second.id])
+        self.drain(job)
+        saved = self.ctx.store.get_episode(episode_id)
+        self.assertIsNone(saved.adopted(first.id))
+        self.assertIsNotNone(saved.adopted(second.id))
+
+    def test_lane_ignores_variant_images_when_checking_for_missing_base_panels(self):
+        album, episode_id = self.assemble("Variant")
+        episode = self.ctx.store.get_episode(episode_id)
+        first, second = episode.ordered_panels()
+        episode.takes = [
+            Take(panel_id=first.id, asset_id="base", status="adopted"),
+            Take(panel_id=second.id, asset_id="variant", variant_id="winter", status="adopted"),
+            Take(panel_id=second.id, asset_id="variant-2", variant_id="winter"),
+        ]
+        self.ctx.store.save_episode(episode)
+        started = self.ctx.queue.start([album])
+        items = self.ctx.engine.get(started.active_job)["items"]
+        self.assertEqual([item["input"]["meta"]["panel_id"] for item in items], [second.id])
+
+    def test_lane_rechecks_candidates_between_selection_and_planning(self):
+        album, episode_id = self.assemble("Just delivered")
+        first, second = self.ctx.store.get_episode(episode_id).ordered_panels()
+        render = self.ctx.queue.render.render
+
+        def deliver(*args, **kwargs):
+            self.ctx.store.update_episode(
+                episode_id,
+                lambda ep: ep.takes.append(Take(panel_id=first.id, asset_id="just-delivered")),
+            )
+            return render(*args, **kwargs)
+
+        with mock.patch.object(self.ctx.queue.render, "render", deliver):
+            started = self.ctx.queue.start([album])
+        job = self.ctx.engine.get(started.active_job)
+        self.assertEqual([i["input"]["meta"]["panel_id"] for i in job["items"]], [second.id])
+        self.drain(job)
+        saved = self.ctx.store.get_episode(episode_id)
+        self.assertIsNone(saved.adopted(first.id))
+        self.assertIsNotNone(saved.adopted(second.id))
+
+    def test_lane_rechecks_locks_and_quietly_skips_when_all_panels_changed(self):
+        album, episode_id = self.assemble("Just locked")
+        render = self.ctx.queue.render.render
+
+        def lock(*args, **kwargs):
+            episode = self.ctx.store.get_episode(episode_id)
+            for panel in episode.panels:
+                panel.locked = True
+            self.ctx.store.save_episode(episode)
+            return render(*args, **kwargs)
+
+        with mock.patch.object(self.ctx.queue.render, "render", lock):
+            started = self.ctx.queue.start([album])
+        self.assertIsNone(started.active_job)
+        self.assertNotIn(album, started.notices)
+        self.assertEqual(self.jobs_of(episode_id), [])
+
     def test_lost_queue_response_does_not_resubmit_after_lane_moves_past_uncertain(self):
         album, episode_id = self.assemble("A")
         other, _ = self.assemble("B")
@@ -142,7 +216,19 @@ class QueueTest(ApiCase):
         self.assertIsNone(held.active_job)
         self.assertIn("核对", held.notices[album])
         self.assertEqual(cloud.calls, 1)
+        # A later candidate does not settle an earlier request or authorize resubmission.
+        episode = self.ctx.store.get_episode(episode_id)
+        pending_take = Take(panel_id=first.id, asset_id="waiting-for-review")
+        episode.takes.append(pending_take)
+        self.ctx.store.save_episode(episode)
+        held = self.ctx.queue.start([album])
+        self.assertIsNone(held.active_job)
+        self.assertIn("核对", held.notices[album])
         self.ctx.engine.resolve(original["id"], 0, "failed")
+        settled = self.ctx.queue.start([album])
+        self.assertIsNone(settled.active_job)
+        self.assertNotIn(album, settled.notices)
+        self.ok(self.client.post(f"/api/episodes/{episode_id}/takes/{pending_take.id}/reject"))
         retry = self.ctx.queue.start([album])
         self.assertNotIn(album, retry.notices)
         items = self.ctx.engine.get(retry.active_job)["items"]

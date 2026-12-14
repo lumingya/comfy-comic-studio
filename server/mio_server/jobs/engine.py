@@ -8,10 +8,9 @@ Safety semantics inherited from the legacy paid-request engine:
   the same key with a different snapshot is a conflict.  A double click never double-submits.
 * **Epochs** – every claim / stop bumps the item epoch.  A worker that returns after its item was
   stopped or re-queued is *stale*: its result is logged but never applied.
-* **uncertain** – if an item fails (or the process dies) after the request may have reached the
-  upstream, the item becomes ``uncertain`` and the job is blocked.  It is never resubmitted
-  implicitly; the user reconciles (e.g. Comfy history lookup), marks it failed, or confirms a
-  resubmit.
+* **uncertain** – a request that may have reached the upstream is never resubmitted implicitly.
+  Independent draft panels and ready DAG branches can continue. The unresolved item awaits
+  reconciliation (e.g. Comfy history lookup), a failure decision, or an explicit resubmit.
 * **No implicit retry** – ``failed`` items stay failed.  A failure limit pauses the job.
 * **Stop** – ``cancel`` signals running work and calls the executor's ``abort`` (Comfy:
   interrupt / delete from queue). A result already being committed finishes first; a stop
@@ -81,6 +80,8 @@ class JobEngine(
         self.executors = ExecutorView(self)
         self.catalog_loading = False
         self.artifact_store = None
+        # Domain checks run on workers before an executor can send a request.
+        self.before_execute: Callable[[ItemContext], dict | None] | None = None
         self.lock = threading.RLock()
         self._schedule_cursor: tuple | None = None
         self._dependency_cache = ReferenceCache()
@@ -169,6 +170,7 @@ class JobEngine(
             rows = self.db.execute(
                 "SELECT job_id, idx, upstream, sent FROM job_items WHERE state = 'running'"
             ).fetchall()
+            interrupted = set()
             for r in rows:
                 error = {
                     "kind": "result_unconfirmed",
@@ -193,8 +195,13 @@ class JobEngine(
                         r["idx"],
                     ),
                 )
+                if r["sent"]:
+                    interrupted.add(r["job_id"])
                 self._event(
-                    r["job_id"], r["idx"], "recovered", {"state": state, "upstream": r["upstream"]}
+                    r["job_id"],
+                    r["idx"],
+                    "recovered",
+                    {"state": state, "upstream": r["upstream"], "sent": bool(r["sent"])},
                 )
             affected = {r["job_id"] for r in rows}
             affected.update(
@@ -204,7 +211,7 @@ class JobEngine(
                 )
             )
             for job_id in affected:
-                self._aggregate(job_id)
+                self._aggregate(job_id, check_limit=job_id in interrupted)
 
     # ================================================================== public API
     @operation_serialized

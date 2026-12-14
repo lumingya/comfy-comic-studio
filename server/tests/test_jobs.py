@@ -161,6 +161,22 @@ class EngineTests(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(ex.calls, 2)
 
+    def test_success_resets_consecutive_failures_even_when_failed_items_remain(self):
+        engine = self.make()
+
+        def run(ctx):
+            if ctx.idx in (0, 2):
+                raise ExecError("temporarily unavailable", sent=False)
+            return {"ok": True}
+
+        engine.register("demo", Recorder(run))
+        job = engine.wait(engine.submit("demo", items(4), window=1, failure_limit=2)["id"])
+        self.assertEqual(
+            [item["state"] for item in job["items"]], ["failed", "complete", "failed", "complete"]
+        )
+        self.assertFalse(job["paused"])
+        self.assertNotIn("failure_limit", [e["type"] for e in engine.events(job["id"])])
+
     def test_failure_after_send_is_uncertain_and_blocks(self):
         engine = self.make()
         mode = {"fail": True}

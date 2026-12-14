@@ -157,7 +157,7 @@ class JobDagTests(unittest.TestCase):
         self.assertEqual(started.get(timeout=3), 2)
         self.assertEqual(engine.wait(job["id"], timeout=5)["state"], "completed")
 
-    def test_failed_ancestor_skips_only_descendants_even_at_failure_limit(self):
+    def test_failed_ancestor_skips_only_descendants_below_failure_limit(self):
         engine = self.make(pool=ResourcePool(local_capacity=1))
 
         def run(ctx):
@@ -168,7 +168,7 @@ class JobDagTests(unittest.TestCase):
         recorder = Recorder(run)
         engine.register("demo", recorder)
         job = engine.wait(
-            engine.submit("demo", chain_and_branches(), failure_limit=1)["id"], timeout=5
+            engine.submit("demo", chain_and_branches(), failure_limit=2)["id"], timeout=5
         )
         self.assertEqual(job["state"], "failed")
         self.assertFalse(job["paused"])
@@ -180,6 +180,147 @@ class JobDagTests(unittest.TestCase):
             self.assertEqual(item["error"]["kind"], "dependency_blocked")
             self.assertEqual(item["attempts"], 0)
         self.assertEqual(recorder.calls, [0, 3, 4])
+
+    def test_whole_episode_holds_after_three_failures_then_resume_starts_a_new_streak(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+        specs = [ItemSpec({}) for _ in range(48)]
+        for idx in range(1, 11):
+            specs[idx] = ItemSpec({}, depends_on=(idx - 1,))
+
+        def run(ctx):
+            if ctx.idx == 12:
+                raise Canceled("skip this request")
+            if ctx.idx in (0, 11, 13, 14):
+                raise ExecError("service unavailable", sent=False)
+            return {}
+
+        recorder = Recorder(run)
+        engine.register("demo", recorder)
+        job = engine.wait(engine.submit("demo", specs)["id"], timeout=5)
+        self.assertEqual(job["state"], "paused")
+        self.assertEqual(recorder.calls, [0, 11, 12, 13])
+        self.assertEqual([item["state"] for item in job["items"][1:11]], ["skipped"] * 10)
+        self.assertEqual([item["state"] for item in job["items"][14:]], ["pending"] * 34)
+        self.assertIn("连续失败 3 项", job["error"])
+        engine.resume(job["id"])
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "failed")
+        self.assertIsNone(finished["error"])
+        self.assertEqual(recorder.calls[4:], list(range(14, 48)))
+        limits = [e["data"] for e in engine.events(job["id"]) if e["type"] == "failure_limit"]
+        self.assertEqual(limits, [{"failures": 3}])
+
+    def test_retry_starts_a_new_streak_without_reviving_unrelated_failures(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+
+        def run(ctx):
+            if ctx.idx in (0, 3):
+                raise ExecError("no connection", sent=False)
+            return {}
+
+        recorder = Recorder(run)
+        engine.register("demo", recorder)
+        job = engine.wait(
+            engine.submit("demo", chain_and_branches(), failure_limit=2)["id"], timeout=5
+        )
+        self.assertEqual(job["state"], "paused")
+        engine.retry(job["id"], indexes=[0])
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "failed")
+        self.assertEqual(recorder.calls, [0, 3, 0, 4])
+
+    def test_failure_streak_survives_restart_with_pending_independent_work(self):
+        def run(ctx):
+            raise ExecError("offline", sent=False)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.sqlite"
+            with closing(JobEngine(path, autostart=False)) as engine:
+                failed = threading.Event()
+                engine.subscribe(lambda event: failed.set() if event["type"] == "failed" else None)
+                engine.register("demo", Recorder(run), digest="a" * 64)
+                job = engine.submit("demo", chain_and_branches(), failure_limit=2)
+                self.assertEqual(engine.tick(), 1)
+                self.assertTrue(failed.wait(3))
+            with closing(JobEngine(path, autostart=False)) as engine:
+                recorder = Recorder(run)
+                engine.register("demo", recorder, digest="a" * 64)
+                engine.start()
+                paused = engine.wait(job["id"], timeout=5)
+                self.assertEqual(paused["state"], "paused")
+                self.assertEqual(recorder.calls, [3])
+
+    def test_consecutive_uncertain_attempts_pause_independent_requests_without_retry(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+
+        def run(ctx):
+            raise ExecError("lost response", sent=True)
+
+        recorder = Recorder(run)
+        engine.register("demo", recorder)
+        job = engine.wait(
+            engine.submit("demo", chain_and_branches(), failure_limit=2)["id"], timeout=5
+        )
+        self.assertEqual(job["state"], "paused")
+        self.assertEqual(recorder.calls, [0, 3])
+        self.assertEqual(
+            [item["state"] for item in job["items"]],
+            ["uncertain", "skipped", "skipped", "uncertain", "pending"],
+        )
+        with self.assertRaises(JobConflict):
+            engine.retry(job["id"], indexes=[0])
+
+    def test_marking_an_uncertain_attempt_failed_does_not_count_it_twice(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+        started, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def run(ctx):
+            if ctx.idx == 0:
+                raise ExecError("lost response", sent=True)
+            if ctx.idx == 3:
+                started.set()
+                if not release.wait(5):
+                    raise RuntimeError("test failed to release worker")
+                raise ExecError("no connection", sent=False)
+            return {}
+
+        recorder = Recorder(run)
+        engine.register("demo", recorder)
+        job = engine.submit("demo", chain_and_branches())
+        self.assertTrue(started.wait(3))
+        engine.resolve(job["id"], 0, "failed")
+        release.set()
+        self.assertEqual(engine.wait(job["id"], timeout=5)["state"], "failed")
+        self.assertEqual(recorder.calls, [0, 3, 4])
+
+    def test_threshold_respects_disabled_and_single_failure_settings(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+
+        def run(ctx):
+            raise ExecError("unavailable", sent=False)
+
+        recorder = Recorder(run)
+        engine.register("demo", recorder)
+        for limit, state, calls in ((0, "failed", [0, 3, 4]), (1, "paused", [0])):
+            with self.subTest(limit=limit):
+                recorder.calls.clear()
+                job = engine.submit("demo", chain_and_branches(), failure_limit=limit)
+                self.assertEqual(engine.wait(job["id"], timeout=5)["state"], state)
+                self.assertEqual(recorder.calls, calls)
+
+    def test_no_false_pause_if_only_blocked_descendants_remain(self):
+        engine = self.make(pool=ResourcePool(local_capacity=1))
+
+        def run(ctx):
+            raise ExecError("no connection", sent=False)
+
+        engine.register("demo", Recorder(run))
+        job = engine.submit("demo", chain_and_branches()[:3], failure_limit=1)
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "failed")
+        self.assertFalse(finished["paused"])
+        self.assertIsNone(finished["error"])
 
     def test_uncertain_ancestor_does_not_block_unrelated_branches(self):
         engine = self.make(pool=ResourcePool(local_capacity=1))
@@ -384,6 +525,33 @@ class JobDagTests(unittest.TestCase):
                 self.assertEqual(recorder.calls, [3, 4, 1, 2])
             finally:
                 again.close()
+
+    def test_restart_counts_only_interrupted_sent_requests_towards_failure_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.sqlite"
+            with closing(JobEngine(path, autostart=False)) as first:
+                first.register("demo", Recorder())
+                job = first.submit("demo", chain_and_branches(), failure_limit=2)
+                with first.db:
+                    first.db.execute(
+                        "UPDATE job_items SET state = 'running', sent = (idx != 4), "
+                        "attempts = 1 WHERE job_id = ? AND idx IN (0, 3, 4)",
+                        (job["id"],),
+                    )
+            with closing(JobEngine(path, autostart=False)) as again:
+                recorder = Recorder()
+                again.register("demo", recorder)
+                paused = again.get(job["id"])
+                self.assertEqual(paused["state"], "paused")
+                self.assertEqual(
+                    [item["state"] for item in paused["items"]],
+                    ["uncertain", "skipped", "skipped", "uncertain", "pending"],
+                )
+                self.assertEqual(again.tick(), 0)
+                again.resume(job["id"])
+                again.start()
+                self.assertEqual(again.wait(job["id"], timeout=5)["state"], "blocked")
+                self.assertEqual(recorder.calls, [4])
 
     def test_restart_requeues_unsent_ancestor_and_preserves_dependency_order(self):
         with tempfile.TemporaryDirectory() as directory:

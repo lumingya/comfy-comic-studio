@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..jobs import COMFY, ItemSpec
 from ..models import Episode, Series
-from ..queue import default_window
+from ..queue import default_window, missing_draft_ids
 from ..render_models import RenderProfile
 from . import panel_refs as PR
 from .compiler import compile_panel
@@ -142,11 +142,20 @@ class DraftPlanningMixin:
         qa: bool = False,
         adopt_first: bool = False,
         adopt_replace: bool = False,
-    ) -> dict:
+        *,
+        only_missing: bool = False,
+    ) -> dict | None:
         episode = self.store.get_episode(episode_id)
         series = self.store.get_series(episode.series_id)
         profile = self.profile(profile_id, series)
         panels = [p for p in episode.ordered_panels() if panel_ids is None or p.id in panel_ids]
+        if only_missing:
+            # A worker may deliver between lane selection and this frozen draft.
+            # Do not treat that new take as an explicitly requested redraw.
+            missing = set(missing_draft_ids(episode))
+            panels = [p for p in panels if p.id in missing]
+            if not panels:
+                return None
         if not panels:
             raise RenderError("没有要出图的格")
         variants = self._variants(series, variant_ids)

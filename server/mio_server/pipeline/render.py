@@ -148,7 +148,9 @@ class RenderService(
         """Panels a render job runs at once when nobody chose: two per ComfyUI instance."""
         return max(1, len(self.engine.pool.instances) or 1) * 2
 
-    def render(self, episode_id: str, *args, idempotency_key: str | None = None, **kw) -> dict:
+    def render(
+        self, episode_id: str, *args, idempotency_key: str | None = None, **kw
+    ) -> dict | None:
         request = inspect.signature(self._render).bind(
             episode_id, *args, idempotency_key=idempotency_key, **kw
         )

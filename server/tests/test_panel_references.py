@@ -142,19 +142,23 @@ class PanelReferenceTests(Harness):
     def test_profile_and_bible_directives_fail_clearly_without_guessing_slots(self):
         panel = self.episode.panel("p02")
         panel.reference_mode = "manual"
-        for raw, dialect, quality in (
-            ("plain", "tags", ["refer_image(1)"]),
-            (None, "tags", ["refer_image(1)"]),
-            (None, "natural", ["refer_image(1)"]),
-            ("refer_image(1)", "tags", ["refer_image(1)"]),
-            ("refer_image(1)", "tags", ["refer_image(3)"]),
-        ):
-            with self.subTest(raw=raw, dialect=dialect, quality=quality):
-                panel.overrides.raw_prompt = raw
+        for dialect in ("tags", "natural"):
+            with self.subTest(dialect=dialect):
+                panel.overrides.raw_prompt = None
                 with self.assertRaisesRegex(ValueError, "跨幕引用仅支持"):
                     compile_panel(
-                        self.series, self.episode, panel, dialect=dialect, quality=quality, seed=1
+                        self.series,
+                        self.episode,
+                        panel,
+                        dialect=dialect,
+                        quality=["refer_image(1)"],
+                        seed=1,
                     )
+        panel.overrides.raw_prompt = "refer_image(1)"
+        self.assertEqual(
+            compile_panel(self.series, self.episode, panel, quality=["refer_image(3)"]).positive,
+            "参考图1",
+        )
         panel.overrides.raw_prompt = None
         self.series.bible.character("lin").description = "refer_image(1) character sheet"
         with self.assertRaisesRegex(ValueError, "跨幕引用仅支持"):

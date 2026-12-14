@@ -279,6 +279,12 @@ class EngineRuntime:
                     f"no executor registered for {ctx.kind}", kind="no_executor", sent=False
                 )
             ctx.raise_if_cancelled()
+            if self.before_execute is not None:
+                skipped = self.before_execute(ctx)
+                if skipped:
+                    self._finish(ctx.job_id, ctx.idx, ctx.epoch, "skipped", error=skipped)
+                    return
+                ctx.raise_if_cancelled()
             entered_executor = True
             result = ctx.executor_binding.invoke("execute", ctx)
             try:
@@ -507,36 +513,45 @@ class EngineRuntime:
             event_data = {"error": error} if error else {}
             if delivery is not None:
                 event_data["delivery_id"] = self._delivery_id(delivery)
+            if row["state"] == "uncertain":
+                # Resolving an earlier attempt or replaying its local result does not
+                # submit another request. Do not charge a second failure to the streak.
+                event_data["resolution"] = True
             self._event(job_id, idx, state, event_data)
-            if state == "failed":
-                failures = self.db.execute(
-                    "SELECT COUNT(*) FROM job_items WHERE job_id = ? AND state = 'failed'",
-                    (job_id,),
-                ).fetchone()[0]
-                dag = self.db.execute(
-                    "SELECT has_dependencies FROM jobs WHERE id = ?", (job_id,)
-                ).fetchone()[0]
-                # A failed DAG branch must not pause unrelated branches. Explicit user
-                # pause still applies; ordinary independent batches keep their limit.
-                if (
-                    not dag
-                    and job["failure_limit"]
-                    and failures >= job["failure_limit"]
-                    and not job["paused"]
-                ):
-                    self.db.execute(
-                        "UPDATE jobs SET paused = 1, error = ? WHERE id = ?",
-                        (f"连续失败 {failures} 项，已暂停。检查后再继续。", job_id),
-                    )
-                    self._event(job_id, None, "failure_limit", {"failures": failures})
-            self._aggregate(job_id)
+            self._aggregate(
+                job_id,
+                check_limit=row["state"] == "running" and state in ("failed", "uncertain"),
+            )
 
-    def _aggregate(self, job_id: str) -> None:
+    def _failure_limit_reached(self, job_id: str, limit: int) -> bool:
+        """Read the indexed event tail in commit order, including across restarts.
+
+        A job may finish out of panel order. Dependency skips and cancellations are
+        neither executions that failed nor successes that break a run of failures.
+        """
+        failures = 0
+        for event in self.db.execute(
+            """SELECT type, data_json FROM job_events WHERE job_id = ?
+               AND (type IN ('failed', 'uncertain', 'complete', 'resumed', 'retried')
+                    OR (type = 'recovered' AND json_extract(data_json, '$.sent') = 1))
+               ORDER BY seq DESC""",
+            (job_id,),
+        ):
+            if event["type"] in ("complete", "resumed", "retried"):
+                break
+            if not json.loads(event["data_json"]).get("resolution"):
+                failures += 1
+                if failures == limit:
+                    return True
+        return False
+
+    def _aggregate(self, job_id: str, *, check_limit: bool = False) -> None:
         from .dag import synchronize
         from .dependencies import missing as missing_dependencies
 
         job = self.db.execute(
-            "SELECT paused, blocked, canceled, state, has_dependencies FROM jobs WHERE id = ?",
+            "SELECT kind, paused, blocked, canceled, state, has_dependencies, failure_limit "
+            "FROM jobs WHERE id = ?",
             (job_id,),
         ).fetchone()
         if job["has_dependencies"] and not job["canceled"]:
@@ -546,19 +561,40 @@ class EngineRuntime:
             "SELECT state, COUNT(*) AS n FROM job_items WHERE job_id = ? GROUP BY state", (job_id,)
         ):
             counts[r["state"]] = r["n"]
+        # Synchronize the dependency graph first. A failed branch may have left
+        # nothing to suspend, or there may be independent work still being dispatched.
+        paused = job["paused"]
+        limit = job["failure_limit"]
+        if (
+            check_limit
+            and counts["pending"]
+            and limit
+            and not paused
+            and self._failure_limit_reached(job_id, limit)
+        ):
+            paused = True
+            self.db.execute(
+                "UPDATE jobs SET paused = 1, error = ? WHERE id = ?",
+                (f"连续失败 {limit} 项，已暂停。检查后再继续。", job_id),
+            )
+            self._event(job_id, None, "failure_limit", {"failures": limit})
         missing = bool(
             counts["pending"]
             and (self.job_executor(job_id) is None or missing_dependencies(self, job_id))
         )
+        # Even a whole episode without a single reference has independent panels.
+        # Keep the conservative stop-on-uncertainty rule for other linear tasks.
         ready = bool(
-            job["has_dependencies"]
+            counts["uncertain"]
             and counts["pending"]
+            and (job["has_dependencies"] or job["kind"] in ("comfy.render", "cloud.render"))
             and self.db.execute(
                 "SELECT 1 FROM job_items i WHERE i.job_id = ? AND i.state = 'pending' "
+                "AND (? OR json_type(i.input_json, '$._draft_guard') = 'object') "
                 "AND NOT EXISTS (SELECT 1 FROM json_each(i.depends_on) edge "
                 "LEFT JOIN job_items parent ON parent.job_id = i.job_id AND parent.idx = edge.value "
                 "WHERE parent.state IS NULL OR parent.state != 'complete') LIMIT 1",
-                (job_id,),
+                (job_id, job["has_dependencies"]),
             ).fetchone()
         )
         blocked = int(missing or (counts["uncertain"] > 0 and not ready))
@@ -569,7 +605,7 @@ class EngineRuntime:
             state = "canceled"
         elif blocked:
             state = "blocked"
-        elif job["paused"] and counts["pending"]:
+        elif paused and counts["pending"]:
             state = "paused"
         elif counts["pending"]:
             state = "queued" if counts["pending"] == total else "running"

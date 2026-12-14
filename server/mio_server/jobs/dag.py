@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections import deque
 
-from .types import JobError
+from .types import JobError, canonical
 
 
 def validate(items) -> list[tuple[int, ...]]:
@@ -54,6 +55,53 @@ WITH RECURSIVE unavailable(idx) AS (
 """
 
 
+def _select_completed_candidates(engine, job_id: str) -> None:
+    """A reference needs one final candidate, not necessarily candidate zero.
+
+    Only retarget unstarted edges in the frozen alternative groups. Never rewrite a
+    bound input, a running item, or a refinement's edge to its own shape.
+    """
+    row = engine.db.execute(
+        """SELECT json_extract(snapshot_json, '$.candidate_groups') FROM jobs
+           WHERE id = ? AND kind IN ('comfy.render', 'cloud.render')""",
+        (job_id,),
+    ).fetchone()
+    if not row or not row[0]:
+        return
+    completed = dict(
+        engine.db.execute(
+            "SELECT idx, finished FROM job_items WHERE job_id = ? AND state = 'complete'",
+            (job_id,),
+        )
+    )
+    replacements = {}
+    for leader, alternatives in json.loads(row[0]).items():
+        winner = min(
+            (index for index in alternatives if index in completed),
+            key=lambda i: (completed[i], i),
+            default=None,
+        )
+        if winner is not None and winner != int(leader):
+            replacements[int(leader)] = winner
+    if not replacements:
+        return
+    changed = []
+    for idx, encoded in engine.db.execute(
+        """SELECT idx, depends_on FROM job_items
+           WHERE job_id = ? AND attempts = 0 AND depends_on != '[]'
+             AND (state = 'pending' OR (state = 'skipped' AND
+                  json_extract(error_json, '$.kind') = 'dependency_blocked'))""",
+        (job_id,),
+    ):
+        edges = json.loads(encoded)
+        if any(edge in replacements for edge in edges):
+            changed.append((canonical(sorted(replacements.get(i, i) for i in edges)), job_id, idx))
+    if changed:
+        engine.db.executemany(
+            "UPDATE job_items SET depends_on = ? WHERE job_id = ? AND idx = ?", changed
+        )
+
+
 def synchronize(engine, job_id: str, now: float) -> bool:
     """Skip unavailable branches or revive only skips caused by prerequisites.
 
@@ -61,6 +109,7 @@ def synchronize(engine, job_id: str, now: float) -> bool:
     recursive query propagates through arbitrarily long chains in either index order,
     without retrying failed/uncertain items or counting skips as execution failures.
     """
+    _select_completed_candidates(engine, job_id)
     skipped = engine.db.execute(
         _UNAVAILABLE
         + """UPDATE job_items SET state = 'skipped', finished = ?, updated = ?,

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .jobs import JobNotFound
 from .jobs.operations import operation_serialized
-from .models import Series, WorkshopQueue, new_id
+from .models import Episode, Series, WorkshopQueue, new_id
 from .storage import NotFound
 
 log = logging.getLogger("mio.queue")
@@ -53,6 +53,12 @@ def default_window(store, series: Series) -> int | None:
     if series.status == "draft":
         return load_queue(store).concurrency
     return None
+
+
+def missing_draft_ids(episode: Episode) -> list[str]:
+    """An undecided base candidate, including an older draft, awaits an author's choice."""
+    populated = {t.panel_id for t in episode.takes if not t.variant_id and t.status != "rejected"}
+    return [p.id for p in episode.ordered_panels() if not p.locked and p.id not in populated]
 
 
 def lane_finished(job: dict | None) -> bool:
@@ -323,17 +329,16 @@ class ProductionQueue:
         if not episodes:
             raise ValueError("这本画册没有分幕")
         occupied = self._occupied_panels(episodes[0].id)
-        # A worker can finish and adopt its result during inspection. Read the selection last.
+        # A worker can finish during inspection. Read the latest candidates and locks last.
         episode = self.store.get_episode(episodes[0].id)
-        adopted = {t.panel_id for t in episode.takes if t.status == "adopted" and not t.variant_id}
-        missing = [p.id for p in episode.ordered_panels() if p.id not in adopted]
-        if not missing:
-            return None
+        missing = missing_draft_ids(episode)
         available = [panel for panel in missing if panel not in occupied]
         if not available:
-            if any(occupied[panel] == "uncertain" for panel in missing):
+            if any(occupied.get(p.id) == "uncertain" for p in episode.panels):
                 raise ValueError("有分幕的结果未确认，请先到任务详情核对，避免重复生成")
-            raise ValueError("缺图分幕已有生成任务，请到任务详情查看进度")
+            if missing:
+                raise ValueError("缺图分幕已有生成任务，请到任务详情查看进度")
+            return None
         return self.render.render(
-            episode.id, available, None, None, None, adopt_first=True, idempotency_key=token
+            episode.id, available, adopt_first=True, only_missing=True, idempotency_key=token
         )
