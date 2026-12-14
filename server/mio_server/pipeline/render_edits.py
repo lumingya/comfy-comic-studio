@@ -101,7 +101,13 @@ class EditsMixin:
         inherited = {
             "lettering_mode": snap.get("lettering_mode", "local"),
             "lettering_texts": snap.get("lettering_texts", []),
-            "draft_stamp": draft_stamp(series, episode, panel, variant),
+            "draft_stamp": draft_stamp(
+                series,
+                episode,
+                panel,
+                variant,
+                model_lettering=snap.get("lettering_mode") == "model",
+            ),
         }
         if "album_caption" in snap:
             inherited["album_caption"] = snap["album_caption"]
@@ -300,7 +306,7 @@ class EditsMixin:
                 )
                 pv = next(p for p in story["panels"] if p["id"] == panel.id)
                 refine = prof.cloud_refine
-                stamp = draft_stamp(series, episode, panel, variant)
+                stamp = None
                 current = episode.adopted(panel.id, key[0])
                 for k in range(
                     candidates
@@ -337,6 +343,14 @@ class EditsMixin:
                         references=refs,
                     )
                     self.prompt_hook(pp, series, episode, panel)
+                    if stamp is None:
+                        stamp = draft_stamp(
+                            series,
+                            episode,
+                            panel,
+                            variant,
+                            model_lettering=pp.lettering_mode == "model",
+                        )
                     meta = {
                         "episode_id": episode.id,
                         "panel_id": panel.id,

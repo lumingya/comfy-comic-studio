@@ -1,6 +1,6 @@
 """Submitting a draft freezes inputs, never a right to replace a later author choice."""
 
-from mio_server.models import AssetRef, PanelWidth, TakeStatus
+from mio_server.models import AssetRef, LoraRef, PanelWidth, TakeStatus
 from mio_server.pipeline.draft_guard import previous_draft
 
 from .test_render_qa import Harness
@@ -41,6 +41,40 @@ class DeliveryTests(Harness):
         ep = self.run_job(job)
         self.assertTrue(ep.takes[0].parameter_snapshot["previous_draft"])
         self.assertIsNone(ep.adopted("p02"))
+
+    def test_raw_prompt_still_uses_selected_auto_reference(self):
+        self.change(lambda p: setattr(p.overrides, "raw_prompt", "月台"))
+        job = self.submit()
+        self.store.update_series(
+            self.series.id,
+            lambda s: setattr(s.bible.character("lin").references[0], "asset_id", "new-ref"),
+        )
+        ep = self.run_job(job)
+        self.assertTrue(ep.takes[0].parameter_snapshot["previous_draft"])
+        self.assertIsNone(ep.adopted("p02"))
+
+    def test_raw_prompt_tracks_workflow_loras_but_ignores_unused_cast_details(self):
+        self.change(lambda p: setattr(p.overrides, "raw_prompt", "月台"))
+        job = self.submit()
+        self.store.update_series(
+            self.series.id, lambda s: setattr(s.bible.character("lin"), "name", "夏夏")
+        )
+        original = self.run_job(job).adopted("p02")
+        self.assertIsNotNone(original)
+        job = self.submit(adopt_replace=True)
+        self.store.update_series(
+            self.series.id, lambda s: s.bible.character("lin").loras.append(LoraRef(name="ink"))
+        )
+        ep = self.run_job(job)
+        self.assertTrue(ep.takes[-1].parameter_snapshot["previous_draft"])
+        self.assertEqual(ep.adopted("p02").id, original.id)
+
+    def test_reference_rewritten_to_same_id_does_not_invalidate_a_delivery(self):
+        self.run_job(self.render.render(self.episode.id, ["p01"], candidates=1, adopt_first=True))
+        self.change(lambda p: setattr(p.overrides, "raw_prompt", "雨夜 refer_image(1)"))
+        job = self.submit()
+        self.change(lambda p: setattr(p.overrides, "raw_prompt", "雨夜 refer_image(p01)"))
+        self.assertIsNotNone(self.run_job(job).adopted("p02"))
 
     def test_selection_change_beats_inflight_replacement(self):
         ep = self.run_job(self.render.render(self.episode.id, ["p02"], candidates=2))

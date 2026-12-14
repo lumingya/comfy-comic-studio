@@ -183,6 +183,15 @@ def _story_text_fields(story, panel):
     return fields
 
 
+def panel_loras(bible, panel, style):
+    loras = [l.model_dump() for l in (style.loras if style else [])]
+    for pc in panel.characters:
+        ch = bible.character(pc.character_id)
+        if ch:
+            loras.extend(l.model_dump() for l in ch.loras)
+    return loras
+
+
 def _compile_panel(
     series: Series,
     episode: Episode,
@@ -209,11 +218,7 @@ def _compile_panel(
     chosen_seed = choose_seed(panel, seed, rng)
     bible = apply_variant(series.bible, variant)
     style = bible.style(variant.style_id if variant and variant.style_id else None)
-    loras = [l.model_dump() for l in (style.loras if style else [])]
-    for pc in panel.characters:
-        ch = bible.character(pc.character_id)
-        if ch:
-            loras.extend(l.model_dump() for l in ch.loras)
+    loras = panel_loras(bible, panel, style)
     table = V.table(series, panel, bible, style.id if style else None, variant)
     raw_mode = ov.raw_prompt is not None
     authored = (

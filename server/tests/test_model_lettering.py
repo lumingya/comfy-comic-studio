@@ -116,6 +116,36 @@ class ModelLetteringJobTests(Harness):
 
         self.episode = self.store.update_episode(self.episode.id, write)
 
+    def test_auto_cloud_lettering_only_tracks_speakers_of_visible_lines(self):
+        profile = self.render.profile(None)
+        profile.cloud_shape = True
+        self.store.put_doc(profile)
+        self.render.cloud_backend = lambda _: SimpleNamespace(
+            channel=ImageChannel(id="ink", **FLARE)
+        )
+        self.store.update_series(self.series.id, lambda s: s.variables.update(silent="  "))
+        for line, stale in (("{name}", True), ("{silent}", False)):
+            with self.subTest(line=line):
+                self.store.update_episode(
+                    self.episode.id,
+                    lambda ep: setattr(
+                        ep.panel("p02"), "dialogues", [Dialogue(text=line, speaker_id="lin")]
+                    ),
+                )
+                job = self.render.render(self.episode.id, ["p02"], candidates=1, adopt_first=True)
+                meta = job["items"][0]["input"]["meta"]
+                self.assertEqual(meta["lettering_mode"], "model")
+                self.store.update_series(
+                    self.series.id,
+                    lambda s: setattr(
+                        s.bible.character("lin"), "name", "夏夏" if stale else "小夏"
+                    ),
+                )
+                self.render.apply_result(job, job["items"][0], {"images": [{"asset_id": "ink"}]})
+                ep = self.store.get_episode(self.episode.id)
+                self.assertEqual(ep.takes[-1].parameter_snapshot["previous_draft"], stale)
+                self.assertEqual(ep.adopted("p02") is None, stale)
+
     def test_adopted_take_and_its_edits_keep_the_rendered_lines_after_script_changes(self):
         self.store.update_episode(
             self.episode.id, lambda ep: setattr(ep, "lettering_mode", "model")
