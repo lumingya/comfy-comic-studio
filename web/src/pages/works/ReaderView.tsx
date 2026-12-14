@@ -197,7 +197,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             <TemplatePreview
               episodeId={epId}
               templateId={look}
-              edition={templates.data?.find((item) => item.id === look)?.edition}
+              template={templates.data?.find((item) => item.id === look)}
               title={series.data?.title}
               lettered={savedLayout}
               draft={draft}

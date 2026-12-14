@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { AlbumTemplateDoc } from '../../api/open';
+import type { AlbumControl, AlbumTemplateDoc } from '../../api/open';
 import { Icon } from '../../app/icons';
 
 const LAYOUTS = [
@@ -15,6 +15,14 @@ const LAYOUTS = [
   'chromatic',
 ] as const;
 const COLORS = ['accent', 'background', 'paper', 'text'] as const;
+const CONTROLS = {
+  captions: 'exportUi.captions',
+  prompts: 'reader.prompts',
+  signature: 'reader.signature',
+  theme_color: 'reader.themeColor',
+  border: 'reader.border',
+} satisfies Record<AlbumControl, string>;
+const CONTROL_KEYS = Object.keys(CONTROLS) as AlbumControl[];
 const SIZES = [
   ['width', 400, 1800],
   ['gap', 0, 100],
@@ -33,6 +41,7 @@ export function TemplateEditorFields(props: {
     tpl && props.onChange({ ...tpl, options: { ...tpl.options, ...patch } });
   const hasLoop = !!tpl?.html.includes('{{#books}}');
   const hasEditorialControls = !!tpl?.html.includes('data-mio-curated-edition');
+  const controls = tpl?.controls ?? CONTROL_KEYS;
   const insertLoop = () => {
     if (!tpl || hasLoop) return;
     change({
@@ -176,6 +185,26 @@ export function TemplateEditorFields(props: {
               />
             </div>
           </div>
+          <details className="export-advanced">
+            <summary>{t('reader.studio.exportControls')}</summary>
+            <p className="help">{t('reader.studio.exportControlsHelp')}</p>
+            {CONTROL_KEYS.map((key) => (
+              <label className="export-check" key={key}>
+                <input
+                  type="checkbox"
+                  checked={controls.includes(key)}
+                  onChange={(event) =>
+                    change({
+                      controls: event.target.checked
+                        ? [...controls, key]
+                        : controls.filter((item) => item !== key),
+                    })
+                  }
+                />
+                {t(CONTROLS[key])}
+              </label>
+            ))}
+          </details>
           <div className="divider" />
           <h3>{t('reader.studio.paperHead')}</h3>
           <div className="template-colors">

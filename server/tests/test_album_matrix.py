@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 from PIL import Image
 
 from mio_server.album.build import data_url
+from mio_server.album.readers import builtin_reader
 from mio_server.album.render import MISSING, AlbumOptions, Book, Frame, render_album, runtime
 from mio_server.album.templates import builtin_templates, parse_template
 
@@ -115,7 +116,7 @@ def sample_books(case: str) -> list[Book]:
 
 
 class AlbumTemplateMatrixTests(unittest.TestCase):
-    def assert_safe_document(self, document: str) -> AlbumDocument:
+    def assert_safe_document(self, document: str, reader=None) -> AlbumDocument:
         parsed = AlbumDocument(document)
         policies = [
             attrs["content"]
@@ -145,7 +146,8 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
             for attrs, text in parsed.scripts
             if attrs.get("type") != "application/json"
         ]
-        self.assertEqual(active, [({"nonce": nonce}, runtime())])
+        expected = builtin_reader(reader).script if reader else runtime()
+        self.assertEqual(active, [({"nonce": nonce}, expected)])
         self.assertEqual(parsed.scripts[1][0], {"id": "mio-album-data", "type": "application/json"})
         for tag, attrs in parsed.nodes:
             self.assertFalse(any(name.lower().startswith("on") for name in attrs), (tag, attrs))
@@ -157,7 +159,7 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
         self.assertNotIn("<script>alert(42)", document)
         return parsed
 
-    def assert_interchange_payload(self, parsed: AlbumDocument, books: list[Book]):
+    def assert_interchange_payload(self, parsed: AlbumDocument, books: list[Book], prompts=True):
         # This verifies the exported v1 payload and encoded assets, not an importer execution.
         payload = json.loads(parsed.scripts[1][1])
         self.assertEqual(payload["schema"], "mio.album-html.v1")
@@ -182,7 +184,10 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
                 self.assertEqual(step["stepIndex"], index)
                 self.assertEqual(step["name"], frame.name)
                 self.assertEqual(step["caption"], frame.caption)
-                self.assertEqual(step["prompt"], frame.prompt)
+                if prompts:
+                    self.assertEqual(step["prompt"], frame.prompt)
+                else:
+                    self.assertNotIn("prompt", step)
                 self.assertEqual((step["width"], step["height"]), (frame.width, frame.height))
                 if not frame.image:
                     self.assertEqual(step["image"], "")
@@ -203,7 +208,9 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
         )
         document = render_album(template, books, options)
         self.assertIn(f'data-layout="{template.layout}"', document)
-        self.assert_interchange_payload(self.assert_safe_document(document), books)
+        self.assert_interchange_payload(
+            self.assert_safe_document(document, template.reader), books, template.allows("prompts")
+        )
         self.assertEqual([asdict(book) for book in books], original)
         self.assertNotRegex(document.split('<script nonce="', 1)[0], r"\{\{[#/]?\w+\}\}")
         # Palette variables must be resolved where a template elects to use them.
@@ -226,6 +233,7 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
                 "export-tideline",
                 "export-color-issue",
                 "export-blue-hour",
+                "export-midnight",
             },
         )
         template = templates[0]

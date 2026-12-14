@@ -19,6 +19,7 @@ from typing import Callable
 from . import settings as SET
 from . import themes as TH
 from .album import render as AR
+from .album.readers import builtin_reader
 from .album.templates import builtin_templates
 from .assets import AssetStore
 from .auth import TokenStore
@@ -367,6 +368,8 @@ class AppContext:
         reg.register("provider", "comfyui", "comfyui", title="ComfyUI（本地 / 局域网，多实例）")
         for theme in TH.BUILTIN:
             reg.register("theme", theme.id, theme, title=theme.name)
+        midnight = builtin_reader("midnight")
+        reg.register("album_reader", "midnight", midnight, title="永夜列车", digest=midnight.digest)
         for tpl in builtin_templates():
             reg.register("album_template", tpl.id, tpl, title=tpl.title)
         for tpl in self.store.list_docs("album_template"):

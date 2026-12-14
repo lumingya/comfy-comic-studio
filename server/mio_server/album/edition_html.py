@@ -107,7 +107,7 @@ def write_html(template, title, books, pages, path, folder, spooled, stats, opti
         show_captions=options.get("show_captions", True),
         show_prompts=options.get("show_prompts", False),
         include_source_data=options.get("include_source_data", False),
-    )
+    ).for_template(template)
     nonce = secrets.token_hex(12)
     style = template.options
     zoom = "zoom" in template.edition.actions

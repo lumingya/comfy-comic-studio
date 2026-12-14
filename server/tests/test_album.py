@@ -11,6 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 from mio_server.album.build import data_url, palette
+from mio_server.album.readers import AlbumReader, builtin_reader
 from mio_server.album.render import AlbumOptions, Book, Frame, render_album
 from mio_server.album.templates import (
     AlbumTemplate,
@@ -102,7 +103,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_every_builtin_renders_offline_and_safely(self):
         templates = builtin_templates()
-        self.assertEqual(len(templates), 10)
+        self.assertEqual(len(templates), 11)
         for tpl in templates:
             with self.subTest(tpl.id):
                 doc = render_album(tpl, books(), AlbumOptions(show_prompts=True, signature="Mio"))
@@ -140,6 +141,7 @@ class TemplateTests(unittest.TestCase):
                 "export-seamless",
                 "export-zine",
                 "export-contact-sheet",
+                "export-midnight",
             },
         )
         for template_id, (layout, marker, title) in expected.items():
@@ -202,6 +204,28 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("林：走吧", doc)
         self.assertNotIn("1girl", doc)
 
+    def test_author_controls_apply_to_direct_exports_without_changing_inputs(self):
+        probe = MINIMAL.replace(
+            "<body>", "<body><p>{{signature}}|{{themeColor}}|{{frameBorder}}</p>"
+        )
+        base = {"id": "fixed", "title": "Fixed", "html": probe}
+        opts = AlbumOptions(show_prompts=True, signature="private", theme_color="#123456", border=6)
+        tpl = parse_template({**base, "controls": []})
+        doc = render_album(tpl, books(), opts)
+        self.assertIn(f"<p>|{tpl.options.accent}|0</p>", doc)
+        self.assertNotIn("林：走吧", doc)
+        self.assertNotIn("1girl", doc)
+        self.assertIn("private|#123456|6", render_album(parse_template(base), books(), opts))
+        for invalid in (
+            {"controls": ["border", "border"]},
+            {"controls": ["position"]},
+            {"reader": "../unknown.js"},
+        ):
+            with self.assertRaises(TemplateError):
+                parse_template({**base, **invalid})
+        with self.assertRaises(ValueError):
+            AlbumReader("hello</ScRiPt>")
+
     def test_validation(self):
         base = {"id": "t", "title": "T", "html": MINIMAL}
         parse_template(base)
@@ -255,6 +279,46 @@ class TemplateTests(unittest.TestCase):
 
 
 class AlbumApiTests(ApiCase):
+    def test_scoped_reader_and_author_controls_survive_frozen_export(self):
+        _, ep = self.make_episode()
+        ep = adopt_two_frames(self, ep)
+        body = {
+            "episode_ids": [ep["id"]],
+            "template_id": "export-midnight",
+            "show_prompts": True,
+            "signature": "海风",
+            "include_source_data": True,
+        }
+        doc = self.ok(self.client.post("/api/export/album", json=body)).text
+        self.assertIn(builtin_reader("midnight").script, doc)
+        self.assertIn('id="author">海风', doc)
+        self.assertNotIn("coach.webp", doc)
+        self.assertNotIn("mio-spooled-", doc)
+        payload = metadata(doc)
+        self.assertNotIn("prompt", payload["books"][0]["album"]["steps"][0])
+        self.assertIn("prompt", payload["sourceData"]["books"][0]["frames"][0])
+
+        draft = {
+            "id": "demo",
+            "title": "Demo",
+            "html": MINIMAL,
+            "reader": "demo",
+            "controls": [],
+            "script": "never_from_a_draft()",
+        }
+        body["template"] = draft
+        self.assertEqual(self.client.post("/api/export/album", json=body).status_code, 400)
+        reader = AlbumReader("document.body.dataset.mode = 'travel'", "figure{margin:0}")
+        self.ctx.registry.register(
+            "album_reader", "demo", reader, source="ext:test", digest=reader.digest
+        )
+        custom = self.ok(self.client.post("/api/export/album", json=body)).text
+        self.assertIn(reader.script, custom)
+        self.assertIn(reader.style, custom)
+        self.assertNotIn("never_from_a_draft", custom)
+        self.assertNotIn("mountStation(", custom)
+        self.assertNotIn(reader.script, doc)
+
     def test_export_album_lettered_and_raw(self):
         _, ep = self.make_episode()
         ep = adopt_two_frames(self, ep)

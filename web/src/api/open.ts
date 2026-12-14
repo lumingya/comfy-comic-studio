@@ -116,8 +116,16 @@ export interface UpdateStatus {
   pending: { version: string } | null;
 }
 
-export interface AlbumTemplateInfo {
+export type AlbumControl = 'captions' | 'prompts' | 'signature' | 'theme_color' | 'border';
+
+export interface AlbumPresentation {
   edition?: Edition | null;
+  reader?: string | null;
+  /** Missing or null uses the standard controls. An empty list disables every override. */
+  controls?: AlbumControl[] | null;
+}
+
+export interface AlbumTemplateInfo extends AlbumPresentation {
   id: string;
   title: string;
   description: string;
@@ -460,8 +468,7 @@ export function useImportAlbumTemplate() {
 }
 
 /** A full album template document (GET /api/album-templates/{id}; the legacy file format). */
-export interface AlbumTemplateDoc {
-  edition?: Edition | null;
+export interface AlbumTemplateDoc extends AlbumPresentation {
   id: string;
   formatVersion?: 1;
   title: string;

@@ -191,7 +191,9 @@ def deactivate():  # 可选：停用时调用
 
 ### 扩展点
 
-`GET /api/registry` 列出贡献目录。已直接连接核心执行路径的契约包括 `operation`、`job_executor`、`workflow_binding`、`exporter`、`slice_preset`、`layout`、`theme`、`album_template`、`sfx_preset` 和 `cloud_adapter`。
+`GET /api/registry` 列出贡献目录。已直接连接核心执行路径的契约包括 `operation`、`job_executor`、`workflow_binding`、`exporter`、`slice_preset`、`layout`、`theme`、`album_template`、`album_reader`、`sfx_preset` 和 `cloud_adapter`。
+
+需要独立 HTML 交互时，用 `album_reader` 注册专属阅读器，由 `album_template` 通过 `reader` 选用。其他模板沿用各自的阅读器。完整示例见[画册作者指南](../../../docs/ALBUM_READERS.md)。
 其他名称目前可描述能力，但不能仅注册一个名称就改变任务执行。
 `replace=True` 可覆盖同 ID 贡献；同来源更新只保留一层，停用来源会恢复上一层。加载失败也会移除失败来源，不会把被覆盖的核心实现丢掉。
 

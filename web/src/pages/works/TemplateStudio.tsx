@@ -16,6 +16,7 @@ import { ownCancel } from '../../components/topLayer';
 import { toast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
+import { exportControls } from './edition';
 
 const newId = () => `my-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
@@ -197,7 +198,7 @@ export function TemplateStudio(props: {
           episode_ids: [props.preview.episodeId],
           template: tpl,
           lettered: props.preview.lettered,
-          show_captions: props.preview.captions,
+          show_captions: exportControls(tpl).captions && props.preview.captions,
           deduplicate_captions: props.preview.deduplicateCaptions ?? true,
           include_source_data: false,
           image_profile: 'preview',

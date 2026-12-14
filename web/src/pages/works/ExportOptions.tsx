@@ -17,7 +17,7 @@ import { PROFILES, QUALITIES, type ExportDraft, type Profile, type Quality } fro
 import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
-import { showsImageText } from './edition';
+import { exportControls } from './edition';
 import { newTemplateId, parseTemplateFile } from './templateFile';
 
 export function AlbumExportOptions(
@@ -40,6 +40,8 @@ export function AlbumExportOptions(
   const selectedInfo = props.infos.find((x) => x.id === props.look);
   const edition = selectedInfo?.edition;
   const portable = format === 'zip' || format === 'pdf';
+  const controls = exportControls(portable ? undefined : selectedInfo);
+  const more = controls.theme_color || controls.border || controls.signature || controls.prompts;
   const accent =
     selectedInfo?.options.accent ??
     props.templates.find((x) => x.id === props.look)?.accent ??
@@ -164,7 +166,7 @@ export function AlbumExportOptions(
       ) : null}
       {rendered && !(portable && edition) ? (
         <>
-          {format !== 'pdf' && showsImageText(edition) ? (
+          {format !== 'pdf' && controls.captions ? (
             <label className="export-check">
               <input
                 type="checkbox"
@@ -189,12 +191,12 @@ export function AlbumExportOptions(
           </div>
         </>
       ) : null}
-      {format === 'html' && !native && showsImageText(edition) ? (
+      {format === 'html' && !native && more ? (
         <details className="export-advanced">
           <summary>{t('exportUi.more')}</summary>
-          {!edition ? (
-            <>
-              <div className="export-grid">
+          {controls.theme_color || controls.border ? (
+            <div className={controls.theme_color && controls.border ? 'export-grid' : undefined}>
+              {controls.theme_color ? (
                 <Field label={t('reader.themeColor')}>
                   <span className="export-color-row">
                     <input
@@ -213,6 +215,8 @@ export function AlbumExportOptions(
                     ) : null}
                   </span>
                 </Field>
+              ) : null}
+              {controls.border ? (
                 <Field label={t('reader.border')}>
                   <NumberInput
                     value={d.border}
@@ -223,24 +227,28 @@ export function AlbumExportOptions(
                     }
                   />
                 </Field>
-              </div>
-              <Field label={t('reader.signature')}>
-                <TextInput
-                  value={d.signature}
-                  maxLength={120}
-                  onChange={(signature) => onDraft({ signature })}
-                />
-              </Field>
-            </>
+              ) : null}
+            </div>
           ) : null}
-          <label className="export-check">
-            <input
-              type="checkbox"
-              checked={d.prompts}
-              onChange={(e) => onDraft({ prompts: e.target.checked })}
-            />
-            {t('reader.prompts')}
-          </label>
+          {controls.signature ? (
+            <Field label={t('reader.signature')}>
+              <TextInput
+                value={d.signature}
+                maxLength={120}
+                onChange={(signature) => onDraft({ signature })}
+              />
+            </Field>
+          ) : null}
+          {controls.prompts ? (
+            <label className="export-check">
+              <input
+                type="checkbox"
+                checked={d.prompts}
+                onChange={(e) => onDraft({ prompts: e.target.checked })}
+              />
+              {t('reader.prompts')}
+            </label>
+          ) : null}
         </details>
       ) : null}
       {format === 'html' || (portable && edition) ? (

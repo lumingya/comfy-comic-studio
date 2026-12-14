@@ -70,6 +70,22 @@ it('edits subtitle, focal crop and chapter header as template options', () => {
   });
 });
 
+it('lets the template author turn off the final override without losing the reader', () => {
+  const onChange = vi.fn();
+  const tpl = {
+    ...template,
+    reader: 'midnight',
+    controls: ['captions'],
+  } satisfies AlbumTemplateDoc;
+  const view = renderWithProviders(
+    <TemplateEditorFields tpl={tpl} tab="design" builtin onChange={onChange} />,
+  );
+  fireEvent.click(view.getByText('允许用户调整的导出选项'));
+  expect(view.getByLabelText('附带提示词')).not.toBeChecked();
+  fireEvent.click(view.getByLabelText('包含旁白与台词'));
+  expect(onChange).toHaveBeenCalledWith({ ...tpl, controls: [] });
+});
+
 it('refreshes the unsaved live preview after a design edit without saving the template', async () => {
   const calls = mockFetch({
     'GET /api/album-templates/export-monograph': template,

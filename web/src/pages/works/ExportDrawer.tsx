@@ -28,7 +28,8 @@ import './export-drawer.css';
 export function PresentationDrawer(props: PresentationDrawerProps) {
   const { t } = useTranslation();
   const { draft: d } = props;
-  const edition = props.infos.find((item) => item.id === props.look)?.edition;
+  const template = props.infos.find((item) => item.id === props.look);
+  const edition = template?.edition;
   const [format, setFormat] = useState<Format>('html');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -170,7 +171,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           'album',
           {
             ...albumBody(
-              { episodeId: ep, templateId: props.look, lettered: props.lettered, edition },
+              { episodeId: ep, templateId: props.look, lettered: props.lettered, template },
               d,
             ),
             title,
@@ -390,7 +391,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           onClose={() => setTrialReading(false)}
           episodeId={props.episodeId}
           templateId={props.look}
-          edition={edition}
+          template={template}
           lettered={props.lettered}
           draft={d}
           title={props.title}

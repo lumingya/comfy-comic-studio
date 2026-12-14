@@ -21,6 +21,7 @@ from PIL import Image
 from .album import media as M
 from .album import templates as T
 from .album.build import episode_book
+from .album.readers import AlbumReader
 from .album.render import AlbumOptions
 from .fs_paths import regular_path_metadata
 from .jobs import ItemSpec, JobConflict
@@ -205,6 +206,11 @@ class ExportService:
                 refs.append(
                     contribution_ref(find_contribution(self.ctx.registry, "exporter", "album"))
                 )
+                if template.reader:
+                    reader = find_contribution(self.ctx.registry, "album_reader", template.reader)
+                    if not isinstance(reader.value, AlbumReader):
+                        raise ValueError("画册阅读器必须注册为 AlbumReader")
+                    refs.append(contribution_ref(reader))
             elif not any(
                 ep.adopted(p.id, options.get("variant_id")) for ep in episodes for p in ep.panels
             ):
@@ -655,9 +661,12 @@ class ExportService:
                 theme_color=opts.get("theme_color", ""),
                 collection_title=opts.get("title", ""),
                 include_source_data=opts.get("include_source_data", False),
-            )
+            ).for_template(tpl)
             if native:
-                write_album(tpl, books, path, options, spooled, checkpoint=checkpoint)
+                reader = ctx.registry.get("album_reader", tpl.reader) if tpl.reader else None
+                write_album(
+                    tpl, books, path, options, spooled, checkpoint=checkpoint, reader=reader
+                )
             else:
                 Path(path).write_text(
                     ctx.registry.invoke("exporter", "album", tpl, books, options),

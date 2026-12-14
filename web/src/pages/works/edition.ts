@@ -1,11 +1,21 @@
 import { browserStorage } from '../../app/browserStorage';
-import type { Edition } from '../../api/edition';
+import type { AlbumControl, AlbumPresentation } from '../../api/open';
 
 const LOOK_KEY = 'mio.reader.look';
 
-/** Page layouts display optional text only in the single-image viewer. */
-export function showsImageText(edition?: Edition | null) {
-  return !edition || edition.actions.includes('zoom');
+/** The same author declaration governs the drawer, previews and export requests. */
+export function exportControls(template?: AlbumPresentation) {
+  const edition = template?.edition;
+  const allows = (field: AlbumControl) => template?.controls?.includes(field) ?? true;
+  // Fixed pages display optional text only in the single-image viewer.
+  const text = !edition || edition.actions.includes('zoom');
+  return {
+    captions: text && allows('captions'),
+    prompts: text && allows('prompts'),
+    signature: !edition && allows('signature'),
+    theme_color: !edition && allows('theme_color'),
+    border: !edition && allows('border'),
+  };
 }
 
 /** The ID follows the work. Layout and permissions always come from the current catalog. */

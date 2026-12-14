@@ -4,8 +4,7 @@ The format is the legacy one (``formatVersion: 1``) so old template files import
 an HTML document with ``{{variables}}``, exactly one ``{{#books}}…{{/books}}`` loop containing
 exactly one ``{{#frames}}…{{/frames}}`` loop, and ``{{image}}`` inside the frame loop.
 An optional pixel layout drives paged exports. Layout-only templates receive a minimal HTML shell.
-Templates are inert: ``<script>`` is refused (the exported file only runs Mio's own reader under
-a nonce CSP), and custom runtime scripts from old templates are ignored.
+The document is inert. A reader ID selects code supplied by the host or an enabled extension.
 """
 
 from __future__ import annotations
@@ -77,6 +76,9 @@ class TemplateOptions(BaseModel):
         return value
 
 
+ExportControl = Literal["captions", "prompts", "signature", "theme_color", "border"]
+
+
 class AlbumTemplate(BaseModel):
     """Stored as a document (kind ``album_template``) when imported by the user."""
 
@@ -102,9 +104,22 @@ class AlbumTemplate(BaseModel):
         "chromatic",
     ] = "webtoon"
     options: TemplateOptions = Field(default_factory=TemplateOptions)
+    controls: list[ExportControl] | None = Field(default=None, max_length=5)
+    reader: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
     edition: EditionSpec | None = None
     html: str = Field(max_length=400_000)
     assets: dict[str, str] = Field(default_factory=dict, description="{{asset:key}} data URLs")
+
+    @model_validator(mode="after")
+    def check_presentation(self):
+        if self.reader and self.edition:
+            raise ValueError("固定出版页使用整页阅读器，不能同时指定 HTML 阅读器")
+        if self.controls is not None and len(self.controls) != len(set(self.controls)):
+            raise ValueError("模板导出选项不能重复声明")
+        return self
+
+    def allows(self, control: ExportControl) -> bool:
+        return self.controls is None or control in self.controls
 
     @model_validator(mode="before")
     @classmethod
@@ -126,7 +141,7 @@ class AlbumTemplate(BaseModel):
         if not re.search(r"\{\{\s*image\s*\}\}", raw[fs:fe]):
             raise ValueError("分镜循环中缺少 {{image}}")
         if re.search(r"<\s*script\b", raw, re.IGNORECASE):
-            raise ValueError("模板里不能包含 <script>（导出文件只运行 Mio 自带的阅读脚本）")
+            raise ValueError("模板里不能包含 <script>，请通过 reader 选择已注册的阅读器")
         return raw
 
     @field_validator("assets")
@@ -172,6 +187,8 @@ def summary(tpl: AlbumTemplate, source: str) -> dict:
         "layout": tpl.layout,
         "layout_name": LAYOUTS[tpl.layout],
         "options": tpl.options.model_dump(),
+        "controls": tpl.controls,
+        "reader": tpl.reader,
         "edition": tpl.edition.model_dump() if tpl.edition else None,
         "source": source,
     }

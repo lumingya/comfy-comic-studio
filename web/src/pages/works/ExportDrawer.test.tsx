@@ -230,6 +230,56 @@ it('keeps hidden text out of the trial and export when a layout has no zoom acti
   }
 });
 
+it('uses the template author’s controls for its card, trial and download after switching looks', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<main>Station</main>'),
+  });
+  const train: AlbumTemplateInfo = {
+    ...edition,
+    id: 'train-copy',
+    reader: 'midnight',
+    title: '列车副本',
+    layout: 'cinema',
+    edition: null,
+    controls: ['captions', 'signature'],
+  };
+  mount({
+    templates: [train],
+    infos: [train],
+    draft: { ...defaultDraft, themeColor: '#ffaaaa', border: 4, prompts: true },
+  });
+  const card = screen.getByRole('button', { name: train.title });
+  fireEvent.click(card);
+  expect(card.querySelector('[data-reader="midnight"]')).toHaveStyle({
+    '--thumb-accent': train.options.accent,
+  });
+  fireEvent.click(screen.getByText('更多设置'));
+  expect(screen.getByLabelText('创作者签名')).toHaveValue('Mio');
+  expect(screen.getByLabelText('包含旁白与台词')).toBeChecked();
+  expect(screen.queryByLabelText('附带提示词')).toBeNull();
+  expect(screen.queryByLabelText('主题色')).toBeNull();
+  expect(screen.queryByLabelText('分镜框线 / px')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter((call) => call.method === 'POST');
+  expect(posts).toHaveLength(2);
+  for (const { body } of posts) {
+    expect(body).toMatchObject({
+      template_id: train.id,
+      title: '海风来信',
+      show_captions: true,
+      show_prompts: false,
+      signature: 'Mio',
+    });
+    expect(body).not.toHaveProperty('theme_color');
+    expect(body).not.toHaveProperty('border');
+  }
+});
+
 it('previews the saved order only on layouts that allow it, appending newly illustrated scenes', () => {
   mockFetch(routes());
   const saved = { ep_1: ['removed', 'panel-3'] };

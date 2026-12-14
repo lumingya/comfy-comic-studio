@@ -135,6 +135,28 @@ it('does not attach invisible captions when a page template has no image viewer'
   });
 });
 
+it('keeps author-disabled controls out of a batch while preserving delivery options', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/album-templates': [{ id: 'my-template', title: '原画', controls: [] }],
+    'POST /api/export/album': {},
+  });
+  const close = mount();
+  await screen.findByRole('option', { name: '原画' });
+  expect(screen.queryByLabelText('创作者签名')).toBeNull();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  const body = calls.find((call) => call.method === 'POST')?.body;
+  expect(body).toMatchObject({
+    template_id: 'my-template',
+    show_captions: false,
+    include_source_data: false,
+    image_profile: 'auto',
+  });
+  expect(body).not.toHaveProperty('signature');
+});
+
 it('shares one saved edition across formats and clears it when exporting individual images', async () => {
   saveLook('a', edition.id);
   const calls = mockFetch({ ...routes(), 'POST /api/export/portable': {} });

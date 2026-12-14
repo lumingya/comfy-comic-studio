@@ -39,6 +39,7 @@ POINTS = {
     "route": "后端路由与后台任务",
     "theme": "界面主题（配色令牌）",
     "album_template": "画册导出模板（次要输出）",
+    "album_reader": "离线 HTML 画册阅读器（脚本和样式）",
     "sfx_preset": "拟声字样式预设",
     "cloud_adapter": "云端出图适配器（按渠道类型）",
 }

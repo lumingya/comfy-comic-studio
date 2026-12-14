@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
-import type { Edition } from '../../api/edition';
+import type { AlbumPresentation } from '../../api/open';
 import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
 import { browserStorage } from '../../app/browserStorage';
-import { showsImageText } from './edition';
+import { exportControls } from './edition';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
 export const PROFILES: Profile[] = ['auto', 'clean', 'publish', 'archive'];
@@ -97,22 +97,24 @@ export function albumBody(
     episodeId: string;
     templateId: string;
     lettered: boolean;
-    edition?: Edition | null;
+    template?: AlbumPresentation;
     title?: string;
   },
   d: ExportDraft,
 ) {
+  const controls = exportControls(p.template);
   return {
     episode_ids: [p.episodeId],
     template_id: p.templateId,
-    lettered: p.edition ? true : p.lettered,
-    show_captions: showsImageText(p.edition) && d.captions,
+    lettered: p.template?.edition ? true : p.lettered,
+    show_captions: controls.captions && d.captions,
     deduplicate_captions: d.deduplicateCaptions,
-    show_prompts: showsImageText(p.edition) && d.prompts,
+    show_prompts: controls.prompts && d.prompts,
     include_source_data: d.includeSourceData === true,
-    ...(p.edition
-      ? { title: p.title?.slice(0, 120) }
-      : { theme_color: d.themeColor, border: d.border, signature: d.signature }),
+    ...(p.template?.edition || p.template?.reader ? { title: p.title?.slice(0, 120) } : {}),
+    ...(controls.theme_color ? { theme_color: d.themeColor } : {}),
+    ...(controls.border ? { border: d.border } : {}),
+    ...(controls.signature ? { signature: d.signature } : {}),
   };
 }
 
@@ -130,7 +132,7 @@ const previewSpots = new Map<string, PreviewSpot>();
 export function TemplatePreview(props: {
   episodeId: string;
   templateId: string;
-  edition?: Edition | null;
+  template?: AlbumPresentation;
   title?: string;
   lettered: boolean;
   draft: ExportDraft;
@@ -148,7 +150,7 @@ export function TemplatePreview(props: {
         max_width: 1400,
       },
       revision: props.revision ?? 0,
-      edition: props.edition,
+      edition: props.template?.edition,
     },
     300,
   );

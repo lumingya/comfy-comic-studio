@@ -12,7 +12,7 @@ import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
 import { AlbumSourceDataOption } from './ExportOptions';
-import { readLook, saveLook, showsImageText } from './edition';
+import { exportControls, readLook, saveLook } from './edition';
 
 /** Legacy 画册名称 limit (organize.js saveBookNames). */
 const MAX_TITLE = 150;
@@ -148,6 +148,7 @@ export function ExportBooks(props: {
     list.find((x) => x.id === picked) ??
     (portable ? undefined : (list.find((x) => x.id === 'export-monograph') ?? list[0]));
   const edition = selected?.edition;
+  const controls = exportControls(portable ? undefined : selected);
   const fullPages = portable && !!edition;
   const templateId = portable && !edition ? '' : (selected?.id ?? picked);
   const waitingForTemplate =
@@ -205,7 +206,7 @@ export function ExportBooks(props: {
           lettered: true,
           ...(fullPages
             ? {}
-            : { show_captions: showsImageText(edition) && captions, deduplicate_captions: true }),
+            : { show_captions: controls.captions && captions, deduplicate_captions: true }),
           ...(templateId ? { template_id: templateId } : {}),
         };
         await downloadPost(
@@ -213,7 +214,7 @@ export function ExportBooks(props: {
           format === 'html'
             ? {
                 ...options,
-                ...(edition ? {} : { signature: (signature ?? fallback).trim() }),
+                ...(controls.signature ? { signature: (signature ?? fallback).trim() } : {}),
                 include_source_data: includeSourceData,
               }
             : { ...options, format },
@@ -293,7 +294,7 @@ export function ExportBooks(props: {
             <Field label={t('classic.shelf.exportName')}>
               <TextInput value={title} maxLength={120} onChange={setTitle} />
             </Field>
-            {format === 'html' && !edition ? (
+            {format === 'html' && controls.signature ? (
               <Field label={t('reader.signature')}>
                 <TextInput value={signature ?? fallback} maxLength={120} onChange={setSignature} />
               </Field>
@@ -310,7 +311,7 @@ export function ExportBooks(props: {
                 />
               </Field>
             ) : null}
-            {format !== 'pdf' && !fullPages && showsImageText(edition) ? (
+            {format !== 'pdf' && !fullPages && controls.captions ? (
               <label>
                 <input
                   type="checkbox"

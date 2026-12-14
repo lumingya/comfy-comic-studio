@@ -1406,6 +1406,9 @@ export const readerZh = {
     author: '作者',
     version: '版本',
     paperHead: '纸张与排版',
+    exportControls: '允许用户调整的导出选项',
+    exportControlsHelp:
+      '选择使用这套模板时可以调整的内容。模板源码需要使用对应变量，设置才会生效。',
     colors: { accent: '主题色', background: '画布底色', paper: '纸张色', text: '文字颜色' },
     font: '字体',
     fonts: { serif: '衬线 · 书刊质感', sans: '无衬线 · 现代清晰' },
@@ -1421,7 +1424,7 @@ export const readerZh = {
     guideTitle: '模板变量与安全规则',
     guideLoops:
       '需要且只能有一组 books 循环，里面嵌套一组 frames 循环，frames 循环里必须有 {{img}}。',
-    guideSafety: '模板里不能包含 <script>：导出文件只运行 Mio 自带的阅读脚本。',
+    guideSafety: 'HTML 模板中不能写入 <script>。导出时由绘页注入阅读脚本。',
     livePreview: '实时预览 · 当前画册',
     readFullscreen: '全屏试读',
     closePreview: '关闭全屏试读',
@@ -1617,6 +1620,9 @@ export const readerEn: Widen<typeof readerZh> = {
     author: 'Author',
     version: 'Version',
     paperHead: 'Paper & layout',
+    exportControls: 'Options users can adjust on export',
+    exportControlsHelp:
+      'Choose what users can change when exporting with this template. Include the matching variables in your HTML for these settings to take effect.',
     colors: { accent: 'Accent', background: 'Canvas', paper: 'Paper', text: 'Text' },
     font: 'Font',
     fonts: { serif: 'Serif · bookish', sans: 'Sans-serif · modern' },
@@ -1634,8 +1640,7 @@ export const readerEn: Widen<typeof readerZh> = {
     guideTitle: 'Template variables & safety rules',
     guideLoops:
       'Exactly one books loop containing exactly one frames loop, with {{img}} inside the frames loop.',
-    guideSafety:
-      'Templates cannot contain <script>: exported files only run Mio’s own reader script.',
+    guideSafety: 'Template HTML cannot contain <script>. Mio adds the reader script on export.',
     livePreview: 'Live preview · this album',
     readFullscreen: 'Read full screen',
     closePreview: 'Close full-screen trial read',

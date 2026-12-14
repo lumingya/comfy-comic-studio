@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
-import type { Edition } from '../../api/edition';
+import type { AlbumPresentation } from '../../api/open';
 import { Icon } from '../../app/icons';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { albumBody, type ExportDraft } from './presentation';
@@ -12,7 +12,7 @@ export function ExportPreviewDialog(props: {
   onClose: () => void;
   episodeId: string | undefined;
   templateId: string;
-  edition?: Edition | null;
+  template?: AlbumPresentation;
   lettered: boolean;
   draft: ExportDraft;
   title: string;

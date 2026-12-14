@@ -275,6 +275,29 @@
 .export-template-thumb.layout-editorial i:first-child {
   flex: 1.25;
 }
+.export-template-thumb[data-reader='midnight'] {
+  padding: 7px 5px;
+  gap: 5px;
+}
+.export-template-thumb[data-reader='midnight'] i:first-child {
+  flex: 1;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--thumb-accent);
+  background:
+    radial-gradient(circle at 69% 24%, #fff3c5 0 3px, transparent 3.5px),
+    linear-gradient(145deg, transparent 63%, #1b344a 64%),
+    linear-gradient(35deg, #285268 0 35%, transparent 36%),
+    linear-gradient(#102547, #527598 58%, #f9bd87);
+}
+.export-template-thumb[data-reader='midnight'] i:nth-child(2) {
+  display: none;
+}
+.export-template-thumb[data-reader='midnight'] i:last-child {
+  flex: 0 0 3px;
+  background:
+    radial-gradient(circle, var(--thumb-accent) 1.5px, transparent 1.6px) 0 0 / 33.33% 100%,
+    linear-gradient(var(--thumb-accent) 0 0) center / 100% 1px no-repeat;
+}
 .export-template-card-copy {
   min-width: 0;
   align-self: end;

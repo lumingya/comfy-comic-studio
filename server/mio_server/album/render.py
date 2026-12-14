@@ -1,8 +1,8 @@
 """Render an album template into one self-contained offline HTML file.
 
 Only inert string processing: values are HTML-escaped (braces too, so a caption can never inject
-template syntax), images are inlined as data URLs, and the page runs nothing but Mio's reader
-(``runtime.js``) under a per-file nonce CSP.  A ``mio-album-data`` JSON block (schema
+template syntax), images are inlined as data URLs, and only the selected registered reader
+runs under a per-file nonce CSP. A ``mio-album-data`` JSON block (schema
 ``mio.album-html.v1``, the legacy format) describes the books so the file stays machine-readable.
 """
 
@@ -14,13 +14,14 @@ import html
 import json
 import re
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
 from .. import album_interchange as interchange
 from .document import DocumentShell, document_shell
+from .readers import AlbumReader, builtin_reader
 from .templates import LAYOUTS, AlbumTemplate
 
 VAR_RE = re.compile(r"\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}")
@@ -89,6 +90,17 @@ class AlbumOptions:
     collection_title: str = ""
     include_source_data: bool = False
 
+    def for_template(self, tpl: AlbumTemplate) -> AlbumOptions:
+        """Keep delivery and explicit reimport choices independent of presentation controls."""
+        return replace(
+            self,
+            show_captions=self.show_captions and tpl.allows("captions"),
+            show_prompts=self.show_prompts and tpl.allows("prompts"),
+            signature=self.signature if tpl.allows("signature") else "",
+            theme_color=self.theme_color if tpl.allows("theme_color") else "",
+            border=self.border if tpl.allows("border") else 0,
+        )
+
 
 def escaped(value) -> str:
     if value is None:
@@ -120,10 +132,13 @@ def render_album(
     books: list[Book],
     opts: AlbumOptions | None = None,
     *,
+    reader: AlbumReader | None = None,
     _spooled=None,
     _checkpoint=lambda: None,
 ) -> str:
-    opts = opts or AlbumOptions()
+    opts = (opts or AlbumOptions()).for_template(tpl)
+    if tpl.reader and reader is None:
+        reader = builtin_reader(tpl.reader)
     if not books or not any(b.frames for b in books):
         raise ValueError("没有可导出的格，请先采用图片")
     if opts.include_source_data:
@@ -232,7 +247,7 @@ def render_album(
         body = body.replace("<h1>{{title}}</h1>", "<h1>{{title}}</h1>" + extra, 1)
     body = BOOKS_RE.sub(render_books, body, count=1)
     document = _finish(
-        tpl, shell, fill(head, globals_), fill(body, globals_), books, assets, tagged, opts
+        tpl, shell, fill(head, globals_), fill(body, globals_), books, assets, tagged, opts, reader
     )
     if opts.include_source_data and _spooled is None:
         _check_html_size(_utf8_size(document))
@@ -305,13 +320,13 @@ def reader_csp(nonce: str) -> str:
     )
 
 
-def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) -> str:
+def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts, reader) -> str:
     has_edition_heading = "data-mio-curated-edition" in tpl.html
     nonce = secrets.token_hex(12)
     csp = reader_csp(nonce)
     extra = (
         BASE_STYLE
-        + runtime_css()
+        + (reader.style if reader else runtime_css())
         + (
             ".chapter-header{display:block;margin:0 0 20px;color:var(--accent);text-align:center;"
             "font:10px/1.7 system-ui,sans-serif;letter-spacing:.12em}"
@@ -332,7 +347,8 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts) 
         )
         + ("" if opts.show_captions else "[data-cc-caption]{display:none!important}")
     )
-    tail = f'<script nonce="{nonce}">{runtime()}</script>' + album_metadata(
+    script = reader.script if reader else runtime()
+    tail = f'<script nonce="{nonce}">{script}</script>' + album_metadata(
         books, assets, tagged, opts
     )
     prefix = tpl.html[: shell.head_start]
@@ -422,14 +438,16 @@ def album_metadata(books, assets, tagged, opts) -> str:
     return out + f'<script id="mio-album-data" type="application/json">{text}</script>'
 
 
-def write_album(tpl, books, path, opts, spooled, *, checkpoint=lambda: None):
+def write_album(tpl, books, path, opts, spooled, *, checkpoint=lambda: None, reader=None):
     """Render the bounded template/metadata, then stream file-backed image substitutions.
 
     ``spooled`` maps unique inert tokens to (MIME, encoded file). The normal renderer sees
     only these tiny tokens, retaining its escaping, asset deduplication and nonce policy.
     No complete episode's encoded images or base64 document is held in memory.
     """
-    document = render_album(tpl, books, opts, _spooled=spooled, _checkpoint=checkpoint)
+    document = render_album(
+        tpl, books, opts, reader=reader, _spooled=spooled, _checkpoint=checkpoint
+    )
     write_spooled_document(document, path, opts, spooled, checkpoint)
 
 

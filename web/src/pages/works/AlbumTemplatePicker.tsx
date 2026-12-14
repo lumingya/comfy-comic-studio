@@ -6,6 +6,7 @@ import { Icon } from '../../app/icons';
 import type { PresentationDrawerProps } from './exportTypes';
 import { EditionSample } from './EditionSample';
 import { EditionOrderDialog } from './EditionOrderDialog';
+import { exportControls } from './edition';
 
 export function AlbumTemplatePicker(
   props: Pick<
@@ -131,7 +132,7 @@ export function AlbumTemplatePicker(
                 text: '#292827',
               }),
               accent:
-                selected && d.themeColor
+                selected && d.themeColor && exportControls(info).theme_color
                   ? d.themeColor
                   : (info?.options.accent ?? template.accent ?? accent),
             };
@@ -148,6 +149,7 @@ export function AlbumTemplatePicker(
               >
                 <span
                   className={`export-template-thumb layout-${layout}`}
+                  data-reader={info?.reader}
                   aria-hidden="true"
                   style={
                     {
@@ -164,7 +166,9 @@ export function AlbumTemplatePicker(
                 </span>
                 <span className="export-template-card-copy">
                   <strong>{template.title}</strong>
-                  <small className="export-template-layout">{layoutName}</small>
+                  <small className="export-template-layout">
+                    {info?.reader && info.description ? info.description : layoutName}
+                  </small>
                 </span>
                 <span className="export-template-swatches" aria-hidden="true">
                   <i style={{ backgroundColor: palette.accent }} />
