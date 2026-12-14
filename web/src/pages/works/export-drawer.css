@@ -298,6 +298,154 @@
     radial-gradient(circle, var(--thumb-accent) 1.5px, transparent 1.6px) 0 0 / 33.33% 100%,
     linear-gradient(var(--thumb-accent) 0 0) center / 100% 1px no-repeat;
 }
+/* Each scene stays inside the same 48 × 62 slot, even on a single-column drawer. */
+.export-template-thumb:is(
+  [data-reader='infinite'],
+  [data-reader='diorama'],
+  [data-reader='constellation'],
+  [data-reader='cabinet'],
+  [data-reader='kaleidoscope']
+) {
+  position: relative;
+  padding: 0;
+  align-self: center;
+}
+.export-template-thumb:is(
+    [data-reader='infinite'],
+    [data-reader='diorama'],
+    [data-reader='constellation'],
+    [data-reader='cabinet'],
+    [data-reader='kaleidoscope']
+  )
+  > i {
+  position: absolute;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  opacity: 1;
+}
+.export-template-thumb[data-reader='infinite'] {
+  background: linear-gradient(155deg, #10514d, #092925);
+}
+.export-template-thumb[data-reader='infinite'] i:first-child {
+  inset: 8px 6px;
+  border: 2px dotted #ffefbf;
+  background:
+    radial-gradient(circle at 35% 30%, #ffe0a2 0 4px, transparent 4.5px),
+    linear-gradient(138deg, transparent 54%, #124c47 55%),
+    linear-gradient(40deg, #428879 39%, #d2c995 40%, #37736b);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 2px #ffefbf;
+  transform: rotate(-7deg);
+}
+.export-template-thumb[data-reader='infinite'] i:nth-child(2) {
+  inset: 25px 8px 16px 22px;
+  border: 2px solid #fff2cd;
+  background: linear-gradient(140deg, #f4c775, #488a81 52%, #164940 53%);
+  transform: rotate(7deg);
+}
+.export-template-thumb[data-reader='infinite'] i:last-child {
+  inset: 31px 10px 20px 29px;
+  border: 1px solid #f2d793;
+}
+.export-template-thumb[data-reader='diorama'] {
+  background: linear-gradient(115deg, #133b3b, #356963 48%, #163a34);
+}
+.export-template-thumb[data-reader='diorama'] i:first-child {
+  inset: 9px 10px;
+  background:
+    radial-gradient(circle at 65% 25%, #e88859 0 4px, transparent 4.5px),
+    linear-gradient(141deg, transparent 60%, #266460 61%),
+    linear-gradient(34deg, #599990 40%, #fff0c6 41%);
+  box-shadow: 0 4px 6px #062723;
+}
+.export-template-thumb[data-reader='diorama'] i:nth-child(2) {
+  inset: 6px 6px;
+  border-block: 3px solid #e9bd78;
+  border-radius: 2px;
+}
+.export-template-thumb[data-reader='diorama'] i:last-child {
+  inset: 0;
+  background:
+    radial-gradient(circle at 40% 24%, #ef9b82 0 1.7px, transparent 2px),
+    radial-gradient(circle at 24% 30%, #ffd4bd 0 2px, transparent 2.5px),
+    radial-gradient(circle at 15% 40%, #f8a895 0 2px, transparent 2.5px),
+    linear-gradient(145deg, transparent 34%, #96602f 35% 38%, transparent 39%) 0 11px / 21px 22px
+      no-repeat;
+}
+.export-template-thumb[data-reader='constellation'] {
+  background:
+    radial-gradient(circle at 72% 13%, #cee7ff 1px, transparent 1.3px),
+    radial-gradient(ellipse at 12% 59%, #347d94, transparent 60%),
+    radial-gradient(ellipse at 72% 66%, #5c4e97, transparent 51%), #061b34;
+}
+.export-template-thumb[data-reader='constellation'] i {
+  inset: 19px 2px;
+  border: 1px solid #a9edffab;
+  border-radius: 50%;
+  transform: rotate(-35deg);
+}
+.export-template-thumb[data-reader='constellation'] i:nth-child(2) {
+  transform: rotate(54deg);
+}
+.export-template-thumb[data-reader='constellation'] i:last-child {
+  inset: 25px 18px;
+  border: none;
+  background: #ffecad;
+  box-shadow:
+    0 0 8px #ffdb9c,
+    -16px 0 0 -2px #8cffff,
+    17px 0 0 -2px #f4dbff,
+    0 18px 0 -3px #d1ceff;
+}
+.export-template-thumb[data-reader='cabinet'] {
+  background:
+    radial-gradient(circle at 18% 56%, #fff8bc 0 2px, #e6952b 4px, transparent 15px),
+    linear-gradient(#271e20, #613b2a 72%, #ad723b 73%, #633219 93%, #311c14 94%);
+}
+.export-template-thumb[data-reader='cabinet'] i:first-child {
+  inset: 8px 7px 29px 12px;
+  border: 3px ridge #edb46c;
+  background: radial-gradient(ellipse, #266560, #0b3437);
+}
+.export-template-thumb[data-reader='cabinet'] i:nth-child(2) {
+  inset: 32px 37px 16px 7px;
+  background: #fbd481;
+}
+.export-template-thumb[data-reader='cabinet'] i:last-child {
+  inset: 45px 11px 5px 15px;
+  background:
+    radial-gradient(circle, #bf3e27 0 1.7px, transparent 2px),
+    linear-gradient(155deg, #d4a867 49%, #ffe6b0 50%);
+  transform: rotate(-6deg);
+}
+.export-template-thumb[data-reader='kaleidoscope'] {
+  background: radial-gradient(ellipse, #906cbb, #233063 55%, #151329);
+}
+.export-template-thumb[data-reader='kaleidoscope'] i:first-child {
+  inset: 5px 3px;
+  clip-path: polygon(50% 0, 100% 44%, 50% 100%, 0 56%);
+  background: conic-gradient(
+    from 40deg,
+    #aeffff,
+    #463b91,
+    #ffcfff,
+    #4761bc,
+    #afffff,
+    #906fcc,
+    #aeffff
+  );
+}
+.export-template-thumb[data-reader='kaleidoscope'] i:nth-child(2) {
+  inset: 14px 11px;
+  background: linear-gradient(143deg, #f4ebff, #6c6ab5 39%, #192655 40%, #c2e5ff);
+  clip-path: polygon(50% 0, 100% 44%, 50% 100%, 0 56%);
+}
+.export-template-thumb[data-reader='kaleidoscope'] i:last-child {
+  inset: 29px 0;
+  transform: rotate(-38deg);
+  background: linear-gradient(90deg, transparent, white 70%, transparent);
+}
 .export-template-card-copy {
   min-width: 0;
   align-self: end;

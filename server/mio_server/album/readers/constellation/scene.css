@@ -1,0 +1,278 @@
+:root {
+  --bg: #040c1c;
+  --fg: #e2f5f9;
+  --accent: #f6d28d;
+  --muted: #a3c6d1;
+}
+#tools .cs-action {
+  padding-inline: 9px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+#tools .cs-action[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -1px var(--accent);
+  border-radius: 0;
+}
+.cs-sky {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(ellipse at center, transparent 49%, #040c1cde 96%),
+    radial-gradient(ellipse at 25% 76%, #104552 0, transparent 45%),
+    radial-gradient(ellipse at 70% 22%, #182f61 0, transparent 55%),
+    radial-gradient(circle at 31px 15px, #6cb3c7 0.55px, transparent 1px) 0 0 / 117px 103px,
+    radial-gradient(circle at 84px 75px, #9daabe 0.7px, transparent 1px) 0 0 / 141px 139px,
+    #060f23;
+}
+.cs-sky [hidden], .cs-sky .cs-star[hidden], #tools .cs-action[hidden] {
+  display: none;
+}
+.cs-dust, .cs-atlas, .cs-atlas svg, .cs-detail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cs-dust, .cs-atlas svg {
+  pointer-events: none;
+}
+.cs-atlas {
+  isolation: isolate;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 450ms;
+}
+.cs-atlas:active {
+  cursor: grabbing;
+}
+.cs-track, .cs-route {
+  fill: none;
+  stroke-width: 1px;
+  stroke: #94d4e990;
+}
+.cs-orbit {
+  fill: none;
+  stroke-width: 0.85;
+  stroke: #88cbe63d;
+  vector-effect: non-scaling-stroke;
+}
+.cs-orbit[stroke-dasharray] {
+  stroke: #9acbde91;
+  stroke-width: 2.5;
+}
+.cs-route {
+  stroke: #ebc68992;
+  stroke-dasharray: 3 6;
+}
+.cs-sky .cs-star {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: max(26px, var(--diameter));
+  height: max(26px, var(--diameter));
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  overflow: visible;
+  -webkit-tap-highlight-color: transparent;
+}
+.cs-orb {
+  position: relative;
+  display: block;
+  width: var(--diameter);
+  height: var(--diameter);
+  border-radius: 50%;
+  background: #12496a;
+  box-shadow: 0 0 1px 1px #aee3ef, 0 0 26px var(--starlight, #52daff52);
+  transition: transform 220ms, box-shadow 220ms;
+}
+.cs-orb img {
+  display: block;
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cs-orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 37% 32%, transparent 43%, #071e3a29 57%, #031028ee 76%);
+  box-shadow: inset 2px 2px 4px #d3f6ffab, inset -2px -1px 4px #58b1e855;
+}
+.cs-star[aria-current="true"] .cs-orb {
+  box-shadow: 0 0 1px 1px #fff4d2, 0 0 24px #ffda9196, 0 0 92px #64d3ee57;
+}
+.cs-star[aria-current="true"] .cs-orb::before {
+  content: "";
+  position: absolute;
+  inset: -7%;
+  border: 1px solid #f8d6a289;
+  border-radius: 50%;
+}
+.cs-star[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  width: 158%;
+  height: 33%;
+  border-radius: 50%;
+  border-bottom: 2px solid #fee5ac;
+  border-top: 1px solid transparent;
+  transform: rotate(-22deg);
+  box-shadow: 0 5px 5px -5px #ffdb95;
+  pointer-events: none;
+}
+.cs-label {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #c1e5f0;
+  font: italic 15px/1 Georgia, "Times New Roman", serif;
+  font-variant-numeric: lining-nums;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 4px var(--bg);
+}
+.cs-star[aria-current="true"] .cs-label {
+  top: calc(107% + 7px);
+  color: var(--accent);
+}
+.cs-point .cs-orb {
+  width: 9px;
+  height: 9px;
+  background: #c9f0ff;
+  box-shadow: 0 0 4px #d1f4ff, 0 0 12px #6fdaff;
+}
+.cs-sky .cs-star.cs-point {
+  width: 26px;
+  height: 26px;
+}
+.cs-point .cs-orb::after {
+  display: none;
+}
+.cs-small .cs-label, .cs-point .cs-label {
+  opacity: 0;
+}
+.cs-star:is(:hover, :focus-visible) {
+  z-index: 1100 !important;
+}
+.cs-star:is(:hover, :focus-visible) .cs-orb {
+  transform: scale(1.09);
+  box-shadow: 0 0 2px 2px #fff4d2, 0 0 28px #ffda91a6;
+}
+.cs-star:is(:hover, :focus-visible) .cs-label {
+  opacity: 1;
+  color: var(--accent);
+}
+.cs-legend, .cs-scale {
+  position: absolute;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+}
+.cs-legend {
+  left: 3%;
+  max-width: calc(94% - 145px);
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+.cs-legend strong {
+  font: 17px/1.35 "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.cs-legend span {
+  white-space: nowrap;
+}
+.cs-scale {
+  right: 3%;
+  gap: 0;
+  border-block: 1px solid #91b8d74f;
+  background: #07142da3;
+}
+.cs-scale .cs-action {
+  width: 38px;
+  padding: 0;
+  font-size: 17px;
+}
+.cs-scale .cs-action:nth-child(2) {
+  width: 54px;
+  font: 16px Georgia, serif;
+  color: var(--accent);
+}
+.cs-near .cs-atlas {
+  opacity: 0.12;
+  pointer-events: none;
+}
+.cs-near .cs-legend, .cs-near .cs-scale {
+  display: none;
+}
+.cs-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 44px;
+  place-items: center;
+  background: radial-gradient(ellipse, #041126b8, #040c1c59);
+}
+.cs-detail .cs-action:first-child {
+  display: block;
+  min-width: 0;
+  width: 94%;
+  height: 99%;
+  padding: 0;
+  min-height: 0;
+  cursor: zoom-in;
+  background: transparent;
+}
+.cs-detail img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 14px #020812a8);
+}
+.cs-detail .cs-action:last-child {
+  color: var(--accent);
+  letter-spacing: 0.07em;
+}
+.cs-sky button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+@media (max-width: 540px) {
+  .cs-legend {
+    gap: 0;
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .cs-legend strong {
+    font-size: 14px;
+    max-width: 100%;
+  }
+  .cs-legend span {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-atlas, .cs-orb {
+    transition: none;
+  }
+}

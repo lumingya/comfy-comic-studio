@@ -28,18 +28,31 @@ class AlbumReader:
         return hashlib.sha256((self.script + "\0" + self.style).encode()).hexdigest()
 
 
-@lru_cache(maxsize=1)
+SCENES = {
+    "infinite": "无尽画境",
+    "diorama": "浮世剧场",
+    "constellation": "万象星馆",
+    "cabinet": "记忆标本馆",
+    "kaleidoscope": "镜界",
+}
+READERS = {"midnight": "永夜列车", **SCENES}
+
+
+@lru_cache(maxsize=len(READERS))
 def builtin_reader(name: str) -> AlbumReader:
-    if name != "midnight":
+    if name not in READERS:
         raise ValueError(f"找不到已注册的画册阅读器：{name}")
-    folder = Path(__file__).with_name("midnight")
-    code = "\n".join(
-        (folder / filename).read_text(encoding="utf-8")
-        for filename in ("station.js", "glass.js", "souvenir.js", "journey.js")
-    )
-    css = (folder / "reader.css").read_text(encoding="utf-8")
-    coach = base64.b64encode((folder / "coach.webp").read_bytes()).decode("ascii")
-    return AlbumReader(
-        script=f"(() => {{\n'use strict';\n{code}\n}})();",
-        style=css.replace("coach.webp", f"data:image/webp;base64,{coach}"),
-    )
+    root = Path(__file__).parent
+    folder = root / name
+    if name in SCENES:
+        scripts = [folder / "scene.js", root / "stage.js"]
+        styles = [root / "stage.css", folder / "scene.css"]
+    else:
+        scripts = [folder / f for f in ("station.js", "glass.js", "souvenir.js", "journey.js")]
+        styles = [folder / "reader.css"]
+    code = "\n".join(file.read_text(encoding="utf-8") for file in scripts)
+    css = "\n".join(file.read_text(encoding="utf-8") for file in styles)
+    for image in sorted(folder.glob("*.webp")):
+        data = base64.b64encode(image.read_bytes()).decode("ascii")
+        css = css.replace(f'url("{image.name}")', f'url("data:image/webp;base64,{data}")')
+    return AlbumReader(script=f"(() => {{\n'use strict';\n{code}\n}})();", style=css)

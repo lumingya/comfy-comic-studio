@@ -5,7 +5,7 @@ import glass from '../../../server/mio_server/album/readers/midnight/glass.js?ra
 import souvenir from '../../../server/mio_server/album/readers/midnight/souvenir.js?raw';
 import journey from '../../../server/mio_server/album/readers/midnight/journey.js?raw';
 
-function mount(reduced = true, count = 4) {
+function mount(reduced = true, count = 4, board = true) {
   const host = document.createElement('iframe');
   document.body.append(host);
   const child = host.contentWindow!;
@@ -31,8 +31,8 @@ function mount(reduced = true, count = 4) {
   const key = (key: string) => doc.dispatchEvent(new KeyboardEvent('keydown', { key }));
   const script = [station, glass, souvenir, journey].join('\n');
   new Function('window', 'document', 'CanvasRenderingContext2D', script)(child, doc, undefined);
-  get('board').click();
-  return { doc, get, key };
+  if (board) get('board').click();
+  return { doc, get, key, child };
 }
 
 afterEach(() => {
@@ -66,6 +66,21 @@ it('boards without GPU, jumps between actual visits and keeps captions as text',
   expect(get('car')).toHaveClass('full');
   key('Escape');
   expect(get('car')).not.toHaveClass('full');
+});
+
+it('boards at the restored preview position and accepts turns from the parent only', () => {
+  const { child, get } = mount(true, 4, false);
+  const message = (source: Window, data: object) =>
+    child.dispatchEvent(new MessageEvent('message', { source, data }));
+  message(child.parent, { type: 'mio-reader-restore', frame: 2 });
+  message(child, { type: 'mio-reader-turn', direction: 1 });
+  expect(get('platform')).not.toHaveAttribute('hidden');
+  message(child.parent, { type: 'mio-reader-turn', direction: 1 });
+  expect(get('progress')).toHaveTextContent('3 / 4');
+  message(child.parent, { type: 'mio-reader-turn', direction: -1 });
+  expect(get('progress')).toHaveTextContent('2 / 4');
+  get('ticket').click();
+  expect(get('record')).toHaveTextContent('2 / 4');
 });
 
 it('switches in the tunnel once, then chains navigation after arrival', () => {

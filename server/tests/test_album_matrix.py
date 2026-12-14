@@ -234,6 +234,11 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
                 "export-color-issue",
                 "export-blue-hour",
                 "export-midnight",
+                "export-infinite",
+                "export-diorama",
+                "export-constellation",
+                "export-cabinet",
+                "export-kaleidoscope",
             },
         )
         template = templates[0]

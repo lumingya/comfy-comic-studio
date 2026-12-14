@@ -18,6 +18,7 @@ const chapterCount = document.querySelectorAll('[data-cc-book]').length;
 const last = frames.length - 1;
 let glass, riding = false, destination = null, current = 0, focusBefore;
 let openTimer, arrivalTimer, tunnelTimer;
+let boardingAt = 0;
 
 function updateExpand() {
   const full = car.classList.contains('full');
@@ -42,6 +43,9 @@ function arrive(index) {
   el('next').setAttribute('aria-label', index === last ? '抵达终点，查看纪念车票' : '下一站');
   updateExpand();
   audio.chime();
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: 'mio-reader-state', frame: current }, '*');
+  }
 }
 
 function finishTravel() {
@@ -231,7 +235,7 @@ document.addEventListener('keydown', event => {
   } else if (event.key === 'Escape' && car.classList.contains('full')) toggleFull();
 });
 
-const layer = car.dataset.layer;
+const layer = el('foreground-src')?.value;
 if (layer?.startsWith('data:image/')) {
   const foreground = new Image();
   foreground.alt = '';
@@ -263,10 +267,10 @@ el('board').onclick = () => {
     platform.hidden = true;
     car.hidden = el('expand').hidden = el('cabin').hidden = el('glass').hidden = false;
     riding = true;
-    arrive(0);
+    arrive(boardingAt);
     el('expand').focus({ preventScroll: true });
     glass = mountGlass(el('glass'), reduced);
-    glass?.setFrame(frames[0].image);
+    glass?.setFrame(frames[current].image);
   };
   if (reduced) board();
   else {
@@ -274,6 +278,17 @@ el('board').onclick = () => {
     station?.depart();
   }
 };
+window.addEventListener('message', event => {
+  if (window === window.parent || event.source !== window.parent || !event.data) return;
+  const { type, frame, direction } = event.data;
+  if (type === 'mio-reader-restore' && Number.isSafeInteger(frame)) {
+    boardingAt = Math.max(0, Math.min(frame, last));
+    if (riding) travel(boardingAt);
+  } else if (type === 'mio-reader-turn' && (direction === 1 || direction === -1)) {
+    if (riding) travel(current + direction);
+    else if (direction === 1) el('board').click();
+  }
+});
 window.addEventListener('pagehide', event => {
   if (event.persisted) return;
   clearTimeout(openTimer);

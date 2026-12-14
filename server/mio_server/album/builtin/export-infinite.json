@@ -1,0 +1,21 @@
+{
+  "id": "export-infinite",
+  "title": "无尽画境 · Infinite Canvas",
+  "description": "用邮票连起下一幅画。点邮票、拖动或滚轮穿入画中，反向退回。",
+  "author": "Mio",
+  "version": "1.0.0",
+  "layout": "gallery",
+  "reader": "infinite",
+  "controls": [
+    "captions",
+    "signature"
+  ],
+  "options": {
+    "accent": "#f5cf86",
+    "background": "#0d3433",
+    "paper": "#c8cebb",
+    "text": "#fff4d9",
+    "font": "serif"
+  },
+  "html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>{{collectionTitle}}</title>\n<style>body{--bg:{{background}};--fg:{{textColor}};--accent:{{themeColor}};--muted:{{paperColor}};margin:0;background:{{background}};color:{{textColor}}}figure{margin:1em auto;text-align:center}figure img{height:auto;max-width:100%;max-height:none;object-fit:contain}</style>\n</head>\n<body>\n<main id=\"stage\" aria-label=\"无尽画境\"></main>\n<section id=\"originals\" data-credit=\"{{signature}}\">\n{{#books}}<article data-cc-book aria-label=\"{{title}}\">\n{{#frames}}<figure data-cc-frame data-width=\"{{width}}\" data-height=\"{{height}}\" data-palette=\"{{palette1}},{{palette2}},{{palette3}}\" data-portal=\"79,26;20,70;80,73;24,25\">\n<img loading=\"lazy\" decoding=\"async\" src=\"{{image}}\" alt=\"{{name}}\">\n<figcaption data-cc-caption>{{caption}}</figcaption>\n</figure>{{/frames}}\n</article>{{/books}}\n</section>\n</body></html>"
+}

@@ -1,0 +1,45 @@
+:root {--bg:#201a28;--fg:#fff0da;--accent:#ffcf83;--muted:#e1c8aa}
+#stage {container-type:size;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse at 50% 60%,#553522,#171420 73%)}
+.cab-room {width:100%;width:min(100cqw,177.68cqh);aspect-ratio:1672/941;position:relative;flex:none;isolation:isolate;background:url("study.webp") center/100% 100%;box-shadow:0 0 72px #0c0a1299}
+.cab-room::before,.cab-room::after {content:"";position:absolute;inset:0;pointer-events:none;transition:opacity .8s}
+.cab-room::before {background:radial-gradient(ellipse at 25% 49%,#ffa6294d,transparent 33%);mix-blend-mode:screen}
+.cab-room::after {z-index:-1;opacity:0;background:linear-gradient(125deg,#01154314,#0e1638cd 47%,#100b24ab);box-shadow:inset 0 0 7vw #09061f}
+.cab-dim::before {opacity:0}
+.cab-dim::after {opacity:1}
+.cab-stars {position:absolute;inset:5% 74% 80% 10%;pointer-events:none}
+.cab-stars i {position:absolute;display:block;width:4px;height:4px;background:#ffefc8;border-radius:50%;box-shadow:0 0 6px 2px #ffecab;animation:cab-appear .9s ease-out}
+.cab-stars i:last-child {width:6px;height:6px;box-shadow:0 0 14px 4px #ffde88}
+.cab-frame {position:absolute;left:35.25%;top:15.8%;width:29.8%;height:37.5%;cursor:zoom-in;box-shadow:0 0 5px #140a00}
+.cab-frame::after {content:"";position:absolute;inset:0;box-shadow:inset 0 0 14px #0f051784;pointer-events:none}
+.cab-frame img,.cab-closeup img {display:block;object-fit:contain;width:100%;height:100%;animation:cab-print .55s ease-out}
+.cab-closeup {display:none;cursor:zoom-in;min-height:0}
+.cab-spot {position:absolute;transform:translate(-50%,-50%);width:12%;height:16%;min-width:38px;min-height:38px;display:grid;place-items:center;isolation:isolate}
+.cab-spot:is(:focus-visible,:hover) {z-index:1}
+.cab-spot::before {content:"";width:9px;height:9px;background:#fff7de;transform:rotate(45deg);box-shadow:0 0 9px 3px #ffb727,inset 0 0 2px #ce9c58;outline:1px solid #ffe7a1;outline-offset:4px;animation:cab-glow 3.5s ease-in-out infinite}
+.cab-spot:nth-of-type(even)::before {animation-delay:-1.6s}
+.cab-spot span {position:absolute;bottom:calc(50% + 19px);color:#fff5e0;padding:5px 12px;border:1px solid #b58349;white-space:nowrap;background:#261819ee;font-size:clamp(12px,1.2vw,18px);letter-spacing:.1em;opacity:0;transform:translateY(4px);transition:.25s;pointer-events:none}
+.cab-room.cab-labels .cab-spot span,.cab-spot:is(:hover,:focus-visible) span {opacity:1;transform:none}
+.cab-lamp {left:25%;top:47%}
+.cab-music {left:77.5%;top:49%}
+.cab-music[aria-pressed=true]::before {background:#96e9fe;box-shadow:0 0 26px 12px #9beafe}
+.cab-envelope {left:18.5%;top:87.4%;width:20%;height:12%}
+.cab-diary {left:50%;top:87.5%;width:29%}
+.cab-camera {left:79%;top:81%;width:17%}
+.cab-hints[aria-pressed=true],.cab-tally {color:var(--accent)}
+.cab-tally {font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;padding-inline:6px}
+#reader-dialog.note {background:linear-gradient(111deg,#ebd4ac,#f8efdb 54%,#e5c99e);color:#482d23;border:5px double #9d6b43;width:min(540px,92vw);padding:clamp(8px,2.5vw,32px);box-shadow:0 12px 65px #160f20b3;transform:rotate(-1deg)}
+#reader-dialog.note #page {max-height:calc(85vh - 140px)}
+#reader-dialog.note #page p {font-size:clamp(17px,2vw,22px);line-height:2.1;background:repeating-linear-gradient(transparent 0 calc(2.1em - 1px),#9a7b5445 calc(2.1em - 1px) 2.1em)}
+.note small {display:block;text-align:right;margin:1em 0}
+#stage .cab-paused *,#stage .cab-paused *::before {animation-play-state:paused}
+@container (aspect-ratio < 1/1) {
+  .cab-room {width:100%;max-height:56.3cqw}
+  .cab-closeup {display:block;flex:1;width:89%;overflow:hidden;margin:4cqh 0;border:4px double #d5a869;box-shadow:0 15px 36px #090413aa}
+  .cab-spot span {font-size:12px;padding:3px 7px}
+}
+@keyframes cab-appear {from {opacity:0;transform:translateY(32px) scale(3)}}
+@keyframes cab-glow {50% {opacity:.66;transform:rotate(135deg) scale(.73)}}
+@keyframes cab-print {from {opacity:0;filter:sepia(.8)}}
+@media(prefers-reduced-motion:reduce) {
+  #stage .cab-room *,#stage .cab-room::before,#stage .cab-room::after,#stage .cab-spot::before,#stage .cab-closeup img {animation:none;transition:none}
+}

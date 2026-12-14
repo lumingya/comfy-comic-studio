@@ -1,0 +1,119 @@
+:root {
+  --bg: #0d3433;
+  --fg: #fff4d9;
+  --accent: #f5cf86;
+  --muted: #c8cebb;
+}
+#tools .ic-tool {
+  color: var(--muted);
+  padding-inline: 9px;
+  border-radius: 0;
+  font-family: "Songti SC", "Noto Serif CJK SC", SimSun, serif;
+}
+#tools .ic-tool[aria-pressed=true] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.ic-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    repeating-linear-gradient(33deg, #a2c68a09 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-47deg, #061e221e 0 1px, transparent 1px 6px),
+    radial-gradient(ellipse at 48% 40%, #36634e, #13423c 67%, #0c302f);
+}
+.ic-chart {
+  position: absolute;
+  inset: -3%;
+  opacity: .58;
+  color: #c9ad6e;
+  pointer-events: none;
+  background:
+    repeating-radial-gradient(ellipse at 100% -10%, transparent 0 16px, #bfddad29 16px 17px, transparent 17px 34px),
+    repeating-radial-gradient(ellipse at 0 100%, transparent 0 28px, #bfddad24 28px 29px, transparent 29px 55px);
+}
+.ic-chart svg { display: block; width: 100%; height: 100% }
+.ic-sheet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: #123533;
+  isolation: isolate;
+  cursor: zoom-in;
+  box-shadow: 0 0 0 3px #fff0bf, 0 0 0 4px #af8445, 0 0 0 9px #edddae,
+    0 0 0 10px #ab894b, 2px 7px 0 7px #6b5435, 0 19px 36px 6px #031613ad;
+}
+.ic-sheet[inert] { will-change: transform, opacity }
+.ic-print {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+#stage .ic-stamp {
+  position: absolute;
+  display: block;
+  left: 50%;
+  top: 50%;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  background: #173934;
+  box-shadow: 2px 6px 15px 9px #17201b80;
+  cursor: pointer;
+  isolation: isolate;
+  overflow: visible;
+  color: #763a21;
+}
+.ic-stamp::before {
+  position: absolute;
+  content: "";
+  inset: -9px;
+  z-index: -1;
+  background:
+    radial-gradient(circle, #f7ebca 69%, transparent 71%) left top / 8px 8px round,
+    linear-gradient(#f7ebca 0 0) center / calc(100% - 8px) 100% no-repeat,
+    linear-gradient(#f7ebca 0 0) center / 100% calc(100% - 8px) no-repeat;
+  outline: 1px solid #a17442;
+  outline-offset: -6px;
+}
+.ic-stamp .ic-print { background: #143432 }
+.ic-stamp::after { content: ""; position: absolute; inset: -12px }
+#stage .ic-stamp:hover, #stage .ic-stamp:focus-visible {
+  outline: 3px solid #ffdc89;
+  outline-offset: 11px;
+  box-shadow: 0 0 22px 10px #8f601896;
+}
+.ic-seal {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  top: calc(100% - 22px);
+  left: -20px;
+  width: 36px;
+  height: 36px;
+  background: #a13927;
+  color: #ffeec9;
+  font: italic 700 16px/1 Georgia, serif;
+  font-variant-numeric: oldstyle-nums;
+  border: 3px double currentColor;
+  border-radius: 50%;
+  outline: 2px solid #8d3326;
+  box-shadow: 1px 2px 0 3px #562015, 2px 5px 8px #1815128c;
+  transform: rotate(-16deg);
+}
+.ic-left .ic-seal { left: auto; right: -20px; transform: rotate(16deg) }
+@media (max-width: 600px), (max-height: 430px) {
+  #tools .ic-tool { padding-inline: 6px }
+  .ic-sheet { box-shadow: 0 0 0 2px #fff0bf, 0 0 0 3px #af8445, 0 0 0 6px #edddae, 0 8px 24px 4px #031613ad }
+  .ic-seal { width: 28px; height: 28px; font-size: 13px; top: calc(100% - 13px); left: -16px }
+  .ic-left .ic-seal { left: auto; right: -16px }
+}

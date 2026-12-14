@@ -72,6 +72,28 @@ def activate(mio):
 - 核心画册导出器按任务记录的注册来源和摘要选择阅读器。禁用相关扩展后，重新导出需要恢复该阅读器。已经导出的独立 HTML 仍可打开。替换全局画册导出器的扩展自行负责其输出逻辑。
 - 给画面安排探索动效时，保留查看完整图像的方式。先试单张、横竖混排、长标题、无旁白及多话合集，再检查键盘、触屏、减弱动态效果与无 GPU 环境。
 
+## 用一组成图设计五种阅读体验
+
+下面五套模板都直接使用已采用的画面。模板作者固定阅读顺序和场景布局，向导出者开放旁白与署名。读者按左右键翻页，Home 和 End 跳到首尾，点「目录」按话选图，点「原图」看完整画面，点底栏展开全文和署名，Esc 关闭面板。选择、缩放、音乐和收藏进度只保留在当前页面内。
+
+| 读者体验 | 作者决定的内容 | 输入与降级 |
+|---|---|---|
+| [无尽画境](../server/mio_server/album/readers/infinite/) · 点邮票进入画中，拖动或滚轮可逆向退回 | 在每幅图的 `data-portal` 写百分比坐标。例如 `79,26;20,70` 让奇数幅入口偏右上，偶数幅偏左下。读者能隐藏邮票、开启首尾循环 | 邮票直接缩印下一幅。未配置坐标时沿用四个默认位置。单图隐藏邮票和循环，减弱动态效果时直接换图 |
+| [浮世剧场](../server/mio_server/album/readers/diorama/) · 拖动视角，选择落樱、夜萤或初雪 | 画面完整挂在卷轴上。山、枝条和粒子按不同速度移动。作者可以在 `assets.foreground` 加透明前景 | 无前景也有完整布景。无 Canvas 时保留卷轴与季节底色。可随时切换静止和流动 |
+| [万象星馆](../server/mio_server/album/readers/constellation/) · 拖动旋转，放大后平移，点星靠近，Esc 返回星图 | 按话分组，每八幅续接一组。按「巡航」每六秒进入下一幅，打开目录或切到后台时暂停 | 星体由原图缩印，优先加载视野内的近星。星尘背景绘制不可用时仍能操作星图 |
+| [记忆标本馆](../server/mio_server/album/readers/cabinet/) · 点「线索」找物件，台灯调光，信封读本幅，相机选图，日记读全篇 | 画框和物件位置与阁楼插画对应。每幅首次到访点亮窗星，最多显示四十颗，计数涵盖全部。竖屏另设大图 | 无旁白时信纸显示话名或画名。仅点击八音盒后合成短曲，不支持音频时隐藏该物件的按钮 |
+| [镜界](../server/mio_server/album/readers/kaleidoscope/) · 切换液镜、棱镜、星尘，再点同一模式重播，移动指针拨动光线 | 读取原图与色板，光学效果短暂覆盖画面，静止后显示原图。横划换幅 | 缺少 WebGL 时保留三种布景和淡入。减弱动态效果时使用静态布景 |
+
+### 在源码中复用阅读界面
+
+这五套模板共用 [stage.js](../server/mio_server/album/readers/stage.js) 和 [stage.css](../server/mio_server/album/readers/stage.css)。对应的 [JSON 模板](../server/mio_server/album/builtin/) 提供空舞台 `#stage` 和可连续阅读的 `#originals`。成图和旁白留在后者，便于打印、回导和脚本不可用时阅读。配色变量由模板决定。背景插画和图层独立于作品图片，避免变成回导的分镜。
+
+新增内置场景时，在 [SCENES](../server/mio_server/album/readers/__init__.py) 注册名字，在同名目录放置 `scene.js` 和 `scene.css`。样式中写成 `url("study.webp")` 的同目录 WebP 图片会随阅读器内嵌。扩展可直接注册自己的完整阅读器，不必采用这套结构。
+
+- `createScene({stage, tools, frames, go, open, initial, reduced, signal, ...})` 接收挂载点、工具栏和各幅作品。通过 `go(index)` 选图，通过 `open(index)` 看原图。索引从零开始，使用 `setLoop(true)` 可让方向键和页脚同步循环。
+- `contents()`、`journal()`、`photos()`、`note(title, text)` 分别打开目录、全文、相册和单页文字。使用图名、旁白和署名时写入文本节点。克隆图片时移除副本的 `data-mio-asset`。
+- 返回 `show(index, previous, direction)`、`pause(paused)` 和 `destroy()`。首次显示时 `previous` 为 -1。用 `signal` 管理事件，面板打开或网页隐藏时暂停动效和声音，退出时释放定时器、观察器和绘图资源。
+
 ## 永夜列车的设计取舍
 
 [模板声明](../server/mio_server/album/builtin/export-midnight.json)和[阅读器资源](../server/mio_server/album/readers/midnight/)各自独立。作者固定一幅一站，在路线图中按话分组。读者可以跳站、听车轮声、切换日光、点窗看全图、点旁白阅读日记。滚轮、滑动、左右键翻页，Home 和 End 跳到首尾，Esc 关闭面板或退出纯图。无需专用分镜或再次出图。

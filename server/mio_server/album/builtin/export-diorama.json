@@ -1,0 +1,21 @@
+{
+  "id": "export-diorama",
+  "title": "浮世剧场 · Living Diorama",
+  "description": "山、枝、卷轴分层布景。拖动视角，切换落樱、夜萤和初雪。",
+  "author": "Mio",
+  "version": "1.0.0",
+  "layout": "gallery",
+  "reader": "diorama",
+  "controls": [
+    "captions",
+    "signature"
+  ],
+  "options": {
+    "accent": "#e9bd78",
+    "background": "#183832",
+    "paper": "#f1dcbb",
+    "text": "#f6ecd4",
+    "font": "serif"
+  },
+  "html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>{{collectionTitle}}</title>\n<style>body{--bg:{{background}};--fg:{{textColor}};--accent:{{themeColor}};--muted:{{paperColor}};margin:0;background:{{background}};color:{{textColor}}}figure{margin:1em auto;text-align:center}figure img{height:auto;max-width:100%;max-height:none;object-fit:contain}</style>\n</head>\n<body>\n<textarea hidden id=\"foreground-src\">{{asset:foreground}}</textarea>\n<main id=\"stage\" aria-label=\"浮世剧场\"></main>\n<section id=\"originals\" data-credit=\"{{signature}}\">\n{{#books}}<article data-cc-book aria-label=\"{{title}}\">\n{{#frames}}<figure data-cc-frame data-width=\"{{width}}\" data-height=\"{{height}}\" data-palette=\"{{palette1}},{{palette2}},{{palette3}}\">\n<img loading=\"lazy\" decoding=\"async\" src=\"{{image}}\" alt=\"{{name}}\">\n<figcaption data-cc-caption>{{caption}}</figcaption>\n</figure>{{/frames}}\n</article>{{/books}}\n</section>\n</body></html>"
+}

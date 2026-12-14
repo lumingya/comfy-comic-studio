@@ -103,7 +103,7 @@ class TemplateTests(unittest.TestCase):
 
     def test_every_builtin_renders_offline_and_safely(self):
         templates = builtin_templates()
-        self.assertEqual(len(templates), 11)
+        self.assertEqual(len(templates), 16)
         for tpl in templates:
             with self.subTest(tpl.id):
                 doc = render_album(tpl, books(), AlbumOptions(show_prompts=True, signature="Mio"))
@@ -142,6 +142,11 @@ class TemplateTests(unittest.TestCase):
                 "export-zine",
                 "export-contact-sheet",
                 "export-midnight",
+                "export-infinite",
+                "export-diorama",
+                "export-constellation",
+                "export-cabinet",
+                "export-kaleidoscope",
             },
         )
         for template_id, (layout, marker, title) in expected.items():

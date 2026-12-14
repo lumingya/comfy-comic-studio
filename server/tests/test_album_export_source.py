@@ -16,7 +16,7 @@ from PIL import Image
 from mio_server import album_interchange as interchange
 from mio_server.album import build
 from mio_server.album.render import AlbumOptions, Book, Frame, render_album, write_album
-from mio_server.album.templates import parse_template
+from mio_server.album.templates import builtin_templates, parse_template
 from mio_server.models import (
     Dialogue,
     Episode,
@@ -263,6 +263,31 @@ class AlbumSourceExportApiTests(ApiCase):
             "show_captions": False,
             "show_prompts": False,
         }
+
+    def test_large_reader_foreground_round_trips_without_becoming_a_frame(self):
+        out = io.BytesIO()
+        with Image.new("RGBA", (160, 160), (70, 90, 210, 130)) as foreground:
+            foreground.save(out, "PNG", compress_level=0)
+        self.assertGreater(out.tell(), 64 * 1024)
+        layer = image_url(out.getvalue())
+        book = Book("A book", [Frame(image_url(image_bytes()), width=16, height=24)])
+        templates = {tpl.reader: tpl for tpl in builtin_templates()}
+        for reader in ("midnight", "diorama"):
+            with self.subTest(reader=reader):
+                template = templates[reader].model_copy(update={"assets": {"foreground": layer}})
+                document = render_album(template, [book], AlbumOptions(include_source_data=True))
+                self.assertEqual(document.count(layer), 1)
+                result = self.ok(
+                    self.client.post(
+                        "/api/imports/album-html",
+                        content=document.encode("utf-8"),
+                        headers={"Content-Type": "application/octet-stream"},
+                    ),
+                    201,
+                )
+                self.assertTrue(result["source_data_used"])
+                self.assertEqual(result["imported_frames"], 1)
+                self.assertEqual(result["imported_assets"], 1)
 
     def test_model_text_never_turns_into_a_second_caption_on_html_round_trip(self):
         def mark_model(episode):

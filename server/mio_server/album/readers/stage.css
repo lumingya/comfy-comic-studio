@@ -1,0 +1,58 @@
+* {box-sizing:border-box}
+body {font-family:"Songti SC","Noto Serif SC",SimSun,serif}
+button {background:none; border:0; cursor:pointer; font:inherit; color:inherit; padding:0}
+button:disabled {opacity:.3; cursor:default}
+button:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
+body.interactive {background:var(--bg);color:var(--fg);overflow:hidden;--top:calc(48px + env(safe-area-inset-top,0px));--bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+.interactive #originals, body:not(.interactive) #stage {display:none}
+#stage {position:fixed;inset:var(--top) 0 var(--bottom);isolation:isolate;overflow:hidden}
+.bar {position:fixed;inset-inline:0;display:flex;align-items:center;padding:0 max(12px,env(safe-area-inset-left));gap:8px;background:var(--bg);font-size:16px}
+header.bar {top:0;height:var(--top);padding-top:env(safe-area-inset-top);font:14px/1.5 system-ui,sans-serif}
+.bar h1 {margin:0 auto 0 6px;font:500 17px/1.4 "Songti SC",SimSun,serif;letter-spacing:.09em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar button {min-height:42px;padding:0 10px;white-space:nowrap}
+.bar button:enabled:hover {color:var(--accent)}
+#tools {display:flex;align-items:center;gap:4px}
+#contents,#enlarge {color:var(--muted)}
+footer.bar {bottom:0;height:var(--bottom);padding-bottom:env(safe-area-inset-bottom);justify-content:center}
+#previous,#forward {color:var(--accent);font:34px/1 Georgia,serif;min-width:46px}
+#details {min-width:0;max-width:780px;flex:1;line-height:1.45}
+#details span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#position {color:var(--accent);font:14px/1.7 system-ui,sans-serif}
+#subtitle {font-size:clamp(16px,1.4vw,21px)}
+#reader-dialog {background:var(--bg);color:var(--fg);border:1px solid var(--muted);padding:0;max-height:85vh;width:min(720px,94vw);overflow:hidden}
+#reader-dialog::backdrop {background:#020710c9;backdrop-filter:blur(7px)}
+#reader-dialog header {display:flex;align-items:center;padding:0 16px}
+#reader-dialog h2 {font-weight:500;font-size:20px;margin:0 auto 0 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#dismiss {font:29px/1 system-ui,sans-serif;min-width:44px;height:50px}
+#page {overflow:auto;max-height:calc(85vh - 55px);padding:0 18px 12px;overscroll-behavior:contain;overflow-wrap:anywhere}
+#page h3, #page p {font-size:16px;color:var(--muted);font-weight:400}
+#page button {display:block;width:100%;min-height:46px;text-align:left;padding:10px;line-height:1.55}
+#page button:hover,#page [aria-current] {color:var(--accent);background:#ffffff0f}
+#page span {display:block;white-space:pre-line;margin-top:6px;color:var(--fg)}
+#reader-dialog.original {width:100vw;height:100dvh;max-height:none;max-width:none;border:none;background:black;color:white}
+.original #page {display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center;max-height:none;padding:0;height:calc(100% - 52px)}
+.original #page img {width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;cursor:zoom-out}
+.photos #page {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px}
+.photos #page :is(h3,p) {grid-column:1/-1}
+.photos #page img {display:block;width:100%;height:125px;object-fit:contain;background:#100b12;margin-bottom:9px}
+.note #page p {white-space:pre-wrap;color:inherit}
+@media(max-width:640px) {
+  header.bar {justify-content:space-between;padding-inline:6px;gap:1px}
+  .bar h1 {display:none}
+  .bar button {padding-inline:7px}
+  #tools {gap:0;margin-right:auto}
+  #details {padding:0}
+  footer.bar {gap:1px;padding-inline:1px}
+  #details #subtitle {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+}
+@media(max-height:490px) {
+  body.interactive {--top:42px;--bottom:48px}
+  #details #subtitle {display:block;white-space:nowrap}
+  #position {line-height:1.35}
+}
+@media print {
+  body.interactive {overflow:visible;background:white;color:black}
+  .interactive #originals {display:block}
+  #reader, #stage {display:none!important}
+  figure {break-inside:avoid}
+}

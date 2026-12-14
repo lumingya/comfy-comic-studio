@@ -1,0 +1,21 @@
+{
+  "id": "export-cabinet",
+  "title": "记忆标本馆 · Cabinet of Memories",
+  "description": "走进藏信人的阁楼，拆开信件、翻看日记、拨动八音盒，收集画中的记忆。",
+  "author": "Mio",
+  "version": "1.0.0",
+  "layout": "gallery",
+  "reader": "cabinet",
+  "controls": [
+    "captions",
+    "signature"
+  ],
+  "options": {
+    "accent": "#ffcf83",
+    "background": "#201a28",
+    "paper": "#e1c8aa",
+    "text": "#fff0da",
+    "font": "serif"
+  },
+  "html": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>{{collectionTitle}}</title>\n<style>body{--bg:{{background}};--fg:{{textColor}};--accent:{{themeColor}};--muted:{{paperColor}};margin:0;background:{{background}};color:{{textColor}}}figure{margin:1em auto;text-align:center}figure img{height:auto;max-width:100%;max-height:none;object-fit:contain}</style>\n</head>\n<body>\n<main id=\"stage\" aria-label=\"记忆标本馆\"></main>\n<section id=\"originals\" data-credit=\"{{signature}}\">\n{{#books}}<article data-cc-book aria-label=\"{{title}}\">\n{{#frames}}<figure data-cc-frame data-width=\"{{width}}\" data-height=\"{{height}}\" data-palette=\"{{palette1}},{{palette2}},{{palette3}}\">\n<img loading=\"lazy\" decoding=\"async\" src=\"{{image}}\" alt=\"{{name}}\">\n<figcaption data-cc-caption>{{caption}}</figcaption>\n</figure>{{/frames}}\n</article>{{/books}}\n</section>\n</body></html>"
+}
