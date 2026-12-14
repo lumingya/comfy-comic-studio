@@ -42,6 +42,7 @@ import { suggestedVariables, variableTable } from './variables';
 import { biblePromptSources } from './biblePrompts';
 import { PanelVariableFix } from './PanelVariableFix';
 import { ReferencePreview } from './ReferencePreview';
+import { DrawingChanges, LetteringControls } from './LetteringControls';
 import { PromptSurface } from '../workshop/PromptSurface';
 
 function parseOverrides(text: string): Record<string, unknown> | null {
@@ -109,8 +110,10 @@ export function PanelEditor(props: {
   const promptRef = useRef<HTMLDivElement>(null);
   const [repairName, setRepairName] = useState<string | null>(null);
   const deleting = useRef<Promise<boolean> | null>(null);
+  const modeSave = useRef<Promise<void> | null>(null);
 
-  const autosave = useAutosave(async () => {
+  const panelSave = useAutosave(async () => {
+    if (modeSave.current) await modeSave.current;
     // A successful DELETE can unmount this editor before its promise continuation runs.
     // Gate timer/manual/unmount saves on the outcome so they never PATCH a deleted panel.
     if (deleting.current && (await deleting.current)) return;
@@ -126,6 +129,17 @@ export function PanelEditor(props: {
     });
     draftRevision.current = saved.revision;
   });
+
+  // A change to episode lettering shares the draft's revision. Wait for it before
+  // generating, taking a snapshot, navigating or saving another edit.
+  const autosave = {
+    ...panelSave,
+    busy: () => !!modeSave.current || panelSave.busy(),
+    flush: async () => {
+      if (modeSave.current) await modeSave.current;
+      await panelSave.flush();
+    },
+  };
 
   const deletePanel = async () => {
     if (deleting.current) return;
@@ -218,7 +232,7 @@ export function PanelEditor(props: {
     generating.current = true;
     try {
       await flushDraft(autosave);
-      await render.mutateAsync({ panel_ids: [draft.id!], variant_ids: [null] });
+      await render.mutateAsync({ panel_ids: [draft.id!], variant_ids: [null], adopt_first: true });
       toast(t('board.queued'));
     } catch (error) {
       toastError(error);
@@ -423,7 +437,11 @@ export function PanelEditor(props: {
           <span className="editor-actions">
             <button
               className="btn ghost icon sm"
-              onClick={() => setHistory(true)}
+              onClick={() =>
+                void flushDraft(autosave)
+                  .then(() => setHistory(true))
+                  .catch(toastError)
+              }
               title={t('history.hint')}
               aria-label={t('history.button')}
             >
@@ -539,7 +557,7 @@ export function PanelEditor(props: {
           ) : null}
           <div className="var-chips" aria-label={t('classic.editor.insert')}>
             <span className="muted small">{t('classic.editor.insert')}</span>
-            {suggestedVariables(series).map((name) => (
+            {suggestedVariables(series, draft).map((name) => (
               <button
                 key={name}
                 type="button"
@@ -571,9 +589,25 @@ export function PanelEditor(props: {
         </section>
 
         <section className="editor-block">
-          <div className="editor-label">
+          <div className="editor-label lettering-heading">
             <span>{t('script.dialogue')}</span>
+            <LetteringControls
+              episode={episode}
+              panel={draft}
+              beforeChange={async () => {
+                await flushDraft(autosave);
+                return draftRevision.current;
+              }}
+              onSaving={(request) => {
+                modeSave.current = request;
+              }}
+              onSaved={(revision) => {
+                draftRevision.current = revision;
+              }}
+              onChange={(lettering_mode) => set({ lettering_mode })}
+            />
           </div>
+          <DrawingChanges episode={episode} panelId={draft.id} />
           <DialogueEditor
             value={draft.dialogues}
             series={series}
@@ -626,6 +660,7 @@ export function PanelEditor(props: {
 
       <HistoryDialog
         episodeId={episode.id!}
+        expectedRevision={episode.revision}
         panel={draft}
         open={history}
         onOpenChange={setHistory}

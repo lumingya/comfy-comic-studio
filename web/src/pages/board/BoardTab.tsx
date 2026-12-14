@@ -14,6 +14,7 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { Empty, Progress, Switch } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
+import { rememberEditor } from '../script/editorPosition';
 import { BoardRow } from './BoardRow';
 import { BoardReview } from './BoardReview';
 
@@ -35,12 +36,14 @@ export default function BoardTab() {
   // Index once per data update, rather than scanning and sorting all candidates per row
   // whenever a selection, context menu or zoom changes. Other variants stay untouched.
   const takeIndex = useMemo(() => {
+    // Deleted panels keep their takes for undo and history, but no longer count toward progress.
+    const current = new Set(panels.map((panel) => panel.id));
     const byId = new Map<string, Take>();
     const byPanel = new Map<string, Take[]>();
     const adopted = new Set<string>();
     const populated = new Set<string>();
     for (const take of episode.takes) {
-      if (take.variant_id) continue;
+      if (take.variant_id || !current.has(take.panel_id)) continue;
       byId.set(take.id, take);
       if (take.status === 'adopted') adopted.add(take.panel_id);
       if (take.status !== 'rejected') populated.add(take.panel_id);
@@ -51,7 +54,7 @@ export default function BoardTab() {
     for (const group of byPanel.values())
       group.sort((a, b) => b.created_at.localeCompare(a.created_at));
     return { byId, byPanel, adopted, adoptedPanels: adopted.size, populated };
-  }, [episode.takes]);
+  }, [episode.takes, panels]);
   const rows = useMemo(
     () =>
       panels
@@ -105,15 +108,27 @@ export default function BoardTab() {
   const run = useCallback(
     (panelIds: string[] | null) =>
       render(
-        { panel_ids: panelIds, variant_ids: [null] },
-        { onSuccess: () => toast(t('board.queued')), onError: toastError },
+        { panel_ids: panelIds, variant_ids: [null], adopt_first: true },
+        {
+          onSuccess: () => {
+            if (panelIds?.length === 1) rememberEditor(episode.series_id, episode.id, panelIds[0]);
+            toast(t('board.queued'));
+          },
+          onError: toastError,
+        },
       ),
-    [render, t],
+    [render, t, episode.series_id, episode.id],
   );
   const act = useCallback(
     (take: Take, a: TakeAction) =>
-      takeAction({ takeId: take.id, action: a }, { onError: toastError }),
-    [takeAction],
+      takeAction(
+        { takeId: take.id, action: a },
+        {
+          onSuccess: () => rememberEditor(episode.series_id, episode.id, take.panel_id),
+          onError: toastError,
+        },
+      ),
+    [takeAction, episode.series_id, episode.id],
   );
   const clearSelection = selection.clear;
   const openZoom = useCallback(
@@ -133,6 +148,7 @@ export default function BoardTab() {
         if (a === 'reject' && take.status === 'rejected') continue;
         if (a === 'restore' && take.status !== 'rejected') continue;
         await takeActionAsync({ takeId: id, action: a });
+        rememberEditor(episode.series_id, episode.id, take.panel_id);
       }
       toast(t(`board.batch.${a}`, { count: ids.length }));
       if (a === 'reject' && !showRejected) selection.clear();

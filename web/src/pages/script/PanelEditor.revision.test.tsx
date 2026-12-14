@@ -18,7 +18,11 @@ vi.mock('./parts', () => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-function mount(initial: Episode, respond: (body: unknown) => unknown) {
+function mount(
+  initial: Episode,
+  respond: (body: unknown) => unknown,
+  extraRoutes: Record<string, unknown> = {},
+) {
   useUI.setState({ inspectorOpen: false });
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(keys.episode(initial.id!), initial);
@@ -38,7 +42,7 @@ function mount(initial: Episode, respond: (body: unknown) => unknown) {
       />
     );
   }
-  const calls = mockFetch({ 'PATCH /api/episodes/ep_1/panels/p0': respond });
+  const calls = mockFetch({ 'PATCH /api/episodes/ep_1/panels/p0': respond, ...extraRoutes });
   render(
     <QueryClientProvider client={client}>
       <Editor />
@@ -58,6 +62,52 @@ const title = () => screen.getByLabelText(i18n.t('classic.editor.title'));
 const save = () => fireEvent.keyDown(title(), { key: 's', ctrlKey: true });
 
 describe('panel draft revision ownership', () => {
+  it('waits for the new lettering setting before saving more edits and generating', async () => {
+    const initial = { ...structuredClone(episode), revision: 3 };
+    let resolve!: (value: Episode) => void;
+    const mode = new Promise<Episode>((done) => {
+      resolve = done;
+    });
+    const stored = { ...initial, revision: 4, lettering_mode: 'local' as const };
+    const { calls } = mount(initial, () => ({ ...stored, revision: 5 }), {
+      'PATCH /api/episodes/ep_1': () => mode,
+      'POST /api/episodes/ep_1/render': { id: 'job' },
+    });
+    const whole = screen.getByRole('combobox', { name: '整话排字方式' });
+    fireEvent.change(whole, { target: { value: 'local' } });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toEqual({ revision: 3, lettering_mode: 'local' });
+    fireEvent.change(title(), { target: { value: 'new dialogue scene' } });
+    fireEvent.keyDown(title(), { key: 'Enter', ctrlKey: true });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => resolve(stored));
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[1].body).toMatchObject({
+      revision: 4,
+      changes: { description: 'new dialogue scene' },
+    });
+    expect(calls[2].body).toMatchObject({ panel_ids: ['p0'], adopt_first: true });
+    expect(calls[2].body).not.toHaveProperty('adopt_replace');
+  });
+
+  it('stops a queued generation if saving episode lettering fails', async () => {
+    let resolve!: (value: Response) => void;
+    const mode = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    const { calls } = mount(episode, vi.fn(), { 'PATCH /api/episodes/ep_1': () => mode });
+    const whole = screen.getByRole('combobox', { name: '整话排字方式' });
+    fireEvent.change(whole, { target: { value: 'local' } });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    fireEvent.keyDown(title(), { key: 'Enter', ctrlKey: true });
+    await act(async () => resolve(new Response('offline', { status: 503 })));
+    await waitFor(() => expect(whole).toBeEnabled());
+    expect(calls).toHaveLength(1);
+  });
+
   it('keeps a dirty snapshot on its original revision and never silently retries a conflict', async () => {
     const initial = { ...structuredClone(episode), revision: 3 };
     const remote = {

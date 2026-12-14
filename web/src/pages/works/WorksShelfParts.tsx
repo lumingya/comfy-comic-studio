@@ -10,6 +10,7 @@ import { useUI } from '../../app/ui-store';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
 import { BookMenuButton, Parchment, StarButton } from './Showcase';
+import { ContinueEditing } from './ContinueEditing';
 import {
   SHELF_FILTERS,
   SHELF_SORTS,
@@ -182,6 +183,7 @@ export function SeriesCardView(props: {
       </button>
       <div className="edition-tile-footer">
         <h3>{series.title}</h3>
+        {!props.selecting ? <ContinueEditing seriesId={series.id} compact /> : null}
         <StarButton series={series} small />
         <BookMenuButton label={t('classic.shelf.menu')} onMenu={props.onMenu} />
       </div>

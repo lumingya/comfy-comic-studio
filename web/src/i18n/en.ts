@@ -11,6 +11,8 @@ import { guideEn } from './guide';
 import { configEn } from './configuration';
 import { routeEn } from './route';
 import { cloudRequestEn } from './cloudRequest';
+import { letteringEn } from './lettering';
+import { presetSyncEn } from './presetSync';
 import { readerEn, wsEn } from './ws';
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
@@ -41,6 +43,8 @@ const en: Widen<Dict> = {
   recovery: recoveryEn,
   route: routeEn,
   cloudRequest: cloudRequestEn,
+  lettering: letteringEn,
+  presetSync: presetSyncEn,
   interaction: interactionEn,
   concepts: conceptsEn,
   config: configEn,
@@ -257,6 +261,7 @@ const en: Widen<Dict> = {
       append: 'Panel prompt',
       negative: 'Negative (built-in)',
       style_negative: 'Style negative',
+      lettering: 'Dialogue drawn in image',
       extra: 'Extra negative',
     },
     seed: 'Fixed seed',

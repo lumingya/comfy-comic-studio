@@ -306,7 +306,10 @@ export function AssemblyReview({
                   <dd>{scene.negative || t('ws.assemble.review.empty')}</dd>
                   {scene.dialogues.map((line, i) => (
                     <div key={i}>
-                      <dt>{t('ws.assemble.review.dialogue', { n: i + 1 })}</dt>
+                      <dt>
+                        {t('ws.assemble.review.dialogue', { n: i + 1 })} ·{' '}
+                        {t(`lettering.${scene.lettering_mode}`)}
+                      </dt>
                       <dd>{line || t('ws.assemble.review.empty')}</dd>
                     </div>
                   ))}

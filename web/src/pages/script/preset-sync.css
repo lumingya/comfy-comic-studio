@@ -1,0 +1,82 @@
+.preset-sync,
+.preset-sync-scope {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preset-sync > .row {
+  align-items: end;
+}
+
+.preset-sync .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.preset-sync p,
+.preset-sync-scope,
+.preset-sync-changes {
+  margin: 0;
+}
+
+.preset-sync-scope {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  border: 0;
+  padding: 0;
+}
+
+.preset-sync-panels {
+  max-height: 42dvh;
+  overflow: auto;
+}
+
+.preset-sync-panels label,
+.preset-sync-variable {
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preset-sync-scope input {
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.preset-sync-changes {
+  list-style: none;
+  padding: 0 0 0 24px;
+}
+
+.preset-sync-changes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.preset-sync-value {
+  white-space: pre-wrap;
+}
+
+.preset-sync-next {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.preset-sync-summary {
+  align-self: center;
+}
+
+@media (max-width: 680px) {
+  .preset-sync-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preset-sync-panels {
+    max-height: 22dvh;
+  }
+  .preset-sync-summary {
+    flex-basis: 100%;
+  }
+}

@@ -1,4 +1,5 @@
 import { shortcutBlocked } from '../../app/shortcuts';
+import { flushEditors } from '../../app/useAutoDraft';
 import { Check, Maximize2, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -56,6 +57,8 @@ function CandidateCard(props: { take: Take; onZoom: () => void; onAct: (a: TakeA
           <span className="stage-badge">
             <Check size={11} /> {t('classic.stage.picked')}
           </span>
+        ) : take.parameter_snapshot?.previous_draft === true ? (
+          <span className="stage-badge">{t('lettering.oldDraft')}</span>
         ) : null}
       </button>
       <figcaption>
@@ -125,7 +128,9 @@ export function GenerateStage(props: {
   const zoomAt = zoom ? shown.indexOf(zoom) : -1;
 
   const act = (take: Take, a: TakeAction) =>
-    action.mutate({ takeId: take.id, action: a }, { onError: toastError });
+    void flushEditors()
+      .then(() => action.mutateAsync({ takeId: take.id, action: a }))
+      .catch(toastError);
 
   // Zoom view: ←/→ browse, A picks, X discards (same keys as the board).
   useEffect(() => {

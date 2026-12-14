@@ -1,6 +1,6 @@
 import type { Panel, Series } from '../../api/types';
 import type { PromptSources } from '../workshop/PromptSurface';
-import { variableTable } from './variables';
+import { presetVariables, variableTable } from './variables';
 
 /** Describe the same Bible-derived values the compiler exposes, without inventing new tokens. */
 export function biblePromptSources(
@@ -31,6 +31,7 @@ export function biblePromptSources(
   const style = series.bible.styles[0];
   if (style) put(['style', '画风'], labels.bible(style.name));
   put(Object.keys(series.variables ?? {}), labels.series);
+  put([...presetVariables(series, panel).keys()], labels.series);
   put(
     Object.keys(panel.overrides.values ?? {})
       .filter((key) => key.startsWith('$'))

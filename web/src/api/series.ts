@@ -201,6 +201,7 @@ export function usePatchEpisode(episodeId: string) {
       title?: string;
       synopsis?: string;
       base_prompt?: string;
+      lettering_mode?: 'auto' | 'model' | 'local';
       revision?: number | null;
     }) => data(await api.PATCH('/api/episodes/{episode_id}', { params: ep(episodeId), body })),
   );
@@ -313,6 +314,8 @@ export function useImportPanels(episodeId: string) {
 }
 
 export interface PanelVersion {
+  asset_id?: string | null;
+  lettering_count?: number;
   revision: number;
   created_at: string;
   shot: string;
@@ -322,10 +325,11 @@ export interface PanelVersion {
   panel: Panel;
 }
 
-export function usePanelHistory(episodeId: string, panelId: string | undefined, enabled = true) {
+export function usePanelHistory(episodeId: string, panelId: string, revision: number) {
   return useQuery({
-    queryKey: ['panel-history', episodeId, panelId],
-    enabled: enabled && !!panelId,
+    // The newest entry is hidden as "current", so never reuse an earlier revision's list.
+    queryKey: ['panel-history', episodeId, panelId, revision],
+    gcTime: 0,
     queryFn: async () =>
       data(
         await api.GET('/api/episodes/{episode_id}/panels/{panel_id}/history', {
@@ -336,13 +340,15 @@ export function usePanelHistory(episodeId: string, panelId: string | undefined, 
 }
 
 export function useRestorePanel(episodeId: string) {
-  return useEpisodeMutation(episodeId, async (vars: { panelId: string; revision: number }) =>
-    data(
-      await api.POST('/api/episodes/{episode_id}/panels/{panel_id}/restore', {
-        params: { path: { episode_id: episodeId, panel_id: vars.panelId } },
-        body: { revision: vars.revision },
-      }),
-    ),
+  return useEpisodeMutation(
+    episodeId,
+    async (vars: { panelId: string; revision: number; expectedRevision: number }) =>
+      data(
+        await api.POST('/api/episodes/{episode_id}/panels/{panel_id}/restore', {
+          params: { path: { episode_id: episodeId, panel_id: vars.panelId } },
+          body: { revision: vars.revision, expected_revision: vars.expectedRevision },
+        }),
+      ),
   );
 }
 

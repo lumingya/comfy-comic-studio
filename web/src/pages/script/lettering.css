@@ -1,0 +1,35 @@
+.lettering-controls,
+.lettering-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lettering-heading {
+  justify-content: space-between;
+}
+
+.lettering-controls .select-wrap {
+  width: auto;
+  max-width: 100%;
+}
+
+.lettering-controls .select {
+  font-size: 12px;
+  min-height: 28px;
+  padding-block: 3px;
+}
+
+.lettering-diff {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 6px 0 0;
+  gap: 4px 12px;
+}
+
+.lettering-diff dd {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}

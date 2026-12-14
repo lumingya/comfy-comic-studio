@@ -213,24 +213,29 @@ export function PromptPreview(props: { episode: Episode; panelId: string; series
   if (q.isError) return <QueryError error={q.error} onRetry={q.refetch} />;
   if (!q.data) return null;
   const p = q.data;
+  const natural = p.dialect === 'natural';
+  const prompt = natural ? p.natural : p.tags;
   const characters = new Map(props.series.bible.characters.map((c) => [c.id, c.name]));
   const nameOf = (source: string) => {
     const [kind, id] = source.split(':');
     const base = t(`script.sources.${kind}`);
     return id ? `${base}: ${characters.get(id) ?? id}` : base;
   };
-  const sources = p.tags.sources ?? [];
-  const negatives = p.tags.negative_sources ?? [];
+  const sources = prompt.sources ?? [];
+  const negatives = prompt.negative_sources ?? [];
   const legend = [...new Set([...sources, ...negatives].map((s) => s.source))];
-  const hasSources = sources.length > 0 && !p.tags.raw;
+  const hasSources = sources.length > 0 && !prompt.raw;
   return (
     <div className="col prompt-preview">
       <div className="row small muted">
         <span className="chip">
-          {p.tags.width}×{p.tags.height}
+          {prompt.width}×{prompt.height}
         </span>
-        {p.tags.raw ? <span className="chip warn">{t('script.rawChip')}</span> : null}
-        {p.tags.loras.map((l) => (
+        {prompt.raw ? <span className="chip warn">{t('script.rawChip')}</span> : null}
+        {prompt.lettering_texts?.length ? (
+          <span className="chip">{t(`lettering.${prompt.lettering_mode}`)}</span>
+        ) : null}
+        {prompt.loras.map((l) => (
           <span key={l.name} className="chip">
             {l.name}
           </span>
@@ -239,15 +244,15 @@ export function PromptPreview(props: { episode: Episode; panelId: string; series
         <button
           className="btn ghost sm"
           onClick={() =>
-            copyText(p.tags.positive).then(() => toast(t('common.copied')), toastError)
+            copyText(prompt.positive).then(() => toast(t('common.copied')), toastError)
           }
         >
           <Copy size={13} /> {t('script.copyPrompt')}
         </button>
       </div>
-      {p.tags.unresolved.length ? (
+      {prompt.unresolved.length ? (
         <div className="notice warn">
-          {t('script.unresolved', { names: p.tags.unresolved.join('、') })}
+          {t('script.unresolved', { names: prompt.unresolved.join('、') })}
         </div>
       ) : null}
       {hasSources ? (
@@ -263,20 +268,24 @@ export function PromptPreview(props: { episode: Episode; panelId: string; series
           </div>
           <details>
             <summary className="small muted">{t('script.promptText')}</summary>
-            <pre className="prompt-box">{p.tags.positive}</pre>
-            <pre className="prompt-box negative">{p.tags.negative}</pre>
+            <pre className="prompt-box">{prompt.positive}</pre>
+            <pre className="prompt-box negative">{prompt.negative}</pre>
           </details>
         </>
       ) : (
         <>
-          <pre className="prompt-box">{p.tags.positive}</pre>
-          <pre className="prompt-box negative">{p.tags.negative}</pre>
+          <pre className="prompt-box">{prompt.positive}</pre>
+          <pre className="prompt-box negative">{prompt.negative}</pre>
         </>
       )}
-      <details>
-        <summary className="small muted">{t('script.naturalPrompt')}</summary>
-        <pre className="prompt-box">{p.natural.positive}</pre>
-      </details>
+      {p.natural.positive !== p.tags.positive ? (
+        <details>
+          <summary className="small muted">
+            {t(natural ? 'lettering.tags' : 'script.naturalPrompt')}
+          </summary>
+          <pre className="prompt-box">{natural ? p.tags.positive : p.natural.positive}</pre>
+        </details>
+      ) : null}
       {p.references.length ? (
         <ReferenceCards
           references={p.references}

@@ -71,6 +71,26 @@ const expectComparison = (reference: string, candidate: string) => {
 };
 
 describe('candidate board updates', () => {
+  it('excludes deleted panels retained for recovery from the adoption count', () => {
+    ep.takes[0].status = 'adopted';
+    ep.takes[4].status = 'adopted';
+    ep.panels = ep.panels.slice(1);
+    renderWithProviders(<BoardTab />);
+    expect(screen.getByText('已采用 1/2 格')).toBeVisible();
+    expect(cards()).toHaveLength(8);
+  });
+
+  it('marks previous drafts until the creator adopts them', () => {
+    ep.takes[0].parameter_snapshot = { previous_draft: true };
+    ep.takes[1].parameter_snapshot = { previous_draft: true };
+    ep.takes[1].status = 'adopted';
+    renderWithProviders(<BoardTab />);
+    expect(screen.getByText('旧稿候选').closest('figure')).toHaveAttribute(
+      'data-selection-id',
+      't0',
+    );
+  });
+
   it.each(['pending', 'running', 'uncertain'] as const)(
     'fills only idle gaps while a base panel is %s',
     (state) => {
@@ -85,7 +105,7 @@ describe('candidate board updates', () => {
       expect(screen.getByRole('button', { name: '全部生成' })).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: '补齐缺图的格（2）' }));
       expect(actions.render).toHaveBeenCalledExactlyOnceWith(
-        { panel_ids: ['p0', 'p2'], variant_ids: [null] },
+        { panel_ids: ['p0', 'p2'], variant_ids: [null], adopt_first: true },
         expect.anything(),
       );
       pending = {};

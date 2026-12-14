@@ -40,4 +40,55 @@ describe('variableTable (mirror of pipeline/variables.table)', () => {
       'scene',
     ]);
   });
+
+  it('replays synced values in source order without overwriting manual inputs', () => {
+    const preset = (id: string, keys: string[]) => ({
+      id,
+      title: id,
+      groups: [],
+      bindings: [],
+      entries: keys.map((key) => ({
+        id: key,
+        key,
+        value: id,
+        label: '',
+        hint: '',
+        group_id: null,
+      })),
+    });
+    const album = {
+      ...series,
+      presets: [preset('a', ['style', 'sky', 'coat', 'rain']), preset('b', ['sky'])],
+      preset_sources: ['a', 'b'].map((id) => ({
+        id: 'ref-' + id,
+        source_series_id: 'workshop',
+        preset_id: id,
+        title: id,
+      })),
+      preset_input_keys: ['coat'],
+      variables: { style: 'a', sky: 'b', coat: 'a', rain: 'manual' },
+    };
+    const synced = {
+      ...panel,
+      preset_values: {
+        'ref-a': { style: 'ink', sky: 'storm', coat: 'blue', rain: 'light', fog: 'mist' },
+      },
+    };
+    expect(variableTable(album, synced)).toMatchObject({
+      style: 'ink',
+      sky: 'b',
+      coat: 'a',
+      rain: 'manual',
+      fog: 'mist',
+    });
+    expect(suggestedVariables(album, synced)).toContain('fog');
+    expect(variableTable(album, panel)).toMatchObject({ style: 'a', sky: 'b' });
+    expect(
+      variableTable(album, {
+        ...synced,
+        overrides: { ...panel.overrides, values: { $style: 'panel' } },
+      }).style,
+    ).toBe('panel');
+    expect(variableTable({ ...album, preset_sources: [] }, synced).style).toBe('a');
+  });
 });

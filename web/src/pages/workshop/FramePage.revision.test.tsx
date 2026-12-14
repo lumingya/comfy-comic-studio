@@ -54,6 +54,36 @@ afterEach(() => {
 });
 
 describe('workshop frame revision protection', () => {
+  it('waits for the episode lettering save before leaving the frame with a new edit', async () => {
+    let finish!: (value: Episode) => void;
+    const pending = new Promise<Episode>((resolve) => (finish = resolve));
+    const calls = mockFetch({
+      [`PATCH /api/episodes/${ep.id}`]: () => pending,
+      [`PATCH /api/episodes/${ep.id}/panels/p0`]: { ...ep, revision: 12 },
+    });
+    renderWithProviders(editor());
+    fireEvent.change(screen.getByRole('combobox', { name: '整话排字方式' }), {
+      target: { value: 'local' },
+    });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(save!.busy()).toBe(true);
+    edit('新分镜');
+    await act(async () => {
+      const switching = save!.flush();
+      await Promise.resolve();
+      expect(calls).toHaveLength(1);
+      finish({ ...ep, revision: 11, lettering_mode: 'local' });
+      await switching;
+    });
+    expect(calls.map(({ body }) => body)).toEqual([
+      { revision: 10, lettering_mode: 'local' },
+      expect.objectContaining({
+        revision: 11,
+        changes: expect.objectContaining({ description: '新分镜' }),
+      }),
+    ]);
+  });
+
   it('rejects a stale draft without losing edits or retrying with the remote revision', async () => {
     const calls = mockFetch({
       [`PATCH /api/episodes/${ep.id}/panels/p0`]: (body: unknown) => {

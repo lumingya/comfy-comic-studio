@@ -12,12 +12,14 @@ import {
   Copy,
   Download,
   FileText,
+  History,
   ListChecks,
   Lock,
   MoveVertical,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Trash2,
   Unlock,
   Upload,
@@ -48,10 +50,14 @@ import { TransferDialog } from '../longform/TransferDialog';
 import { BatchEditDialog, type BatchBody } from './BatchEditDialog';
 import { PanelEditor } from './PanelEditor';
 import { PanelList } from './PanelList';
+import { changedReferencePanels } from './lettering';
 import { bundlePanels, downloadJson, PanelImportError, parsePanelBundle } from './panelIO';
 import { usePublishCreationContext } from '../../extensions/creationContext';
 import { useHostSlotMenu } from '../../extensions/hostSlots';
 import { StoryImportDialog } from './StoryImportDialog';
+import { CheckpointDialog } from '../workshop/CheckpointDialog';
+import { PresetSyncDialog } from './PresetSyncDialog';
+import { editorPanel, rememberEditor } from './editorPosition';
 
 export default function ScriptTab() {
   const { t } = useTranslation();
@@ -70,6 +76,10 @@ export default function ScriptTab() {
   const [synopsis, setSynopsis] = useState<string | null>(null);
   const [batch, setBatch] = useState<string[] | null>(null);
   const [storyImportOpen, setStoryImportOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [syncPanels, setSyncPanels] = useState<string[] | null>(null);
+  const canSync =
+    series.kind === 'album' && !!series.preset_sources?.length && !!episode.panels.length;
   const storyImportTrigger = useRef<HTMLButtonElement>(null);
   const [transfer, setTransfer] = useState<{ episode: Episode; ids: string[] } | null>(null);
   const openTransfer = async (list: string[]) => {
@@ -93,6 +103,7 @@ export default function ScriptTab() {
   );
   const ids = useMemo(() => panels.map((p) => p.id!), [panels]);
   const selection = useSelection(ids);
+  const referenceChanges = useMemo(() => changedReferencePanels(episode), [episode]);
   const covers = useMemo(
     () =>
       Object.fromEntries(
@@ -103,14 +114,20 @@ export default function ScriptTab() {
     [episode.takes],
   );
   const requestedId = params.get('panel');
-  const selectedId =
-    requestedId && ids.includes(requestedId) ? requestedId : (panels[0]?.id ?? null);
+  const selectedId = useMemo(
+    () => editorPanel(series.id, episode.id, requestedId, ids),
+    [series.id, episode.id, requestedId, ids],
+  );
+  useEffect(() => {
+    rememberEditor(series.id, episode.id, selectedId);
+  }, [series.id, episode.id, selectedId]);
   const selected = panels.find((p) => p.id === selectedId) ?? null;
+  const scopePanels = selection.ids.length ? selection.ids : selectedId ? [selectedId] : [];
   usePublishCreationContext({
     route: 'script',
     series_id: series.id,
     episode_id: episode.id,
-    panel_ids: selection.ids.length ? selection.ids : selectedId ? [selectedId] : [],
+    panel_ids: scopePanels,
     revision: episode.revision,
   });
   const select = (id: string | null) => setParams(id ? { panel: id } : {}, { replace: true });
@@ -244,7 +261,7 @@ export default function ScriptTab() {
       return;
     }
     render.mutate(
-      { panel_ids: list, variant_ids: [null] },
+      { panel_ids: list, variant_ids: [null], adopt_first: true },
       { onSuccess: () => toast(t('script.queued', { count: list.length })), onError: toastError },
     );
   };
@@ -257,7 +274,7 @@ export default function ScriptTab() {
           params: { path: { episode_id: episode.id!, panel_id: id } },
         }),
       ) as unknown as PromptPreview;
-      await copyText(p.tags.positive);
+      await copyText(p[p.dialect ?? 'tags'].positive);
       toast(t('common.copied'));
     } catch (error) {
       toastError(error);
@@ -482,6 +499,19 @@ export default function ScriptTab() {
 
   const shownSelection = desktop.snapshot ?? selection.ids;
   const multi = shownSelection.length > 1 ? shownSelection : null;
+  const openSavedEpisode = async (show: () => void) => {
+    try {
+      await flushEditors();
+      if (synopsis !== null && synopsis !== episode.synopsis) {
+        const revision = qc.getQueryData<Episode>(keys.episode(episode.id))?.revision;
+        await patchEpisode.mutateAsync({ synopsis, revision: revision ?? episode.revision });
+      }
+      setSynopsis(null);
+      show();
+    } catch (error) {
+      toastError(error);
+    }
+  };
 
   return (
     <div className="script-layout">
@@ -499,6 +529,26 @@ export default function ScriptTab() {
       >
         <div className="row" style={{ padding: '0 4px 10px' }}>
           <span className="small muted grow">{t('series.panels', { count: panels.length })}</span>
+          {canSync ? (
+            <button
+              type="button"
+              className="btn icon sm"
+              title={t('presetSync.title')}
+              aria-label={t('presetSync.title')}
+              onClick={() => void openSavedEpisode(() => setSyncPanels(scopePanels))}
+            >
+              <RefreshCw size={14} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn icon sm"
+            title={t('recovery.episodeTitle')}
+            aria-label={t('recovery.episodeTitle')}
+            onClick={() => void openSavedEpisode(() => setHistoryOpen(true))}
+          >
+            <History size={14} />
+          </button>
           <button
             className="btn icon sm"
             title={t('batch.import')}
@@ -576,6 +626,7 @@ export default function ScriptTab() {
           checked={selection.set}
           contextId={menu.state?.payload.focusId}
           covers={covers}
+          referenceChanges={referenceChanges}
           onSelect={onRowSelect}
           onReorder={(order) => reorder.mutate(order, { onError: toastError })}
         />
@@ -631,6 +682,23 @@ export default function ScriptTab() {
           panelIds={transfer.ids}
           onClose={() => setTransfer(null)}
           onDone={selection.clear}
+        />
+      ) : null}
+      {canSync && syncPanels ? (
+        <PresetSyncDialog
+          key={episode.id}
+          series={series}
+          episode={episode}
+          initialPanelIds={syncPanels}
+          onClose={() => setSyncPanels(null)}
+        />
+      ) : null}
+      {historyOpen ? (
+        <CheckpointDialog
+          seriesId={series.id}
+          episodeId={episode.id}
+          title={episode.title}
+          onClose={() => setHistoryOpen(false)}
         />
       ) : null}
       <StoryImportDialog

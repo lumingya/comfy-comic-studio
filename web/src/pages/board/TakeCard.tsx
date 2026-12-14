@@ -47,6 +47,8 @@ export const TakeCard = memo(function TakeCard(props: {
           <span className="chip accent">
             <Check size={11} /> {t('board.adopted')}
           </span>
+        ) : take.parameter_snapshot?.previous_draft === true ? (
+          <span className="chip">{t('lettering.oldDraft')}</span>
         ) : null}
       </div>
       <figcaption className="take-actions">

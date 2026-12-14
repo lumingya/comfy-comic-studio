@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { episode, job, series } from '../test/fixtures';
+import { productionEpisode } from '../pages/workshop/productionFixtures.testdata';
 import type { QueueStatus } from '../api/types';
 import { configInstance, configProfile, configSettings } from '../test/configuration';
 import { cloudRequest } from '../test/cloudRequest';
@@ -820,6 +821,7 @@ describe('every route mounts with API data', () => {
     { button: '单幕生成', panelIds: ['p1'], rerun: false },
   ])('task $button requests candidates without replacing adopted frames', async (action) => {
     responses['GET /api/series'] = [{ ...series, status: 'draft' }];
+    responses['GET /api/workshop/production'] = [productionEpisode()];
     responses['GET /api/jobs'] = [];
     responses['GET /api/workshop/queue'] = { order: ['ser_1'], lane: [], notices: {} };
     responses['POST /api/episodes/ep_1/render'] = job;

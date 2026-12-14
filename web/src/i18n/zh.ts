@@ -10,6 +10,8 @@ import { guideZh } from './guide';
 import { configZh } from './configuration';
 import { routeZh } from './route';
 import { cloudRequestZh } from './cloudRequest';
+import { letteringZh } from './lettering';
+import { presetSyncZh } from './presetSync';
 import { readerZh, wsZh } from './ws';
 /** Chinese (primary). Keys are grouped by screen; English mirrors this shape exactly. */
 const zh = {
@@ -37,6 +39,8 @@ const zh = {
   recovery: recoveryZh,
   route: routeZh,
   cloudRequest: cloudRequestZh,
+  lettering: letteringZh,
+  presetSync: presetSyncZh,
   interaction: interactionZh,
   concepts: conceptsZh,
   config: configZh,
@@ -250,6 +254,7 @@ const zh = {
       append: '画面提示词',
       negative: '负向（内置）',
       style_negative: '画风负向',
+      lettering: '模型绘字',
       extra: '追加负面',
     },
     seed: '固定种子',

@@ -92,6 +92,7 @@ export function newLayer(strip: Strip, kind: 'caption' | 'sfx'): LetteringLayer 
     panel_id: null,
     kind,
     text: sfx ? '砰！' : '…',
+    manual_text: true,
     source_text: null,
     source_location_id: null,
     speaker_id: null,

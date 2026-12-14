@@ -160,6 +160,8 @@ const assemblyReport: AssemblyPreview = {
       positive: 'SERVER COMPOSED',
       negative: '',
       dialogues: [],
+      lettering_mode: 'local',
+      lettering_texts: [],
       variables: [],
     },
   ],

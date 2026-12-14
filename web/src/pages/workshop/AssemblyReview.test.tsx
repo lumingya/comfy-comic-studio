@@ -34,6 +34,8 @@ function report(body: AssembleVars): AssemblyPreview {
         positive: `Prompt ${n}`,
         negative: '',
         dialogues: [`Line ${n}`],
+        lettering_mode: 'local',
+        lettering_texts: [],
         variables:
           n === 2
             ? [variable('weather', 'overrides.raw_prompt')]
@@ -63,6 +65,18 @@ function setup(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('focused assembly review', () => {
+  it('shows the resolved lettering mode for the selected scene before submitting', async () => {
+    setup((body) => {
+      const result = report(body);
+      result.panels[1].lettering_mode = 'model';
+      return result;
+    });
+    expect(await screen.findByText('台词 1 · 模型绘字')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '下一幕' }));
+    expect(screen.getByText('台词 1 · 本地排字')).toBeVisible();
+    expect(screen.queryByText('台词 1 · 模型绘字')).toBeNull();
+  });
+
   it('renders one of sixty scenes and jumps to an exact variable within the shared dialogue field', async () => {
     setup();
     expect(await screen.findByText('共 60 幕 · 3 处变量待核对')).toHaveAttribute('role', 'status');

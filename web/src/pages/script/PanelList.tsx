@@ -30,6 +30,7 @@ function Row(props: {
   context?: boolean;
   names: Record<string, string>;
   cover?: string;
+  referencesChanged?: boolean;
   onSelect: (mods: Modifiers) => void;
   onContextMenu?: (e: MouseEvent) => void;
 }) {
@@ -81,6 +82,9 @@ function Row(props: {
           <span className="row small" style={{ gap: 6 }}>
             {p.shot ? <span className="chip">{t(`script.shots.${p.shot}`)}</span> : null}
             {p.locked ? <Lock size={12} className="muted" /> : null}
+            {props.referencesChanged ? (
+              <span className="chip warn">{t('lettering.referenceChip')}</span>
+            ) : null}
             <span className="muted ellipsis">{cast}</span>
           </span>
           <span className={`panel-row-text ${firstLine || p.description ? '' : 'mono muted'}`}>
@@ -108,6 +112,7 @@ export function PanelList(props: {
   onReorder: (ids: string[]) => void;
   /** panel id → adopted image, shown as a thumbnail. */
   covers?: Record<string, string>;
+  referenceChanges?: ReadonlyMap<string, number[]>;
   contextId?: string;
 }) {
   const sensors = useSensors(
@@ -135,6 +140,7 @@ export function PanelList(props: {
               index={i}
               names={names}
               cover={props.covers?.[p.id!]}
+              referencesChanged={props.referenceChanges?.has(p.id)}
               active={p.id === props.selected}
               checked={props.checked?.has(p.id!) ?? false}
               context={props.contextId === p.id}

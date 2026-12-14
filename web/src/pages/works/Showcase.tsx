@@ -14,6 +14,7 @@ import { assetUrl } from '../../api/client';
 import type { SeriesCard } from '../../api/types';
 import { useUI } from '../../app/ui-store';
 import { missingOf, type ShelfState } from './shelf';
+import { ContinueEditing } from './ContinueEditing';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -210,6 +211,7 @@ export function Showcase(props: {
           <Link to={to} className="read-link" data-shelf-open>
             {t('classic.shelf.open')} <ArrowRight size={14} />
           </Link>
+          <ContinueEditing seriesId={b.id} />
           <span className="spacer" />
           <StarButton series={b} />
           <BookMenuButton label={t('classic.shelf.manage')} onMenu={(e) => props.onMenu(b, e)} />

@@ -37,6 +37,8 @@ const report = (body: AssembleVars): AssemblyPreview => ({
         : 'SERVER {weather}',
       negative: 'SERVER negative',
       dialogues: ['SERVER dialogue'],
+      lettering_mode: 'local',
+      lettering_texts: [],
       variables: [
         {
           key: 'weather',

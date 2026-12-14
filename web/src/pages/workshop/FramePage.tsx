@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useBatchPatchPanels,
@@ -18,6 +18,7 @@ import { variableTable } from '../script/variables';
 import { BibleAssist } from '../script/BibleAssist';
 import { biblePromptSources } from '../script/biblePrompts';
 import { PanelVariableFix } from '../script/PanelVariableFix';
+import { DrawingChanges, LetteringControls } from '../script/LetteringControls';
 import { captionText, replaceCaption } from './caption';
 import { FrameLoraSettings } from './FrameLoraSettings';
 import { FrameVariablePreview } from './FrameVariablePreview';
@@ -69,12 +70,15 @@ export function FramePage({
       description: panel.description,
       overrides: panel.overrides,
       dialogues: panel.dialogues,
+      lettering_mode: panel.lettering_mode,
       characters: panel.characters,
       location_id: panel.location_id,
     }),
     [panel],
   );
-  const draft = useAutoDraft(initial, async (changes) => {
+  const modeSave = useRef<Promise<void> | null>(null);
+  const frameDraft = useAutoDraft(initial, async (changes) => {
+    if (modeSave.current) await modeSave.current;
     const saved = await patch.mutateAsync({
       panelId: panel.id!,
       changes,
@@ -82,6 +86,19 @@ export function FramePage({
     });
     revision.publish(saved.revision);
   });
+  // Episode lettering and frame edits share a revision, including when switching frames.
+  const draft = {
+    ...frameDraft,
+    busy: () => !!modeSave.current || frameDraft.busy(),
+    flush: async () => {
+      if (modeSave.current) await modeSave.current;
+      await frameDraft.flush();
+    },
+    flushAll: async () => {
+      if (modeSave.current) await modeSave.current;
+      await frameDraft.flushAll();
+    },
+  };
   useEffect(() => {
     if (!draft.busy()) revision.sync(episode.revision);
   }, [episode.revision, revision]);
@@ -313,9 +330,27 @@ export function FramePage({
         {...negative}
       />
       <div className="field">
-        <label className="label" htmlFor="workshop-frame-caption">
-          {t('ws.story.caption')}
-        </label>
+        <div className="lettering-heading">
+          <label className="label" htmlFor="workshop-frame-caption">
+            {t('ws.story.caption')}
+          </label>
+          <LetteringControls
+            episode={episode}
+            panel={{ ...panel, ...draft.value }}
+            beforeChange={async () => {
+              await draft.flushAll();
+              return revision.current ?? episode.revision;
+            }}
+            onSaving={(request) => {
+              modeSave.current = request;
+            }}
+            onSaved={revision.publish}
+            onChange={(lettering_mode) =>
+              draft.change((previous) => ({ ...previous, lettering_mode }))
+            }
+          />
+        </div>
+        <DrawingChanges episode={episode} panelId={panel.id} />
         <PromptSurface
           id="workshop-frame-caption"
           className="workshop-caption"
