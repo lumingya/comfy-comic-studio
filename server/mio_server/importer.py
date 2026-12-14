@@ -442,6 +442,16 @@ class LegacyImporter:
                 if blob is None or step.get("offlineFallback"):
                     continue
                 asset = self.assets.put(blob, source="legacy", filename=Path(step["image"]).name)
+            # Some legacy books only recorded an image path. Use its exact proportions for
+            # layout without treating the adopted image's size as a generation override.
+            if (
+                not (step.get("width") and step.get("height"))
+                and asset.width
+                and asset.height
+                and 0.1 <= asset.width / asset.height <= 10
+            ):
+                divisor = math.gcd(asset.width, asset.height)
+                panel.aspect_ratio = f"{asset.width // divisor}:{asset.height // divisor}"
             takes.append(
                 Take(
                     panel_id=panel.id,

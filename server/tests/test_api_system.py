@@ -15,6 +15,7 @@ from mio_server.comfy.compile import BUILTINS
 from mio_server.extensions.sdk import ExtensionAPI
 from mio_server.importer import seed_albums
 from mio_server.models import CloudRequestSnapshot
+from mio_server.pipeline.strip import panel_geometry
 
 from .api_harness import WS, ApiCase, FakeLLM
 from .shipped_data_fixture import SEED_KINDS, copy_shipped_data
@@ -470,6 +471,15 @@ class BundleLegacyAssistantTests(ApiCase):
         self.assertEqual(cover.status_code, 200)
         [ep] = self.ok(self.client.get(f"/api/series/{card['id']}/episodes"))["items"]
         episode = self.ok(self.client.get(f"/api/episodes/{ep['id']}"))
+        # The legacy album omits dimensions. Its 600 × 375 image must keep both edges.
+        [panel] = episode["panels"]
+        self.assertEqual(panel["aspect_ratio"], "8:5")
+        self.assertIsNone(panel["overrides"]["width"])
+        self.assertIsNone(panel["overrides"]["height"])
+        saved = self.ctx.store.get_episode(ep["id"])
+        boxes, _ = panel_geometry(saved, saved.strip, {panel["id"]})
+        left, top, right, bottom = boxes[panel["id"]]
+        self.assertEqual((right - left, bottom - top), (800, 500))
         self.assertEqual(
             episode["panels"][0]["dialogues"][0]["text"], "夏日的风经过窗边，故事还没有名字。"
         )
@@ -489,6 +499,29 @@ class BundleLegacyAssistantTests(ApiCase):
         self.assertEqual(
             self.ok(self.client.get("/api/legacy/scan", params={"root": str(root)}))["albums"], 2
         )
+
+    def test_legacy_album_only_infers_missing_frame_proportions(self):
+        root = Path(self.tmp) / "legacy"
+        folder = root / "albums" / "mixed"
+        folder.mkdir(parents=True)
+        with Image.new("RGB", (961, 599), "#7799bb") as image:
+            image.save(folder / "art.png")
+        album = {
+            "id": "mixed",
+            "steps": [
+                {"image": "art.png", "width": 961},
+                {"image": "art.png", "width": 400, "height": 600},
+                {"image": "missing.png"},
+            ],
+        }
+        (folder / "album.json").write_text(json.dumps(album), encoding="utf-8")
+        report = seed_albums(self.ctx, root)
+        episode = self.ctx.store.get_episode(report.episodes[0])
+        inferred, explicit, missing = episode.ordered_panels()
+        self.assertEqual(inferred.aspect_ratio, "961:599")
+        self.assertEqual(explicit.aspect_ratio, "2:3")
+        self.assertEqual((explicit.overrides.width, explicit.overrides.height), (400, 600))
+        self.assertEqual(missing.aspect_ratio, "2:3")
 
     def test_first_start_takes_the_legacy_collection_name(self):
         root = Path(self.tmp) / "legacy"
