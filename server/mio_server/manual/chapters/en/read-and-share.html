@@ -80,8 +80,67 @@
           <section id="read-and-share">
             <p class="chapter-kicker">CHAPTER 06 / THE MIO HANDBOOK</p>
             <h1>Read, letter & export</h1>
+            <h2 id="page-editions">Design pages for HTML, PDF and ZIP</h2>
+            <p>
+              Open an album, choose Export and select a file format. Under
+              <strong>Album layout</strong>, try one of these three page templates.
+              Each uses the adopted images in the current episode. A panel with
+              no adopted image takes no space, so check for missing images before
+              you arrange the pages.
+            </p>
+            <ul>
+              <li>
+                <strong>Tideline</strong> gives each image a page of its own with
+                fine green rules on pale paper. Each page follows its image’s
+                orientation and the book follows storyboard order.
+              </li>
+              <li>
+                <strong>Blue Hour</strong> pairs a large image with two smaller
+                ones on dark blue pages. The large frame alternates sides.
+              </li>
+              <li>
+                <strong>Color Issue</strong> groups four images on a cream page
+                with red accents. Each group gets a portrait or landscape page.
+                Try it with five panels to see how the last image gets its own page.
+              </li>
+            </ul>
+            <p>
+              With at least two images in Blue Hour or Color Issue, choose
+              <strong>Swap images</strong>, click two pictures, then
+              <strong>Save order</strong>. For example, swap panels 1 and 2 to
+              put the second picture in Blue Hour’s first large frame. Mio saves
+              that order for this album, episode and template. The script, panel
+              references, strip canvas and other templates keep their own order.
+              If another edit prevents saving, choose Reload and repeat the swap.
+            </p>
+            <p>
+              Choose <strong>Read full screen</strong> to check the pages, then
+              export. With the same template and episode, HTML, PDF and
+              <strong>High-resolution pages · ZIP</strong> share the same page
+              layout and saved order. In HTML, click an image to zoom in. Turn
+              on Show narration and dialogue when zooming in to include separate
+              captions there.
+            </p>
+            <p>
+              Page templates keep model-drawn text and skip automatic bubbles
+              on those images. For local lettering, Mio uses the saved layout.
+              If you have never saved the canvas, Mio typesets the dialogue for
+              preview and export at each selected image’s proportions, leaving
+              the canvas unchanged. If a bubble covers a face, adjust it in
+              Layout, save and preview again.
+            </p>
+            <p>
+              This browser remembers the template for each album. To try a page
+              template from a JSON file, choose HTML and expand Customize or
+              import layouts → Import. If a page template is already selected,
+              open Manage layouts → Import. When the file matches an imported
+              page template’s ID and author, choose <strong>Update layout</strong>
+              to apply the new design and keep saved episode orders. Mio saves a
+              separate copy if the ID belongs to a built-in template, a regular
+              HTML layout or another author.
+            </p>
             <h2 id="showcase-templates">
-              Five flagship editions and two basic layouts
+              Other reading layouts for HTML
             </h2>
             <ul>
               <li>
@@ -142,7 +201,8 @@
             </p>
             <h2 id="template-controls">Preview and tune the opening pages</h2>
             <p>
-              Open Customize layout under Export → HTML. In Design, adjust the
+              Under Export → HTML, choose a regular HTML layout and open
+              Customize or import layouts → Customize. In Design, adjust the
               subtitle, chapter-opening switch, cover crop and horizontal or
               vertical focal point. The preview updates as you edit; expand it
               for a closer look before saving and exporting. Saving a built-in
@@ -158,11 +218,11 @@
             </p>
             <p>
               Use Export in the album's context or “⋯” menu. Choose a file
-              format, adjust its options, then use the fixed Export button. HTML
-              offers layouts; PDF and image ZIP use panel images; platform
-              slices and long images use the canvas. Layout customization,
-              import and extra settings expand when needed. Multiple albums can
-              share one HTML, PDF or image ZIP (up to 50 episodes); editable
+              format, adjust its options, then use the fixed Export button.
+              For one file per panel in ZIP or one panel per PDF page, select
+              Individual images. Platform slices and long images use the strip
+              canvas. Multiple albums can share one HTML, PDF or image ZIP
+              (up to 50 episodes). Editable
               projects and creation kits download separately for each album.
             </p>
             <p>
@@ -176,21 +236,20 @@
               open the completed export in Jobs and choose Download. Open the saved file before sharing.
             </p>
             <p>
-              Strip, gallery and spread views use the same album; there is no
-              need to create separate works. Reader templates and export formats
-              are separate choices. An HTML template does not become a freely
-              arranged print page; see the current PDF behavior below.
+              Strip, gallery and spread views use the same album. Pick a page
+              template if you want a layout that also works for PDF and ZIP.
             </p>
             <p>
-              Without a saved layout, the reader shows complete original images
-              with captions underneath, without adding crops or bubbles. Saved
-              layouts retain framing and lettering; continuous reading preserves
+              For panels set to local lettering, the basic reader shows complete
+              images and captions underneath until you save a canvas layout.
+              When you adopt an image with model-drawn text, Mio leaves out its
+              automatic bubbles and captions. Manually added text stays visible.
+              Saved layouts retain framing and lettering. Continuous reading preserves
               the full canvas, whitespace and text across panels. By default,
               only matching text already fully embedded in the same panel is
               omitted from external captions. Remaining captions appear below
-              each image, or after a saved continuous canvas. Panel views and
-              HTML templates cut text at panel boundaries and use their own
-              spacing. Changing framing, adopted takes or series variables
+              each image, or after a saved continuous canvas. Single-panel views
+              may clip text outside the panel. Changing framing, adopted takes or series variables
               refreshes the preview.
             </p>
             <p>
@@ -230,10 +289,8 @@
               a conflict prevents the old canvas from overwriting it. Keep the
               local draft and inspect the new version before deciding how to
               merge. Edits made while a save is in flight remain unsaved and are
-              not erased by the earlier response. Exports use the same saved
-              crops, layers and whitespace, while HTML template spacing,
-              panel-by-panel PDF and long-strip slices retain the differences
-              below.
+              not erased by the earlier response. Check which parts of the
+              canvas each format uses before sharing.
             </p>
             <div class="table-scroll">
               <table>
@@ -244,26 +301,24 @@
                 <tr>
                   <td>HTML album</td>
                   <td>
-                    Selected HTML template with individual panel images and
-                    template spacing; an offline reader, not an editable project
-                    backup.
+                    An offline reader with the selected page design or HTML
+                    layout. Keep the editable project separately.
                   </td>
                 </tr>
                 <tr>
                   <td>Image ZIP</td>
                   <td>
-                    Panel images, a simple reader and a manifest, without the
-                    selected HTML or spread layout. Separate captions appear in
-                    its reader.
+                    A page template produces a PNG for each finished page, a
+                    simple reader and a manifest. Choose Individual images to
+                    save each panel separately.
                   </td>
                 </tr>
                 <tr>
                   <td>Album PDF</td>
                   <td>
-                    One panel per page, without the selected HTML or spread
-                    layout; images are encoded, not a byte-perfect original
-                    archive. The captions option does not typeset separate
-                    captions into the PDF.
+                    Each designed page keeps its in-image lettering. Choose
+                    Individual images for one panel per page. The PDF omits the
+                    separate captions shown below zoomed images in HTML.
                   </td>
                 </tr>
                 <tr>
@@ -279,8 +334,8 @@
               HTML albums and portable ZIP/PDF default to composited panel
               crops. Disabling in-image lettering (<code>lettered:false</code>
               in the API) uses original adopted images and also skips saved
-              framing. Strip PDF exports through the API instead paginate the
-              full strip.
+              framing. Text already drawn by the model remains part of the
+              picture. Strip PDF exports through the API paginate the full strip.
             </p>
             <h2 id="section-1">Image processing options</h2>
             <p>
@@ -353,7 +408,8 @@
       <aside class="toc" aria-label="Chapters">
         <div class="toc-label">On this page</div>
         <nav>
-          <a class="sub" href="#showcase-templates">Seven layouts</a>
+          <a class="sub" href="#page-editions">Page templates and swaps</a>
+          <a class="sub" href="#showcase-templates">HTML layouts</a>
           <a class="sub" href="#offline-reader">Offline controls</a>
           <a class="sub" href="#template-controls">Opening-page controls</a>
           <a class="sub" href="#section-1">Image processing</a>

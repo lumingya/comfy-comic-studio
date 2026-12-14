@@ -87,8 +87,81 @@
             </p>
             <p>
               Assembly copies the storyboard, presets, variables and canvas
-              settings into a new album. Editing workshop templates afterwards
-              does not update existing albums. Presets hold text variables.
+              settings into a new album. Later edits to a workshop preset stay
+              in the workshop until you choose which values to sync.
+            </p>
+            <h2 id="lettering">Choose who draws the words</h2>
+            <p>
+              In the episode’s Script tab, enter dialogue separately from the
+              image prompt. Choose Episode lettering beside the dialogue.
+              Panel lettering starts at Use episode setting. Override it for a
+              single panel, for example to keep one long speech editable.
+            </p>
+            <ul>
+              <li>
+                <strong>By model</strong> automatically selects Draw in image only
+                for the <code>chat_image</code> channel with the exact model ID
+                <code>gpt-image-2.6-flare</code>. ComfyUI and all other combinations
+                default to Typeset locally.
+              </li>
+              <li>
+                <strong>Draw in image</strong> asks the model to draw the dialogue,
+                narration and sound effects in the picture. Proofread the result.
+                Changing the script later leaves the adopted image intact. Compare
+                Dialogue at generation with Current dialogue, rerun the panel and
+                adopt the corrected image to change the printed words.
+              </li>
+              <li>
+                <strong>Typeset locally</strong> keeps the lines out of the image
+                request so you can edit the bubbles on the canvas. Mio uses the
+                adopted image’s lettering mode to avoid adding a second copy of
+                model-drawn dialogue. Text you add by hand stays visible.
+              </li>
+            </ul>
+            <p>
+              <strong>Full prompt</strong> (raw mode) replaces the automatically assembled
+              scene, character and style text. Variables still expand, and image
+              references still work. With Draw in image, Mio appends lettering
+              instructions when there are lines to draw. Put each line in the
+              dialogue field once and check the final prompt before generating.
+            </p>
+            <p>
+              To keep the same boat, start panel 2 with
+              <code>refer_image(1) {style}, the same boat floating in a basin</code>.
+              Use a service or workflow that takes reference images. Generate
+              both panels together so panel 2 waits for panel 1, or adopt an
+              image for panel 1 before running panel 2 alone. Check the source
+              in the reference preview. If you replace the first image later,
+              Reference changed flags the direct link. Panel 2 stays as drawn
+              until you choose to change it.
+            </p>
+            <h2 id="preset-sync">Apply selected preset changes</h2>
+            <p>
+              Suppose you change <code>{style}</code> from watercolor to pencil
+              in Presets. To try it in just two panels, select those panels in
+              Script and open <strong>Sync preset</strong>. With no selection,
+              Mio starts with the current panel. This control appears for albums
+              that record their source presets.
+            </p>
+            <ol>
+              <li>Choose the source preset and check the destination episode.</li>
+              <li>
+                Compare the current and proposed values by panel. Choose the
+                variables to update and check the affected panel count.
+              </li>
+              <li>
+                Choose <strong>Apply selected changes</strong>. If the work or
+                source has changed, refresh the preview and review your selection.
+              </li>
+            </ol>
+            <p>
+              Mio keeps manual values entered at assembly, in the album or in
+              the panel. A later preset still wins when it overrides the same
+              variable. Removing a variable from the source leaves the old
+              value in place. Sync updates eligible text variables in the chosen
+              panels only. It leaves workflow bindings, handwritten prompts and
+              adopted images intact. To see pencil drawings, rerun the panels
+              and adopt the new candidates.
             </p>
             <h2 id="variable-completion">Complete variables while typing</h2>
             <p>
@@ -214,6 +287,8 @@ A traveler stops beneath the light.
       <aside class="toc" aria-label="Chapters">
         <div class="toc-label">On this page</div>
         <nav>
+          <a class="sub" href="#lettering">Lettering and references</a>
+          <a class="sub" href="#preset-sync">Sync a preset</a>
           <a class="sub" href="#variable-completion">Variable completion</a>
           <a class="sub" href="#local-story-split">Split from text</a>
           <a class="sub" href="#canvas-wiring">Canvas wiring</a>

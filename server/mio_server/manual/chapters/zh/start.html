@@ -72,24 +72,24 @@
             <p>
               首次打开工作区会显示快速开始：连接图像服务、试出第一张图、翻阅示例画册，再写自己的第一幕。四张卡片会显示当前状态和下一步入口，可以跳过，之后从「帮助
               →
-              快速开始」重新打开。查看示例不代表本机服务已验证；测试图片和正式生成都需要你明确操作。
+              快速开始」重新打开。可以先离线翻阅示例，之后再连接图像服务并试生成一张。
             </p>
             <h2 id="section-1">启动与检查</h2>
             <p>
               发布包需要 <strong>Python 3.11+</strong>。解压后双击根目录
               <code>start.bat</code>（Windows），或运行
-              <code>./start.sh</code>（macOS /
-              Linux）。首次启动会创建虚拟环境并安装依赖。源码版另需
-              <strong>Node.js 20+</strong>：
+              <code>sh start.sh</code>（macOS /
+              Linux）。首次启动会创建虚拟环境并联网安装依赖，请保持终端打开。源码版另需
+              <strong>Node.js 20+</strong>。从源码运行时，先构建界面。
             </p>
             <pre><code>npm ci --prefix web
 npm --prefix web run build
 # Windows
-start.bat --check
-start.bat
+.\start.bat --check
+.\start.bat
 # macOS / Linux
-./start.sh --check
-./start.sh</code></pre>
+sh start.sh --check
+sh start.sh</code></pre>
             <p>
               浏览器打开 <strong>http://127.0.0.1:8788</strong>。开发界面用
               <code>npm --prefix web run dev</code>；Vite 会把 API、WebSocket
@@ -125,7 +125,7 @@ start.bat
                 <a href="/workshop/story">创作工坊 → 分镜工坊</a
                 >，新建分镜并添加一幕。正向提示词可写
                 <code>{character}, standing by a window, {style}</code
-                >。台词单独填写，不需要把文字绘入图片。
+                >。台词单独填写，稍后可选让模型画字或在本地排字。
               </li>
               <li>
                 <strong>填预设</strong>进入
@@ -142,14 +142,32 @@ start.bat
               </li>
               <li>
                 <strong>检查结果并导出</strong
-                >队列会自动采用每幕的首个候选（不替换已有采用图）。从
+                >新幕默认采用首张有效候选，已经选好的画面会保留。从
                 <a href="/gallery">画册集</a>
                 打开画册；如果重跑后画面不变，去出图板采用新图。失败原因看
                 <a href="/jobs">任务详情</a>。
               </li>
             </ol>
+            <h2 id="first-episode">整话直出，试试两幕纸船</h2>
             <p>
-              重复创作时可以直接选用已有分镜与角色预设：替换预设变量、检查提示词预览，再装配成新的画册。创建、编辑与装配都不会自动调用写剧本模型。
+              会在 ComfyUI 跑工作流，就可以把每一幕看作一次出图。Mio 把这些画面按故事顺序收在同一话里。每幕可以有多张候选，只有采用图会进入画册。
+            </p>
+            <ol class="steps">
+              <li>
+                第一幕写「{画风}，雨后窗台上的蓝纸船」，台词填「雨停了」。第二幕写「{画风}，蓝纸船漂进浅水盆」，台词填「出发！」。在预设里把「画风」设成「水彩」。用支持参考图的渠道时，可在第二幕提示词开头加 <code>refer_image(1)</code>。
+              </li>
+              <li>
+                新建生成任务，选这份分镜和预设。每幕先出一张。「随模型」只在 <code>chat_image</code> 配合 <code>gpt-image-2.6-flare</code> 时自动把台词交给模型绘制。ComfyUI 默认本地排字。想单独改一幕，可先点「稍后生成」，进入本话分镜调整<a href="/manual/docs/guide/variables.html#lettering">排字方式</a>。
+              </li>
+              <li>
+                点「开始生成」一次提交整话。等到两幕都完成，点「查看画册」。放大核对纸船的颜色、台词和说话人。画面已含正确文字时可以直接导出。想加可编辑气泡，进「排版」调整文字后保存。
+              </li>
+              <li>
+                进「导出」，选「海盐札记」并「全屏试读」。两张采用图应各占一页。要两幅图同页，可换「蓝时」看<a href="/manual/docs/guide/read-and-share.html#page-editions">尾页排法</a>。给读者发离线 HTML，自己留一份可编辑源文件。
+              </li>
+            </ol>
+            <p>
+              下次从画册集点「继续创作」回到这本画册。若只想沿用分镜另画一本，在新建任务时换一组预设即可。
             </p>
             <p class="notice warn">
               查看已有图片、编辑分镜和装配可以离线进行；真正出图需要可用的
@@ -267,6 +285,7 @@ start.bat
         <nav>
           <a class="sub" href="#first-workspace">四步引导</a>
           <a class="sub" href="#section-1">启动与检查</a>
+          <a class="sub" href="#first-episode">整话直出</a>
           <a class="sub" href="#optional-workspaces">可选专业工作台</a>
         </nav>
         <hr />

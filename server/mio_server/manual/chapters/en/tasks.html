@@ -65,15 +65,54 @@
           <section id="tasks">
             <p class="chapter-kicker">CHAPTER 05 / THE MIO HANDBOOK</p>
             <h1>Jobs & uncertain results</h1>
+            <h2 id="episode-run">Run an episode and retry failed panels</h2>
             <p>
-              The top bar and workshop open the same Generation tasks page for
-              starting, pausing, retrying and selecting images. Execution
-              records are available from task details. Created tasks freeze
-              their parameters and workflow documents; changing recent
-              preferences does not alter them. Generation fills scenes with no
-              adopted image. The queue adopts the first candidate for an empty panel.
-              Reruns create candidates without silently
-              overwriting your selection.
+              Open <a href="/workshop/assembly">Assembly &amp; queue</a>. If an
+              album has several episodes, select one on the task card. Check its
+              adopted count and choose <strong>Start</strong> to fill unlocked,
+              idle panels with no candidates or adopted images. If you already
+              have candidates, open Pick images. Start each episode separately.
+              Generate in order is available for eligible single-episode drafts.
+              Tasks keep the workflow and parameters saved when you created them.
+            </p>
+            <ul>
+              <li>
+                <strong>Missing images.</strong> Expand Frame progress and partial
+                reruns to find the first failed panel. Check the service,
+                workflow or rate limit. After fixing the cause, choose
+                <strong>Retry failed frames</strong> on the episode card.
+                Retries use the original prompt and settings. They skip panels
+                that are complete, locked or awaiting review. To use an edited
+                prompt, choose Generate frame or, if you already have an adopted
+                image, Rerun frame.
+              </li>
+              <li>
+                <strong>Waiting for a reference.</strong> If panel 2 needs
+                panel 1, retrying panel 1 successfully in the original job
+                lets panel 2 proceed. If you generate panel 1 in a separate
+                job, adopt the image first. Once panel 2 says Ready to generate,
+                choose Generate frame to submit a new request using that image.
+              </li>
+              <li>
+                <strong>Paused automatically.</strong> By default three consecutive
+                failures or unconfirmed results pause further requests in that
+                job. Panels skipped for missing references do not count toward
+                the limit. Review the errors, then choose Resume to continue
+                pending work. Retry failed panels separately. Other jobs can keep running.
+              </li>
+              <li>
+                <strong>Want a different image?</strong> Choose Rerun frame for
+                one panel or Rerun from here for that panel and the rest of the
+                episode. Go to Pick images and adopt a replacement. View album
+                shows the images currently adopted.
+              </li>
+            </ul>
+            <p>
+              When the draft still matches, the queue adopts the first result
+              for an empty, unlocked panel. If you edit its prompt or change a
+              reference image while a request is in flight, the result may be
+              marked <strong>Earlier draft</strong>. Mio keeps it as a candidate
+              for you to compare and skips automatic adoption.
             </p>
             <p>
               If ComfyUI accepts a job but history or image download is
@@ -85,13 +124,13 @@
               cancellation returns.
             </p>
             <p>
-              Pause affects scheduling, not necessarily a request already
-              accepted upstream. Cancellation is not a refund. For
-              <strong>uncertain</strong> results, check provider records before
-              resolving or explicitly resubmitting: repeated paid calls can
-              create duplicate charges. Choose Review results in job details to find the
-              original request. Reruns that include the affected panel wait for review.
-              You can still view any image you previously adopted.
+              If you see <strong>Result unconfirmed</strong>, choose Review
+              results in job details. Check the original request in ComfyUI
+              history or with your provider before resubmitting. Pausing or
+              canceling locally can leave a request running on the service,
+              and a second request can incur another charge. Reruns that include
+              the affected panel wait for review. You can still view any image
+              you previously adopted.
             </p>
             <h2 id="candidate-compare">Compare closely and adopt explicitly</h2>
             <p>
@@ -108,6 +147,33 @@
               Adopt button. Focused divider controls keep arrow keys for
               adjustment. Comparing does not change adoption by itself. Escape
               closes the image and returns to the board.
+            </p>
+            <h2 id="resume-editing">Return to your draft or restore a version</h2>
+            <p>
+              On the album card in your <a href="/gallery">collection</a>, choose
+              <strong>Continue editing</strong> (the pencil). This browser remembers
+              the episode and panel you last edited. If that episode is gone or
+              there is no saved position, Mio opens the first available episode.
+            </p>
+            <ul>
+              <li>
+                <strong>One panel.</strong> In Script, open the panel’s History.
+                Check the saved script, image selection and lettering, then
+                choose Restore this version. The other panels stay as they are.
+              </li>
+              <li>
+                <strong>One episode.</strong> In Script, open Episode checkpoints.
+                Name the draft and choose Save current state before a major edit.
+                Later, choose Preview restore changes and check added or removed
+                panels, selections and layout. Choose Restore this checkpoint
+                to go back. Other episodes and work settings stay unchanged.
+              </li>
+            </ul>
+            <p>
+              Both actions save a protective copy of the current episode first.
+              Later images remain available as candidates. Finish related jobs
+              and resolve any missing assets before restoring. If the draft has
+              changed since the preview, review a fresh preview before confirming.
             </p>
             <h2 id="saved-results">Check received results after restart</h2>
             <p>
@@ -155,8 +221,9 @@
               <code>GET /api/v2/episodes/{id}/deliverables</code> to inspect
               available outputs, then
               <code>POST /api/v2/episodes/{id}/deliverables/export</code> for
-              offline HTML, PDF, image ZIP or long PNG output with a selected
-              template. Exports may be asynchronous; poll the returned status
+              offline HTML, PDF, image ZIP or long PNG. Page templates apply to
+              HTML, PDF and ZIP. Long PNG follows the strip canvas. For background
+              exports, poll the returned status
               and download handle. Provider credentials never appear in the
               deliverable response.
             </p>
@@ -177,7 +244,9 @@
       <aside class="toc" aria-label="Chapters">
         <div class="toc-label">On this page</div>
         <nav>
+          <a class="sub" href="#episode-run">Run and retry</a>
           <a class="sub" href="#candidate-compare">Compare and adopt</a>
+          <a class="sub" href="#resume-editing">Resume or restore</a>
           <a class="sub" href="#saved-results">Results after restart</a>
           <a class="sub" href="#orchestration">External orchestration</a>
         </nav>
