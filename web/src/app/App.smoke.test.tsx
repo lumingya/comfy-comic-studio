@@ -594,7 +594,7 @@ describe('every route mounts with API data', () => {
     );
     expect(screen.queryByRole('button', { name: /^版式/ })).toBeNull();
     const readerHeader = document.querySelector<HTMLElement>('.room-head')!;
-    expect(within(readerHeader).getAllByRole('button', { name: /^导出$/ })).toHaveLength(1);
+    expect(within(readerHeader).getAllByRole('button', { name: '模板与导出' })).toHaveLength(1);
     fireEvent.click(within(layouts).getByRole('button', { name: '留白 · 完整画面' }));
     expect(await screen.findByAltText('第 1 格')).toBeInTheDocument();
     expect(screen.queryByTitle('展示模板预览')).toBeNull();

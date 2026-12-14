@@ -258,7 +258,7 @@ describe('saved reading composition', () => {
     });
     expect(await screen.findByTitle('展示模板预览')).toHaveAttribute('srcdoc', '<p>Original</p>');
     editable = true;
-    fireEvent.click(screen.getByRole('button', { name: '导出' }));
+    fireEvent.click(screen.getByRole('button', { name: '模板与导出' }));
     expect(await screen.findByRole('button', { name: '初夏 · 修订' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -529,6 +529,24 @@ describe('saved reading composition', () => {
     },
   );
 
+  it('opens the same template gallery from the reader after viewing other formats', async () => {
+    const { calls } = mount();
+    const toggle = await screen.findByRole('button', { name: '模板与导出' });
+    fireEvent.click(toggle);
+    fireEvent.change(await screen.findByLabelText('导出格式'), { target: { value: 'slices' } });
+    expect(screen.queryByRole('button', { name: '精装对页' })).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByRole('button', { name: '精装对页' }));
+    await screen.findByTitle('展示模板预览');
+    expect(readLook('ser_1')).toBe('export-folio');
+    expect(calls.find((call) => call.url === '/api/export/album')?.body).toMatchObject({
+      template_id: 'export-folio',
+    });
+    expect(calls.some((call) => call.url.startsWith('/api/export/jobs/'))).toBe(false);
+    expect(screen.queryByRole('region', { name: 'Layout editor' })).toBeNull();
+  });
+
   it('gives the template its own reading area without an empty footer or success banner', async () => {
     localStorage.setItem('mio.reader.look', 'export-monograph');
     const { calls } = mount();
@@ -538,7 +556,7 @@ describe('saved reading composition', () => {
     expect(frame.closest('.room-template')).not.toBeNull();
     expect(document.querySelector('.room-footer')).toBeNull();
     expect(document.getElementById('presentation-preview-status')).toBeNull();
-    expect(screen.getByRole('button', { name: '排版' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '条漫排版' })).toBeInTheDocument();
     expect(calls.find((c) => c.url === '/api/export/album')?.body).toMatchObject({
       lettered: true,
       template_id: 'export-monograph',
@@ -575,7 +593,7 @@ describe('saved reading composition', () => {
     expect(document.getElementById('reader')).toHaveAttribute('data-reader-view', 'layout');
     expect(editor.closest('.room-layout')).not.toBeNull();
     expect(document.querySelector('.room-footer')).toBeNull();
-    expect(screen.getByRole('button', { name: '排版' }).closest('.room-layout')).toBeNull();
+    expect(screen.getByRole('button', { name: '条漫排版' }).closest('.room-layout')).toBeNull();
   });
 
   it('reads unsaved art continuously with separate captions instead of an auto-lettered strip', async () => {

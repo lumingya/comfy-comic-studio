@@ -89,6 +89,12 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       waiting.current = null;
       setBusy(false);
       setCanceling(false);
+      // Reopen on the full template gallery, unless an export can still be resumed.
+      if (!ticket.current) {
+        setFormat('html');
+        setStatus('');
+        setFailure('');
+      }
     }
   }, [props.open]);
   const choose = (value: Format) => {
