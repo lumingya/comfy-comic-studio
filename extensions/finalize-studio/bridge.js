@@ -40,7 +40,9 @@
       return () => appearanceListeners.delete(listener);
     },
     status(text) {
-      document.getElementById("status").textContent = text;
+      const node = document.getElementById("status");
+      delete node.dataset.i18n;
+      node.textContent = text;
     },
     request(request_id, payload = {}) {
       return new Promise((resolve, reject) => {
@@ -96,8 +98,8 @@
         if (message.type === "mio:panel:init") {
           context = message.context;
           appearance = message.appearance ?? appearance;
-          for (const listener of initListeners) listener(context);
           for (const listener of appearanceListeners) listener(appearance);
+          for (const listener of initListeners) listener(context);
         }
         if (message.type === "mio:panel:appearance") {
           appearance = message.appearance ?? appearance;

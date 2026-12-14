@@ -14,7 +14,7 @@
       apply: "创建检查点并应用所选修改", cost: "生成提案会调用已配置的文本模型；进入面板不会调用模型。",
       pacingHeading: "节奏调整", preset: "方案", presets: { auto: "自动", compact: "紧凑", lyrical: "舒展", cinematic: "电影感" },
       suggestPacing: "生成节奏建议", acceptPacingAll: "全部勾选", rejectPacingAll: "全部取消", applyPacing: "应用勾选项",
-      connected: "请从具体话的扩展菜单打开面板。", writeInstruction: "填写修改意图后生成提案。",
+      connecting: "正在连接面板…", noEpisode: "请从具体话的扩展菜单打开面板。", writeInstruction: "填写修改意图后生成提案。",
       working: "正在处理…", proposing: "正在生成建议；这一步只生成提案，不写入作品…",
       proposalReady: "逐条勾选要接受的修改；未勾选项会保持原样。锁定分幕不可应用。",
       noChanges: "没有可审阅的修改建议。", baseRevision: "提案版本 {{base}} · 当前版本 {{current}}",
@@ -43,7 +43,7 @@
       apply: "Create checkpoint and apply selected changes", cost: "Generating a proposal uses the configured text model. Opening this panel does not call it.",
       pacingHeading: "Pacing", preset: "Style", presets: { auto: "Automatic", compact: "Compact", lyrical: "Lyrical", cinematic: "Cinematic" },
       suggestPacing: "Suggest pacing", acceptPacingAll: "Select all", rejectPacingAll: "Clear selection", applyPacing: "Apply selected",
-      connected: "Open this panel from the extension menu in a specific episode.", writeInstruction: "Enter a change request to generate a proposal.",
+      connecting: "Connecting to the panel…", noEpisode: "Open this panel from the extension menu in a specific episode.", writeInstruction: "Enter a change request to generate a proposal.",
       working: "Working…", proposing: "Generating suggestions. This creates a proposal only; the script is unchanged…",
       proposalReady: "Select each change you want to accept. Unchecked changes stay as they are. Locked scenes cannot be changed.",
       noChanges: "There are no changes to review.", baseRevision: "Proposal revision {{base}} · current revision {{current}}",
@@ -86,7 +86,10 @@
     if (typeof value !== "string") value = key;
     return value.replace(/\{\{(\w+)\}\}/gu, (_, name) => String(values[name] ?? ""));
   };
-  const status = (text) => { $("status").textContent = text; };
+  const status = (text) => {
+    delete $("status").dataset.i18n;
+    $("status").textContent = text;
+  };
   const errorText = (error) => error?.message || String(error || "");
   const pathEpisode = () => ({ episode_id: context.episode_id });
   const pathSeries = () => ({ series_id: episode?.series_id || context.series_id });
@@ -138,10 +141,7 @@
     $("pacing-preset").setAttribute("aria-label", t("preset"));
     for (const option of $("pacing-preset").options) option.textContent = t(`presets.${option.value}`);
     $("language").textContent = language === "en" ? "中文" : "English";
-    if (!context?.episode_id) {
-      $("ops").replaceChildren(Object.assign(document.createElement("p"), { className: "empty", textContent: t("connected") }));
-      $("pacing-status").textContent = t("pacingNotLoaded");
-    }
+    for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
     update();
   }
 
@@ -395,6 +395,7 @@
     pacingPreview = null;
     pacingStale = pacingApplied = pacingUncertain = false;
     $("pacing-ops").replaceChildren();
+    delete $("pacing-status").dataset.i18n;
     $("pacing-status").textContent = t("pacingBusy");
     try {
       episode = await request("episode", { path_params: pathEpisode() });
@@ -446,6 +447,7 @@
   $("pacing-preset").addEventListener("change", () => {
     pacingPreview = null;
     $("pacing-ops").replaceChildren();
+    $("pacing-status").dataset.i18n = "pacingNotLoaded";
     $("pacing-status").textContent = t("pacingNotLoaded");
     update();
   });
@@ -455,9 +457,8 @@
     if (!message || message.version !== 2 || message.session !== session) return;
     if (message.type === "mio:panel:init") {
       context = message.context || {};
+      $("status").dataset.i18n = context.episode_id ? "writeInstruction" : "noEpisode";
       applyAppearance(message.appearance || {});
-      status(context.episode_id ? t("writeInstruction") : t("panelMissing"));
-      update();
     }
     if (message.type === "mio:panel:appearance") applyAppearance(message.appearance || {});
     if (message.type === "mio:panel:response") {

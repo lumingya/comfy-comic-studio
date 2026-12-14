@@ -76,6 +76,8 @@ async function main() {
     const test = harness(mode);
     await flush();
     assert.equal(test.$("status").textContent, expected);
+    test.window.document.dispatchEvent(new test.window.Event("mio-context"));
+    assert.equal(test.$("status").textContent, expected);
     assert.equal(test.calls.posts.length, 0, "opening the panel never starts a render job");
     if (mode === "error") assert.equal(test.$("status").dataset.kind, "error");
     test.close();
@@ -93,9 +95,12 @@ async function main() {
       .find((rule) => rule.selectorText === "button.primary:not(:disabled):hover");
     assert.equal(hover?.style.background, "var(--accent)", "primary hover retains an opaque accent background");
     assert.equal(hover?.style.color, "var(--accent-ink)");
-    assert.equal($("status").textContent, "chooseEpisode");
+    assert.equal($("episode").value, "ep-a");
+    assert.equal($("status").textContent, "loadSelected");
     $("load").click();
     await flush();
+    assert.equal($("status").textContent, "loaded");
+    window.document.dispatchEvent(new window.Event("mio-context"));
     assert.equal($("status").textContent, "loaded");
     assert.equal(calls.images.length, 3, "source and comparison images use declared image reads");
     for (const image of [$("source-image"), $("before-image"), $("after-image")]) assert.match(image.src, /^blob:retouch-/);

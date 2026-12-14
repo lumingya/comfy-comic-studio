@@ -185,6 +185,13 @@ async function scriptReviewCheckpointAndTheme() {
   });
   try {
     assert.equal(panel.calls.length, 0, "opening the panel is inert");
+    assert.equal(panel.$("ops").textContent, "");
+    assert.match(panel.$("status").textContent, /Enter a change request/);
+    assert.match(panel.$("pacing-status").textContent, /No storyboard loaded/);
+    await panel.click("language");
+    assert.match(panel.$("status").textContent, /填写修改意图/);
+    assert.equal(panel.$("ops").textContent, "");
+    await panel.click("language");
     assert.equal(panel.$("title").textContent, "Script assistant · Mio");
     assert.equal(panel.window.document.documentElement.dataset.theme, "dark");
     assert.equal(
@@ -236,6 +243,7 @@ async function scriptReviewCheckpointAndTheme() {
       },
     });
     assert.equal(panel.$("title").textContent, "剧本助手 · Mio");
+    assert.match(panel.$("status").textContent, /Applied 1 changes/);
     assert.equal(panel.window.document.documentElement.dataset.theme, "light");
     assert.equal(
       panel.window.document.documentElement.style.getPropertyValue("--accent"),

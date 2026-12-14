@@ -341,6 +341,10 @@ async function verifyAppearanceAndScoring() {
       "Quality review",
     );
     assert.equal(p.w.document.documentElement.lang, "en");
+    assert.match(p.$("status").textContent, /Load candidates and reports/);
+    p.send("mio:panel:appearance", { appearance: { locale: "zh-CN" } });
+    assert.match(p.$("status").textContent, /点击读取候选/);
+    p.send("mio:panel:appearance", { appearance: { locale: "en" } });
     assert.equal(
       p.w.document.documentElement.style.getPropertyValue("--bg"),
       "#fafafa",
@@ -580,6 +584,8 @@ async function verifyDialogueEmptyAndErrorStates() {
   );
   try {
     await p.click("load");
+    assert.match(p.$("status").textContent, /503.*review unavailable/);
+    p.send("mio:panel:appearance", { appearance: { theme: "light" } });
     assert.match(p.$("status").textContent, /503.*review unavailable/);
     assert.equal(p.$("takes").querySelector(".dialogue-result"), null);
     failRead = false;

@@ -10,6 +10,7 @@
   const stop = () => { clearTimeout(timer); timer = 0; };
   const show = async (job) => {
     state = job.state;
+    delete $("job-state").dataset.i18n;
     $("job-id").value = job.id;
     const items = job.items || [];
     const done = items.filter((item) => ["complete", "skipped"].includes(item.state)).length;

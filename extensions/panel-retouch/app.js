@@ -3,7 +3,7 @@
   const logic = window.MioRetouchLogic;
   const $ = (id) => document.getElementById(id);
   const elements = {
-    status: $("status"), series: $("series"), episodeSelect: $("episode"), load: $("load"), empty: $("empty"), take: $("take"),
+    status: $("status"), series: $("series"), episodeSelect: $("episode"), load: $("load"), take: $("take"),
     image: $("source-image"), stage: $("source-stage"), canvas: $("mask-canvas"), position: $("mask-position"), kind: $("kind"), profile: $("profile"), profileInfo: $("profile-info"),
     inpaint: $("inpaint-fields"), outpaint: $("outpaint-fields"), instructionFields: $("instruction-fields"), direction: $("direction"), padding: $("padding"),
     instruction: $("instruction"), channel: $("channel"), prompt: $("prompt"), negative: $("negative"), denoise: $("denoise"), seed: $("seed"), feather: $("feather"), invert: $("invert"),
@@ -24,7 +24,10 @@
   let adoption = null;
   const maskUploads = new Map();
   const stateLabel = (state) => api.text(({ running: "running", queued: "queued", completed: "completedState", failed: "failedState", canceled: "canceledState", paused: "paused", uncertain: "uncertain" })[state] || state);
+  let currentStatus = null;
   const status = (key, vars = {}, kind = "") => {
+    currentStatus = { key, vars };
+    delete elements.status.dataset.i18n;
     elements.status.textContent = api.text(key, vars);
     elements.status.dataset.kind = kind;
   };
@@ -105,7 +108,6 @@
   const refreshEpisodes = async () => {
     const seriesId = elements.series.value;
     episode = null;
-    elements.empty.hidden = false;
     clearSource();
     episodeItems = [];
     fillEpisodes();
@@ -114,7 +116,7 @@
       const result = await api.get(`series/${encodeURIComponent(seriesId)}/episodes?limit=200`);
       episodeItems = result.items || [];
       fillEpisodes();
-      status(episodeItems.length ? "chooseEpisode" : "noEpisodes");
+      status(elements.episodeSelect.value ? "loadSelected" : "noEpisodes");
     } catch (error) { status("episodeLoadError", { error: error.message }, "error"); }
   };
   const chooseKind = () => {
@@ -172,7 +174,6 @@
     busy = true;
     update();
     status("loading");
-    elements.empty.hidden = true;
     try {
       const [value, configs] = await Promise.all([api.get(`episodes/${encodeURIComponent(elements.episodeSelect.value)}`), api.get("profiles")]);
       episode = value;
@@ -183,9 +184,8 @@
       else clearSource();
       await refreshPreview();
       await window.MioJobTracker.recent(value.id);
-      elements.empty.hidden = Boolean(value.takes.length);
       status(!value.takes.length ? "noTakes" : !elements.profile.value ? "noProfile" : "loaded", {}, !value.takes.length ? "" : "success");
-    } catch (error) { status("loadError", { error: error.message }, "error"); elements.empty.hidden = false; }
+    } catch (error) { status("loadError", { error: error.message }, "error"); }
     finally { busy = false; update(); }
   };
   const createJob = async () => {
@@ -246,7 +246,10 @@
   };
   elements.series.addEventListener("change", refreshEpisodes);
   elements.load.addEventListener("click", loadEpisode);
-  elements.episodeSelect.addEventListener("change", update);
+  elements.episodeSelect.addEventListener("change", () => {
+    status(elements.episodeSelect.value ? "loadSelected" : "chooseEpisode");
+    update();
+  });
   elements.take.addEventListener("change", async () => {
     intent = null;
     maskUploads.clear();
@@ -340,7 +343,10 @@
     if (!elements.watch.checked) window.MioJobTracker.stop();
     else window.MioJobTracker.refresh().catch(() => {});
   });
-  document.addEventListener("mio-context", () => { api.localize(); maskEditor.render(); status("chooseEpisode"); });
+  document.addEventListener("mio-context", () => {
+    maskEditor.render();
+    if (currentStatus) elements.status.textContent = api.text(currentStatus.key, currentStatus.vars);
+  });
   addEventListener("pagehide", () => { finishAdoption(false); window.MioJobTracker.stop(); revoke(sourceUrl); for (const url of previewUrls) revoke(url); });
   window.MioJobApp = Object.freeze({ init, loadEpisode, createJob, status, onJobComplete });
   init();

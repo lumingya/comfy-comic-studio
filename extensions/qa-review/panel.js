@@ -620,6 +620,7 @@ async function act(action) {
   if (running) return;
   running = true;
   update();
+  delete $("status").dataset.i18n;
   $("status").classList.remove("error");
   try {
     await action();
@@ -779,8 +780,8 @@ transport.addEventListener("message", (event) => {
     return;
   if (message.type === "mio:panel:init") {
     context = message.context;
+    $("status").dataset.i18n = context?.episode_id ? "openFirst" : "openEpisode";
     applyAppearance(message.appearance ?? message.context);
-    $("status").textContent = context?.episode_id ? t.openFirst : t.openEpisode;
     update();
   }
   if (message.type === "mio:panel:appearance") {
@@ -842,6 +843,7 @@ addEventListener("pagehide", () => {
   pending.clear();
   transport.close();
 });
+applyAppearance();
 transport.start();
 parent.postMessage(
   { type: "mio:panel:ready", version: 2, session },

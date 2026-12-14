@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { randomUUID } = require("node:crypto");
+const { JSDOM } = require("../../web/node_modules/jsdom");
 
 async function main() {
   const listeners = {},
@@ -50,7 +51,8 @@ async function main() {
       sent.push(message);
     },
   };
-  const window = {};
+  const { window } = new JSDOM(fs.readFileSync(__dirname + "/panel.html", "utf8"));
+  const document = window.document;
   let timerId = 0;
   vm.runInNewContext(fs.readFileSync(__dirname + "/bridge.js", "utf8"), {
     window,
@@ -71,11 +73,7 @@ async function main() {
       },
     },
     crypto: { randomUUID },
-    document: {
-      getElementById() {
-        return { textContent: "" };
-      },
-    },
+    document,
     addEventListener(name, fn) {
       listeners[name] = fn;
     },
@@ -88,6 +86,9 @@ async function main() {
     },
   });
   const api = window.MioPanel;
+  window.MioJobs = { onComplete() {} };
+  for (const file of ["view.js", "panel.js"])
+    vm.runInNewContext(fs.readFileSync(__dirname + "/" + file, "utf8"), { window, document });
   let context;
   const appearances = [];
   api.onAppearance((value) => appearances.push(value));
@@ -128,12 +129,19 @@ async function main() {
   });
   assert.equal(api.context.episode_id, "episode");
   assert.equal(appearances.at(-1).theme, "dark");
+  const status = document.getElementById("status");
+  assert.match(status.textContent, /Load adopted drafts/);
+  assert.equal(document.getElementById("load").disabled, false);
   event({
     type: "mio:panel:appearance",
     appearance: { tokens: { accent: "#abc" }, theme: "light", locale: "zh-CN" },
   });
   assert.equal(appearances.at(-1).theme, "light");
   assert.equal(appearances.at(-1).tokens.accent, "#abc");
+  assert.match(status.textContent, /读取已采用草稿与配置/);
+  api.status("Test failure");
+  event({ type: "mio:panel:appearance", appearance: { locale: "en" } });
+  assert.equal(status.textContent, "Test failure");
   const request = api.episode();
   const json = sent.at(-1);
   assert.equal(json.request_id, "episode");

@@ -53,9 +53,11 @@
   const previewSource = () => api.image($("source-image"), $("source").value);
   const previewResult = async () => {
     const take = episode?.takes.find((t) => t.id === $("result").value);
-    $("result-status").textContent = take
-      ? t(take.status === "adopted" ? "resultAdopted" : "resultCandidate")
-      : t("resultDefault");
+    const result = $("result-status");
+    result.dataset.i18n = take
+      ? (take.status === "adopted" ? "resultAdopted" : "resultCandidate")
+      : "resultDefault";
+    result.textContent = t(result.dataset.i18n);
     await Promise.all([
       api.image($("before-image"), take?.parent_take_id),
       api.image($("after-image"), take?.id),
@@ -252,10 +254,8 @@
   });
   api.connect((context) => {
     update();
-    api.status(
-      context.episode_id
-        ? t("openLoad")
-        : t("noEpisode"),
-    );
+    const status = $("status");
+    status.dataset.i18n = context.episode_id ? "openLoad" : "noEpisode";
+    status.textContent = t(status.dataset.i18n);
   });
 })();

@@ -190,7 +190,7 @@ export function FloatingSurface({
       {visible && !open && (
         <button
           className="btn workspace-extension-launcher"
-          style={{ bottom: 50 + index * 48 }}
+          style={{ bottom: `calc(var(--mobile-bottom, 38px) + ${12 + index * 48}px)` }}
           onClick={() => setOpen(true)}
         >
           <Puzzle size={18} />
