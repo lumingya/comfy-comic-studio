@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 
@@ -34,6 +35,7 @@ from . import (
     checkpoints,
     collections,
     deliverables,
+    edition_orders,
     export_jobs,
     extension_market,
     extensions,
@@ -44,9 +46,8 @@ from . import (
     manual,
     motion,
     operations,
-    production,
     preset_sync,
-    edition_orders,
+    production,
     series,
     system,
     theme_packages,
@@ -200,6 +201,11 @@ WEB_MEDIA_TYPES = {
     ".woff2": "font/woff2",
 }
 
+# Episode extension tabs use the client-side key "<extension id>.<panel id>".
+_EPISODE_PANEL_ROUTE = re.compile(
+    r"workshop/assembly/[^/]+/ext/[a-z0-9][a-z0-9_-]{1,47}\.[a-z0-9][a-z0-9_-]{0,31}/?"
+)
+
 
 def _mount_web(app: FastAPI) -> None:
     """Serve the built React app (``web/dist``) with SPA fallback."""
@@ -217,7 +223,11 @@ def _mount_web(app: FastAPI) -> None:
                 headers["Content-Security-Policy"] = WEB_FRAME_CSP
             return FileResponse(target, media_type=WEB_MEDIA_TYPES.get(suffix), headers=headers)
         # Unknown API routes and missing files must not masquerade as the SPA shell.
-        if path == "api" or path.startswith("api/") or PurePosixPath(path).suffix:
+        if (
+            path == "api"
+            or path.startswith("api/")
+            or (PurePosixPath(path).suffix and not _EPISODE_PANEL_ROUTE.fullmatch(path))
+        ):
             return JSONResponse(
                 status_code=404, content={"detail": "Not Found", "kind": "not_found"}
             )

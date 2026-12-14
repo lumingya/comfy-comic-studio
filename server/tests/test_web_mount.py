@@ -34,7 +34,13 @@ class WebMountTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_client_routes_get_the_shell_uncached(self):
-        for path in ("/", "/episodes/ep_1/board", "/settings"):
+        for path in (
+            "/",
+            "/episodes/ep_1/board",
+            "/settings",
+            "/workshop/assembly/ep_1/ext/qa-review.review",
+            "/workshop/assembly/ep_1/ext/demo.stats/",
+        ):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 200, path)
             self.assertIn("id=root", r.text)
@@ -67,7 +73,14 @@ class WebMountTests(unittest.TestCase):
             self.assertEqual(response.headers["content-security-policy"], "frame-src 'self' blob:")
 
     def test_unknown_api_and_missing_files_are_404(self):
-        for path in ("/api/nope", "/api", "/assets/index-old.js", "/favicon.ico"):
+        for path in (
+            "/api/nope",
+            "/api",
+            "/assets/index-old.js",
+            "/favicon.ico",
+            "/workshop/assembly/ep_1/ext/demo.stats/main.js",
+            "/workshop/assembly/ep_1/ext/demo.stats.js",
+        ):
             r = self.client.get(path)
             self.assertEqual(r.status_code, 404, path)
             self.assertEqual(r.json()["kind"], "not_found")
