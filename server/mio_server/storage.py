@@ -165,29 +165,37 @@ class SQLiteStore:
             return self._conn.in_transaction
 
     @contextmanager
-    def tx(self) -> Iterator[sqlite3.Connection]:
+    def tx(self, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         """Composable atomic writes; nested store methods never commit their caller's work.
 
+        An immediate outer transaction takes the writer slot before a read-modify-write.
+        Nested calls always use a savepoint and obey the outer transaction's isolation.
         Use execute, not executescript, inside this context: SQLite's executescript commits
         the active transaction before running its script. Schema bootstrap is separate below.
         """
         with self.lock:
             if self._tx_broken:
                 raise StoreError("Storage connection invalidated by transaction cleanup failure")
-            self._savepoint_seq += 1
-            name = f"mio_tx_{self._savepoint_seq}"
-            self._conn.execute(f"SAVEPOINT {name}")
+            if immediate and not self._conn.in_transaction:
+                self._conn.execute("BEGIN IMMEDIATE")
+                finish, rollback = "COMMIT", ("ROLLBACK",)
+            else:
+                self._savepoint_seq += 1
+                name = f"mio_tx_{self._savepoint_seq}"
+                self._conn.execute(f"SAVEPOINT {name}")
+                finish = f"RELEASE SAVEPOINT {name}"
+                rollback = (f"ROLLBACK TO SAVEPOINT {name}", finish)
             try:
                 yield self._conn
                 if self._tx_broken:
                     raise StoreError(
                         "Storage connection invalidated by transaction cleanup failure"
                     )
-                self._conn.execute(f"RELEASE SAVEPOINT {name}")
+                self._conn.execute(finish)
             except BaseException:
                 try:
-                    self._conn.execute(f"ROLLBACK TO SAVEPOINT {name}")
-                    self._conn.execute(f"RELEASE SAVEPOINT {name}")
+                    for statement in rollback:
+                        self._conn.execute(statement)
                 except BaseException:
                     # Losing a savepoint makes the whole connection unsafe, including any
                     # caller's outer transaction. Never let its remaining writes commit.
@@ -506,13 +514,17 @@ class SQLiteStore:
         return items, total
 
     def save_episode(self, episode: Episode, expected_revision: int | None = None) -> Episode:
-        with self.tx() as db:
+        with self.tx(immediate=True) as db:
+            # An episode may carry hundreds of takes. Keep its old payload in SQLite
+            # while checking the committed revision and capturing the initial snapshot.
             row = db.execute(
-                "SELECT payload_json FROM episodes WHERE id = ?", (episode.id,)
+                "SELECT json_extract(payload_json, '$.revision') AS revision "
+                "FROM episodes WHERE id = ?",
+                (episode.id,),
             ).fetchone()
             if not row:
                 raise NotFound(f"episode not found: {episode.id}")
-            current = Episode.model_validate_json(row["payload_json"]).revision
+            current = row["revision"] if row["revision"] is not None else 0
             if expected_revision is not None and current != expected_revision:
                 raise Conflict(
                     f"episode changed (revision {current}, expected {expected_revision})"
@@ -525,8 +537,8 @@ class SQLiteStore:
                 # First save since the snapshot table exists: keep the state we are replacing too.
                 db.execute(
                     "INSERT INTO episode_snapshots(episode_id, revision, created_at, payload_json) "
-                    "VALUES (?, ?, ?, ?)",
-                    (episode.id, current, now_iso(), row["payload_json"]),
+                    "SELECT id, ?, ?, payload_json FROM episodes WHERE id = ?",
+                    (current, now_iso(), episode.id),
                 )
             episode.updated_at = now_iso()
             episode.revision = current + 1
@@ -559,7 +571,7 @@ class SQLiteStore:
 
     def apply_episode_delivery(self, episode_id, delivery_id, result_sha, fn):
         """Save a result and its receipt together; replay returns the original value unchanged."""
-        with self.tx() as db:
+        with self.tx(immediate=True) as db:
             row = db.execute(
                 "SELECT * FROM delivery_receipts WHERE delivery_id = ?", (delivery_id,)
             ).fetchone()
@@ -645,11 +657,12 @@ class SQLiteStore:
         include_deleted: bool = False,
     ) -> Episode:
         """Atomic read-modify-write.  ``fn`` mutates the episode in place; the result is re-validated."""
-        with self.lock:
+        with self.tx(immediate=True):
             episode = self.get_episode(episode_id, include_deleted=include_deleted)
+            base_revision = episode.revision if expected_revision is None else expected_revision
             fn(episode)
             episode = Episode.model_validate(episode.model_dump())
-            return self.save_episode(episode, expected_revision)
+            return self.save_episode(episode, base_revision)
 
     def delete_episode(self, episode_id: str) -> None:
         with self.tx() as db:
