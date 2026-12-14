@@ -198,6 +198,9 @@ header {
   border-collapse: collapse;
   font-size: 13px;
   width: 100%;
+}
+/* Only tables inside their own scroll container can exceed the text column. */
+.table-scroll > table {
   min-width: 480px;
 }
 .document th {
@@ -375,6 +378,9 @@ header {
   }
   .document pre {
     font-size: 11px;
+  }
+  .document :is(th, td) {
+    padding: 9px 8px;
   }
   .crumb {
     margin-bottom: 22px;
