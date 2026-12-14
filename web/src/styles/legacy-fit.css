@@ -722,10 +722,13 @@ dialog.template-dialog {
   padding: 0 10px 12px;
   color: var(--muted);
   font-size: 0.75rem;
-  letter-spacing: 1.2px;
+  font-weight: 600;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.template-library .template-library-select {
+  display: none;
 }
 .template-library-label .spacer,
 .template-tools .spacer,
@@ -740,7 +743,8 @@ dialog.template-dialog {
   text-align: left;
   padding: 12px 10px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
   margin-bottom: 4px;
   color: var(--soft);
   background: none;
@@ -819,7 +823,7 @@ dialog.template-dialog {
 }
 .template-editor-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 0.9fr) minmax(280px, 1.1fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   min-height: 0;
   flex: 1;
 }
@@ -987,7 +991,7 @@ dialog.template-dialog {
     grid-template-columns: minmax(240px, 1fr) minmax(230px, 1fr);
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   dialog.template-dialog {
     width: 100vw;
     max-width: 100vw;
@@ -1010,21 +1014,27 @@ dialog.template-dialog {
     flex-direction: column;
   }
   .template-library {
-    max-height: 110px;
+    flex: none;
     border-right: 0;
     border-bottom: 1px solid var(--line);
     padding: 10px;
     flex-direction: row;
-    gap: 5px;
+    align-items: center;
+    gap: 8px;
+  }
+  .template-library .template-library-select {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+  .template-library-tools {
+    padding: 0;
+    margin: 0;
   }
   .template-library-label,
-  .template-library-tools {
-    display: none;
-  }
+  .template-library-tools p,
   .template-library-item {
-    min-width: 150px;
-    margin: 0;
-    padding: 8px;
+    display: none;
   }
   .template-workbench {
     flex: 1;

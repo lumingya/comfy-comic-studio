@@ -13,6 +13,7 @@ import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { ownCancel } from '../../components/topLayer';
+import { Select } from '../../components/ui';
 import { toast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
@@ -231,6 +232,12 @@ export function TemplateStudio(props: {
       ? { kind: '', text: t('reader.studio.unsaved') }
       : { kind: 'ok', text: t('reader.studio.clean') };
 
+  const choices = props.templates.map(({ id, title }) => ({ value: id, label: title }));
+  // The draft or a newly saved copy may not be in the library query yet.
+  if (tpl && !choices.some(({ value }) => value === tpl.id)) {
+    choices.push({ value: tpl.id, label: tpl.title || t('reader.studio.untitled') });
+  }
+
   const listItem = (x: { id: string; title: string; sub: string }, active: boolean) => (
     <button
       key={x.id}
@@ -284,9 +291,16 @@ export function TemplateStudio(props: {
       >
         <aside className="template-library">
           <div className="template-library-label">
-            MY EXPORT TEMPLATES <span className="spacer" />
+            {t('reader.studio.library')} <span className="spacer" />
             {props.templates.length}
           </div>
+          <Select
+            className="template-library-select"
+            aria-label={t('reader.studio.library')}
+            value={fresh && tpl ? tpl.id : selected}
+            options={choices}
+            onChange={(id) => void pick(id)}
+          />
           {props.templates.map((x) =>
             listItem(
               {
@@ -351,7 +365,7 @@ export function TemplateStudio(props: {
             {!builtin && !fresh ? (
               <button
                 type="button"
-                className="ibtn"
+                className="ibtn danger"
                 title={t('reader.studio.delete')}
                 aria-label={t('reader.studio.delete')}
                 disabled={remove.isPending}

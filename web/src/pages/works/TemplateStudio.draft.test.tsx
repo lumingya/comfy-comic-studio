@@ -71,6 +71,7 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
   expect(document.getElementById('et-title')).toBeDisabled();
   expect(document.querySelector('.template-library-item')).toBeDisabled();
+  expect(document.querySelector('.template-library-select select')).toBeDisabled();
   expect(document.querySelector('.template-library-tools button')).toBeDisabled();
   await act(async () => saved.resolve(null));
   await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('first'));
@@ -272,6 +273,7 @@ it('PROBE keeps an unsaved duplicate active when its draft row is clicked', asyn
   await waitFor(() => expect(document.querySelectorAll('.template-library-item')).toHaveLength(2));
   const draft = document.querySelectorAll('.template-library-item')[1]!;
   const draftTitle = draft.querySelector('strong')!.textContent;
+  expect(document.querySelector('.template-library-select select')).toHaveDisplayValue(draftTitle);
   fireEvent.click(draft);
   expect(screen.queryByText(i18n.t('reader.studio.discardTitle'))).toBeNull();
   expect(document.getElementById('et-title')).toHaveValue(draftTitle);
