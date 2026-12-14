@@ -243,6 +243,9 @@ export const configZh = {
         invalid: '无法识别',
       },
       recognized: '已识别绑定',
+      invalidFile:
+        '无法识别此工作流。请在 ComfyUI 中选择「导出 (API)」并导入生成的 JSON 文件，或选择从绘页导出的工作流包。',
+      errorDetails: '查看校验详情',
       outputs: '输出节点',
       missing: '尚未绑定：{{fields}}',
       missingHint:
@@ -614,6 +617,9 @@ export const configEn = {
         invalid: 'Unrecognized',
       },
       recognized: 'Recognized bindings',
+      invalidFile:
+        'Unrecognized workflow. Choose Export (API) in ComfyUI and import the resulting JSON file, or select a workflow package exported from Mio.',
+      errorDetails: 'Show validation details',
       outputs: 'Output nodes',
       missing: 'Unbound: {{fields}}',
       missingHint:

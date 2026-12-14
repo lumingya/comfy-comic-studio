@@ -112,6 +112,25 @@ describe('workflow import preview', () => {
     ]);
   });
 
+  it('keeps validation diagnostics behind an actionable invalid-file message', async () => {
+    mockFetch(
+      configurationRoutes({
+        'POST /api/workflows/inspect': {
+          format: 'invalid',
+          importable: false,
+          issues: [{ code: 'invalid', severity: 'error', message: 'WorkflowDoc validation error' }],
+        },
+      }),
+    );
+    const { container } = renderWithProviders(<WorkflowsSection />);
+    const dialog = within(await upload(container, { title: 'sample' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('导出 (API)');
+    expect(dialog.getByRole('button', { name: '保存工作流' })).toBeDisabled();
+    expect(dialog.queryByText('WorkflowDoc validation error')).toBeNull();
+    await userEvent.click(dialog.getByText('查看校验详情'));
+    expect(await dialog.findByText('WorkflowDoc validation error')).toBeVisible();
+  });
+
   it('gives UI-workflow export instructions in the preview and prevents import', async () => {
     const calls = mockFetch(
       configurationRoutes({

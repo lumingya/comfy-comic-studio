@@ -82,6 +82,24 @@ export function DiagnosisView({ d }: { d: WorkflowDiagnostic }) {
 
 function InspectionView({ report }: { report: WorkflowInspection }) {
   const { t } = useTranslation();
+  if (report.format === 'invalid') {
+    return (
+      <div className="workflow-inspection">
+        <div className="notice error" role="alert">
+          {t('config.workflow.inspection.invalidFile')}
+        </div>
+        {report.issues?.length ? (
+          <Advanced lazy title={t('config.workflow.inspection.errorDetails')}>
+            {() => (
+              <pre className="config-code" tabIndex={0}>
+                {report.issues?.map((issue) => issue.message).join('\n\n')}
+              </pre>
+            )}
+          </Advanced>
+        ) : null}
+      </div>
+    );
+  }
   const bindings = report.bindings ?? [];
   const candidates = report.candidates ?? [];
   const missing = report.missing ?? [];
