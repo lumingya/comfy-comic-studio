@@ -4,6 +4,7 @@ import type { SeriesCard } from '../../api/types';
 import { series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { ExportBooks } from './ShelfDialogs';
+import { readLook, saveLook } from './edition';
 import { useToasts } from '../../components/toast';
 
 const books = [
@@ -11,8 +12,17 @@ const books = [
   { ...series, id: 'b', title: '第二本' },
 ] as SeriesCard[];
 const page = (id: string) => ({ items: [{ id }], total: 1 });
+const edition = {
+  id: 'custom-edition',
+  title: '试刊',
+  description: '',
+  edition: { actions: ['zoom'] },
+};
 const routes = () => ({
-  'GET /api/album-templates': [{ id: 'export-monograph', title: '典藏画集', description: '' }],
+  'GET /api/album-templates': [
+    { id: 'export-monograph', title: '典藏画集', description: '' },
+    edition,
+  ],
   'GET /api/settings': { signature: 'Mio' },
   'GET /api/series/a/episodes': page('ep-a'),
   'GET /api/series/b/episodes': page('ep-b'),
@@ -20,10 +30,10 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
-const mount = () => {
+const mount = (selectedBooks = books) => {
   const close = vi.fn();
   renderWithProviders(
-    <ExportBooks books={books} open collectionTitle="画册集" onOpenChange={close} />,
+    <ExportBooks books={selectedBooks} open collectionTitle="画册集" onOpenChange={close} />,
   );
   return close;
 };
@@ -69,8 +79,104 @@ it.each(['html', 'pdf', 'zip'])(
     expect(requests[0].body).toMatchObject(
       format === 'html' ? { template_id: 'export-monograph', signature: 'Mio' } : { format },
     );
+    if (format !== 'html') expect(requests[0].body).not.toHaveProperty('template_id');
   },
 );
+
+it.each(['html', 'pdf', 'zip'])(
+  'applies the chosen edition to the combined %s without changing either book’s preference',
+  async (format) => {
+    saveLook('a', 'export-monograph');
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/album': {},
+      'POST /api/export/portable': {},
+    });
+    const close = mount();
+    await screen.findByRole('option', { name: edition.title });
+    choose(format);
+    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: edition.id } });
+    expect(screen.getAllByRole('combobox')).toHaveLength(format === 'html' ? 3 : 2);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(format === 'html' ? 2 : 0);
+    run();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    const request = calls.find((call) => call.method === 'POST')!;
+    expect(request.url).toBe(format === 'html' ? '/api/export/album' : '/api/export/portable');
+    expect(request.body).toEqual({
+      episode_ids: ['ep-a', 'ep-b'],
+      template_id: edition.id,
+      title: '画册集',
+      image_profile: 'auto',
+      lettered: true,
+      ...(format === 'html'
+        ? { show_captions: true, deduplicate_captions: true, include_source_data: false }
+        : { format }),
+    });
+    expect(readLook('a')).toBe('export-monograph');
+    expect(readLook('b')).toBeNull();
+  },
+);
+
+it('does not attach invisible captions when a page template has no image viewer', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/album-templates': [{ ...edition, edition: { actions: [] } }],
+    'POST /api/export/album': {},
+  });
+  const close = mount();
+  await screen.findByRole('option', { name: edition.title });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+    template_id: edition.id,
+    show_captions: false,
+    include_source_data: false,
+  });
+});
+
+it('shares one saved edition across formats and clears it when exporting individual images', async () => {
+  saveLook('a', edition.id);
+  const calls = mockFetch({ ...routes(), 'POST /api/export/portable': {} });
+  const close = mount([books[0]]);
+  await screen.findByRole('option', { name: edition.title });
+  const picker = () => screen.getAllByRole('combobox')[1];
+  expect(picker()).toHaveValue(edition.id);
+  choose('pdf');
+  expect(picker()).toHaveValue(edition.id);
+  fireEvent.change(picker(), { target: { value: '' } });
+  expect(readLook('a')).toBe('export-monograph');
+  fireEvent.change(picker(), { target: { value: edition.id } });
+  expect(readLook('a')).toBe(edition.id);
+  choose('zip');
+  expect(picker()).toHaveValue(edition.id);
+  fireEvent.change(picker(), { target: { value: '' } });
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((call) => call.method === 'POST')?.body).not.toHaveProperty('template_id');
+});
+
+it('waits for the current template definition before exporting a remembered edition', async () => {
+  saveLook('a', edition.id);
+  let resolve!: (value: unknown) => void;
+  const templates = new Promise((done) => {
+    resolve = done;
+  });
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/album-templates': () => templates,
+    'POST /api/export/portable': {},
+  });
+  const close = mount([books[0]]);
+  choose('pdf');
+  expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
+  resolve([{ ...edition, edition: null }]);
+  await waitFor(() => expect(screen.getByRole('button', { name: '导出' })).toBeEnabled());
+  expect(screen.queryByRole('option', { name: edition.title })).toBeNull();
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((call) => call.method === 'POST')?.body).not.toHaveProperty('template_id');
+});
 
 it('blocks a merge over 50 episodes without silently truncating or downloading', async () => {
   const calls = mockFetch({
@@ -90,7 +196,7 @@ it('blocks a merge over 50 episodes without silently truncating or downloading',
 });
 
 it('uses Monograph after a previously selected template is removed', async () => {
-  localStorage.setItem('mio.reader.look', 'removed-template');
+  saveLook('a', 'removed-template');
   const calls = mockFetch({
     ...routes(),
     'GET /api/album-templates': [
@@ -99,7 +205,7 @@ it('uses Monograph after a previously selected template is removed', async () =>
     ],
     'POST /api/export/album': {},
   });
-  const close = mount();
+  const close = mount([books[0]]);
   await screen.findByRole('option', { name: '典藏画集' });
   expect(screen.getAllByRole('combobox')[1]).toHaveValue('export-monograph');
   run();

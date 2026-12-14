@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { assetUrl } from '../../api/client';
 import { readingPanelUrl, useReadingPreview } from '../../api/production';
 import { useAlbumTemplates } from '../../api/open';
 import { useEpisode, useEpisodes, useSeries } from '../../api/series';
@@ -12,6 +13,7 @@ import { browserStorage } from '../../app/browserStorage';
 import { pickAdopted } from '../canvas/adopted';
 import type { EpisodeContext } from '../episode/EpisodePage';
 import { useExportDraft } from './presentation';
+import { readLook, replaceMissingLook, saveLook } from './edition';
 import { templateRank } from './templateFile';
 import {
   buildStages,
@@ -27,7 +29,6 @@ import { useReaderEnvironment } from './readerEnvironment';
 
 const MODE_KEY = 'mio.reader.mode';
 const LAYOUT_KEY = 'mio.reader.layout';
-const LOOK_KEY = 'mio.reader.look';
 /** The native reading stage (legacy mio-fit); every other template renders in a sandboxed preview. */
 const NATIVE = 'mio-fit';
 const OLD_LOOKS: Record<string, string> = { fit: NATIVE, seamless: 'export-seamless' };
@@ -65,10 +66,9 @@ export function useReaderController() {
     return nativeLayout(stored || storeLayout);
   });
   const stage = stageMode(layout, mode);
-  const [pickedLook, setLook] = useState<string>(() => {
-    const saved = browserStorage.getItem(LOOK_KEY) || NATIVE;
-    return OLD_LOOKS[saved] ?? saved;
-  });
+  const [selection, setSelection] = useState(() => ({ seriesId, id: readLook(seriesId) }));
+  const saved = (selection.seriesId === seriesId ? selection.id : readLook(seriesId)) || NATIVE;
+  const pickedLook = OLD_LOOKS[saved] ?? saved;
   const templates = useAlbumTemplates();
   const look =
     pickedLook === NATIVE || !templates.isSuccess
@@ -77,11 +77,11 @@ export function useReaderController() {
         ? pickedLook
         : (templates.data.find((template) => template.id === 'export-monograph')?.id ?? NATIVE);
   useEffect(() => {
-    if (templates.isSuccess && look !== pickedLook) {
-      setLook(look);
-      browserStorage.setItem(LOOK_KEY, look);
+    if (templates.isSuccess && !templates.isFetching && look !== pickedLook) {
+      setSelection({ seriesId, id: look });
+      replaceMissingLook(seriesId, pickedLook, look);
     }
-  }, [look, pickedLook, templates.isSuccess]);
+  }, [seriesId, look, pickedLook, templates.isSuccess, templates.isFetching]);
   const [draft, setDraft] = useExportDraft();
   const captions = draft.captions;
   const [platformOpen, setPlatformOpen] = useState(false);
@@ -96,6 +96,12 @@ export function useReaderController() {
     : pathname.endsWith('/layout')
       ? 'layout'
       : '';
+  const wasExporting = useRef(panel === 'export');
+  const { refetch: refreshTemplates } = templates;
+  useEffect(() => {
+    if (panel === 'export' && !wasExporting.current) void refreshTemplates();
+    wasExporting.current = panel === 'export';
+  }, [panel, refreshTemplates]);
   usePageTitle(series.data?.title ?? t('reader.title'));
   const reading = useReadingPreview(
     episode.data,
@@ -112,6 +118,8 @@ export function useReaderController() {
       .filter((p) => images[p.id!])
       .map((p) => ({
         id: p.id!,
+        thumb: assetUrl(images[p.id], 256),
+        number: p.order + 1,
         src: reading.data ? readingPanelUrl(ep.id, p.id, reading.data.revision) : '',
         title: p.description,
         caption: reading.data?.captions[p.id] ?? '',
@@ -289,8 +297,8 @@ export function useReaderController() {
     browserStorage.setItem(LAYOUT_KEY, l);
   };
   const setLookSaved = (l: string) => {
-    setLook(l);
-    browserStorage.setItem(LOOK_KEY, l);
+    setSelection({ seriesId, id: l });
+    saveLook(seriesId, l);
   };
   const cur = pages[current];
   const native = look === NATIVE || !epId;

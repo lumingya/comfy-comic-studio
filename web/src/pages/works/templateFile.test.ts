@@ -33,6 +33,15 @@ it('keeps the three offline editions together after the reader essentials', () =
 });
 
 describe('parseTemplateFile', () => {
+  it('accepts an edition without HTML and keeps its page geometry and permissions', () => {
+    const edition = { width: 1800, height: 2400, actions: [], pages: [{ frames: [] }] };
+    expect(parseTemplateFile(JSON.stringify({ edition }), '图册.json', messages, id)).toEqual({
+      id: 'my-fixed',
+      title: '图册',
+      edition,
+    });
+  });
+
   it('imports a JSON document as an independent copy', () => {
     const out = parseTemplateFile(
       JSON.stringify({ id: 'mio-fit', title: '留白', html: '<p>{{title}}</p>', layout: 'manga' }),

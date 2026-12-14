@@ -1,4 +1,7 @@
+import { editionEn, editionZh } from './edition';
+
 export const exportZh = {
+  edition: editionZh,
   title: '导出画册',
   format: '导出格式',
   formats: {
@@ -42,6 +45,7 @@ export const exportZh = {
   emptyFile: '收到的文件为空，请重新下载。',
 };
 export const exportEn = {
+  edition: editionEn,
   title: 'Export album',
   format: 'File format',
   formats: {

@@ -1,23 +1,31 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useImportAlbumTemplate } from '../../api/open';
+import {
+  listAlbumTemplates,
+  useDeleteAlbumTemplate,
+  useImportAlbumTemplate,
+  type AlbumTemplateInfo,
+} from '../../api/open';
 import { useExportPresets } from '../../api/production';
 import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
 import { ConceptHint } from '../../components/ConceptHint';
+import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { Field, Select, TextInput, NumberInput } from '../../components/ui';
 import { PROFILES, QUALITIES, type ExportDraft, type Profile, type Quality } from './presentation';
 import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
-import { parseTemplateFile } from './templateFile';
+import { showsImageText } from './edition';
+import { newTemplateId, parseTemplateFile } from './templateFile';
 
 export function AlbumExportOptions(
   props: PresentationDrawerProps & {
     format: Format;
     onStudio: () => void;
     onPreview: () => void;
+    onOrderSaved: () => void;
   },
 ) {
   const { t } = useTranslation();
@@ -26,18 +34,37 @@ export function AlbumExportOptions(
   onDraftRef.current = onDraft;
   useEffect(() => {
     if (props.open) onDraftRef.current({ includeSourceData: false });
-  }, [props.open]);
+  }, [props.open, props.seriesId, props.episodeId]);
   const native = props.look === props.native;
   const rendered = ['html', 'pdf', 'zip'].includes(format);
   const selectedInfo = props.infos.find((x) => x.id === props.look);
+  const edition = selectedInfo?.edition;
+  const portable = format === 'zip' || format === 'pdf';
   const accent =
     selectedInfo?.options.accent ??
     props.templates.find((x) => x.id === props.look)?.accent ??
     '#8fae8b';
   const theme = d.themeColor || accent;
   const importTpl = useImportAlbumTemplate();
+  const deleteTpl = useDeleteAlbumTemplate();
+  const [checkingFile, setCheckingFile] = useState(false);
+  const managing =
+    checkingFile || importTpl.isPending || deleteTpl.isPending || props.loadingTemplates;
   const file = useRef<HTMLInputElement>(null);
+  const ensureUnchanged = async (item: AlbumTemplateInfo) => {
+    const latest = (await listAlbumTemplates()).find((entry) => entry.id === item.id);
+    if (
+      !latest?.edition ||
+      latest.source !== 'user' ||
+      latest.author !== item.author ||
+      latest.title !== item.title ||
+      JSON.stringify(latest.edition) !== JSON.stringify(item.edition)
+    )
+      throw new Error(t('exportUi.edition.libraryChanged'));
+  };
   const importFile = async (f: File) => {
+    if (managing) return;
+    setCheckingFile(true);
     try {
       const body = parseTemplateFile(await f.text(), f.name, {
         invalid: t('reader.badTemplate'),
@@ -45,18 +72,78 @@ export function AlbumExportOptions(
         badMeta: t('reader.badTemplateMeta'),
         fromHtml: t('reader.templateFromHtml'),
       });
+      let copied = false;
+      if (body.edition) {
+        const library = await listAlbumTemplates();
+        const current = library.find((entry) => entry.id === body.id);
+        if (current) {
+          if (
+            current.source === 'user' &&
+            current.edition &&
+            current.author.trim() === String(body.author ?? '').trim()
+          ) {
+            const accepted = await confirm({
+              title: t('exportUi.edition.updateTitle', { title: current.title }),
+              description: t('exportUi.edition.updateHelp', { next: body.title, id: current.id }),
+              confirmLabel: t('exportUi.edition.update'),
+              danger: true,
+            });
+            if (!accepted) return;
+            await ensureUnchanged(current);
+          } else {
+            body.id = newTemplateId();
+            body.title = t('reader.studio.copyOf', { title: body.title }).slice(0, 80);
+            copied = true;
+          }
+        }
+      }
       const template = await importTpl.mutateAsync(body);
       props.onLook(template.id);
-      toast(t('reader.imported', { title: template.title }));
+      toast(
+        t(copied ? 'exportUi.edition.importedCopy' : 'reader.imported', { title: template.title }),
+      );
     } catch (error) {
       toastError(error);
+    } finally {
+      setCheckingFile(false);
+    }
+  };
+  const remove = async () => {
+    if (!selectedInfo?.edition || selectedInfo.source !== 'user' || managing) return;
+    if (
+      !(await confirm({
+        title: t('reader.studio.deleteTitle', { title: selectedInfo.title }),
+        description: t('exportUi.edition.deleteHelp'),
+        confirmLabel: t('reader.studio.delete'),
+        danger: true,
+      }))
+    )
+      return;
+    setCheckingFile(true);
+    try {
+      await ensureUnchanged(selectedInfo);
+      await deleteTpl.mutateAsync(selectedInfo.id);
+      props.onLook(props.native);
+    } catch (error) {
+      toastError(error);
+    } finally {
+      setCheckingFile(false);
     }
   };
   return (
     <>
+      {rendered && props.templateError ? (
+        <QueryError error={props.templateError} onRetry={props.retryTemplates} />
+      ) : format === 'html' || (portable && props.infos.some((item) => item.edition)) ? (
+        <AlbumTemplatePicker
+          {...props}
+          key={JSON.stringify([props.seriesId, props.episodeId, props.open])}
+          portable={portable}
+          accent={accent}
+        />
+      ) : null}
       {format === 'html' ? (
         <>
-          <AlbumTemplatePicker {...props} accent={accent} />
           <AlbumSourceDataOption
             checked={d.includeSourceData === true}
             onChange={(includeSourceData) => onDraft({ includeSourceData })}
@@ -75,16 +162,16 @@ export function AlbumExportOptions(
           ) : null}
         </>
       ) : null}
-      {rendered ? (
+      {rendered && !(portable && edition) ? (
         <>
-          {format !== 'pdf' ? (
+          {format !== 'pdf' && showsImageText(edition) ? (
             <label className="export-check">
               <input
                 type="checkbox"
                 checked={d.captions}
                 onChange={(e) => onDraft({ captions: e.target.checked })}
               />
-              {t('exportUi.captions')}
+              {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
             </label>
           ) : null}
           <div className="concept-hint-field">
@@ -102,44 +189,50 @@ export function AlbumExportOptions(
           </div>
         </>
       ) : null}
-      {format === 'html' && !native ? (
+      {format === 'html' && !native && showsImageText(edition) ? (
         <details className="export-advanced">
           <summary>{t('exportUi.more')}</summary>
-          <div className="export-grid">
-            <Field label={t('reader.themeColor')}>
-              <span className="export-color-row">
-                <input
-                  type="color"
-                  value={theme}
-                  onChange={(e) => onDraft({ themeColor: e.target.value })}
+          {!edition ? (
+            <>
+              <div className="export-grid">
+                <Field label={t('reader.themeColor')}>
+                  <span className="export-color-row">
+                    <input
+                      type="color"
+                      value={theme}
+                      onChange={(e) => onDraft({ themeColor: e.target.value })}
+                    />
+                    {d.themeColor ? (
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        onClick={() => onDraft({ themeColor: '' })}
+                      >
+                        {t('reader.themeReset')}
+                      </button>
+                    ) : null}
+                  </span>
+                </Field>
+                <Field label={t('reader.border')}>
+                  <NumberInput
+                    value={d.border}
+                    min={0}
+                    max={8}
+                    onChange={(border) =>
+                      onDraft({ border: Math.max(0, Math.min(8, border ?? 0)) })
+                    }
+                  />
+                </Field>
+              </div>
+              <Field label={t('reader.signature')}>
+                <TextInput
+                  value={d.signature}
+                  maxLength={120}
+                  onChange={(signature) => onDraft({ signature })}
                 />
-                {d.themeColor ? (
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    onClick={() => onDraft({ themeColor: '' })}
-                  >
-                    {t('reader.themeReset')}
-                  </button>
-                ) : null}
-              </span>
-            </Field>
-            <Field label={t('reader.border')}>
-              <NumberInput
-                value={d.border}
-                min={0}
-                max={8}
-                onChange={(border) => onDraft({ border: Math.max(0, Math.min(8, border ?? 0)) })}
-              />
-            </Field>
-          </div>
-          <Field label={t('reader.signature')}>
-            <TextInput
-              value={d.signature}
-              maxLength={120}
-              onChange={(signature) => onDraft({ signature })}
-            />
-          </Field>
+              </Field>
+            </>
+          ) : null}
           <label className="export-check">
             <input
               type="checkbox"
@@ -150,28 +243,41 @@ export function AlbumExportOptions(
           </label>
         </details>
       ) : null}
-      {format === 'html' ? (
+      {format === 'html' || (portable && edition) ? (
         <details className="export-advanced">
-          <summary>{t('exportUi.templateTools')}</summary>
+          <summary>{t(edition ? 'exportUi.edition.manage' : 'exportUi.templateTools')}</summary>
           <div className="presentation-tools">
+            {!edition ? (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={!props.infos.length}
+                onClick={() => props.onStudio()}
+              >
+                <Icon name="edit" sm />
+                {t('reader.customize')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn sm"
-              disabled={!props.infos.length}
-              onClick={() => props.onStudio()}
-            >
-              <Icon name="edit" sm />
-              {t('reader.customize')}
-            </button>
-            <button
-              type="button"
-              className="btn sm"
-              disabled={importTpl.isPending}
+              disabled={managing}
               onClick={() => file.current?.click()}
             >
               <Icon name="upload" sm />
               {t('reader.importTemplate')}
             </button>
+            {edition && selectedInfo.source === 'user' ? (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={managing}
+                onClick={() => void remove()}
+              >
+                <Icon name="trash" sm />
+                {t('reader.studio.delete')}
+              </button>
+            ) : null}
             <input
               hidden
               type="file"

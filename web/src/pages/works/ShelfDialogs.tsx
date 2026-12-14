@@ -10,8 +10,9 @@ import { toast, toastError } from '../../components/toast';
 import { Field, Modal, Select, TextInput } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
-import { browserStorage } from '../../app/browserStorage';
+import { QueryError } from '../../app/errors';
 import { AlbumSourceDataOption } from './ExportOptions';
+import { readLook, saveLook, showsImageText } from './edition';
 
 /** Legacy 画册名称 limit (organize.js saveBookNames). */
 const MAX_TITLE = 150;
@@ -101,9 +102,8 @@ export function RenameBooks(props: {
   );
 }
 
-/** The template the reader last used (ReaderPage keeps it here; mio-fit is not an HTML one). */
-const lastLook = () => {
-  const look = browserStorage.getItem('mio.reader.look') ?? '';
+const lastLook = (seriesId: string | undefined) => {
+  const look = seriesId ? readLook(seriesId) : null;
   return look && look !== 'mio-fit' ? look : 'export-monograph';
 };
 
@@ -120,7 +120,8 @@ export function ExportBooks(props: {
   const { t } = useTranslation();
   const templates = useAlbumTemplates();
   const [format, setFormat] = useState<BatchFormat>('html');
-  const [picked, setTemplateId] = useState(lastLook);
+  const seriesId = props.books.length === 1 ? props.books[0].id : undefined;
+  const [picked, setTemplateId] = useState(() => lastLook(seriesId));
   const [title, setTitle] = useState(props.collectionTitle.slice(0, 120));
   // Legacy: the signature field starts from 设置 → 工作室's default album signature.
   const fallback = useSettings().data?.signature ?? '';
@@ -128,7 +129,10 @@ export function ExportBooks(props: {
   const [busy, setBusy] = useState(false);
   const [includePresets, setIncludePresets] = useState(true);
   const [includeSourceData, setIncludeSourceData] = useState(false);
-  useEffect(() => setIncludeSourceData(false), [props.open]);
+  useEffect(() => {
+    setIncludeSourceData(false);
+    if (props.open) setTemplateId(lastLook(seriesId));
+  }, [props.open, seriesId]);
   const [captions, setCaptions] = useState(true);
   const [profile, setProfile] = useState('auto');
   const [completed, setCompleted] = useState<string[]>([]);
@@ -138,10 +142,27 @@ export function ExportBooks(props: {
     () => [...(templates.data ?? [])].sort((a, b) => templateRank(a.id) - templateRank(b.id)),
     [templates.data],
   );
-  // A template that was deleted since falls back to the default collection edition.
-  const templateId = list.some((x) => x.id === picked)
-    ? picked
-    : ((list.find((x) => x.id === 'export-monograph') ?? list[0])?.id ?? picked);
+  const portable = format === 'pdf' || format === 'zip';
+  // If the saved layout no longer exists, use Monograph for HTML and individual images otherwise.
+  const selected =
+    list.find((x) => x.id === picked) ??
+    (portable ? undefined : (list.find((x) => x.id === 'export-monograph') ?? list[0]));
+  const edition = selected?.edition;
+  const fullPages = portable && !!edition;
+  const templateId = portable && !edition ? '' : (selected?.id ?? picked);
+  const waitingForTemplate =
+    !individual &&
+    (portable || picked !== 'export-monograph') &&
+    (templates.isFetching || templates.isError);
+  const choices = list
+    .filter((x) => !portable || x.edition)
+    .map((x) => ({ value: x.id, label: x.title }));
+  if (portable) choices.unshift({ value: '', label: t('exportUi.edition.plain') });
+  const chooseTemplate = (id: string) => {
+    const look = id || 'export-monograph';
+    setTemplateId(look);
+    if (seriesId) saveLook(seriesId, look);
+  };
   const run = async () => {
     if (busy || !props.books.length) return;
     setBusy(true);
@@ -180,18 +201,19 @@ export function ExportBooks(props: {
         const options = {
           episode_ids,
           title: title.trim(),
-          image_profile: profile,
+          image_profile: fullPages ? 'auto' : profile,
           lettered: true,
-          show_captions: captions,
-          deduplicate_captions: true,
+          ...(fullPages
+            ? {}
+            : { show_captions: showsImageText(edition) && captions, deduplicate_captions: true }),
+          ...(templateId ? { template_id: templateId } : {}),
         };
         await downloadPost(
           format === 'html' ? '/api/export/album' : '/api/export/portable',
           format === 'html'
             ? {
                 ...options,
-                template_id: templateId,
-                signature: (signature ?? fallback).trim(),
+                ...(edition ? {} : { signature: (signature ?? fallback).trim() }),
                 include_source_data: includeSourceData,
               }
             : { ...options, format },
@@ -226,7 +248,7 @@ export function ExportBooks(props: {
           <button
             type="button"
             className="btn primary"
-            disabled={busy || !props.books.length}
+            disabled={busy || !props.books.length || waitingForTemplate}
             onClick={() => void run()}
           >
             {busy ? t('classic.shelf.exporting') : t('common.export')}
@@ -249,50 +271,53 @@ export function ExportBooks(props: {
             }}
             options={BATCH_FORMATS.map((value) => ({
               value,
-              label: t(`exportUi.formats.${value}`),
+              label: t(
+                value === 'zip' && edition ? 'exportUi.edition.zip' : `exportUi.formats.${value}`,
+              ),
             }))}
           />
         </Field>
+        {!individual && (!portable || choices.length > 1) ? (
+          <Field label={t('classic.shelf.exportTemplate')}>
+            <Select value={templateId} onChange={chooseTemplate} options={choices} />
+          </Field>
+        ) : null}
+        {!individual && templates.isError ? (
+          <QueryError error={templates.error} onRetry={templates.refetch} />
+        ) : null}
         {format === 'html' ? (
-          <>
-            <Field label={t('classic.shelf.exportTemplate')}>
-              <Select
-                value={templateId}
-                onChange={setTemplateId}
-                options={list.map((x) => ({ value: x.id, label: x.title }))}
-              />
-            </Field>
-            <AlbumSourceDataOption checked={includeSourceData} onChange={setIncludeSourceData} />
-          </>
+          <AlbumSourceDataOption checked={includeSourceData} onChange={setIncludeSourceData} />
         ) : null}
         {!individual ? (
           <>
             <Field label={t('classic.shelf.exportName')}>
               <TextInput value={title} maxLength={120} onChange={setTitle} />
             </Field>
-            {format === 'html' ? (
+            {format === 'html' && !edition ? (
               <Field label={t('reader.signature')}>
                 <TextInput value={signature ?? fallback} maxLength={120} onChange={setSignature} />
               </Field>
             ) : null}
-            <Field label={t('exportUi.imageProfile')}>
-              <Select
-                value={profile}
-                onChange={setProfile}
-                options={['auto', 'clean', 'publish', 'archive'].map((value) => ({
-                  value,
-                  label: t(`reader.profiles.${value}.label`),
-                }))}
-              />
-            </Field>
-            {format !== 'pdf' ? (
+            {!fullPages ? (
+              <Field label={t('exportUi.imageProfile')}>
+                <Select
+                  value={profile}
+                  onChange={setProfile}
+                  options={['auto', 'clean', 'publish', 'archive'].map((value) => ({
+                    value,
+                    label: t(`reader.profiles.${value}.label`),
+                  }))}
+                />
+              </Field>
+            ) : null}
+            {format !== 'pdf' && !fullPages && showsImageText(edition) ? (
               <label>
                 <input
                   type="checkbox"
                   checked={captions}
                   onChange={(event) => setCaptions(event.target.checked)}
                 />{' '}
-                {t('exportUi.captions')}
+                {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
               </label>
             ) : null}
           </>

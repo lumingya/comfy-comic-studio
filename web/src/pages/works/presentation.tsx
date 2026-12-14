@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
+import type { Edition } from '../../api/edition';
 import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
 import { browserStorage } from '../../app/browserStorage';
+import { showsImageText } from './edition';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
 export const PROFILES: Profile[] = ['auto', 'clean', 'publish', 'archive'];
@@ -91,20 +93,26 @@ function useDebounced<T>(value: T, ms = 350): T {
 
 /** Body shared by the preview and the real HTML export. */
 export function albumBody(
-  p: { episodeId: string; templateId: string; lettered: boolean },
+  p: {
+    episodeId: string;
+    templateId: string;
+    lettered: boolean;
+    edition?: Edition | null;
+    title?: string;
+  },
   d: ExportDraft,
 ) {
   return {
     episode_ids: [p.episodeId],
     template_id: p.templateId,
-    lettered: p.lettered,
-    show_captions: d.captions,
+    lettered: p.edition ? true : p.lettered,
+    show_captions: showsImageText(p.edition) && d.captions,
     deduplicate_captions: d.deduplicateCaptions,
-    show_prompts: d.prompts,
+    show_prompts: showsImageText(p.edition) && d.prompts,
     include_source_data: d.includeSourceData === true,
-    theme_color: d.themeColor,
-    border: d.border,
-    signature: d.signature,
+    ...(p.edition
+      ? { title: p.title?.slice(0, 120) }
+      : { theme_color: d.themeColor, border: d.border, signature: d.signature }),
   };
 }
 
@@ -122,6 +130,8 @@ const previewSpots = new Map<string, PreviewSpot>();
 export function TemplatePreview(props: {
   episodeId: string;
   templateId: string;
+  edition?: Edition | null;
+  title?: string;
   lettered: boolean;
   draft: ExportDraft;
   revision?: number;
@@ -138,12 +148,15 @@ export function TemplatePreview(props: {
         max_width: 1400,
       },
       revision: props.revision ?? 0,
+      edition: props.edition,
     },
     300,
   );
   const q = useQuery<string>({
-    queryKey: ['album-preview', request.body, request.revision],
-    staleTime: 5 * 60_000,
+    queryKey: ['album-preview', request.body, request.revision, request.edition],
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
     placeholderData: (previous) => previous,
     queryFn: async ({ signal }) =>

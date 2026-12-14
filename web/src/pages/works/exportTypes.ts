@@ -27,6 +27,11 @@ export interface PresentationDrawerProps {
   seriesId: string | undefined;
   episodes: { id?: string; title: string }[];
   episodeId: string | undefined;
+  images?: { id: string; thumb: string; number: number }[];
+  editionOrders?: Record<string, Record<string, string[]>>;
+  loadingTemplates?: boolean;
+  templateError?: Error | null;
+  retryTemplates?: () => unknown;
   title: string;
   lettered: boolean;
   onPlatform: (open: boolean) => void;

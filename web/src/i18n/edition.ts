@@ -1,0 +1,41 @@
+export const editionZh = {
+  plain: '逐图导出',
+  manage: '管理版式',
+  updateTitle: '更新版式「{{title}}」？',
+  updateHelp: '将使用「{{next}}」替换同一标识的版式（{{id}}）。各话保存的画面顺序会保留。',
+  update: '更新版式',
+  importedCopy: '标识已被占用，已将「{{title}}」导入为独立副本。',
+  libraryChanged: '版式库已更新，请重新选择文件。',
+  deleteHelp: '其他使用此版式的作品会改用默认版式。已保存的画面顺序会保留。',
+  zip: '高清图包 · ZIP',
+  reorder: '画面换位',
+  swap: '依次点选两幅画面交换位置',
+  position: '位置 {{position}} · 第 {{number}} 幕',
+  save: '保存顺序',
+  changed: '作品已更新，请重新载入后再换位。',
+  reload: '重新载入',
+  saved: '已保存本话顺序',
+  captions: '放大单图时显示旁白与台词',
+};
+
+export const editionEn = {
+  plain: 'Individual images',
+  manage: 'Manage layouts',
+  updateTitle: 'Update “{{title}}”?',
+  updateHelp:
+    '“{{next}}” will replace the layout with the same ID ({{id}}). Saved episode orders will be kept.',
+  update: 'Update layout',
+  importedCopy: 'The ID is in use. Imported “{{title}}” as a separate copy.',
+  libraryChanged: 'The layout library changed. Choose the file again.',
+  deleteHelp:
+    'Other works using this layout will switch to the default. Saved episode orders will be kept.',
+  zip: 'High-resolution pages · ZIP',
+  reorder: 'Swap images',
+  swap: 'Select two images to swap their positions',
+  position: 'Position {{position}} · Scene {{number}}',
+  save: 'Save order',
+  changed: 'This work has changed. Reload before swapping images.',
+  reload: 'Reload',
+  saved: 'Episode order saved',
+  captions: 'Show narration and dialogue when zooming in',
+};

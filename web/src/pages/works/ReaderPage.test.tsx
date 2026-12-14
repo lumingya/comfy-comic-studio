@@ -6,9 +6,11 @@ import { keys } from '../../api/keys';
 import type { Episode } from '../../api/types';
 import { hasOpenedBook } from '../../app/onboarding';
 import { useUI } from '../../app/ui-store';
+import { ConfirmHost } from '../../components/confirm';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import ReaderPage from './ReaderPage';
+import { readLook, saveLook } from './edition';
 
 const savedEpisode = {
   ...episode,
@@ -31,6 +33,7 @@ function mount(
   layout: string | null = 'webtoon',
   suffix = '',
   episodeFailure?: Response,
+  overrides: Record<string, unknown> = {},
 ) {
   if (mode !== null) localStorage.setItem('mio.reader.mode', mode);
   if (layout !== null) localStorage.setItem('mio.reader.layout', layout);
@@ -58,13 +61,16 @@ function mount(
       new Response('<!doctype html><p>Complete saved composition</p>', {
         headers: { 'content-type': 'text/html' },
       }),
+    ...overrides,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/gallery/ser_1${suffix}`]}>
+        <ConfirmHost />
         <Routes>
           <Route path="/gallery/:seriesId" element={<ReaderPage />}>
+            <Route path="export" element={null} />
             <Route path="layout" element={<div aria-label="Layout editor" role="region" />} />
           </Route>
         </Routes>
@@ -105,6 +111,197 @@ afterEach(() => {
 });
 
 describe('saved reading composition', () => {
+  it('imports an author ID, confirms a v2 replacement and keeps the selected edition and saved order', async () => {
+    const id = 'press-summer';
+    const path = '/api/series/ser_1/edition-orders/' + id;
+    const native = { id: 'mio-fit', title: '留白', options: {} };
+    const source = {
+      id,
+      title: '夏日',
+      version: '1',
+      author: 'A',
+      options: {},
+      edition: {
+        width: 800,
+        height: 1000,
+        paper: '#ffffff',
+        actions: ['reorder'],
+        pages: [
+          {
+            frames: [
+              { x: 10, y: 10, width: 780, height: 980, fit: 'contain', focal_x: 50, focal_y: 50 },
+            ],
+            labels: [],
+            lines: [],
+          },
+        ],
+      },
+    };
+    let installed: typeof source | undefined;
+    const { calls } = mount('single', 'webtoon', '/export', undefined, {
+      'GET /api/album-templates': () => (installed ? [native, installed] : [native]),
+      'POST /api/album-templates': (body: unknown) => {
+        installed = { ...(body as typeof source), ...{ source: 'user' } };
+        return installed;
+      },
+      [`GET ${path}`]: {
+        episode_id: 'ep_1',
+        series_revision: 7,
+        episode_revision: 3,
+        panel_ids: ['p1', 'p0'],
+        can_reorder: true,
+      },
+      [`DELETE /api/album-templates/${id}`]: () => {
+        installed = undefined;
+        return new Response(null, { status: 204 });
+      },
+    });
+    const upload = async (tpl: typeof source) => {
+      const input = document.querySelector<HTMLInputElement>(
+        '.presentation-tools input[type=file]',
+      )!;
+      const file = Object.assign(new File([], 'summer.json'), {
+        text: async () => JSON.stringify(tpl),
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: '导入' })).toBeEnabled());
+      fireEvent.change(input, { target: { files: [file] } });
+    };
+    await screen.findByRole('button', { name: '留白' });
+    fireEvent.click(screen.getByText('自定义与导入版式'));
+    await upload(source);
+    expect(await screen.findByRole('button', { name: '夏日' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: '自定义' })).toBeNull();
+    expect(readLook('ser_1')).toBe(id);
+    const second = {
+      ...source,
+      title: '夏日 · 二版',
+      version: '2',
+      edition: { ...source.edition, paper: '#ffeedd' },
+    };
+    await upload(second);
+    await screen.findByRole('button', { name: '更新版式' });
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(installed?.version).toBe('1');
+    await upload(second);
+    fireEvent.click(await screen.findByRole('button', { name: '更新版式' }));
+    const updated = await screen.findByRole('button', { name: second.title });
+    expect(updated).toHaveAttribute('aria-pressed', 'true');
+    expect(updated.querySelector('.edition-sheet')).toHaveStyle({ backgroundColor: '#ffeedd' });
+    expect(readLook('ser_1')).toBe(id);
+    const changes = calls.filter(
+      ({ method, url }) => method === 'POST' && url === '/api/album-templates',
+    );
+    expect(changes.map(({ body }) => body)).toEqual([source, second]);
+    fireEvent.click(await screen.findByRole('button', { name: '画面换位' }));
+    expect(await screen.findByRole('button', { name: '位置 1 · 第 2 幕' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(calls.some(({ method }) => method === 'PUT')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '删除此模板' }));
+    fireEvent.click(await screen.findByRole('button', { name: '删除此模板' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: second.title })).toBeNull());
+    expect(readLook('ser_1')).toBe('mio-fit');
+    expect(calls.filter(({ method }) => method === 'DELETE')).toHaveLength(1);
+  });
+  it('restores this book’s edition, refreshes its definition, and redraws after a swap', async () => {
+    saveLook('ser_1', 'custom-zine');
+    saveLook('ser_2', 'export-nocturne');
+    let saved = false;
+    let editable = false;
+    const path = '/api/series/ser_1/edition-orders/custom-zine';
+    const order = {
+      series_revision: 5,
+      episode_revision: 2,
+      episode_id: 'ep_1',
+      panel_ids: ['p0', 'p1'],
+      can_reorder: true,
+    };
+    const { calls } = mount('single', 'webtoon', '', undefined, {
+      'GET /api/album-templates': () => [
+        {
+          id: 'custom-zine',
+          title: editable ? '初夏 · 修订' : '初夏',
+          options: {},
+          edition: {
+            width: 800,
+            height: 1000,
+            paper: '#ffffff',
+            actions: editable ? ['reorder'] : [],
+            pages: [
+              {
+                frames: [
+                  {
+                    x: 40,
+                    y: 40,
+                    width: 720,
+                    height: 920,
+                    fit: 'contain',
+                    focal_x: 50,
+                    focal_y: 50,
+                  },
+                ],
+                labels: [],
+                lines: [],
+              },
+            ],
+          },
+        },
+      ],
+      [`GET ${path}`]: order,
+      [`PUT ${path}`]: () => {
+        saved = true;
+        return { ...order, series_revision: 6, panel_ids: ['p1', 'p0'] };
+      },
+      'POST /api/export/album': () => new Response(saved ? '<p>Swapped</p>' : '<p>Original</p>'),
+    });
+    expect(await screen.findByTitle('展示模板预览')).toHaveAttribute('srcdoc', '<p>Original</p>');
+    editable = true;
+    fireEvent.click(screen.getByRole('button', { name: '导出' }));
+    expect(await screen.findByRole('button', { name: '初夏 · 修订' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '画面换位' }));
+    const [first, second] = screen.getAllByRole('button', { name: /位置 . · 第/ });
+    fireEvent.click(first);
+    fireEvent.click(second);
+    fireEvent.click(screen.getByRole('button', { name: '保存顺序' }));
+    await waitFor(() =>
+      expect(screen.getByTitle('展示模板预览')).toHaveAttribute('srcdoc', '<p>Swapped</p>'),
+    );
+    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+    expect(
+      calls
+        .filter(({ url }) => url === '/api/export/album')
+        .every(({ body }) => (body as { template_id: string }).template_id === 'custom-zine'),
+    ).toBe(true);
+    expect(readLook('ser_1')).toBe('custom-zine');
+    expect(readLook('ser_2')).toBe('export-nocturne');
+  });
+  it('recovers the saved template after a failed catalog request before exporting', async () => {
+    saveLook('ser_1', 'export-nocturne');
+    let failed = true;
+    mount('single', 'webtoon', '/export', undefined, {
+      'GET /api/album-templates': () =>
+        failed
+          ? Response.json({ detail: 'template catalog unavailable' }, { status: 503 })
+          : [{ id: 'export-nocturne', title: '暗房放映', options: {} }],
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('template catalog unavailable');
+    const download = () => document.querySelector('.export-drawer-footer .btn.primary');
+    expect(download()).toBeDisabled();
+    expect(readLook('ser_1')).toBe('export-nocturne');
+    failed = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByRole('button', { name: '暗房放映' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await waitFor(() => expect(download()).toBeEnabled());
+  });
+
   it('marks a book as opened only after a reading image loads', async () => {
     mount();
     const page = await screen.findByAltText('第 1 格');

@@ -28,6 +28,7 @@ import './export-drawer.css';
 export function PresentationDrawer(props: PresentationDrawerProps) {
   const { t } = useTranslation();
   const { draft: d } = props;
+  const edition = props.infos.find((item) => item.id === props.look)?.edition;
   const [format, setFormat] = useState<Format>('html');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -100,6 +101,8 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
   const disabled =
     busy ||
+    ((props.loadingTemplates || !!props.templateError) &&
+      ['html', 'pdf', 'zip'].includes(format)) ||
     (format === 'source'
       ? !props.seriesId
       : format === 'kit'
@@ -166,7 +169,10 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         result = await background(
           'album',
           {
-            ...albumBody({ episodeId: ep, templateId: props.look, lettered: props.lettered }, d),
+            ...albumBody(
+              { episodeId: ep, templateId: props.look, lettered: props.lettered, edition },
+              d,
+            ),
             title,
             image_profile: d.profile,
           },
@@ -179,11 +185,15 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           {
             episode_ids: [ep],
             format,
-            lettered: props.lettered,
-            show_captions: d.captions,
-            deduplicate_captions: d.deduplicateCaptions,
+            lettered: edition ? true : props.lettered,
             title,
-            image_profile: d.profile,
+            ...(edition
+              ? { template_id: props.look, image_profile: 'auto' }
+              : {
+                  show_captions: d.captions,
+                  deduplicate_captions: d.deduplicateCaptions,
+                  image_profile: d.profile,
+                }),
           },
           `${name}.${format}`,
           controller.signal,
@@ -252,12 +262,19 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
               <Select
                 value={format}
                 onChange={choose}
-                options={FORMATS.map((value) => ({ value, label: t(`exportUi.formats.${value}`) }))}
+                options={FORMATS.map((value) => ({
+                  value,
+                  label: t(
+                    value === 'zip' && edition
+                      ? 'exportUi.edition.zip'
+                      : `exportUi.formats.${value}`,
+                  ),
+                }))}
               />
             </Field>
             <ConceptHint concept="editableExport" />
           </div>
-          {format === 'pdf' || format === 'zip' || format === 'source' ? (
+          {((format === 'pdf' || format === 'zip') && !edition) || format === 'source' ? (
             <p className="export-purpose">{t(`exportUi.hints.${format}`)}</p>
           ) : null}
           {format !== 'kit' ? (
@@ -267,9 +284,14 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           ) : null}
           <AlbumExportOptions
             {...props}
+            onLook={(id) => {
+              choose(format);
+              props.onLook(id);
+            }}
             format={format}
             onPreview={() => setTrialReading(true)}
             onStudio={() => setStudio(true)}
+            onOrderSaved={() => choose(format)}
           />
           <PlatformExportOptions format={format} draft={d} onDraft={props.onDraft} />
           {format === 'kit' ? (
@@ -350,7 +372,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       </footer>
       {studio ? (
         <TemplateStudio
-          templates={props.infos}
+          templates={props.infos.filter((item) => !item.edition)}
           initialId={props.infos.some((x) => x.id === props.look) ? props.look : props.infos[0].id}
           preview={{
             episodeId: props.episodeId,
@@ -368,6 +390,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           onClose={() => setTrialReading(false)}
           episodeId={props.episodeId}
           templateId={props.look}
+          edition={edition}
           lettered={props.lettered}
           draft={d}
           title={props.title}

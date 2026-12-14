@@ -2,8 +2,8 @@
  * 导入画册模板 (legacy parseExportTemplateFile): a template file is either the JSON document
  * (bare, or wrapped as `{ template }` by old exports) or a plain HTML page — its <title> becomes
  * the name and a `comfycomic-export-template` meta tag, when present, carries the rest.
- * Every import gets a fresh id, so it is always an independent copy that never replaces an
- * existing template.
+ * Only JSON editions keep the author's ID, so updates still resolve saved scene orders.
+ * The import action checks the current catalog and asks before replacing an edition.
  */
 
 const LEGACY_KIND = 'comfycomic.export-template';
@@ -42,9 +42,13 @@ export function parseTemplateFile(
     if (!isRecord(tpl)) throw new TemplateFileError(messages.invalid);
     if (typeof tpl.kind === 'string' && tpl.kind !== LEGACY_KIND)
       throw new TemplateFileError(messages.notTemplate);
-    if (typeof tpl.html !== 'string') throw new TemplateFileError(messages.invalid);
+    if (typeof tpl.html !== 'string' && !isRecord(tpl.edition))
+      throw new TemplateFileError(messages.invalid);
     const title = typeof tpl.title === 'string' && tpl.title.trim() ? tpl.title.trim() : name;
-    return { ...tpl, id: id(), title: title.slice(0, 80) };
+    const editionId = isRecord(tpl.edition) && typeof tpl.id === 'string' ? tpl.id : '';
+    if (editionId && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(editionId))
+      throw new TemplateFileError(messages.invalid);
+    return { ...tpl, id: editionId || id(), title: title.slice(0, 80) };
   }
   const doc = new DOMParser().parseFromString(text, 'text/html');
   const tag = doc.querySelector('meta[name="comfycomic-export-template"]');

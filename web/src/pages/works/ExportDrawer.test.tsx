@@ -5,6 +5,7 @@ import { useToasts } from '../../components/toast';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { PresentationDrawer } from './ExportDrawer';
 import type { ExportDraft } from './presentation';
+import type { AlbumTemplateInfo } from '../../api/open';
 
 const defaultDraft: ExportDraft = {
   themeColor: '',
@@ -35,6 +36,70 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getByLabelText('导出格式'), { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
+
+const edition: AlbumTemplateInfo = {
+  id: 'export-color-issue',
+  title: '赤字刊',
+  description: '',
+  author: 'Mio',
+  source: 'builtin',
+  options: { accent: '#cd4118', background: '#fff', paper: '#fff', text: '#111' },
+  layout: 'editorial',
+  layout_name: '双栏',
+  edition: {
+    width: 1000,
+    height: 1200,
+    paper: '#fffaf0',
+    actions: ['reorder', 'zoom', 'browse'],
+    pages: [
+      {
+        frames: [40, 520].map((x) => ({
+          x,
+          y: 200,
+          width: 440,
+          height: 900,
+          focal_x: 60,
+          focal_y: 50,
+          fit: 'cover',
+        })),
+        labels: [
+          {
+            field: 'title',
+            x: 40,
+            y: 30,
+            width: 920,
+            height: 90,
+            align: 'left',
+            size: 70,
+            color: '#bb1122',
+            font: 'bold',
+            digits: 1,
+          },
+        ],
+        lines: [{ x1: 40, y1: 170, x2: 960, y2: 170, width: 10, color: '#bb1122' }],
+      },
+    ],
+  },
+};
+const fixed = {
+  ...edition,
+  id: 'export-tideline',
+  title: '海盐札记',
+  edition: { ...edition.edition!, actions: [] },
+};
+const images = [
+  { id: 'panel-1', thumb: '/img/1', number: 1 },
+  { id: 'panel-3', thumb: '/img/3', number: 3 },
+];
+const editionProps = { infos: [edition, fixed], images };
+const orderPath = '/api/series/ser_1/edition-orders/export-color-issue';
+const initialOrder = {
+  episode_id: 'ep_1',
+  series_revision: 11,
+  episode_revision: 2,
+  can_reorder: true,
+  panel_ids: ['panel-3', 'no-take', 'panel-1'],
+};
 
 function mount(overrides: Partial<ComponentProps<typeof PresentationDrawer>> = {}) {
   const onPlatform = vi.fn();
@@ -92,6 +157,212 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   useToasts.getState().items.forEach((item) => useToasts.getState().dismiss(item.id));
+});
+
+it.each(['html', 'pdf', 'zip'])(
+  'uses the chosen page template for both trial reading and %s',
+  async (format) => {
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/album': () => new Response('<article>Sheet 1</article>'),
+    });
+    mount({ ...editionProps, lettered: false });
+    choose(format);
+    const card = screen.getByRole('button', { name: fixed.title });
+    fireEvent.click(card);
+    expect(card).toHaveAttribute('aria-pressed', 'true');
+    expect(card.querySelector('img')).toHaveAttribute('src', '/img/1');
+    expect(card.querySelector('img')).toHaveStyle({
+      objectPosition: '60% 50%',
+      objectFit: 'cover',
+    });
+    expect(card.querySelector('text')).toHaveTextContent('海风来信');
+    expect(card.querySelector('line')).toHaveAttribute('stroke', '#bb1122');
+    expect(screen.queryByRole('button', { name: '画面换位' })).toBeNull();
+    expect(screen.getByRole('option', { name: '高清图包 · ZIP' })).toHaveValue('zip');
+    if (format !== 'html') expect(screen.queryByLabelText(/^图片处理/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+    await screen.findByTitle('画册全屏试读');
+    fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+    run();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+    const posts = calls.filter((call) => call.method === 'POST');
+    expect(posts.map((call) => call.url)).toEqual([
+      '/api/export/album',
+      '/api/export/jobs/' + (format === 'html' ? 'album' : 'portable'),
+    ]);
+    for (const { body } of posts) {
+      expect(body).toMatchObject({
+        template_id: fixed.id,
+        title: '海风来信',
+        episode_ids: ['ep_1'],
+        lettered: true,
+      });
+      for (const key of ['theme_color', 'border', 'signature', 'panel_ids'])
+        expect(body).not.toHaveProperty(key);
+    }
+    expect(posts[0].body).toMatchObject({ image_profile: 'preview', include_source_data: false });
+    if (format !== 'html') expect(posts[1].body).toMatchObject({ image_profile: 'auto', format });
+    expect(calls.some((call) => call.url.includes('/edition-orders/'))).toBe(false);
+  },
+);
+
+it('keeps hidden text out of the trial and export when a layout has no zoom action', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<p>Full page</p>'),
+  });
+  mount({ ...editionProps, draft: { ...defaultDraft, prompts: true } });
+  fireEvent.click(screen.getByRole('button', { name: fixed.title }));
+  expect(screen.queryByText('更多设置')).toBeNull();
+  expect(screen.queryByLabelText('放大单图时显示旁白与台词')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  for (const { body } of calls.filter((call) => call.method === 'POST')) {
+    expect(body).toMatchObject({
+      show_captions: false,
+      show_prompts: false,
+      include_source_data: false,
+    });
+  }
+});
+
+it('previews the saved order only on layouts that allow it, appending newly illustrated scenes', () => {
+  mockFetch(routes());
+  const saved = { ep_1: ['removed', 'panel-3'] };
+  mount({ ...editionProps, editionOrders: { [edition.id]: saved, [fixed.id]: saved } });
+  const thumbs = (name: string) =>
+    [...screen.getByRole('button', { name }).querySelectorAll('img')].map((img) =>
+      img.getAttribute('src'),
+    );
+  expect(thumbs(edition.title)).toEqual(['/img/3', '/img/1']);
+  expect(thumbs(fixed.title)).toEqual(['/img/1', '/img/3']);
+});
+
+it('uses the whole first page for orientation and the printed area for a tie', () => {
+  mockFetch(routes());
+  const layout = fixed.edition;
+  const page = layout.pages[0];
+  const wide = {
+    ...page,
+    frames: page.frames.map((frame) => ({ ...frame, width: 400, height: 400 })),
+  };
+  const pageTemplate = {
+    ...fixed,
+    edition: { ...layout, orientation: 'page' as const, landscape_pages: [wide] },
+  };
+  mount({ infos: [pageTemplate], images });
+  const card = screen.getByRole('button', { name: fixed.title });
+  const [first, second] = card.querySelectorAll('img');
+  const load = (img: HTMLImageElement, width: number, height: number) => {
+    Object.defineProperties(img, {
+      naturalWidth: { value: width, configurable: true },
+      naturalHeight: { value: height, configurable: true },
+    });
+    fireEvent.load(img);
+  };
+  load(first, 200, 100);
+  load(second, 100, 200);
+  expect(card.querySelector('svg')).toHaveAttribute('viewBox', '0 0 1000 1200');
+  load(second, 200, 100);
+  expect(card.querySelector('svg')).toHaveAttribute('viewBox', '0 0 1200 1000');
+});
+
+it('swaps adopted images and preserves scenes with no take in the versioned order', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    [`GET ${orderPath}`]: initialOrder,
+    [`PUT ${orderPath}`]: {
+      ...initialOrder,
+      series_revision: 12,
+      panel_ids: ['panel-1', 'no-take', 'panel-3'],
+    },
+  });
+  mount(editionProps);
+  const card = screen.getByRole('button', { name: edition.title });
+  fireEvent.click(card);
+  fireEvent.click(await screen.findByRole('button', { name: '画面换位' }));
+  expect(card.querySelector('img')).toHaveAttribute('src', '/img/3');
+  expect(screen.getByRole('button', { name: '保存顺序' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '位置 1 · 第 3 幕' }));
+  fireEvent.click(screen.getByRole('button', { name: '位置 2 · 第 1 幕' }));
+  expect(screen.getByRole('button', { name: '位置 1 · 第 1 幕' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '保存顺序' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls).toContainEqual({
+    method: 'GET',
+    url: orderPath + '?episode_id=ep_1',
+    body: undefined,
+  });
+  expect(calls.filter((call) => call.method === 'PUT')).toEqual([
+    {
+      method: 'PUT',
+      url: orderPath,
+      body: {
+        episode_id: 'ep_1',
+        expected_series_revision: 11,
+        expected_episode_revision: 2,
+        panel_ids: ['panel-1', 'no-take', 'panel-3'],
+      },
+    },
+  ]);
+  expect(card.querySelector('img')).toHaveAttribute('src', '/img/1');
+});
+
+it.each([
+  ['builtin', 'Mio', fixed.edition],
+  ['user', 'Somebody else', fixed.edition],
+  ['user', 'Mio', null],
+] as const)(
+  'protects occupied IDs from imported editions (%s, %s)',
+  async (source, author, current) => {
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/album-templates': [{ ...fixed, source, author, edition: current }],
+      'POST /api/album-templates': (body: unknown) => body,
+    });
+    mount(editionProps);
+    const input = document.querySelector<HTMLInputElement>('.presentation-tools input[type=file]')!;
+    const file = Object.assign(new File([], 'import.json'), {
+      text: async () => JSON.stringify(fixed),
+    });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(calls.some(({ method }) => method === 'POST')).toBe(true));
+    expect(calls.find(({ method }) => method === 'POST')?.body).toMatchObject({
+      id: expect.stringMatching(/^my-/),
+      title: fixed.title + ' 副本',
+      edition: fixed.edition,
+    });
+  },
+);
+
+it('reloads a conflicted order before accepting any further swaps', async () => {
+  let revision = 11;
+  const calls = mockFetch({
+    ...routes(),
+    [`GET ${orderPath}`]: () => ({ ...initialOrder, series_revision: revision }),
+    [`PUT ${orderPath}`]: () => {
+      revision++;
+      return new Response(JSON.stringify({ detail: 'modified' }), { status: 409 });
+    },
+  });
+  mount(editionProps);
+  fireEvent.click(screen.getByRole('button', { name: edition.title }));
+  fireEvent.click(await screen.findByRole('button', { name: '画面换位' }));
+  fireEvent.click(screen.getByRole('button', { name: '位置 1 · 第 3 幕' }));
+  fireEvent.click(screen.getByRole('button', { name: '位置 2 · 第 1 幕' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存顺序' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('作品已更新');
+  expect(screen.getByRole('button', { name: '位置 1 · 第 1 幕' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '重新载入' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '位置 1 · 第 3 幕' })).toBeEnabled(),
+  );
+  expect(screen.getByRole('button', { name: '保存顺序' })).toBeDisabled();
+  expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
 });
 
 it.each(['html', 'pdf', 'zip'])(

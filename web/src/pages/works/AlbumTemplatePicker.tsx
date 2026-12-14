@@ -1,90 +1,190 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEditionOrder } from '../../api/edition';
+import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
 import type { PresentationDrawerProps } from './exportTypes';
+import { EditionSample } from './EditionSample';
+import { EditionOrderDialog } from './EditionOrderDialog';
 
 export function AlbumTemplatePicker(
   props: Pick<
     PresentationDrawerProps,
-    'templates' | 'infos' | 'look' | 'draft' | 'onLook' | 'episodeId'
+    | 'templates'
+    | 'infos'
+    | 'look'
+    | 'draft'
+    | 'onLook'
+    | 'episodeId'
+    | 'seriesId'
+    | 'episodes'
+    | 'images'
+    | 'editionOrders'
+    | 'title'
+    | 'native'
+    | 'open'
+    | 'loadingTemplates'
   > & {
     accent: string;
+    portable: boolean;
     onPreview: () => void;
+    onOrderSaved: () => void;
   },
 ) {
   const { t } = useTranslation();
-  const { draft: d, accent } = props;
+  const { draft: d, accent, images = [], portable } = props;
+  const [editing, setEditing] = useState(false);
+  const editions = props.infos.filter((item) => item.edition);
+  const selected = editions.find((item) => item.id === props.look);
+  const reorder = !!selected?.edition?.actions.includes('reorder') && images.length > 1;
+  const { order, save } = useEditionOrder(
+    props.seriesId,
+    props.episodeId,
+    props.look,
+    props.open && reorder,
+  );
+  const byId = new Map(images.map((image) => [image.id, image]));
+  const sampleImages = (template: (typeof editions)[number]) => {
+    if (!template.edition?.actions.includes('reorder') || !props.episodeId) return images;
+    const ids =
+      (props.look === template.id ? order.data?.panel_ids : undefined) ??
+      props.editionOrders?.[template.id]?.[props.episodeId];
+    if (!ids?.length) return images;
+    // Same as the server: keep surviving scenes, append new ones in storyboard order.
+    return [...new Set([...ids, ...byId.keys()])].flatMap((id) => byId.get(id) ?? []);
+  };
+  const episodeTitle = props.episodes.find((item) => item.id === props.episodeId)?.title ?? '';
   return (
     <section className="export-template-picker">
       <div className="export-template-picker-head">
         <span className="label">{t('exportUi.layout')}</span>
-        <button
-          type="button"
-          className="btn ghost sm"
-          disabled={!props.episodeId}
-          onClick={() => props.onPreview()}
-        >
-          <Icon name="eye" sm />
-          {t('reader.templatePreview.open')}
-        </button>
+        {reorder && order.data?.can_reorder ? (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={order.isFetching || order.isError || props.loadingTemplates}
+            onClick={() => {
+              save.reset();
+              setEditing(true);
+            }}
+          >
+            <Icon name="grid" sm />
+            {t('exportUi.edition.reorder')}
+          </button>
+        ) : null}
+        {!portable || selected ? (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={!props.episodeId || props.loadingTemplates}
+            onClick={() => props.onPreview()}
+          >
+            <Icon name="eye" sm />
+            {t('reader.templatePreview.open')}
+          </button>
+        ) : null}
       </div>
+      {order.isError && reorder ? <QueryError error={order.error} onRetry={order.refetch} /> : null}
       <div className="export-template-cards" role="group" aria-label={t('exportUi.layout')}>
-        {props.templates.map((template) => {
-          const info = props.infos.find((item) => item.id === template.id);
-          const layout = info?.layout ?? template.layout ?? 'webtoon';
-          const selected = props.look === template.id;
-          const palette = {
-            ...(info?.options ?? {
-              accent: template.accent ?? accent,
-              background: '#ece9e3',
-              paper: '#fffdf7',
-              text: '#292827',
-            }),
-            accent:
-              selected && d.themeColor
-                ? d.themeColor
-                : (info?.options.accent ?? template.accent ?? accent),
-          };
-          const layoutName =
-            info?.layout_name ?? template.layoutName ?? t(`reader.studio.layouts.${layout}`);
-          return (
-            <button
-              type="button"
-              key={template.id}
-              className={`export-template-card${selected ? ' selected' : ''}`}
-              aria-label={template.title}
-              aria-pressed={selected}
-              onClick={() => props.onLook(template.id)}
-            >
-              <span
-                className={`export-template-thumb layout-${layout}`}
-                aria-hidden="true"
-                style={
-                  {
-                    '--thumb-bg': palette.background,
-                    '--thumb-paper': palette.paper,
-                    '--thumb-accent': palette.accent,
-                    '--thumb-text': palette.text,
-                  } as CSSProperties
-                }
+        {editions.length ? (
+          <div className="edition-cards">
+            {editions.map((item) => (
+              <button
+                key={item.id}
+                className="edition-card"
+                type="button"
+                aria-label={item.title}
+                aria-pressed={props.look === item.id}
+                onClick={() => props.onLook(item.id)}
               >
-                <i />
-                <i />
-                <i />
-              </span>
-              <span className="export-template-card-copy">
-                <strong>{template.title}</strong>
-                <small className="export-template-layout">{layoutName}</small>
-              </span>
-              <span className="export-template-swatches" aria-hidden="true">
-                <i style={{ backgroundColor: palette.accent }} />
-                <i style={{ backgroundColor: palette.paper }} />
-                <i style={{ backgroundColor: palette.background }} />
-              </span>
-            </button>
-          );
-        })}
+                <EditionSample
+                  edition={item.edition!}
+                  title={props.title}
+                  episodeTitle={episodeTitle}
+                  images={sampleImages(item)}
+                />
+                <strong>{item.title}</strong>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {portable ? (
+          <button
+            type="button"
+            className="btn edition-plain"
+            aria-pressed={!selected}
+            onClick={() => props.onLook(props.native)}
+          >
+            {t('exportUi.edition.plain')}
+          </button>
+        ) : (
+          props.templates.map((template) => {
+            const info = props.infos.find((item) => item.id === template.id);
+            if (info?.edition) return null;
+            const layout = info?.layout ?? template.layout ?? 'webtoon';
+            const selected = props.look === template.id;
+            const palette = {
+              ...(info?.options ?? {
+                accent: template.accent ?? accent,
+                background: '#ece9e3',
+                paper: '#fffdf7',
+                text: '#292827',
+              }),
+              accent:
+                selected && d.themeColor
+                  ? d.themeColor
+                  : (info?.options.accent ?? template.accent ?? accent),
+            };
+            const layoutName =
+              info?.layout_name ?? template.layoutName ?? t(`reader.studio.layouts.${layout}`);
+            return (
+              <button
+                type="button"
+                key={template.id}
+                className={`export-template-card${selected ? ' selected' : ''}`}
+                aria-label={template.title}
+                aria-pressed={selected}
+                onClick={() => props.onLook(template.id)}
+              >
+                <span
+                  className={`export-template-thumb layout-${layout}`}
+                  aria-hidden="true"
+                  style={
+                    {
+                      '--thumb-bg': palette.background,
+                      '--thumb-paper': palette.paper,
+                      '--thumb-accent': palette.accent,
+                      '--thumb-text': palette.text,
+                    } as CSSProperties
+                  }
+                >
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="export-template-card-copy">
+                  <strong>{template.title}</strong>
+                  <small className="export-template-layout">{layoutName}</small>
+                </span>
+                <span className="export-template-swatches" aria-hidden="true">
+                  <i style={{ backgroundColor: palette.accent }} />
+                  <i style={{ backgroundColor: palette.paper }} />
+                  <i style={{ backgroundColor: palette.background }} />
+                </span>
+              </button>
+            );
+          })
+        )}
       </div>
+      {editing && props.open && reorder && order.data?.can_reorder ? (
+        <EditionOrderDialog
+          images={images}
+          order={order}
+          save={save}
+          onClose={() => setEditing(false)}
+          onSaved={props.onOrderSaved}
+        />
+      ) : null}
     </section>
   );
 }

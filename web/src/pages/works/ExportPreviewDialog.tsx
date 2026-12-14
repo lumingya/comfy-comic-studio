@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
+import type { Edition } from '../../api/edition';
 import { Icon } from '../../app/icons';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { albumBody, type ExportDraft } from './presentation';
@@ -11,6 +12,7 @@ export function ExportPreviewDialog(props: {
   onClose: () => void;
   episodeId: string | undefined;
   templateId: string;
+  edition?: Edition | null;
   lettered: boolean;
   draft: ExportDraft;
   title: string;
@@ -20,10 +22,7 @@ export function ExportPreviewDialog(props: {
   const ref = useRef<HTMLDialogElement>(null);
   const body = props.episodeId
     ? {
-        ...albumBody(
-          { episodeId: props.episodeId, templateId: props.templateId, lettered: props.lettered },
-          props.draft,
-        ),
+        ...albumBody({ ...props, episodeId: props.episodeId }, props.draft),
         include_source_data: false,
         image_profile: 'preview',
         max_width: 1600,
@@ -34,6 +33,9 @@ export function ExportPreviewDialog(props: {
     enabled: props.open && !!body,
     retry: false,
     staleTime: 0,
+    // A full-screen trial can be tens of megabytes. Reopening always needs a fresh render.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
     queryFn: async ({ signal }) =>
       (
         await raw('/api/export/album', {
@@ -105,7 +107,7 @@ export function ExportPreviewDialog(props: {
             {status}
           </p>
         ) : null}
-        {preview.data ? (
+        {preview.data && !preview.error ? (
           <iframe
             className="album-preview-frame"
             title={t('reader.templatePreview.frameTitle')}

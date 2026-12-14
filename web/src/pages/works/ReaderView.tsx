@@ -189,7 +189,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
           <SlicePreview episodeId={epId} preset={draft.preset} revision={episode.data?.revision} />
         ) : !native && epId && episode.data ? (
           <div
-            key={epId}
+            key={`${epId}|${look}`}
             className="room-canvas room-template"
             id="reader-canvas"
             onLoadCapture={markOpened}
@@ -197,6 +197,8 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             <TemplatePreview
               episodeId={epId}
               templateId={look}
+              edition={templates.data?.find((item) => item.id === look)?.edition}
+              title={series.data?.title}
               lettered={savedLayout}
               draft={draft}
               revision={episode.data?.revision}
@@ -434,6 +436,11 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         onClose={() => navigate(`${base}${keep}`)}
         templates={list}
         infos={templates.data ?? []}
+        loadingTemplates={templates.isFetching}
+        templateError={templates.error}
+        retryTemplates={templates.refetch}
+        images={pages}
+        editionOrders={series.data?.edition_orders}
         look={look}
         native={NATIVE}
         onLook={setLookSaved}
