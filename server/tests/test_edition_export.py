@@ -222,6 +222,12 @@ class EditionExportTests(ApiCase):
 
     def test_disabled_zoom_keeps_the_interchange_images_without_lightbox_targets(self):
         self.template["edition"]["actions"] = []
+        public = self.album(
+            template=self.template, show_prompts=True, show_captions=True, lettered=False
+        ).text
+        self.assertNotIn("SECRET-PROMPT-", public)
+        self.assertNotIn('"prompt":', public)
+        self.assertEqual(public.count('"caption":""'), 3)
         response = self.album(
             template=self.template, image_profile="clean", include_source_data=True, lettered=False
         )

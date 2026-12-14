@@ -16,8 +16,15 @@ const visited = new Set();
 const audio = createRailAudio();
 const chapterCount = document.querySelectorAll('[data-cc-book]').length;
 const last = frames.length - 1;
-let glass, riding = false, moving = false, current = 0, focusBefore;
+let glass, riding = false, destination = null, current = 0, focusBefore;
 let openTimer, arrivalTimer, tunnelTimer;
+
+function updateExpand() {
+  const full = car.classList.contains('full');
+  const expand = el('expand');
+  expand.title = full ? '返回车厢' : '查看完整画面';
+  expand.setAttribute('aria-label', full ? expand.title : expand.title + '，' + frames[current].name);
+}
 
 function arrive(index) {
   frames[current].node.hidden = true;
@@ -33,29 +40,35 @@ function arrive(index) {
   el('prev').disabled = index === 0;
   el('next').textContent = index === last ? '到站' : '›';
   el('next').setAttribute('aria-label', index === last ? '抵达终点，查看纪念车票' : '下一站');
-  el('expand').setAttribute('aria-label', '查看完整画面，' + frame.name);
+  updateExpand();
   audio.chime();
 }
 
+function finishTravel() {
+  if (destination === null) return;
+  clearTimeout(arrivalTimer);
+  clearTimeout(tunnelTimer);
+  if (destination !== current) arrive(destination);
+  destination = null;
+  car.classList.remove('passing');
+}
+
 function travel(index) {
-  if (!riding || moving || drawer.open || index < 0 || index === current) return;
+  if (!riding || destination !== null || drawer.open || index < 0 || index === current) return;
   if (index > last) return showTicket(true);
   if (reduced || car.classList.contains('full')) return arrive(index);
-  moving = true;
+  destination = index;
   glass?.travel();
   car.classList.add('passing');
   arrivalTimer = setTimeout(() => arrive(index), 300);
-  tunnelTimer = setTimeout(() => {
-    car.classList.remove('passing');
-    moving = false;
-  }, 620);
+  tunnelTimer = setTimeout(finishTravel, 620);
 }
 
 function toggleFull() {
+  finishTravel();
   const full = car.classList.toggle('full');
   el('back').hidden = !full;
-  el('expand').title = full ? '返回车厢' : '查看完整画面';
-  el('expand').setAttribute('aria-label', el('expand').title);
+  updateExpand();
   (full ? el('back') : el('expand')).focus({ preventScroll: true });
 }
 
@@ -77,6 +90,7 @@ function closeDrawer() {
 }
 
 function showTicket(end = false) {
+  finishTravel();
   const canvas = el('pass').querySelector('canvas');
   const available = drawTicket(canvas, {
     title: document.title, signature: el('author').textContent,
@@ -91,6 +105,7 @@ function showTicket(end = false) {
 }
 
 function showIndex(diary) {
+  finishTravel();
   const list = el('index');
   list.replaceChildren();
   list.className = diary ? 'journal' : 'route';
@@ -191,7 +206,7 @@ car.addEventListener('wheel', event => {
   const now = performance.now();
   if (now - lastWheel > 160) wheel = 0;
   lastWheel = now;
-  if (moving || now - lastTurn < 680) return;
+  if (destination !== null || now - lastTurn < 680) return;
   wheel += (event.deltaY || event.deltaX) * (event.deltaMode ? 20 : 1);
   if (Math.abs(wheel) < 44) return;
   lastTurn = now;

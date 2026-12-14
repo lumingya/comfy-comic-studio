@@ -318,6 +318,11 @@ class AlbumApiTests(ApiCase):
         self.assertNotIn("never_from_a_draft", custom)
         self.assertNotIn("mountStation(", custom)
         self.assertNotIn(reader.script, doc)
+        self.ctx.registry.register(
+            "album_reader", "demo", reader, source="ext:test", replace=True, contract=2
+        )
+        for endpoint in ("/api/export/album", "/api/export/jobs/album"):
+            self.assertEqual(self.client.post(endpoint, json=body).status_code, 400)
 
     def test_export_album_lettered_and_raw(self):
         _, ep = self.make_episode()

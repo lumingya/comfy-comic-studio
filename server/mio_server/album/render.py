@@ -92,10 +92,11 @@ class AlbumOptions:
 
     def for_template(self, tpl: AlbumTemplate) -> AlbumOptions:
         """Keep delivery and explicit reimport choices independent of presentation controls."""
+        text = tpl.edition is None or "zoom" in tpl.edition.actions
         return replace(
             self,
-            show_captions=self.show_captions and tpl.allows("captions"),
-            show_prompts=self.show_prompts and tpl.allows("prompts"),
+            show_captions=text and self.show_captions and tpl.allows("captions"),
+            show_prompts=text and self.show_prompts and tpl.allows("prompts"),
             signature=self.signature if tpl.allows("signature") else "",
             theme_color=self.theme_color if tpl.allows("theme_color") else "",
             border=self.border if tpl.allows("border") else 0,

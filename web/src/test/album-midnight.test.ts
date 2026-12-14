@@ -83,6 +83,46 @@ it('switches in the tunnel once, then chains navigation after arrival', () => {
   expect(get('progress')).toHaveTextContent('4 / 4');
 });
 
+it.each([
+  ['map', 100],
+  ['diary', 420],
+] as const)('finishes the tunnel before opening %s and accepts jumps', (panel, elapsed) => {
+  vi.useFakeTimers();
+  const { doc, get, key } = mount(false);
+  vi.advanceTimersByTime(900);
+  key('ArrowRight');
+  vi.advanceTimersByTime(elapsed);
+  get(panel).click();
+  expect(get('car')).not.toHaveClass('passing');
+  expect(doc.querySelector('#index [aria-current]')).toHaveTextContent('站 2');
+  doc.querySelectorAll<HTMLButtonElement>('#index button')[3]!.click();
+  vi.advanceTimersByTime(630);
+  expect(get('progress')).toHaveTextContent('4 / 4');
+});
+
+it('stamps the destination before showing a ticket and cancels the pending arrival', () => {
+  vi.useFakeTimers();
+  const { get, key } = mount(false);
+  vi.advanceTimersByTime(900);
+  key('End');
+  get('ticket').click();
+  expect(get('record')).toHaveTextContent('2 / 4');
+  expect(get('progress')).toHaveTextContent('4 / 4');
+  get('restart').click();
+  get('ticket').click();
+  vi.advanceTimersByTime(650);
+  expect(get('progress')).toHaveTextContent('1 / 4');
+});
+
+it('keeps the return action accessible while navigating full images', () => {
+  const { get, key } = mount();
+  get('expand').click();
+  key('ArrowRight');
+  expect(get('expand')).toHaveAccessibleName('返回车厢');
+  key('Escape');
+  expect(get('expand')).toHaveAccessibleName('查看完整画面，站 2');
+});
+
 it('ends a single-image trip and reopens it without leaving the file', () => {
   const { get } = mount(true, 1);
   get('next').click();

@@ -208,6 +208,8 @@ class ExportService:
                 )
                 if template.reader:
                     reader = find_contribution(self.ctx.registry, "album_reader", template.reader)
+                    if reader.meta.get("contract", 1) != 1:
+                        raise ValueError("不支持此画册阅读器的契约版本")
                     if not isinstance(reader.value, AlbumReader):
                         raise ValueError("画册阅读器必须注册为 AlbumReader")
                     refs.append(contribution_ref(reader))
