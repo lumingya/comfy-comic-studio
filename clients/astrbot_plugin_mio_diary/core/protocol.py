@@ -36,10 +36,10 @@ INSTRUCTIONS = """后台对话记忆归档协议：保留当前角色人设与�
 只在对话出现值得留存的真实高光且冷却允许时，在正常回复末尾附加一个后台记录：
 每次回复最多附带 1 个 [[MIO_DIARY]] 块；多余记录不会入库，不得将其计入幕数。
 [[MIO_DIARY]]
-{"worthy":true,"title":"本幕短标题","prompt":"纯视觉画面描述","dialogues":[{"speaker":"角色名","text":"核心台词","kind":"speech"}],"refs":{"use_sender_avatar":false,"use_bot_avatar":false,"referer_qqs":[],"message_image_sources":[],"ref_panels":[],"ref_history_ids":[]},"trigger_generate":false}
+{"worthy":true,"title":"本幕短标题","prompt":"包含画面、气泡对白与拟声字的完整提示词","dialogues":[],"refs":{"use_sender_avatar":false,"use_bot_avatar":false,"referer_qqs":[],"message_image_sources":[],"ref_panels":[],"ref_history_ids":[]},"trigger_generate":false}
 [[/MIO_DIARY]]
 prompt 长度不限。用完整自然语言写清事件因果、具体人物外貌、表情动作、镜头景别、构图重心、场景空间、光线与氛围。
-画面和台词分离：不要让图像模型绘制台词，将对白、旁白、心声、拟声放进 dialogues，kind 分别使用 speech、narration、thought、sfx。
+气泡与字幕直出：不要留给后期贴字，直接把需要画进分格的对白气泡、心声气泡、旁白框、拟声字以及对应说话人与位置写进 prompt，让图像模型直接绘制；dialogues 可选填写纯文字台词记录（kind 可用 speech、narration、thought、sfx）作文本说明。
 把我、你、群友具象化为明确外貌与参考图号。参考图顺序为前幕图、历史结果、群友头像、发送者头像、Bot头像、人设默认头像、当前消息图、引用消息图；重复图片合并后以实际图号说明为准。
 只引用已入库的幕序与可用历史短 ID，前幕引用写 refer_image(1) 或 refs.ref_panels，不臆造编号。QQ号只能是 ASCII 十进制数字。
 message_image_sources 只能使用 current_message、replied_message；不传任何外部 URL。不能包含配置的违禁词。

@@ -599,6 +599,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(templates), 1)
         self.assertEqual(templates[0]["panels"][0]["dialogues"][0]["text"], "青年：车快来了。")
         self.assertNotIn("speaker_id", templates[0]["panels"][0]["dialogues"][0])
+        self.assertFalse(any(path.endswith("/strip/layout") for _, path, _ in self.client.calls))
 
     async def test_whitelist_and_default_permissions_apply_to_auto_and_realtime(self):
         user = Event()

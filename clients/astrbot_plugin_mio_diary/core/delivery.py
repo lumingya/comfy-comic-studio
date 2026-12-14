@@ -110,7 +110,7 @@ class Delivery:
         body = {
             "episode_ids": [episode_id],
             "idempotency_key": idempotency_key,
-            "lettered": True,
+            "lettered": False,
             "show_captions": True,
             "show_prompts": False,
         }
@@ -152,7 +152,7 @@ class Delivery:
         delivered_panel_ids: Iterable[str] = (),
         on_progress: Callable[[list[str], list[str]], Awaitable[None]] | None = None,
     ) -> int:
-        """Send lettered panels in bounded forward batches, then plain fallbacks.
+        """Send original panels in bounded forward batches, then plain fallbacks.
 
         Args:
             umo: Persisted original unified message origin.

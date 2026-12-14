@@ -683,7 +683,7 @@ class DiaryService:
         ]
         response = await provider.text_chat(
             prompt=json.dumps(source, ensure_ascii=False),
-            system_prompt="你是分镜总编剧。只输出与输入一一对应的JSON数组，保留number和参考函数，润色prompt和dialogues以统一服装场景并补充自然过渡。不增删幕、不改变引用关系、画面不画文字。不得输出归档控制协议。",
+            system_prompt="你是分镜总编剧。只输出与输入一一对应的JSON数组，保留number和参考函数，润色prompt和dialogues以统一服装场景并补充自然过渡。不增删幕、不改变引用关系，保留或自然融入需要在画面中直接绘制的气泡对白与拟声字。不得输出归档控制协议。",
         )
         raw = str(response.completion_text).strip()
         if raw.startswith("```"):
@@ -903,14 +903,6 @@ class DiaryService:
         return not terminal
 
     async def _finish(self, key: str, state: dict) -> bool:
-        if not state.get("layout_done"):
-            state["phase"] = "layout"
-            await self.store.save(key, state)
-            await self.client.request(
-                "POST", f"/episodes/{state['episode_id']}/strip/layout", body={}
-            )
-            state["layout_done"] = True
-            await self.store.save(key, state)
         if not state.get("template_done"):
             if self.config["capture"]["save_as_storyboard_template"]:
                 await self.client.request(

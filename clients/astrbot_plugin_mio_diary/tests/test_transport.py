@@ -372,7 +372,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((method, path), ("POST", "/export/jobs/album"))
         self.assertEqual(body["template_id"], "chosen-template")
         self.assertEqual(body["idempotency_key"], "durable-key")
-        self.assertTrue(body["lettered"])
+        self.assertFalse(body["lettered"])
         self.assertFalse(body["show_prompts"])
 
     async def test_html_is_sent_as_file_to_original_umo(self):

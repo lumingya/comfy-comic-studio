@@ -493,6 +493,8 @@ class HookAndToolTests(unittest.IsolatedAsyncioTestCase):
 
     def test_instructions_limit_each_response_to_one_archive_block(self):
         self.assertIn("每次回复最多附带 1 个", protocol.INSTRUCTIONS)
+        self.assertIn("写进 prompt", protocol.INSTRUCTIONS)
+        self.assertNotIn("不要让图像模型绘制台词", protocol.INSTRUCTIONS)
 
     async def test_malformed_record_reports_without_chat_failure(self):
         self.event.set_extra("_mio_diary_capture", True)
