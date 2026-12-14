@@ -67,6 +67,35 @@ button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+details > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--button-height, 34px);
+  gap: 8px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline: auto 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+details[open] > summary::after {
+  transform: translateY(-2px) rotate(45deg);
+}
+details > summary:hover {
+  color: var(--accent);
+}
 a {
   color: var(--accent);
   text-decoration: none;
@@ -80,21 +109,22 @@ img {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 36px;
+  min-height: var(--button-height, 34px);
   padding: 5px 13px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--button-border, var(--line-strong));
   border-radius: var(--radius-control);
   background: transparent;
   white-space: nowrap;
   font-size: 13px;
 }
 .btn:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--button-hover, var(--hover));
 }
 .btn:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -102,13 +132,19 @@ select:focus-visible {
   border-color: transparent;
 }
 .btn.primary {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--button-primary-text, var(--on-accent));
+  background: var(--button-primary, var(--accent));
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--button-primary, var(--accent)) 88%, var(--text));
 }
 .btn.danger {
   color: var(--red);
 }
 .btn.icon {
+  flex: none;
   padding: 6px;
   width: 34px;
 }
@@ -120,11 +156,12 @@ select:focus-visible {
 .input,
 .select {
   width: 100%;
-  min-height: 36px;
-  padding: 8px 10px;
+  min-width: 0;
+  min-height: var(--control-height, 36px);
+  padding: 6px 10px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
-  background: transparent;
+  background: var(--control-surface, var(--bg));
 }
 .select-wrap {
   display: block;
@@ -136,6 +173,7 @@ select:focus-visible {
 .field {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 7px;
 }
 .field > span {
@@ -156,13 +194,14 @@ select:focus-visible {
 }
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 .muted {
   color: var(--muted);
 }
 .notice {
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border-left: 2px solid var(--line-strong);
   font-size: 12px;
@@ -172,9 +211,42 @@ select:focus-visible {
   color: var(--red);
 }
 .switch-control {
-  accent-color: var(--accent);
-  width: 17px;
-  height: 17px;
+  appearance: none;
+  display: grid;
+  align-items: center;
+  flex: none;
+  width: 35px;
+  height: 21px;
+  margin: 0;
+  padding: 0 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--muted);
+  cursor: pointer;
+}
+.switch-control::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.switch-control:checked {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.switch-control:checked::before {
+  justify-self: end;
+}
+@media (forced-colors: active) {
+  .switch-control {
+    appearance: auto;
+  }
+  .switch-control::before {
+    content: none;
+  }
 }
 .secret-input {
   display: flex;
@@ -222,6 +294,7 @@ select:focus-visible {
 }
 .dialog-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 20px;
@@ -258,5 +331,9 @@ select:focus-visible {
   }
   .dialog-body {
     padding: 14px;
+  }
+  .dialog-head,
+  .dialog-foot {
+    padding: 10px 14px;
   }
 }

@@ -9,8 +9,8 @@
   --motion-line: var(--line, #7774);
   --motion-panel: var(--surface-panel, var(--panel, #fff));
   --motion-raised: var(--surface-raised, var(--panel-2, #f8f7f2));
-  --motion-accent: var(--accent, #a47445);
-  --motion-focus: var(--control-focus, var(--accent, #a47445));
+  --motion-accent: var(--accent, #865a32);
+  --motion-focus: var(--control-focus, var(--motion-accent));
 }
 * {
   box-sizing: border-box;
@@ -21,6 +21,7 @@ body {
   padding: clamp(14px, 2.6vw, 28px);
   color: var(--motion-ink);
   background: var(--motion-bg);
+  overflow-wrap: anywhere;
 }
 header,
 .actions,
@@ -60,6 +61,7 @@ button,
 select,
 input[type="number"] {
   min-height: 36px;
+  min-width: 0;
   max-width: 100%;
   border: 1px solid var(--control-border, var(--motion-line));
   border-radius: var(--radius-control, 7px);
@@ -68,8 +70,9 @@ input[type="number"] {
 }
 button {
   cursor: pointer;
+  background: transparent;
 }
-button:hover:enabled {
+button:not(.primary):hover:enabled {
   background: var(
     --button-hover,
     color-mix(in srgb, var(--motion-accent) 11%, transparent)
@@ -86,9 +89,13 @@ select:focus-visible {
   outline-offset: 2px;
 }
 button.primary {
-  color: var(--button-primary-text, #fff);
+  color: var(--button-primary-text, var(--motion-bg));
   background: var(--button-primary, var(--motion-accent));
   border-color: transparent;
+  font-weight: 600;
+}
+button.primary:hover:enabled {
+  background: color-mix(in srgb, var(--button-primary, var(--motion-accent)) 88%, var(--motion-ink));
 }
 label {
   display: grid;
@@ -100,6 +107,14 @@ label {
   display: flex;
   align-items: center;
   gap: 8px;
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--motion-accent);
 }
 small {
   display: block;
@@ -205,12 +220,16 @@ p {
 .playbar {
   margin-top: 10px;
 }
+.playbar button {
+  flex: 1 1 auto;
+  font-size: 13px;
+}
 .scrubber {
   display: flex;
-  flex: 1 1 120px;
+  flex: 1 1 100%;
   align-items: center;
   gap: 8px;
-  min-width: 140px;
+  min-width: 0;
   margin: 0;
   white-space: nowrap;
 }
@@ -228,6 +247,21 @@ p {
   margin: 0 0 12px;
   color: var(--motion-soft);
 }
+.settings h2:first-child {
+  margin-top: 0;
+}
+.settings h2:not(:first-child) {
+  border-top: 1px solid var(--motion-line);
+  padding-top: 16px;
+  margin-top: 12px;
+}
+.actions button {
+  flex: 1 1 auto;
+}
+#automatic-reset {
+  color: var(--motion-soft);
+  border-color: transparent;
+}
 #automatic {
   min-height: 1.6em;
 }
@@ -237,6 +271,7 @@ p {
   color: var(--motion-accent);
 }
 #export {
+  width: 100%;
   margin: 12px 0 8px;
 }
 .timeline {
@@ -272,6 +307,7 @@ p {
 }
 .shot[aria-pressed="true"] {
   border-color: var(--motion-accent);
+  background: color-mix(in srgb, var(--motion-accent) 9%, var(--motion-panel));
   box-shadow: inset 0 0 0 1px var(--motion-accent);
 }
 #shots:empty::after {

@@ -52,13 +52,17 @@
             <canvas id="mask-canvas" data-i18n-alt="maskCanvasAlt" aria-label="蒙版绘制画布" aria-describedby="mask-hint mask-position" tabindex="0"></canvas>
             <p id="image-placeholder" class="placeholder" data-i18n="imagePlaceholder">选择候选图后显示原图</p>
           </div>
-          <div class="tool-row" role="toolbar" aria-label="蒙版工具">
-            <button class="tool active" data-tool="brush" aria-pressed="true" data-i18n="brush">画笔</button>
-            <button class="tool" data-tool="rectangle" aria-pressed="false" data-i18n="rectangle">矩形</button>
-            <button class="tool" data-tool="eraser" aria-pressed="false" data-i18n="eraser">橡皮擦</button>
-            <button id="undo" disabled data-i18n="undo">撤销</button>
-            <button id="redo" disabled data-i18n="redo">重做</button>
-            <button id="clear-mask" disabled data-i18n="clear">清空</button>
+          <div class="tool-row mask-tools" role="toolbar" aria-label="蒙版工具">
+            <div class="drawing-tools">
+              <button class="tool active" data-tool="brush" aria-pressed="true" data-i18n="brush">画笔</button>
+              <button class="tool" data-tool="rectangle" aria-pressed="false" data-i18n="rectangle">矩形</button>
+              <button class="tool" data-tool="eraser" aria-pressed="false" data-i18n="eraser">橡皮擦</button>
+            </div>
+            <div class="history-tools">
+              <button id="undo" disabled data-i18n="undo">撤销</button>
+              <button id="redo" disabled data-i18n="redo">重做</button>
+              <button id="clear-mask" disabled data-i18n="clear">清空</button>
+            </div>
           </div>
           <div class="mask-settings">
             <label class="range-label"><span><span data-i18n="brushSize">笔刷大小</span><output id="brush-size-value">32 px</output></span>

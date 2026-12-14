@@ -19,6 +19,10 @@
   border-bottom: 1px solid var(--line);
   flex: none;
 }
+.assist-header button[aria-expanded='true'] {
+  background: var(--button-active);
+  color: var(--accent);
+}
 .assist-title {
   flex: 1;
   overflow: hidden;
@@ -128,25 +132,26 @@
   color: var(--soft);
   font-size: 12px;
 }
-.assist-tool-result summary {
-  cursor: pointer;
-}
 .assist-approval {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   padding: 16px;
   margin: 14px 0;
+  overflow-wrap: anywhere;
 }
 .assist-approval .row {
   margin-top: 14px;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 .assist-working {
   color: var(--muted);
   font-size: 13px;
 }
 .assist-compose-wrap {
-  flex: none;
+  flex: 0 1 auto;
+  max-height: 65%;
+  overflow-y: auto;
   padding: 8px max(20px, calc((100% - 780px) / 2)) 12px;
 }
 .assist-composer {
@@ -199,6 +204,7 @@
   padding: 12px;
   border-right: 1px solid var(--line);
   min-height: 0;
+  min-width: 0;
 }
 .assist-history-list {
   overflow: auto;
@@ -209,11 +215,15 @@
   border-radius: var(--radius-control);
   margin: 2px 0;
   padding: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
 .assist-history-item.active {
   background: var(--button-active);
 }
 .assist-history-title {
+  padding-inline: 6px;
   width: 100%;
   justify-content: flex-start;
   overflow: hidden;
@@ -225,9 +235,14 @@
   display: flex;
   justify-content: flex-end;
 }
+.assist-history-actions .btn.icon.sm {
+  width: 28px;
+  padding: 4px;
+}
 .assist-history-item form {
   display: flex;
   min-width: 0;
+  grid-column: 1 / -1;
 }
 .assist-history-item input {
   min-width: 0;
@@ -320,6 +335,9 @@
   border: 0;
   padding: 20px 0 0;
 }
+.assist-config-body > .row.wrap .select-wrap {
+  flex: 1 1 180px;
+}
 .assist-channel-form {
   display: flex;
   flex-direction: column;
@@ -344,6 +362,7 @@
   padding-top: 10px;
 }
 .assist-model-list .btn {
+  display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -353,8 +372,8 @@
 }
 .assist-permission-categories {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
   margin-bottom: 24px;
 }
 .assist-operations {
@@ -363,8 +382,13 @@
   padding-top: 16px;
 }
 .assist-operations summary {
-  cursor: pointer;
-  margin-bottom: 16px;
+  padding: 6px 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.assist-operations[open] summary {
+  color: var(--accent);
+  margin-bottom: 10px;
 }
 .assist-operation-list {
   max-height: 300px;
@@ -423,8 +447,13 @@
   .assist-copy {
     opacity: 1;
   }
-  .assist-export {
-    display: none;
+  .assist-header {
+    padding: 8px;
+    gap: 2px;
+  }
+  .assist-log,
+  .assist-compose-wrap {
+    padding-inline: 12px;
   }
   .assist-workspace.history-open .assist-main {
     display: none;
@@ -439,5 +468,24 @@
   .assist-model-row {
     align-items: stretch;
     flex-direction: column;
+  }
+}
+@media (max-width: 450px) {
+  .assist-config-tabs {
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+  .assist-config-tabs .btn {
+    flex: 1;
+    padding: 5px;
+    white-space: normal;
+  }
+  .assist-operation {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .assist-operation .select-wrap {
+    width: 100%;
   }
 }

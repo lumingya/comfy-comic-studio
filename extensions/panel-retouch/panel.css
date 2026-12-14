@@ -13,7 +13,7 @@
   --shadow: 0 8px 30px #231c1112;
 }
 * { box-sizing: border-box; }
-html { min-width: 320px; min-height: 100%; background: var(--canvas); color: var(--ink); }
+html { min-height: 100%; background: var(--canvas); color: var(--ink); overflow-wrap: anywhere; }
 body { margin: 0; padding: clamp(12px, 2.4vw, 28px); background: var(--canvas); color: var(--ink); }
 main { width: min(1480px, 100%); margin: 0 auto; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -28,6 +28,7 @@ button.quiet { border-color: transparent; color: var(--muted); }
 .page-head { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(150px, .38fr) minmax(150px, .38fr) auto; gap: 14px; align-items: end; margin-bottom: 16px; }
 .page-head h1 { margin: 0; font: 500 clamp(24px, 3vw, 34px)/1.2 Georgia, serif; letter-spacing: -.025em; }
 .page-head p { margin: 6px 0 0; }
+.page-head .selection-label { margin: 0; }
 .eyebrow { color: var(--accent); font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
 h2 { margin: 0; font: 550 17px/1.3 Georgia, serif; }
 p { margin: 9px 0; }
@@ -44,7 +45,7 @@ output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .status[data-kind=success] { border-left-color: var(--accent); }
 .card { min-width: 0; margin-bottom: 16px; padding: clamp(12px, 1.5vw, 19px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(285px, .82fr); gap: 16px; align-items: start; }
-.section-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-width: 0; }
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; margin-bottom: 12px; }
 .take-label { width: min(360px, 58%); margin: 0; }
 .stage { position: relative; width: 100%; min-height: 160px; overflow: hidden; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); }
 .stage img { display: block; width: 100%; height: auto; min-height: 160px; object-fit: contain; }
@@ -56,8 +57,19 @@ output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .placeholder { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; color: var(--muted); text-align: center; }
 .stage.ready .placeholder { display: none; }
 .tool-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 12px 0; }
+.mask-tools { justify-content: space-between; }
+.drawing-tools, .history-tools { display: flex; align-items: center; gap: 3px; max-width: 100%; }
+.drawing-tools { padding: 3px; border-radius: 7px; background: var(--surface-2); }
+.mask-tools button { flex: 1 1 auto; border-color: transparent; padding: 4px 9px; min-height: 32px; font-size: 13px; }
+#clear-mask, #job-cancel { color: var(--danger); }
+.edit-card details { padding: 4px 0; border-block: 1px solid var(--line); }
+.edit-card summary { display: flex; align-items: center; gap: 8px; min-height: var(--button-height, 34px); color: var(--muted); cursor: pointer; font-size: 13px; list-style: none; overflow-wrap: anywhere; }
+.edit-card summary::-webkit-details-marker { display: none; }
+.edit-card summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-inline: auto 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.edit-card details[open] summary::after { transform: translateY(-2px) rotate(45deg); }
+.edit-card summary:hover, .edit-card details[open] summary { color: var(--accent); }
 .adopt-confirmation { margin-top: 12px; padding: 12px; border: 1px solid var(--accent); border-radius: 5px; background: var(--surface-2); }
-.tool.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tool.active { color: var(--accent); background: var(--surface); border-color: var(--line); font-weight: 600; }
 .mask-settings { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) auto; gap: 10px 18px; align-items: end; }
 .range-label { margin: 2px 0 0; }
 .range-label > span { display: flex; justify-content: space-between; gap: 8px; }
@@ -77,25 +89,25 @@ legend { padding: 0 5px; color: var(--muted); font-size: 12px; }
 #after-image { clip-path: inset(0 0 0 var(--split)); }
 #compare-divider { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; transform: translateX(-1px); background: var(--accent); pointer-events: none; }
 #compare-slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
-#compare-slider:focus-visible { opacity: .01; outline: 3px solid var(--accent); outline-offset: -4px; }
+.compare-stage:has(#compare-slider:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 [hidden] { display: none !important; }
 @media (max-width: 900px) {
-  .page-head { grid-template-columns: minmax(0, 1fr) minmax(140px, .5fr) minmax(140px, .5fr); }
-  .page-head > button { grid-column: 1 / -1; justify-self: start; }
+  .page-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .page-head > div { grid-column: 1 / -1; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .compare-stage { max-height: 60vh; }
 }
 @media (max-width: 520px) {
   body { padding: 11px; }
   .page-head { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-  .page-head > div { grid-column: 1 / -1; }
   .page-head > button { grid-column: 1 / -1; width: 100%; }
   .section-head { align-items: start; flex-direction: column; }
   .take-label { width: 100%; }
   .mask-settings { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .mask-settings .check-label { grid-column: 1 / -1; }
   .tool-row > button { flex: 1 1 auto; }
+  .drawing-tools, .history-tools { flex-basis: 100%; }
   .compare-stage { max-height: 52vh; aspect-ratio: 3 / 4; }
   .two-fields { grid-template-columns: 1fr; }
 }

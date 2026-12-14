@@ -18,6 +18,7 @@ body {
   padding: 22px;
   color: var(--ext-text);
   background: var(--ext-bg);
+  overflow-wrap: anywhere;
 }
 main {
   max-width: 1280px;
@@ -49,7 +50,8 @@ small {
   align-items: center;
 }
 .toolbar {
-  margin: 18px 0;
+  margin: 12px 0;
+  gap: 8px;
 }
 .grid {
   display: grid;
@@ -60,6 +62,7 @@ small {
 .card {
   background: var(--ext-surface);
   border: 1px solid var(--ext-line);
+  border-radius: var(--radius-card, 8px);
   padding: 16px;
   margin-bottom: 18px;
   min-width: 0;
@@ -82,33 +85,42 @@ button {
   max-width: 100%;
 }
 select,
-input:not([type="checkbox"]),
+input:not([type="checkbox"], [type="range"]),
 textarea {
   width: 100%;
-  background: transparent;
-  border: 1px solid var(--ext-line);
-  border-radius: 3px;
-  padding: 7px 9px;
+  min-height: var(--control-height, 36px);
+  background: var(--control-surface, var(--ext-bg));
+  border: 1px solid var(--control-border, var(--ext-line));
+  border-radius: var(--radius-control, 6px);
+  padding: 6px 9px;
+  margin-top: 4px;
+  text-overflow: ellipsis;
 }
 input[type="checkbox"] {
   accent-color: var(--ext-accent);
-  margin-top: 5px;
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 textarea {
   resize: vertical;
   min-height: 72px;
 }
 button {
-  border: 1px solid var(--ext-line);
+  border: 1px solid var(--button-border, var(--ext-line));
   background: transparent;
-  padding: 7px 12px;
-  border-radius: 3px;
+  min-height: var(--button-height, 34px);
+  padding: 5px 12px;
+  border-radius: var(--radius-control, 6px);
   cursor: pointer;
 }
 button.primary {
-  background: var(--ext-accent);
-  border-color: var(--ext-accent);
-  color: var(--on-accent, #fff);
+  background: var(--button-primary, var(--ext-accent));
+  border-color: transparent;
+  color: var(--button-primary-text, var(--on-accent, var(--ext-bg)));
+  font-weight: 600;
+  width: 100%;
 }
 button:disabled {
   opacity: 0.45;
@@ -172,6 +184,20 @@ button:not(:disabled):hover {
   background: color-mix(in srgb, var(--ext-surface) 70%, var(--ext-bg));
   border: 1px solid var(--ext-line);
   isolation: isolate;
+  border-radius: var(--radius-control, 6px);
+}
+.compare-view:has(.compare-empty:not([hidden])) {
+  aspect-ratio: auto;
+  min-height: 160px;
+}
+.compare-view:has(.compare-empty[hidden])::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--split);
+  width: 2px;
+  background: var(--ext-accent);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 .compare-view > img,
 .compare-after img {
@@ -185,8 +211,7 @@ button:not(:disabled):hover {
 .compare-after {
   position: absolute;
   inset: 0;
-  clip-path: inset(0 calc(100% - var(--split)) 0 0);
-  border-right: 2px solid var(--ext-accent);
+  clip-path: inset(0 0 0 var(--split));
   pointer-events: none;
 }
 .compare-label {
@@ -201,6 +226,9 @@ button:not(:disabled):hover {
 }
 .compare-label-before { left: 8px; }
 .compare-label-after { right: 8px; }
+.compare-view:has(.compare-empty:not([hidden])) :is(img, .compare-label) {
+  display: none;
+}
 .compare-controls {
   display: grid;
   grid-template-columns: auto minmax(120px, 1fr) auto;
@@ -209,7 +237,11 @@ button:not(:disabled):hover {
   margin-top: 10px;
 }
 .compare-controls label { margin: 0; }
-.compare-controls input[type="range"] { width: 100%; }
+.compare-controls input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ext-accent);
+}
 .compare-empty {
   position: absolute;
   inset: 50% 8% auto;
@@ -260,9 +292,30 @@ progress {
   overflow-y: auto;
 }
 #takes label {
+  margin: 0;
   padding: 7px;
-  border-bottom: 1px solid var(--ext-line);
+  border-radius: var(--radius-control, 6px);
   overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#takes label:hover {
+  background: var(--button-hover, var(--ext-bg));
+}
+#takes label:has(:checked) {
+  background: color-mix(in srgb, var(--ext-accent) 10%, transparent);
+  color: var(--ext-accent);
+}
+#stages {
+  padding-left: 1.5em;
+}
+#stages pre {
+  max-height: 12em;
+  overflow: auto;
+  background: var(--ext-bg);
+  border-radius: var(--radius-control, 6px);
+  padding: 8px;
+  margin: 6px 0 12px;
+  font-size: 12px;
 }
 details {
   margin-top: 12px;
