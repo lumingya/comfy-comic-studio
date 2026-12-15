@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Iterator
+
+from pydantic_core import from_json
 
 # Private to this store connection. Temp objects never go into the project or backup.
 # Changes made here invalidate just that episode, including inside nested savepoints.
@@ -30,9 +31,9 @@ END;
 """
 
 
-def _episode_summary(payload_json: str) -> dict:
+def _episode_summary(payload_json: bytes) -> dict:
     """Read card fields in O(panels + takes), without validating the full episode model."""
-    payload = json.loads(payload_json)
+    payload = from_json(payload_json)
     panel_orders = {panel["id"]: panel["order"] for panel in payload.get("panels", [])}
     adopted_panels: set[str] = set()
     cover = adopted_cover = None
@@ -72,7 +73,7 @@ def episode_cards(
     sql = """
         SELECT e.id, e.series_id, e.title, e.episode_order, e.panel_count, e.created_at, e.updated_at,
                c.adopted_count, c.cover, c.adopted_cover, c.revision, c.synopsis,
-               CASE WHEN c.episode_id IS NULL THEN e.payload_json END AS payload_json
+               CASE WHEN c.episode_id IS NULL THEN CAST(e.payload_json AS BLOB) END AS payload_json
           FROM main.episodes AS e
           LEFT JOIN temp.episode_cards AS c ON c.episode_id = e.id
              AND c.source_version = (SELECT data_version FROM pragma_data_version)

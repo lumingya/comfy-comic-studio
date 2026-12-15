@@ -268,6 +268,28 @@ class StorageSummaryTests(unittest.TestCase):
             self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "雨停了")
             self.assertEqual(read.call_count, 5)
 
+    def test_cold_cards_decode_utf8_with_emoji_and_nested_take_parameters(self):
+        self.episode(
+            synopsis="  雨后的车站 🌧️\n明天见。  ",
+            panels=[Panel(id="幕一", order=0)],
+            takes=[
+                self.take(
+                    "幕一",
+                    "晴空",
+                    status="adopted",
+                    parameter_snapshot={"seed": 2**64 - 1, "text": ["清晨", {"雨": "☔" * 1024}]},
+                )
+            ],
+        )
+        with mock.patch(
+            "mio_server.episode_cards._episode_summary", wraps=_episode_summary
+        ) as read:
+            stats = self.store.series_stats()[self.series.id]
+            self.assertIsInstance(read.call_args.args[0], bytes)
+        self.assertEqual(stats["synopsis"], "雨后的车站 🌧️\n明天见。")
+        self.assertEqual((stats["adopted"], stats["cover"]), (1, "晴空"))
+        self.assertEqual(self.summaries()[0]["cover_asset_id"], "晴空")
+
     def test_rollback_and_reusing_an_id_do_not_reuse_a_stale_card(self):
         item = self.episode(synopsis="before")
         self.summaries()
