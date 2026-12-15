@@ -1,9 +1,13 @@
 """Progress, cover selection and paging over stored episode JSON."""
 
 import json
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
+from mio_server.episode_cards import _episode_summary
 from mio_server.models import Episode, Panel, Series, Take
 from mio_server.storage import NotFound, SQLiteStore
 
@@ -243,13 +247,91 @@ class StorageSummaryTests(unittest.TestCase):
         with self.assertRaises(NotFound):
             self.store.episode_summaries("missing")
 
+    def test_shelf_and_pages_share_cards_and_local_edits_expire_only_one(self):
+        episodes = [self.episode(order=i) for i in range(4)]
+        with mock.patch(
+            "mio_server.episode_cards._episode_summary", wraps=_episode_summary
+        ) as read:
+            self.store.episode_summaries(self.series.id, offset=2, limit=1)
+            self.assertEqual(read.call_count, 1)
+            self.store.series_stats()
+            self.assertEqual(read.call_count, 4)
+            self.summaries()
+            self.assertEqual(read.call_count, 4)
+            edited = episodes[1]
+            edited.panels = [Panel(id="p1", order=0)]
+            edited.takes = [self.take("p1", "adopted", status="adopted")]
+            edited.synopsis = "雨停了"
+            self.store.save_episode(edited)
+            card = self.summaries()[1]
+            self.assertEqual((card["cover_asset_id"], card["revision"]), ("adopted", 1))
+            self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "雨停了")
+            self.assertEqual(read.call_count, 5)
+
+    def test_rollback_and_reusing_an_id_do_not_reuse_a_stale_card(self):
+        item = self.episode(synopsis="before")
+        self.summaries()
+        with self.assertRaisesRegex(RuntimeError, "abort"):
+            with self.store.tx():
+                item.synopsis = "inside"
+                self.store.save_episode(item)
+                self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "inside")
+                raise RuntimeError("abort")
+        self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "before")
+        self.store.delete_episode(item.id)
+        self.episode(id=item.id, synopsis="replacement")
+        self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "replacement")
+
+    def test_another_connection_committing_during_a_read_expires_the_old_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "studio.sqlite3"
+            reader = SQLiteStore(path)
+            writer = SQLiteStore(path)
+            try:
+                reader.create_series(self.series)
+                item = reader.create_episode(
+                    Episode(series_id=self.series.id, order=0, title="a", synopsis="before")
+                )
+                with reader.tx():
+                    self.assertEqual(reader.series_stats()[self.series.id]["synopsis"], "before")
+                    item.synopsis = "after"
+                    writer.save_episode(item)
+                    page, _ = reader.episode_summaries(self.series.id)
+                    self.assertEqual(page[0]["revision"], 0)
+                self.assertEqual(reader.series_stats()[self.series.id]["synopsis"], "after")
+                self.assertEqual(reader.episode_summaries(self.series.id)[0][0]["revision"], 1)
+            finally:
+                writer.close()
+                reader.close()
+
+    def test_same_revision_raw_updates_expire_cards_and_cache_stays_out_of_backup(self):
+        item = self.episode(synopsis="old")
+        self.store.series_stats()
+        with self.store.tx() as db:
+            db.execute(
+                "UPDATE episodes SET payload_json = json_set(payload_json, '$.synopsis', ?) "
+                "WHERE id = ?",
+                ("new", item.id),
+            )
+        self.assertEqual(self.store.series_stats()[self.series.id]["synopsis"], "new")
+        copy = sqlite3.connect(":memory:")
+        self.addCleanup(copy.close)
+        self.store._conn.backup(copy)
+        self.assertFalse(
+            copy.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = 'episode_cards' OR type = 'trigger'"
+            ).fetchone()
+        )
+
     def test_series_stats_parses_each_payload_before_reading_the_next_row(self):
         for order in range(3):
             self.episode(order=order)
         connection = self.store._conn
         case = self
 
-        with mock.patch("mio_server.storage.json.loads", wraps=json.loads) as parse:
+        with mock.patch(
+            "mio_server.episode_cards._episode_summary", wraps=_episode_summary
+        ) as parse:
 
             class StreamingCursor:
                 def __init__(self, cursor):

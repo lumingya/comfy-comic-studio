@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from .album.templates import AlbumTemplate
 from .auth import ApiToken
 from .collection_models import CollectionLibrary
+from .episode_cards import CARD_CACHE, episode_cards
 from .models import Box, Episode, Panel, Series, WorkshopQueue, now_iso
 from .render_models import Asset, ComfyInstance, RenderProfile, WorkflowDoc
 from .settings import AppSettings
@@ -96,41 +97,6 @@ CREATE TABLE IF NOT EXISTS delivery_receipts (
 SNAPSHOT_LIMIT = 60
 
 
-def _episode_summary(payload_json: str) -> dict:
-    """Read card fields in O(panels + takes), without validating the full episode model."""
-    payload = json.loads(payload_json)
-    panel_orders = {panel["id"]: panel["order"] for panel in payload.get("panels", [])}
-    adopted_panels: set[str] = set()
-    cover = adopted_cover = None
-    cover_key: tuple[bool, int, str] | None = None
-    adopted_order: int | None = None
-    for take in payload.get("takes", []):
-        panel_id = take["panel_id"]
-        if take.get("variant_id") is not None or panel_id not in panel_orders:
-            continue
-        status = take.get("status")
-        order = panel_orders[panel_id]
-        if status == "adopted":
-            adopted_panels.add(panel_id)
-            # The shelf historically uses take order to break ties, without created_at.
-            if adopted_order is None or order < adopted_order:
-                adopted_cover = take["asset_id"]
-                adopted_order = order
-        if status is None or status == "rejected":
-            continue
-        key = (status != "adopted", order, take["created_at"])
-        if cover_key is None or key < cover_key:
-            cover = take["asset_id"]
-            cover_key = key
-    return {
-        "adopted_count": len(adopted_panels),
-        "cover": cover,
-        "adopted_cover": adopted_cover,
-        "revision": payload.get("revision"),
-        "synopsis": payload.get("synopsis"),
-    }
-
-
 class PanelSnapshot(NamedTuple):
     revision: int
     created_at: str
@@ -156,6 +122,7 @@ class SQLiteStore:
             if str(self.path) != ":memory:":
                 self._conn.execute("PRAGMA journal_mode = WAL")
             self.migrate()
+            self._conn.executescript(CARD_CACHE)
         except BaseException:
             self._conn.close()
             raise
@@ -342,19 +309,10 @@ class SQLiteStore:
         cover is the first adopted panel of the earliest episode that has one, else the first
         image; the synopsis is the first episode's that has one (the shelf's 简介)."""
         stats: dict[str, dict] = {}
-        # Keep one read snapshot without retaining every episode's full payload in memory.
-        with self.lock:
-            if self._tx_broken:
-                raise StoreError("Storage connection invalidated by transaction cleanup failure")
-            rows = self._conn.execute(
-                """SELECT e.series_id AS sid, e.panel_count AS panels, e.payload_json
-                   FROM episodes e
-                   WHERE e.deleted_at IS NULL ORDER BY e.series_id, e.episode_order, e.id"""
-            )
-            for r in rows:
-                summary = _episode_summary(r["payload_json"])
+        with self.tx() as db:
+            for r, summary in episode_cards(db):
                 s = stats.setdefault(
-                    r["sid"],
+                    r["series_id"],
                     {
                         "episodes": 0,
                         "panels": 0,
@@ -365,7 +323,7 @@ class SQLiteStore:
                     },
                 )
                 s["episodes"] += 1
-                s["panels"] += r["panels"] or 0
+                s["panels"] += r["panel_count"] or 0
                 s["adopted"] += summary["adopted_count"]
                 s["cover"] = s["cover"] or summary["adopted_cover"]
                 s["any"] = s["any"] or summary["cover"]
@@ -487,23 +445,14 @@ class SQLiteStore:
     def episode_summaries(
         self, series_id: str, offset: int = 0, limit: int = 50
     ) -> tuple[list[dict], int]:
-        """Paged, payload-free listing: a series can hold any number of episodes."""
-        self.get_series(series_id)
-        total = self._rows(
-            "SELECT COUNT(*) AS n FROM episodes WHERE series_id = ? AND deleted_at IS NULL",
-            (series_id,),
-        )[0]["n"]
-        rows = self._rows(
-            """SELECT e.id, e.series_id, e.title, e.episode_order, e.panel_count, e.created_at,
-                   e.updated_at, e.payload_json
-               FROM episodes e WHERE e.series_id = ? AND e.deleted_at IS NULL
-               ORDER BY e.episode_order, e.id LIMIT ? OFFSET ?""",
-            (series_id, limit, offset),
-        )
-        items = []
-        for r in rows:
-            summary = _episode_summary(r["payload_json"])
-            items.append(
+        """Read one page and its total from the same snapshot as the series."""
+        with self.tx() as db:
+            self.get_series(series_id)
+            total = db.execute(
+                "SELECT COUNT(*) FROM episodes WHERE series_id = ? AND deleted_at IS NULL",
+                (series_id,),
+            ).fetchone()[0]
+            items = [
                 {
                     "id": r["id"],
                     "series_id": r["series_id"],
@@ -516,7 +465,8 @@ class SQLiteStore:
                     "created_at": r["created_at"],
                     "updated_at": r["updated_at"],
                 }
-            )
+                for r, summary in episode_cards(db, series_id, offset, limit)
+            ]
         return items, total
 
     def save_episode(self, episode: Episode, expected_revision: int | None = None) -> Episode:
