@@ -5,7 +5,7 @@ import type { Episode, SeriesCard } from '../../api/types';
 import { useUI } from '../../app/ui-store';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
-import { coverChoices } from './CoverPicker';
+import { coverChoices, CoverPicker } from './CoverPicker';
 import WorksPage from './WorksPage';
 
 const card = (id: string, title: string, extra: Partial<SeriesCard> = {}): SeriesCard => ({
@@ -339,6 +339,87 @@ describe('WorksPage showcase', () => {
 });
 
 describe('coverChoices', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('loads one summary image per chapter and only fetches the chosen chapter beyond page one', async () => {
+    const pages = [
+      Array.from({ length: 200 }, (_, index) => ({
+        id: 'chapter_' + index,
+        title: 'Chapter ' + index,
+        cover_asset_id: index === 2 ? null : 'art_' + index,
+        adopted_count: 1,
+      })),
+      [{ id: 'ep_201', title: 'Encore', cover_asset_id: 'art_201', adopted_count: 0 }],
+    ];
+    const calls = mockFetch({
+      'GET /api/series/b/episodes': () => ({ items: pages.shift(), total: 201 }),
+      'GET /api/episodes/ep_201': {
+        ...episode,
+        id: 'ep_201',
+        title: 'Encore',
+        series_id: 'b',
+        takes: [
+          { ...episode.takes[0], asset_id: 'art_201' },
+          { ...episode.takes[1], asset_id: 'late_candidate' },
+        ],
+      },
+      'PATCH /api/series/b': (body: unknown) => ({ ...series, id: 'b', ...(body as object) }),
+    });
+    const close = vi.fn();
+    renderWithProviders(<CoverPicker series={items[1]} open onOpenChange={close} />);
+    const select = await screen.findByRole('combobox', { name: '选择封面来源章节' });
+    expect(select.querySelectorAll('option')).toHaveLength(201);
+    expect(screen.getByRole('img', { name: 'Encore' })).toHaveAttribute(
+      'src',
+      expect.stringContaining('art_201'),
+    );
+    expect(calls.filter((c) => c.url.startsWith('/api/episodes/'))).toHaveLength(0);
+    fireEvent.change(select, { target: { value: 'ep_201' } });
+    const grid = await screen.findByRole('listbox');
+    const choices = within(grid).getAllByRole('option');
+    expect(choices).toHaveLength(2);
+    expect(within(choices[1]).getByRole('img')).toHaveAttribute(
+      'src',
+      expect.stringContaining('late_candidate'),
+    );
+    expect(calls.filter((c) => c.url.startsWith('/api/episodes/')).map((c) => c.url)).toEqual([
+      '/api/episodes/ep_201',
+    ]);
+    fireEvent.click(choices[1]);
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({
+      cover_asset_id: 'late_candidate',
+    });
+  });
+
+  it('keeps a failed directory distinct from an empty album and retries it', async () => {
+    let failed = true;
+    mockFetch({
+      'GET /api/series/b/episodes': () =>
+        failed
+          ? Response.json({ detail: 'Directory offline' }, { status: 503 })
+          : { items: [{ id: 'empty', title: 'No art', cover_asset_id: null }], total: 1 },
+    });
+    renderWithProviders(<CoverPicker series={items[1]} open onOpenChange={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Directory offline');
+    expect(screen.queryByText(/这本画册还没有图/)).toBeNull();
+    failed = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await screen.findByText(/这本画册还没有图/);
+  });
+
+  it('never offers art from a chapter moved to another album', async () => {
+    mockFetch({
+      'GET /api/series/b/episodes': {
+        items: [{ id: episode.id, title: 'Moved', cover_asset_id: 'earlier_image' }],
+      },
+      ['GET /api/episodes/' + episode.id]: episode,
+    });
+    renderWithProviders(<CoverPicker series={items[1]} open onOpenChange={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('不属于这本画册');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
   it('lists usable images in reading order, skipping rejected and variant takes', () => {
     const [p1, p2] = episode.panels;
     const take = episode.takes[0];
