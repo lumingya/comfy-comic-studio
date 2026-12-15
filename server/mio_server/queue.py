@@ -16,6 +16,7 @@ album that cannot start (deleted, no panels, a render error) gets a notice and i
 
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import threading
@@ -120,6 +121,28 @@ class ProductionQueue:
     # ------------------------------------------------------------------ state
     def state(self) -> WorkshopQueue:
         return load_queue(self.store)
+
+    def generating_albums(self) -> set[str]:
+        """Read lane and render ownership for the shelf without advancing any queued work."""
+        waiting = set(self.state().lane)
+        with self.engine.lock:
+            owners = [
+                row[0]
+                for row in self.engine.db.execute(
+                    """SELECT DISTINCT owner FROM jobs
+                       WHERE kind IN ('comfy.render', 'cloud.render')
+                         AND state IN ('queued', 'running', 'paused', 'blocked')
+                         AND owner != ''"""
+                )
+            ]
+        if owners:
+            rows = self.store._rows(
+                """SELECT DISTINCT series_id FROM episodes
+                   WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL""",
+                (json.dumps(owners),),
+            )
+            waiting.update(row["series_id"] for row in rows)
+        return waiting
 
     @staticmethod
     def _lane_needs_recheck(q: WorkshopQueue) -> bool:

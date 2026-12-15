@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from mio_server.jobs import ExecError, ItemSpec
-from mio_server.models import Panel, PanelOverrides, Take
+from mio_server.models import Episode, Panel, PanelOverrides, Take
 from mio_server.queue import lane_finished
 
 from .api_harness import ApiCase
@@ -56,6 +56,40 @@ class QueueTest(ApiCase):
 
     def jobs_of(self, episode_id):
         return self.ctx.engine.list(owner=episode_id)
+
+    def test_shelf_tracks_rendering_beyond_first_page_and_ignores_non_render_jobs(self):
+        a, _ = self.assemble("Long")
+        b, other = self.assemble("Other")
+        engine = self.ctx.engine
+        for index in range(1, 52):
+            last = self.ctx.store.create_episode(
+                Episode(series_id=a, title=f"Chapter {index}", order=index)
+            )
+        render = engine.submit("cloud.render", [ItemSpec(input={})], owner=last.id)
+        engine.submit("export.album", [ItemSpec(input={})], owner=other)
+
+        def generating():
+            return {
+                card["id"] for card in self.ok(self.client.get("/api/series")) if card["generating"]
+            }
+
+        self.assertEqual(generating(), {a})
+        engine.pause(render["id"])
+        self.assertEqual(generating(), {a})
+        engine.cancel(render["id"])
+        self.assertEqual(generating(), set())
+        self.assertEqual(len(self.jobs_of(other)), 1)
+        self.assertNotIn(b, self.ctx.queue.generating_albums())
+
+    def test_reading_shelf_reports_waiting_albums_without_starting_them(self):
+        a, _ = self.assemble("Active")
+        b, other = self.assemble("Waiting")
+        q = self.ctx.queue.start([a, b])
+        self.assertEqual(q.lane, [b])
+        cards = self.ok(self.client.get("/api/series"))
+        self.assertEqual({card["id"] for card in cards if card["generating"]}, {a, b})
+        self.assertEqual(self.jobs_of(other), [])
+        self.assertEqual(self.ctx.queue.state().lane, [b])
 
     def test_new_albums_take_the_last_card_in_creation_order(self):
         a, _ = self.assemble("A")

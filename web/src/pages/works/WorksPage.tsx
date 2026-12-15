@@ -28,7 +28,6 @@ import {
   reorderShelfMany,
   shelfState,
   SHELF_FILTERS,
-  useGeneratingSeries,
   type ShelfFilter,
   type ShelfQuery,
 } from './shelf';
@@ -60,8 +59,10 @@ export default function WorksPage() {
   const order = useUI((s) => s.shelfOrder);
   const setOrder = useUI((s) => s.setShelfOrder);
   const starred = useUI((s) => s.starred);
-  const generating = useGeneratingSeries(items);
-  const generatingKey = [...generating].sort().join(',');
+  const generating = useMemo(
+    () => new Set(items.filter((s) => s.generating).map((s) => s.id)),
+    [items],
+  );
   // Search and status live in the URL so Back returns to the same view; the sort is remembered.
   const [params, setParams] = useSearchParams();
   const collection = params.get('collection') ?? '';
@@ -111,7 +112,7 @@ export default function WorksPage() {
       filter.filter,
       sort,
       starred,
-      generatingKey,
+      generating,
       order,
       i18n.language,
     ],
@@ -124,7 +125,7 @@ export default function WorksPage() {
       starred: items.filter((s) => starred.includes(s.id!)).length,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, starred, generatingKey],
+    [items, starred, generating],
   );
   const stateOf = (s: SeriesCard) => shelfState(s, generating.has(s.id!));
   const view = useUI((s) => s.worksView);

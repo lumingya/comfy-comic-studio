@@ -8322,6 +8322,12 @@ export interface components {
              */
             cover_auto: boolean;
             /**
+             * Generating
+             * @description Waiting in the generation queue or has an active render in any live episode.
+             * @default false
+             */
+            generating: boolean;
+            /**
              * Synopsis
              * @description The first episode's synopsis with the album variables applied (the shelf's 简介)
              * @default

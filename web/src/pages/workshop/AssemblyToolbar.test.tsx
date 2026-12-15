@@ -30,6 +30,7 @@ function task(state: Task['state']): Task {
       panel_count: episode.panels.length,
       adopted_count: state === 'done' ? episode.panels.length : 0,
       cover_auto: false,
+      generating: state === 'running' || state === 'paused',
       synopsis: '',
     },
     episode,

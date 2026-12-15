@@ -29,6 +29,7 @@ const task: Task = {
     panel_count: episode.panels.length,
     adopted_count: 0,
     cover_auto: true,
+    generating: false,
     synopsis: '',
   },
   episode,

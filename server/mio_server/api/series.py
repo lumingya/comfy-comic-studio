@@ -217,6 +217,7 @@ class VariantAppend(StrictModel):
 @router.get("/series", response_model=list[SeriesCard])
 def list_series(ctx: Ctx, deleted: bool = False) -> list[SeriesCard]:
     """The books on the shelf (the hidden 创作工坊 series is not one)."""
+    generating = set() if deleted else ctx.queue.generating_albums()
     stats = ctx.store.series_stats()
     cards = []
     for series in ctx.store.list_series(deleted=deleted):
@@ -233,6 +234,7 @@ def list_series(ctx: Ctx, deleted: bool = False) -> list[SeriesCard]:
                 adopted_count=s.get("adopted", 0),
                 cover_asset_id=chosen or s.get("cover"),
                 cover_auto=not chosen,
+                generating=series.id in generating,
                 synopsis=V.display(s.get("synopsis") or "", V.series_table(series)),
             )
         )

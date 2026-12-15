@@ -13526,6 +13526,12 @@
       "title": "Episode Count",
       "type": "integer"
      },
+     "generating": {
+      "default": false,
+      "description": "Waiting in the generation queue or has an active render in any live episode.",
+      "title": "Generating",
+      "type": "boolean"
+     },
      "generation": {
       "anyOf": [
        {
@@ -13662,6 +13668,7 @@
      "panel_count",
      "adopted_count",
      "cover_auto",
+     "generating",
      "synopsis"
     ],
     "title": "SeriesCard",

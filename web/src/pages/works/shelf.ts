@@ -1,11 +1,8 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { useJobs } from '../../api/jobs';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRenderEpisode } from '../../api/production';
 import { episodePageQuery, episodeQuery } from '../../api/series';
 import type { SeriesCard } from '../../api/types';
 import type { ShelfSort } from '../../app/ui-store';
-import { ACTIVE_JOB } from '../workshop/taskProgress';
 
 export { SHELF_SORTS, type ShelfSort } from '../../app/ui-store';
 
@@ -161,30 +158,6 @@ export function shelfDay(iso: string | undefined, language: string): string {
       day: '2-digit',
     })
     .replace('/', '.');
-}
-
-/** Albums with a render job queued or running (legacy book.inProgress). */
-export function useGeneratingSeries(items: SeriesCard[]): Set<string> {
-  const jobs = useJobs(undefined, true);
-  const owners = useMemo(
-    () =>
-      new Set(
-        (jobs.data ?? [])
-          .filter((j) => ACTIVE_JOB.includes(j.state) && j.owner)
-          .map((j) => j.owner!),
-      ),
-    [jobs.data],
-  );
-  // Job owners are episodes; their series are only looked up while something is running.
-  const pages = useQueries({
-    queries: items.map((s) => ({ ...episodePageQuery(s.id!), enabled: owners.size > 0 })),
-  });
-  const out = new Set<string>();
-  if (!owners.size) return out;
-  items.forEach((s, i) => {
-    if ((pages[i]?.data?.items ?? []).some((e) => owners.has(e.id!))) out.add(s.id!);
-  });
-  return out;
 }
 
 /**

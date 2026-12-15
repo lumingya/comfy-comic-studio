@@ -112,19 +112,18 @@ describe('WorksPage', () => {
     expect(titles()).toEqual(['晴天修理铺', '雨夜便利店', 'Night Shift']);
   });
 
-  it('marks an album with a running render job as 生成中', async () => {
-    mockFetch({
-      'GET /api/series': items,
+  it('marks a generating album without fetching jobs or probing every album directory', async () => {
+    const calls = mockFetch({
+      'GET /api/series': items.map((s) => ({ ...s, generating: s.id === 'a' })),
       'GET /api/update': {},
-      'GET /api/jobs': [{ id: 'job_1', owner: 'ep_a', state: 'running', kind: 'render' }],
-      'GET /api/series/a/episodes': { items: [{ id: 'ep_a' }], total: 1, offset: 0, limit: 50 },
-      'GET /api/series/b/episodes': { items: [{ id: 'ep_b' }], total: 1, offset: 0, limit: 50 },
-      'GET /api/series/c/episodes': { items: [{ id: 'ep_c' }], total: 1, offset: 0, limit: 50 },
     });
     renderWithProviders(<WorksPage />);
     const card = (await screen.findByText('雨夜便利店')).closest('article')!;
     expect(await within(card).findByText('生成中')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '生成中 · 1' })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes('/episodes') || c.url.startsWith('/api/jobs'))).toBe(
+      false,
+    );
     fireEvent.change(screen.getByLabelText('画册状态'), { target: { value: 'generating' } });
     expect(screen.queryByText('Night Shift')).toBeNull();
     expect(screen.getByText('雨夜便利店')).toBeInTheDocument();
