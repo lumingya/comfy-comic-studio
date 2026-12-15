@@ -378,7 +378,6 @@ const en: Widen<Dict> = {
     selected: '{{count}} panels selected',
     duplicate: 'Duplicate {{count}} panels',
     orderChanged: 'The panel order changed. Review it and try again.',
-    synopsisChanged: 'The synopsis changed. Copy your draft before reviewing the latest version.',
     edit: 'Batch edit',
     title: 'Batch edit {{count}} panels',
     hint: 'Tick the fields to change; unticked fields keep each panel’s own value.',

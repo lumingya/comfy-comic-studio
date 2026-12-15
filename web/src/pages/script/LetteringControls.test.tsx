@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { episode, series, take } from '../../test/fixtures';
+import { EpisodeDrafts } from '../../app/episodeDrafts';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { DrawingChanges, LetteringControls } from './LetteringControls';
 import { changedReferencePanels } from './lettering';
@@ -10,8 +11,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('lettering controls', () => {
   it('saves a pending draft before patching the episode and keeps panel overrides independent', async () => {
-    const beforeChange = vi.fn().mockResolvedValue(7);
-    const onSaved = vi.fn();
+    const beforeChange = vi.fn().mockResolvedValue(undefined);
+    const drafts = new EpisodeDrafts();
+    drafts.sync(7);
     const onChange = vi.fn();
     const calls = mockFetch({
       'PATCH /api/episodes/ep_1': { ...episode, revision: 8, lettering_mode: 'local' },
@@ -22,7 +24,7 @@ describe('lettering controls', () => {
         panel={{ ...episode.panels[0], lettering_mode: 'model' }}
         beforeChange={beforeChange}
         onSaving={vi.fn()}
-        onSaved={onSaved}
+        drafts={drafts}
         onChange={onChange}
       />,
     );
@@ -31,7 +33,10 @@ describe('lettering controls', () => {
     expect(panel).toHaveValue('model');
     expect(whole).toHaveValue('auto');
     fireEvent.change(whole, { target: { value: 'local' } });
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(8));
+    await waitFor(() => expect(whole).toBeEnabled());
+    const next = vi.fn().mockResolvedValue({ ...episode, revision: 9 });
+    await drafts.write(7, next);
+    expect(next).toHaveBeenCalledWith(8);
     expect(beforeChange).toHaveBeenCalledOnce();
     expect(calls[0].body).toEqual({ revision: 7, lettering_mode: 'local' });
     expect(onChange).not.toHaveBeenCalled();
@@ -42,7 +47,7 @@ describe('lettering controls', () => {
 
   it('does not change the episode after a failed draft save', async () => {
     const calls = mockFetch({});
-    const onSaved = vi.fn();
+    const drafts = new EpisodeDrafts();
     renderWithProviders(
       <LetteringControls
         episode={{ ...episode, lettering_mode: 'model' }}
@@ -51,7 +56,7 @@ describe('lettering controls', () => {
           throw new Error('save failed');
         }}
         onSaving={vi.fn()}
-        onSaved={onSaved}
+        drafts={drafts}
         onChange={vi.fn()}
       />,
     );
@@ -60,7 +65,6 @@ describe('lettering controls', () => {
     await waitFor(() => expect(whole).toBeEnabled());
     expect(whole).toHaveValue('model');
     expect(calls).toHaveLength(0);
-    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('shows the active natural-language prompt and its lettering mode, keeping tags collapsed', async () => {

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePatchEpisode, usePrompt } from '../../api/series';
 import type { Episode, Panel } from '../../api/types';
+import type { EpisodeDrafts } from '../../app/episodeDrafts';
 import { toastError } from '../../components/toast';
 import { Select } from '../../components/ui';
 import { changedReferencePanels, drawnLines } from './lettering';
@@ -12,14 +13,14 @@ export function LetteringControls({
   panel,
   beforeChange,
   onSaving,
-  onSaved,
+  drafts,
   onChange,
 }: {
   episode: Episode;
   panel: Panel;
-  beforeChange: () => Promise<number>;
+  beforeChange: () => Promise<void>;
   onSaving: (request: Promise<void> | null) => void;
-  onSaved: (revision: number) => void;
+  drafts: EpisodeDrafts;
   onChange: (mode: Panel['lettering_mode']) => void;
 }) {
   const { t } = useTranslation();
@@ -31,10 +32,12 @@ export function LetteringControls({
     sending.current = true;
     setBusy(true);
     try {
-      const revision = await beforeChange();
-      const request = patch
-        .mutateAsync({ lettering_mode: mode, revision })
-        .then((saved) => onSaved(saved.revision));
+      await beforeChange();
+      const request = drafts
+        .write(episode.revision, (revision) =>
+          patch.mutateAsync({ lettering_mode: mode, revision }),
+        )
+        .then(() => {});
       onSaving(request);
       await request;
     } catch (error) {

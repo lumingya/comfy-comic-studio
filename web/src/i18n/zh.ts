@@ -364,7 +364,6 @@ const zh = {
     selected: '已选 {{count}} 格',
     duplicate: '复制 {{count}} 格',
     orderChanged: '分镜顺序已更新，请核对后重试。',
-    synopsisChanged: '简介已有新版本。请先复制你写的内容，再核对最新简介。',
     edit: '批量编辑',
     title: '批量编辑 {{count}} 格',
     hint: '勾选要改的字段，没勾的保持各格原样。',

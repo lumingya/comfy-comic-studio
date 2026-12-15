@@ -26,6 +26,7 @@ import { Icon } from '../../app/icons';
 import { useRecents } from '../../app/recents';
 import { usePageTitle } from '../../app/title';
 import { useAutoDraft } from '../../app/useAutoDraft';
+import { EpisodeDraftBoundary, EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 import { browserStorage } from '../../app/browserStorage';
 import { SaveState } from '../../components/SaveState';
 import { toast, toastError } from '../../components/toast';
@@ -40,14 +41,7 @@ import { EpisodeOrganizeMenu } from '../longform/EpisodeOrganizeMenu';
 import { PromptSurface } from './PromptSurface';
 import { EpisodeExtensionMenu } from '../../extensions/hostSlots';
 import StoryboardEditor, { useKnownVariables, usePromptSources } from './StoryboardEditor';
-import {
-  useWorkshopSource,
-  WorkshopSourcePicker,
-  WorkshopDraftBoundary,
-  WorkshopDraftGuard,
-  useWorkshopRevision,
-  workshopHref,
-} from './workshopSource';
+import { useWorkshopSource, WorkshopSourcePicker, workshopHref } from './workshopSource';
 import './workshop.css';
 
 /** Where the template lived before it moved onto the storyboard (moved over once on open). */
@@ -211,9 +205,9 @@ export function StoryTab() {
   const { episodeId } = useParams();
   const [params] = useSearchParams();
   return (
-    <WorkshopDraftBoundary key={`${params.get('kit') ?? ''}:${episodeId}`}>
+    <EpisodeDraftBoundary key={`${params.get('kit') ?? ''}:${episodeId}`}>
       <StoryTabContent />
-    </WorkshopDraftBoundary>
+    </EpisodeDraftBoundary>
   );
 }
 
@@ -226,7 +220,7 @@ function StoryTabContent() {
   const boards = useEpisodes(ws.data?.id);
   const episode = useEpisode(episodeId);
   const patch = usePatchEpisode(episodeId ?? '');
-  const revision = useWorkshopRevision();
+  const drafts = useEpisodeDrafts();
   const create = useCreateEpisode(ws.data?.id ?? '');
   const [renaming, setRenaming] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
@@ -235,20 +229,18 @@ function StoryTabContent() {
   const titleDraft = useAutoDraft(episode.data?.title ?? '', async (value) => {
     const title = value.trim();
     if (!title) throw new Error(t('workshopSource.titleRequired'));
-    if (title !== episode.data?.title) {
-      const saved = await patch.mutateAsync({
-        title,
-        revision: revision.current ?? episode.data?.revision,
-      });
-      revision.publish(saved.revision);
+    if (episode.data && title !== episode.data.title) {
+      await drafts.write(episode.data.revision, (revision) =>
+        patch.mutateAsync({ title, revision }),
+      );
     }
   });
   const { visit, forget } = useRecents();
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
   useEffect(() => {
-    if (loaded) revision.sync(loaded.revision);
-  }, [loaded, revision]);
+    if (loaded) drafts.sync(loaded.revision);
+  }, [loaded, drafts]);
   useEffect(() => {
     if (loaded && ws.data && loaded.series_id === ws.data.id)
       visit({ id: loaded.id!, title: loaded.title, seriesId: loaded.series_id, seriesTitle: '' });
@@ -282,18 +274,8 @@ function StoryTabContent() {
       </WorkshopFrame>
     );
   const ep = episode.data;
-  const saveEpisode = async (changes: {
-    title?: string;
-    synopsis?: string;
-    base_prompt?: string;
-  }) => {
-    const saved = await patch.mutateAsync({
-      ...changes,
-      revision: revision.current ?? ep.revision,
-    });
-    revision.publish(saved.revision);
-    return saved;
-  };
+  const saveEpisode = (changes: { title?: string; synopsis?: string; base_prompt?: string }) =>
+    drafts.write(ep.revision, (revision) => patch.mutateAsync({ ...changes, revision }));
   // An album's episode opened through an old link: its frames live in the queue task.
   if (ep.series_id !== ws.data.id) {
     if (ws.kitId)
@@ -365,7 +347,7 @@ function StoryTabContent() {
         </>
       }
     >
-      <WorkshopDraftGuard save={titleDraft} />
+      <EpisodeDraftGuard save={titleDraft} />
       {ws.error || episode.error ? (
         <QueryError
           error={ws.error ?? episode.error}
@@ -521,7 +503,7 @@ function Synopsis({
   }, [episodeId]);
   return (
     <details className="story-synopsis">
-      <WorkshopDraftGuard save={draft} />
+      <EpisodeDraftGuard save={draft} />
       <summary>{t('ws.story.synopsis')}</summary>
       <div className="field">
         <label className="label" htmlFor="workshop-outline">

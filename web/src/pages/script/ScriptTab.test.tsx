@@ -12,7 +12,10 @@ vi.mock('./PanelEditor', () => ({
     <input aria-label="原稿标题" className="panel-title-input" defaultValue={panel.description} />
   ),
 }));
-vi.mock('../../app/useAutoDraft', () => ({ flushEditors: vi.fn() }));
+vi.mock('../../app/useAutoDraft', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../app/useAutoDraft')>()),
+  flushEditors: vi.fn(),
+}));
 vi.mock('../../extensions/hostSlots', () => ({ useHostSlotMenu: () => ({ items: [] }) }));
 afterEach(() => {
   vi.unstubAllGlobals();

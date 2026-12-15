@@ -24,7 +24,7 @@ import {
   type PromptSources,
   type PromptUsage,
 } from './PromptSurface';
-import { useWorkshopRevision, WorkshopDraftGuard } from './workshopSource';
+import { EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 export function FramePage({
   panel,
   index,
@@ -59,7 +59,7 @@ export function FramePage({
   const { episode, series } = useEpisodeContext();
   const eid = episode.id!;
   const patch = usePatchPanel(eid);
-  const revision = useWorkshopRevision();
+  const drafts = useEpisodeDrafts();
   const batch = useBatchPatchPanels(eid);
   const initial = useMemo(
     () => ({
@@ -75,12 +75,9 @@ export function FramePage({
   const modeSave = useRef<Promise<void> | null>(null);
   const frameDraft = useAutoDraft(initial, async (changes) => {
     if (modeSave.current) await modeSave.current;
-    const saved = await patch.mutateAsync({
-      panelId: panel.id!,
-      changes,
-      revision: revision.current ?? episode.revision,
-    });
-    revision.publish(saved.revision);
+    await drafts.write(episode.revision, (revision) =>
+      patch.mutateAsync({ panelId: panel.id!, changes, revision }),
+    );
   });
   // Episode lettering and frame edits share a revision, including when switching frames.
   const draft = {
@@ -96,8 +93,8 @@ export function FramePage({
     },
   };
   useEffect(() => {
-    if (!draft.busy()) revision.sync(episode.revision);
-  }, [episode.revision, revision]);
+    if (!draft.busy()) drafts.sync(episode.revision);
+  }, [episode.revision, drafts]);
   useEffect(() => {
     registerSave(draft);
     return () => registerSave(null);
@@ -185,7 +182,7 @@ export function FramePage({
         }
       }}
     >
-      <WorkshopDraftGuard save={draft} />
+      <EpisodeDraftGuard save={draft} />
       <div className="workshop-page-title">
         <input
           value={name.value}
@@ -271,11 +268,13 @@ export function FramePage({
             // Save this frame's pending edits first so the autosave cannot land after the batch.
             try {
               await draft.flushAll();
-              await batch.mutateAsync({
-                panelIds: panels.map((p) => p.id!),
-                changes: { overrides: { raw_negative: negative.value || null } },
-                revision: revision.current ?? episode.revision,
-              });
+              await drafts.write(episode.revision, (revision) =>
+                batch.mutateAsync({
+                  panelIds: panels.map((p) => p.id!),
+                  changes: { overrides: { raw_negative: negative.value || null } },
+                  revision,
+                }),
+              );
               toast(t('ws.story.negativeAllDone', { n: panels.length }));
             } catch (error) {
               toastError(error);
@@ -303,14 +302,11 @@ export function FramePage({
           <LetteringControls
             episode={episode}
             panel={{ ...panel, ...draft.value }}
-            beforeChange={async () => {
-              await draft.flushAll();
-              return revision.current ?? episode.revision;
-            }}
+            drafts={drafts}
+            beforeChange={draft.flushAll}
             onSaving={(request) => {
               modeSave.current = request;
             }}
-            onSaved={revision.publish}
             onChange={(lettering_mode) =>
               draft.change((previous) => ({ ...previous, lettering_mode }))
             }

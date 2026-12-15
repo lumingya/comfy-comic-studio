@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { flushEditors } from '../../app/useAutoDraft';
+import { flushEditors, useAutoDraft } from '../../app/useAutoDraft';
+import { EpisodeDraftBoundary, EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 import { keys } from '../../api/keys';
 import type { Episode } from '../../api/types';
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
@@ -36,6 +37,7 @@ import type { PromptPreview } from '../../api/types';
 import { useSelection } from '../../app/selection';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError } from '../../components/toast';
+import { SaveState } from '../../components/SaveState';
 import { ActionMenu, Empty, Modal, NumberInput, TextArea } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { TransferDialog } from '../longform/TransferDialog';
@@ -56,14 +58,51 @@ import { ScriptSearchDialog } from './ScriptSearchDialog';
 import { focusScriptMatch, type ScriptMatch } from './scriptSearch';
 
 export default function ScriptTab() {
+  const { episode } = useEpisodeContext();
+  return (
+    <EpisodeDraftBoundary key={episode.id}>
+      <ScriptEditor />
+    </EpisodeDraftBoundary>
+  );
+}
+
+function Synopsis({ episode }: { episode: Episode }) {
+  const { t } = useTranslation();
+  const drafts = useEpisodeDrafts();
+  const patch = usePatchEpisode(episode.id);
+  const draft = useAutoDraft(episode.synopsis ?? '', (synopsis) =>
+    drafts.write(episode.revision, (revision) => patch.mutateAsync({ synopsis, revision })),
+  );
+  useEffect(() => drafts.sync(episode.revision), [drafts, episode.revision]);
+  return (
+    <details className="synopsis editor-fold">
+      <EpisodeDraftGuard save={draft} />
+      <summary className="small muted">
+        {t('episode.synopsis')}
+        {draft.state !== 'idle' ? <SaveState state={draft.state} /> : null}
+      </summary>
+      <TextArea
+        aria-label={t('episode.synopsis')}
+        rows={3}
+        value={draft.value}
+        onChange={draft.change}
+      />
+      {draft.state === 'error' ? (
+        <button className="btn sm" onClick={() => void draft.flushAll().catch(toastError)}>
+          {t('common.retry')}
+        </button>
+      ) : null}
+    </details>
+  );
+}
+
+function ScriptEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { episode, series } = useEpisodeContext();
   const [params, setParams] = useSearchParams();
   const patchMany = useBatchPatchPanels(episode.id!);
   const render = useRender(episode.id!);
-  const patchEpisode = usePatchEpisode(episode.id!);
-  const [synopsis, setSynopsis] = useState<string | null>(null);
   const [batch, setBatch] = useState<{ initial: Episode; ids: string[] } | null>(null);
   const [storyImportOpen, setStoryImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -419,20 +458,8 @@ export default function ScriptTab() {
 
   const shownSelection = desktop.snapshot ?? selection.ids;
   const multi = shownSelection.length > 1 ? shownSelection : null;
-  const openSavedEpisode = async (show?: () => void) => {
-    if (
-      await structure.update(async (latest) => {
-        if (synopsis !== null && synopsis !== episode.synopsis) {
-          if (latest.synopsis !== episode.synopsis && latest.synopsis !== synopsis)
-            throw new Error(t('batch.synopsisChanged'));
-          return patchEpisode.mutateAsync({ synopsis, revision: latest.revision });
-        }
-        return latest;
-      })
-    ) {
-      setSynopsis(null);
-      show?.();
-    }
+  const openSavedEpisode = async (show: () => void) => {
+    if (await structure.review()) show();
   };
 
   return (
@@ -447,11 +474,16 @@ export default function ScriptTab() {
           e.altKey ||
           e.shiftKey ||
           !(e.metaKey || e.ctrlKey) ||
-          e.key.toLowerCase() !== 'f' ||
           e.keyCode === 229 ||
           shortcutBlocked(e, e.currentTarget, true)
         )
           return;
+        if (e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          void flushEditors().catch(toastError);
+          return;
+        }
+        if (e.key.toLowerCase() !== 'f') return;
         e.preventDefault();
         const control = e.target;
         const selectedText =
@@ -525,20 +557,7 @@ export default function ScriptTab() {
             }}
           />
         </div>
-        <details className="synopsis editor-fold">
-          <summary className="small muted">{t('episode.synopsis')}</summary>
-          <TextArea
-            aria-label={t('episode.synopsis')}
-            rows={3}
-            value={synopsis ?? episode.synopsis ?? ''}
-            onChange={setSynopsis}
-          />
-          {synopsis !== null && synopsis !== episode.synopsis ? (
-            <button className="btn sm" onClick={() => void openSavedEpisode()}>
-              {t('common.save')}
-            </button>
-          ) : null}
-        </details>
+        <Synopsis episode={episode} />
         {multi ? (
           <div className="selection-bar" role="status">
             <span className="count">{t('batch.selected', { count: multi.length })}</span>

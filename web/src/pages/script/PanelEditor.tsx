@@ -23,7 +23,8 @@ import {
   type RenderProfile,
   type Series,
 } from '../../api/types';
-import { AutoSaveGuard, flushDraft } from '../../app/useAutoDraft';
+import { flushDraft, flushEditors } from '../../app/useAutoDraft';
+import { EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useAutosave } from '../../app/autosave';
 import { useUI } from '../../app/ui-store';
@@ -106,7 +107,7 @@ export function PanelEditor(props: {
   const render = useRender(episode.id!);
   const [history, setHistory] = useState(false);
   const [draft, setDraft] = useState<Panel>(props.panel);
-  const draftRevision = useRef(episode.revision);
+  const drafts = useEpisodeDrafts();
   const [nodeText, setNodeText] = useState(() => nodeJson(props.panel));
   const nodeOverrides = parseOverrides(nodeText);
   const promptRef = useRef<HTMLDivElement>(null);
@@ -120,12 +121,9 @@ export function PanelEditor(props: {
     if (cached && !cached.panels.some((panel) => panel.id === draft.id)) return;
     if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));
     const { id, order: _order, ...changes } = panelSnapshot(draft, nodeText);
-    const saved = await patch.mutateAsync({
-      panelId: id!,
-      changes,
-      revision: draftRevision.current,
-    });
-    draftRevision.current = saved.revision;
+    await drafts.write(episode.revision, (revision) =>
+      patch.mutateAsync({ panelId: id!, changes, revision }),
+    );
   });
 
   // A change to episode lettering shares the draft's revision. Wait for it before
@@ -142,10 +140,10 @@ export function PanelEditor(props: {
   // Server-side changes (undo, another tab) replace the draft unless edits are pending.
   useEffect(() => {
     if (autosave.busy()) return;
-    draftRevision.current = episode.revision;
+    drafts.sync(episode.revision);
     setDraft(props.panel);
     setNodeText(nodeJson(props.panel));
-  }, [props.panel, episode.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.panel, episode.revision, drafts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (changes: Partial<Panel>) => {
     setDraft((d) => ({ ...d, ...changes }));
@@ -218,7 +216,7 @@ export function PanelEditor(props: {
     if (generating.current || render.isPending || nodeOverrides === null) return;
     generating.current = true;
     try {
-      await flushDraft(autosave);
+      await flushEditors();
       await render.mutateAsync({ panel_ids: [draft.id!], variant_ids: [null], adopt_first: true });
       toast(t('board.queued'));
     } catch (error) {
@@ -398,14 +396,14 @@ export function PanelEditor(props: {
         const mod = e.metaKey || e.ctrlKey;
         if (mod && e.key.toLowerCase() === 's') {
           e.preventDefault();
-          autosave.flush().catch(toastError);
+          flushEditors().catch(toastError);
         } else if (mod && e.key === 'Enter') {
           e.preventDefault();
           void generate();
         }
       }}
     >
-      <AutoSaveGuard save={autosave} includeSearch />
+      <EpisodeDraftGuard save={autosave} />
       <div className="editor-main">
         <div className="save-bar editor-head">
           <span className="panel-badge mono" title={draft.id}>
@@ -573,15 +571,10 @@ export function PanelEditor(props: {
             <LetteringControls
               episode={episode}
               panel={draft}
-              beforeChange={async () => {
-                await flushDraft(autosave);
-                return draftRevision.current;
-              }}
+              drafts={drafts}
+              beforeChange={() => flushDraft(autosave)}
               onSaving={(request) => {
                 modeSave.current = request;
-              }}
-              onSaved={(revision) => {
-                draftRevision.current = revision;
               }}
               onChange={(lettering_mode) => set({ lettering_mode })}
             />
