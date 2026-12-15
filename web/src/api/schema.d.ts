@@ -397,6 +397,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/panels/batch-duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicate Panels
+         * @description Copy drafts in story order immediately after the last selected panel, in one revision.
+         */
+        post: operations["duplicate_panels_api_episodes__episode_id__panels_batch_duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/panels/{panel_id}/prompt": {
         parameters: {
             query?: never;
@@ -6545,6 +6565,8 @@ export interface components {
         PanelCreate: {
             /** Panel */
             panel?: Record<string, unknown>;
+            /** Revision */
+            revision?: number | null;
             /**
              * After
              * @description Insert after this panel; null = at the end
@@ -6587,6 +6609,8 @@ export interface components {
             panels: Record<string, unknown>[];
             /** After */
             after?: string | null;
+            /** Revision */
+            revision?: number | null;
         };
         /**
          * PanelMotion
@@ -11077,7 +11101,9 @@ export interface operations {
     };
     duplicate_panel_api_episodes__episode_id__panels__panel_id__duplicate_post: {
         parameters: {
-            query?: never;
+            query?: {
+                revision?: number | null;
+            };
             header?: never;
             path: {
                 episode_id: string;
@@ -11086,6 +11112,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_panels_api_episodes__episode_id__panels_batch_duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanelIds"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

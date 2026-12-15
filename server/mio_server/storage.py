@@ -679,7 +679,11 @@ class SQLiteStore:
         """Atomic read-modify-write.  ``fn`` mutates the episode in place; the result is re-validated."""
         with self.tx(immediate=True):
             episode = self.get_episode(episode_id, include_deleted=include_deleted)
-            base_revision = episode.revision if expected_revision is None else expected_revision
+            base_revision = episode.revision
+            if expected_revision is not None and base_revision != expected_revision:
+                raise Conflict(
+                    f"episode changed (revision {base_revision}, expected {expected_revision})"
+                )
             fn(episode)
             episode = Episode.model_validate(episode.model_dump())
             return self.save_episode(episode, base_revision)

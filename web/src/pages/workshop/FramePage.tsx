@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useBatchPatchPanels, useDuplicatePanel, usePatchPanel } from '../../api/series';
+import { useBatchPatchPanels, usePatchPanel } from '../../api/series';
 import type { Panel, PanelOverrides } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { useAutoDraft, type AutosaveController } from '../../app/useAutoDraft';
@@ -15,6 +15,7 @@ import { biblePromptSources } from '../script/biblePrompts';
 import { PanelVariableFix } from '../script/PanelVariableFix';
 import { DrawingChanges, LetteringControls } from '../script/LetteringControls';
 import { captionText, replaceCaption } from './caption';
+import { MAX_FRAMES } from './frameBatch';
 import { FrameLoraSettings } from './FrameLoraSettings';
 import { FrameVariablePreview } from './FrameVariablePreview';
 import {
@@ -33,12 +34,11 @@ export function FramePage({
   sources,
   used,
   base,
-  onSelect,
+  onDuplicate,
   onDelete,
-  removing,
+  busy,
   registerSave,
   moveFrame,
-  reordering,
 }: {
   panel: Panel;
   index: number;
@@ -49,12 +49,11 @@ export function FramePage({
   used: PromptUsage;
   /** The story's starting template (故事梗概 / 起手模板), '' when none. */
   base: string;
-  onSelect: (id: string | undefined) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
-  removing: boolean;
+  busy: boolean;
   registerSave: (save: AutosaveController | null) => void;
   moveFrame: (id: string, dir: -1 | 1) => Promise<void>;
-  reordering: boolean;
 }) {
   const { t } = useTranslation();
   const { episode, series } = useEpisodeContext();
@@ -62,7 +61,6 @@ export function FramePage({
   const patch = usePatchPanel(eid);
   const revision = useWorkshopRevision();
   const batch = useBatchPatchPanels(eid);
-  const duplicate = useDuplicatePanel(eid);
   const initial = useMemo(
     () => ({
       description: panel.description,
@@ -173,8 +171,8 @@ export function FramePage({
   return (
     <section
       className="workshop-page"
-      inert={removing}
-      aria-busy={removing}
+      inert={busy}
+      aria-busy={busy}
       data-editor-key={panel.id}
       onKeyDown={(event) => {
         if (
@@ -212,40 +210,26 @@ export function FramePage({
               {
                 label: t('ws.story.moveUp'),
                 icon: <Icon name="up" sm />,
-                disabled: index === 0 || reordering,
+                disabled: index === 0 || busy,
                 onSelect: () => void moveFrame(panel.id!, -1),
               },
               {
                 label: t('ws.story.moveDown'),
                 icon: <Icon name="down" sm />,
-                disabled: index === count - 1 || reordering,
+                disabled: index === count - 1 || busy,
                 onSelect: () => void moveFrame(panel.id!, 1),
               },
               {
                 label: t('ws.story.copy'),
                 icon: <Icon name="copy" sm />,
-                disabled: duplicate.isPending,
-                onSelect: async () => {
-                  try {
-                    await draft.flushAll();
-                  } catch (error) {
-                    toastError(error);
-                    return;
-                  }
-                  duplicate.mutate(panel.id!, {
-                    onSuccess: (ep) => {
-                      const sorted = [...ep.panels].sort((a, b) => a.order - b.order);
-                      onSelect(sorted[index + 1]?.id);
-                    },
-                    onError: toastError,
-                  });
-                },
+                disabled: busy || count >= MAX_FRAMES,
+                onSelect: onDuplicate,
               },
               {
                 label: t('ws.story.remove'),
                 icon: <Icon name="trash" sm />,
                 danger: true,
-                disabled: removing || count <= 1,
+                disabled: busy || count <= 1,
                 onSelect: onDelete,
               },
             ]}

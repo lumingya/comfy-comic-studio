@@ -127,9 +127,9 @@ export function PanelList(props: {
 
   const onDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return;
-    props.onReorder(
-      arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))),
-    );
+    const from = ids.indexOf(String(e.active.id));
+    const to = ids.indexOf(String(e.over.id));
+    if (from >= 0 && to >= 0) props.onReorder(arrayMove(ids, from, to));
   };
 
   return (

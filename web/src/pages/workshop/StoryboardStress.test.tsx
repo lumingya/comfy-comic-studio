@@ -166,7 +166,7 @@ describe('120-frame storyboard data consistency', () => {
     await waitFor(() => expect(ids()).toEqual(expected));
     const writes = calls.filter((call) => call.method !== 'GET');
     expect(writes.map((call) => call.url)).toEqual(['/api/episodes/sb_stress/panels/p0', orderUrl]);
-    expect(writes[1].body).toMatchObject({ order: expected });
+    expect(writes[1].body).toEqual({ order: expected, revision: episode.revision + 1 });
     expect(new Set((writes[1].body as { order: string[] }).order).size).toBe(120);
     expect(ep.panels[0].overrides.raw_prompt).toBe('saved before long-list drag');
     expect(editor()).toHaveAttribute('data-editor-key', 'p0');

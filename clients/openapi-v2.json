@@ -9475,6 +9475,18 @@
      "panel": {
       "title": "Panel",
       "type": "object"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
      }
     },
     "title": "PanelCreate",
@@ -9591,6 +9603,18 @@
       },
       "title": "Panels",
       "type": "array"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
      }
     },
     "required": [
@@ -19640,6 +19664,70 @@
     "x-mio-operation": "POST /episodes/{episode_id}/panels/batch-delete"
    }
   },
+  "/episodes/{episode_id}/panels/batch-duplicate": {
+   "post": {
+    "description": "Copy drafts in story order immediately after the last selected panel, in one revision.",
+    "operationId": "duplicate_panels",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PanelIds"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Episode"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Duplicate Panels",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "payload"
+    ],
+    "x-mio-operation": "POST /episodes/{episode_id}/panels/batch-duplicate"
+   }
+  },
   "/episodes/{episode_id}/panels/import": {
    "post": {
     "operationId": "import_panels",
@@ -20063,6 +20151,23 @@
        "title": "Panel Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Revision"
+      }
      }
     ],
     "responses": {
@@ -20099,7 +20204,8 @@
     "x-mio-arguments": [
      "ctx",
      "episode_id",
-     "panel_id"
+     "panel_id",
+     "revision"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/panels/{panel_id}/duplicate"
    }

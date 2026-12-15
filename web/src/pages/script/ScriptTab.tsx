@@ -30,14 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api, data } from '../../api/client';
 import { useRender } from '../../api/production';
-import {
-  useAddPanel,
-  useBatchPatchPanels,
-  useDuplicatePanel,
-  useImportPanels,
-  usePatchEpisode,
-  useReorderPanels,
-} from '../../api/series';
+import { useBatchPatchPanels, usePatchEpisode } from '../../api/series';
 import type { PromptPreview } from '../../api/types';
 import { useSelection } from '../../app/selection';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
@@ -57,17 +50,14 @@ import { CheckpointDialog } from '../workshop/CheckpointDialog';
 import { PresetSyncDialog } from './PresetSyncDialog';
 import { editorPanel, rememberEditor } from './editorPosition';
 import { usePanelDeletion } from './usePanelDeletion';
+import { usePanelStructure } from './usePanelStructure';
 
 export default function ScriptTab() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { episode, series } = useEpisodeContext();
   const [params, setParams] = useSearchParams();
-  const add = useAddPanel(episode.id!);
-  const duplicate = useDuplicatePanel(episode.id!);
   const patchMany = useBatchPatchPanels(episode.id!);
-  const importPanels = useImportPanels(episode.id!);
-  const reorder = useReorderPanels(episode.id!);
   const render = useRender(episode.id!);
   const patchEpisode = usePatchEpisode(episode.id!);
   const [synopsis, setSynopsis] = useState<string | null>(null);
@@ -128,12 +118,17 @@ export default function ScriptTab() {
     revision: episode.revision,
   });
   const select = (id: string | null) => setParams(id ? { panel: id } : {}, { replace: true });
+  const structure = usePanelStructure(episode, (id) => {
+    selection.clear();
+    select(id);
+  });
   const { removeSelected: deleteMany, removing } = usePanelDeletion({
     episode,
     activeId: selectedId,
     select,
     clear: selection.clear,
   });
+  const busy = removing || !!structure.pending;
   const byId = (list: string[]) =>
     list.map((id) => panels.find((p) => p.id === id)!).filter(Boolean);
   const indexOf = (id: string) => ids.indexOf(id);
@@ -142,7 +137,7 @@ export default function ScriptTab() {
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
-    enabled: true,
+    enabled: !busy,
     pinned: false,
     contextOpen: !!menu.state,
     onExit: selection.clear,
@@ -157,18 +152,7 @@ export default function ScriptTab() {
     if (selectedId && !selection.ids.length) selection.anchorAt(selectedId);
   }, [selectedId, selection.ids.length, selection.anchorAt]);
 
-  const addAfter = () =>
-    add.mutate(
-      { panel: { description: '' }, after: selectedId },
-      {
-        onSuccess: (ep) => {
-          const known = new Set(panels.map((p) => p.id));
-          const created = ep.panels.find((p) => !known.has(p.id));
-          if (created) select(created.id!);
-        },
-        onError: toastError,
-      },
-    );
+  const addAfter = () => void structure.addPanel({ description: '' }, selectedId);
 
   /** Move `list` (kept in order) so its first panel lands at 0-based `to`. */
   const moveTo = (list: string[], to: number) => {
@@ -177,7 +161,8 @@ export default function ScriptTab() {
     const block = ids.filter((id) => moving.has(id));
     const at = Math.max(0, Math.min(to, rest.length));
     const next = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-    if (next.join() !== ids.join()) reorder.mutate(next, { onError: toastError });
+    if (next.some((id, i) => id !== ids[i])) return structure.reorderPanels(next);
+    return Promise.resolve(true);
   };
   const nudge = (list: string[], delta: -1 | 1) => {
     const first = Math.min(...list.map(indexOf));
@@ -187,15 +172,14 @@ export default function ScriptTab() {
     moveTo(list, delta < 0 ? first - 1 : first + 1);
   };
 
-  const setLocked = (list: string[], locked: boolean) =>
-    patchMany.mutate(
-      { panelIds: list, changes: { locked } },
-      {
-        onSuccess: () =>
-          toast(t(locked ? 'batch.locked' : 'batch.unlocked', { count: list.length })),
-        onError: toastError,
-      },
-    );
+  const setLocked = async (list: string[], locked: boolean) => {
+    if (
+      await structure.update(({ revision }) =>
+        patchMany.mutateAsync({ panelIds: list, changes: { locked }, revision }),
+      )
+    )
+      toast(t(locked ? 'batch.locked' : 'batch.unlocked', { count: list.length }));
+  };
 
   const renderMany = async (list: string[]) => {
     if (render.isPending) return;
@@ -239,15 +223,12 @@ export default function ScriptTab() {
   };
 
   const onImportFile = async (file: File) => {
+    const after = importAfter.current;
+    importAfter.current = null;
     try {
       const list = parsePanelBundle(await file.text());
-      const after = importAfter.current ?? selectedId;
-      importAfter.current = null;
-      const ep = await importPanels.mutateAsync({ panels: list as never, after });
-      const known = new Set(ids);
-      const created = ep.panels.filter((p) => !known.has(p.id)).sort((a, b) => a.order - b.order);
-      if (created[0]) select(created[0].id!);
-      toast(t('batch.imported', { count: created.length }));
+      if (await structure.importPanels(list, after))
+        toast(t('batch.imported', { count: list.length }));
     } catch (error) {
       if (error instanceof PanelImportError)
         toastError(new Error(t(`batch.importError.${error.message}`)));
@@ -255,16 +236,9 @@ export default function ScriptTab() {
     }
   };
   const onImportStory = async (list: Record<string, unknown>[]) => {
-    try {
-      await flushEditors();
-      const ep = await importPanels.mutateAsync({ panels: list, after: selectedId });
-      const known = new Set(ids);
-      const created = ep.panels.filter((p) => !known.has(p.id)).sort((a, b) => a.order - b.order);
-      if (created[0]) select(created[0].id!);
+    if (await structure.importPanels(list, selectedId)) {
       setStoryImportOpen(false);
-      toast(t('batch.imported', { count: created.length }));
-    } catch (error) {
-      toastError(error);
+      toast(t('batch.imported', { count: list.length }));
     }
   };
   const pickImport = (after: string | null) => {
@@ -360,15 +334,11 @@ export default function ScriptTab() {
             icon: <MoveVertical size={14} />,
             onSelect: () => setMoveTarget({ ids: list, to: indexOf(list[0]) + 1 }),
           },
-          ...(one
-            ? [
-                {
-                  label: t('script.duplicate'),
-                  icon: <Copy size={14} />,
-                  onSelect: () => duplicateOne(one.id!),
-                },
-              ]
-            : []),
+          {
+            label: one ? t('script.duplicate') : t('batch.duplicate', { count: n }),
+            icon: <Copy size={14} />,
+            onSelect: () => void structure.duplicatePanels(list),
+          },
           {
             label: allLocked ? t('script.unlock') : t('script.lock'),
             icon: allLocked ? <Unlock size={14} /> : <Lock size={14} />,
@@ -423,41 +393,26 @@ export default function ScriptTab() {
     ];
   };
 
-  const duplicateOne = async (id: string) => {
-    try {
-      await flushEditors();
-    } catch (error) {
-      toastError(error);
-      return;
-    }
-    duplicate.mutate(id, {
-      onSuccess: (ep) => {
-        const known = new Set(ids);
-        const created = ep.panels.find((p) => !known.has(p.id));
-        if (created) select(created.id!);
-      },
-      onError: toastError,
-    });
-  };
-
   const shownSelection = desktop.snapshot ?? selection.ids;
   const multi = shownSelection.length > 1 ? shownSelection : null;
-  const openSavedEpisode = async (show: () => void) => {
-    try {
-      await flushEditors();
-      if (synopsis !== null && synopsis !== episode.synopsis) {
-        const revision = qc.getQueryData<Episode>(keys.episode(episode.id))?.revision;
-        await patchEpisode.mutateAsync({ synopsis, revision: revision ?? episode.revision });
-      }
+  const openSavedEpisode = async (show?: () => void) => {
+    if (
+      await structure.update(async (latest) => {
+        if (synopsis !== null && synopsis !== episode.synopsis) {
+          if (latest.synopsis !== episode.synopsis && latest.synopsis !== synopsis)
+            throw new Error(t('batch.synopsisChanged'));
+          return patchEpisode.mutateAsync({ synopsis, revision: latest.revision });
+        }
+        return latest;
+      })
+    ) {
       setSynopsis(null);
-      show();
-    } catch (error) {
-      toastError(error);
+      show?.();
     }
   };
 
   return (
-    <div className="script-layout" inert={removing} aria-busy={removing}>
+    <div className="script-layout" inert={busy} aria-busy={busy}>
       <div
         className="script-rail desktop-list"
         ref={desktop.ref}
@@ -526,15 +481,7 @@ export default function ScriptTab() {
             onChange={setSynopsis}
           />
           {synopsis !== null && synopsis !== episode.synopsis ? (
-            <button
-              className="btn sm"
-              onClick={() =>
-                patchEpisode.mutate(
-                  { synopsis },
-                  { onSuccess: () => setSynopsis(null), onError: toastError },
-                )
-              }
-            >
+            <button className="btn sm" onClick={() => void openSavedEpisode()}>
               {t('common.save')}
             </button>
           ) : null}
@@ -549,6 +496,11 @@ export default function ScriptTab() {
             <ActionMenu
               label={`${t('batch.selected', { count: multi.length })} · ${t('common.more')}`}
               actions={[
+                {
+                  label: t('batch.duplicate', { count: multi.length }),
+                  icon: <Copy size={14} />,
+                  onSelect: () => void structure.duplicatePanels(multi),
+                },
                 {
                   label: t('batch.render', { count: multi.length }),
                   icon: <Play size={14} />,
@@ -586,7 +538,7 @@ export default function ScriptTab() {
           covers={covers}
           referenceChanges={referenceChanges}
           onSelect={onRowSelect}
-          onReorder={(order) => reorder.mutate(order, { onError: toastError })}
+          onReorder={(order) => void structure.reorderPanels(order)}
         />
         <p className="small muted" style={{ padding: '10px 4px 0' }}>
           {t('batch.listHint')}
@@ -600,6 +552,7 @@ export default function ScriptTab() {
             series={series}
             panel={selected}
             index={panels.indexOf(selected)}
+            onDuplicate={() => void structure.duplicatePanels([selected.id])}
             onDelete={() => void deleteMany([selected.id])}
           />
         ) : (
@@ -658,7 +611,7 @@ export default function ScriptTab() {
       ) : null}
       <StoryImportDialog
         open={storyImportOpen}
-        busy={importPanels.isPending}
+        busy={busy}
         characters={series.bible.characters}
         returnFocusRef={storyImportTrigger}
         onOpenChange={setStoryImportOpen}
@@ -666,19 +619,20 @@ export default function ScriptTab() {
       />
       <Modal
         open={!!moveTarget}
-        onOpenChange={(open) => !open && setMoveTarget(null)}
+        onOpenChange={(open) => !busy && !open && setMoveTarget(null)}
         title={t('batch.moveTo')}
         description={t('batch.moveHint', { count: moveTarget?.ids.length ?? 0, max: ids.length })}
         footer={
           <>
-            <button className="btn ghost" onClick={() => setMoveTarget(null)}>
+            <button className="btn ghost" disabled={busy} onClick={() => setMoveTarget(null)}>
               {t('common.cancel')}
             </button>
             <button
               className="btn primary"
-              onClick={() => {
-                if (moveTarget) moveTo(moveTarget.ids, moveTarget.to - 1);
-                setMoveTarget(null);
+              disabled={busy}
+              onClick={async () => {
+                if (moveTarget && (await moveTo(moveTarget.ids, moveTarget.to - 1)))
+                  setMoveTarget(null);
               }}
             >
               {t('common.ok')}

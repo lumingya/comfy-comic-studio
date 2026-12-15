@@ -75,6 +75,7 @@ function mount(failSave = false) {
             series={series}
             index={0}
             onDelete={() => void removeSelected([panel.id])}
+            onDuplicate={() => {}}
           />
         ) : null}
       </>

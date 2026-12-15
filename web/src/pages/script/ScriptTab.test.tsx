@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -48,6 +48,7 @@ it('keeps the selection when dismissing the batch menu and clears it on cancel',
   expect(screen.getByRole('button', { name: '批量编辑' })).toBeVisible();
   await user.click(trigger);
   expect(screen.getByRole('menuitem', { name: '出图 2 格' })).toBeVisible();
+  expect(screen.getByRole('menuitem', { name: '复制 2 格' })).toBeVisible();
   expect(screen.getByRole('menuitem', { name: '导出 2 格（JSON）' })).toBeVisible();
   expect(screen.getByRole('menuitem', { name: '删除 2 格' })).toBeVisible();
   await user.keyboard('{Escape}');
@@ -70,4 +71,56 @@ it('requires a successful draft save before opening batch preview', async () => 
   await user.click(trigger);
   expect(await screen.findByRole('dialog', { name: '批量编辑 2 格' })).toBeVisible();
   expect(calls).toHaveLength(0);
+});
+
+it('drains the draft once before inserting, and lets the author retry a failed save', async () => {
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/panels': {
+      ...episode,
+      revision: episode.revision + 1,
+      panels: [...episode.panels, { ...episode.panels[0], id: 'inserted', order: 2 }],
+    },
+  });
+  let finish!: () => void;
+  const flush = vi.mocked(flushEditors);
+  flush.mockRejectedValueOnce(new Error('failed')).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const user = mount();
+  const trigger = screen.getByRole('button', { name: '加一格' });
+  await user.click(trigger);
+  expect(flush).toHaveBeenCalledOnce();
+  expect(calls).toHaveLength(0);
+  fireEvent.click(trigger);
+  fireEvent.click(trigger);
+  expect(flush).toHaveBeenCalledTimes(2);
+  expect(calls).toHaveLength(0);
+  await act(async () => finish());
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body).toEqual({
+    after: 'p0',
+    panel: { description: '' },
+    revision: episode.revision,
+  });
+});
+
+it('sends a single ordered copy request and retains the selection on conflict', async () => {
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/panels/batch-duplicate': new Response(
+      JSON.stringify({ detail: 'episode changed' }),
+      { status: 409 },
+    ),
+  });
+  const user = mount();
+  fireEvent.click(screen.getByText('第 2 格'), { ctrlKey: true });
+  fireEvent.click(screen.getByText('01'), { ctrlKey: true });
+  await user.click(screen.getByRole('button', { name: '已选 2 格 · 更多' }));
+  await user.click(screen.getByRole('menuitem', { name: '复制 2 格' }));
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0].body).toEqual({ panel_ids: ['p0', 'p1'], revision: episode.revision });
+  expect(flushEditors).toHaveBeenCalledOnce();
+  expect(screen.getByText('已选 2 格')).toBeVisible();
 });

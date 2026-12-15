@@ -62,11 +62,7 @@ export function StoryboardMenus({
     openTransfer,
     moveFrame,
     removeSelected,
-    adding,
-    importing,
-    duplicating,
-    removing,
-    reordering,
+    busy,
   } = frames;
   // Legacy workshopStoryContextItems: right-clicking anywhere else on the 分镜工坊 page (the
   // heading, the 当前分镜 row, the space around the editor) opens the storyboard menu; the frame
@@ -84,7 +80,7 @@ export function StoryboardMenus({
       const target = e.target;
       if (!(target instanceof HTMLElement)) return;
       if (target.closest(NATIVE_MENU) || target.closest('.workshop-frames-list')) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (busy || document.querySelector('dialog[open]')) return;
       e.preventDefault();
       if (target.closest('.workshop-page') && activeId2) {
         setStoryMenu(null);
@@ -95,7 +91,7 @@ export function StoryboardMenus({
     };
     host.addEventListener('contextmenu', onMenu);
     return () => host.removeEventListener('contextmenu', onMenu);
-  }, [activeId2, openFrameMenu]);
+  }, [activeId2, openFrameMenu, busy]);
   useEffect(() => {
     if (menu.state) setStoryMenu(null);
   }, [menu.state]);
@@ -109,13 +105,13 @@ export function StoryboardMenus({
             label: t('ws.story.addFrame'),
             icon: <Icon name="plus" sm />,
             primary: true,
-            disabled: adding || panels.length >= MAX_FRAMES,
+            disabled: busy || panels.length >= MAX_FRAMES,
             onSelect: () => addFrame(),
           },
           {
             label: t('ws.story.menu.addFramesDots'),
             icon: <Icon name="list" sm />,
-            disabled: importing || panels.length >= MAX_FRAMES,
+            disabled: busy || panels.length >= MAX_FRAMES,
             onSelect: openBatch,
           },
           {
@@ -255,7 +251,11 @@ export function StoryboardMenus({
             {
               label: t('ws.story.menu.copyMany'),
               icon: <Icon name="copy" sm />,
-              disabled: duplicating,
+              disabled: busy || panels.length + ids.length > MAX_FRAMES,
+              hint:
+                panels.length + ids.length > MAX_FRAMES
+                  ? t('ws.story.batch.remaining', { n: Math.max(0, MAX_FRAMES - panels.length) })
+                  : t('ws.story.menu.copyManyHint'),
               onSelect: () => void copySelected(ids),
             },
             {
@@ -279,7 +279,7 @@ export function StoryboardMenus({
               icon: <Icon name="trash" sm />,
               danger: true,
               shortcut: 'Delete',
-              disabled: removing || ids.length >= panels.length,
+              disabled: busy || ids.length >= panels.length,
               title: ids.length >= panels.length ? t('ws.story.menu.keepOne') : undefined,
               onSelect: () => void removeSelected(ids),
             },
@@ -310,13 +310,13 @@ export function StoryboardMenus({
           {
             label: t('ws.story.menu.insertAfter'),
             icon: <Icon name="plus" sm />,
-            disabled: adding,
+            disabled: busy || panels.length >= MAX_FRAMES,
             onSelect: () => addFrame(focus.id!),
           },
           {
             label: t('ws.story.menu.copyOne'),
             icon: <Icon name="copy" sm />,
-            disabled: duplicating,
+            disabled: busy || panels.length >= MAX_FRAMES,
             onSelect: () => void copySelected([focus.id!]),
           },
           {
@@ -327,13 +327,13 @@ export function StoryboardMenus({
           {
             label: t('ws.story.menu.moveUp'),
             icon: <Icon name="up" sm />,
-            disabled: index === 0 || reordering,
+            disabled: index === 0 || busy,
             onSelect: () => void moveFrame(focus.id!, -1),
           },
           {
             label: t('ws.story.menu.moveDown'),
             icon: <Icon name="down" sm />,
-            disabled: index >= panels.length - 1 || reordering,
+            disabled: index >= panels.length - 1 || busy,
             onSelect: () => void moveFrame(focus.id!, 1),
           },
         ],
@@ -345,7 +345,7 @@ export function StoryboardMenus({
             label: t('ws.story.menu.remove'),
             icon: <Icon name="trash" sm />,
             danger: true,
-            disabled: removing || panels.length <= 1,
+            disabled: busy || panels.length <= 1,
             title: panels.length <= 1 ? t('ws.story.menu.keepOne') : undefined,
             onSelect: () => void removeSelected([focus.id!]),
           },

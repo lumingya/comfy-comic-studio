@@ -39,6 +39,7 @@ function mount(
         series={series}
         index={0}
         onDelete={async () => false}
+        onDuplicate={() => {}}
       />
     );
   }

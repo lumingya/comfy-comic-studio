@@ -53,6 +53,7 @@ router = APIRouter(tags=["series"])
 
 class PanelCreate(BaseModel):
     panel: dict[str, Any] = Field(default_factory=dict)
+    revision: int | None = Field(default=None, ge=0)
     after: str | None = Field(
         default=None, description="Insert after this panel; null = at the end"
     )
@@ -135,6 +136,7 @@ class PanelImport(BaseModel):
 
     panels: list[dict[str, Any]]
     after: str | None = None
+    revision: int | None = Field(default=None, ge=0)
 
 
 class PanelRestore(BaseModel):
@@ -381,6 +383,14 @@ def _sequence(ep: Episode, ids: list[str]) -> None:
     ep.panels = [by_id[pid] for pid in ids]
 
 
+def _insert_position(ids: list[str], after: str | None) -> int:
+    if after is None:
+        return len(ids)
+    if after not in ids:
+        raise Conflict("插入位置的分镜已移走或删除，请重新选择位置")
+    return ids.index(after) + 1
+
+
 @router.post("/episodes/{episode_id}/panels", response_model=Episode, status_code=201)
 def add_panel(ctx: Ctx, episode_id: str, payload: PanelCreate) -> Episode:
     def apply(ep: Episode) -> None:
@@ -388,13 +398,13 @@ def add_panel(ctx: Ctx, episode_id: str, payload: PanelCreate) -> Episode:
         ids = [p.id for p in ep.ordered_panels()]
         if panel.id in ids:
             raise ValueError(f"panel id already exists: {panel.id}")
-        pos = ids.index(payload.after) + 1 if payload.after in ids else len(ids)
+        pos = _insert_position(ids, payload.after)
         order = ids[:pos] + [panel.id] + ids[pos:]
         preserve_resequenced_references(ctx.store.get_series(ep.series_id), ep, order)
         ep.panels.append(panel)
         _sequence(ep, order)
 
-    return ctx.store.update_episode(episode_id, apply)
+    return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
 
 
 def _merged(panel: Panel, changes: dict[str, Any]) -> Panel:
@@ -476,7 +486,7 @@ def deleted_panel_preview(ctx: Ctx, episode_id: str, revision: int):
 def import_panels(ctx: Ctx, episode_id: str, payload: PanelImport) -> Episode:
     def apply(ep: Episode) -> None:
         ids = [p.id for p in ep.ordered_panels()]
-        pos = ids.index(payload.after) + 1 if payload.after in ids else len(ids)
+        pos = _insert_position(ids, payload.after)
         source = Episode(
             series_id=ep.series_id,
             title=ep.title,
@@ -515,7 +525,7 @@ def import_panels(ctx: Ctx, episode_id: str, payload: PanelImport) -> Episode:
         ep.panels.extend(fresh)
         _sequence(ep, order)
 
-    return ctx.store.update_episode(episode_id, apply)
+    return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
 
 
 @router.get("/episodes/{episode_id}/panels/{panel_id}/history", response_model=list[PanelVersion])
@@ -709,24 +719,45 @@ def reorder_panels(ctx: Ctx, episode_id: str, payload: Reorder) -> Episode:
     return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
 
 
-@router.post("/episodes/{episode_id}/panels/{panel_id}/duplicate", response_model=Episode)
-def duplicate_panel(ctx: Ctx, episode_id: str, panel_id: str) -> Episode:
+def _duplicate_panels(
+    ctx: Ctx, episode_id: str, panel_ids: list[str], revision: int | None
+) -> Episode:
+    selected = set(panel_ids)
+    if not selected or len(selected) != len(panel_ids):
+        raise ValueError("select distinct panels to duplicate")
+
     def apply(ep: Episode) -> None:
-        src = ep.panel(panel_id)
-        if src is None:
-            raise NotFound(f"panel not found: {panel_id}")
-        copy = Panel.model_validate({**src.model_dump(exclude={"id"}), "locked": False})
-        ids = [p.id for p in ep.ordered_panels()]
-        pos = ids.index(panel_id) + 1
-        order = ids[:pos] + [copy.id] + ids[pos:]
+        ordered = ep.ordered_panels()
+        ids = [p.id for p in ordered]
+        missing = selected.difference(ids)
+        if missing:
+            raise NotFound(f"panel not found: {min(missing)}")
+        sources = [panel for panel in ordered if panel.id in selected]
+        copies = [new_id("panel") for _ in sources]
+        pos = ids.index(sources[-1].id) + 1
+        order = ids[:pos] + copies + ids[pos:]
         preserve_resequenced_references(ctx.store.get_series(ep.series_id), ep, order)
-        # The source may just have gained stable IDs; the duplicate inherits those
-        # same intended targets rather than the old ordinals at its new position.
-        copy = Panel.model_validate({**src.model_dump(), "id": copy.id, "locked": False})
-        ep.panels.append(copy)
+        # Copy after stabilising ordinal references so every draft keeps its original targets.
+        ep.panels.extend(
+            source.model_copy(deep=True, update={"id": pid, "locked": False})
+            for source, pid in zip(sources, copies, strict=True)
+        )
         _sequence(ep, order)
 
-    return ctx.store.update_episode(episode_id, apply)
+    return ctx.store.update_episode(episode_id, apply, expected_revision=revision)
+
+
+@router.post("/episodes/{episode_id}/panels/{panel_id}/duplicate", response_model=Episode)
+def duplicate_panel(
+    ctx: Ctx, episode_id: str, panel_id: str, revision: int | None = Query(default=None, ge=0)
+) -> Episode:
+    return _duplicate_panels(ctx, episode_id, [panel_id], revision)
+
+
+@router.post("/episodes/{episode_id}/panels/batch-duplicate", response_model=Episode)
+def duplicate_panels(ctx: Ctx, episode_id: str, payload: PanelIds) -> Episode:
+    """Copy drafts in story order immediately after the last selected panel, in one revision."""
+    return _duplicate_panels(ctx, episode_id, payload.panel_ids, payload.revision)
 
 
 @router.get("/episodes/{episode_id}/panels/{panel_id}/prompt")

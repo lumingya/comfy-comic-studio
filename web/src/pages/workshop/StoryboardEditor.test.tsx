@@ -305,7 +305,7 @@ describe('sorting storyboard frames', () => {
     fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
     await waitFor(() => expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p1', 'p0']));
     expect(calls.map((call) => call.url)).toEqual(['/api/episodes/sb_test/panels/p0', orderUrl]);
-    expect(calls[1].body).toMatchObject({ order: ['p1', 'p0'] });
+    expect(calls[1].body).toEqual({ order: ['p1', 'p0'], revision: episode.revision + 1 });
     expect(ep.panels[0].overrides.raw_prompt).toBe('save before reordering');
     expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
     expect(handle).toHaveFocus();
@@ -381,6 +381,7 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.body).toMatchObject({
       after: null,
+      revision: episode.revision,
       panel: { description: '第 3 幕', overrides: { raw_prompt: '' } },
     });
   });
@@ -406,6 +407,7 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     const imported = calls.find((c) => c.url.endsWith('/panels/import'))!;
     expect(imported.body).toEqual({
       after: null,
+      revision: episode.revision,
       panels: [
         { description: '镜头 3', overrides: { raw_prompt: '{character}, {style}, ' } },
         { description: '镜头 4', overrides: { raw_prompt: '{character}, {style}, ' } },
@@ -722,6 +724,69 @@ describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
     expect(calls.some((c) => c.url.endsWith('/panels/batch-delete'))).toBe(false);
     expect(ep.panels).toHaveLength(2);
     expect(prompt()).toHaveValue('unsaved edit');
+  });
+});
+
+describe('copying frames', () => {
+  const url = '/api/episodes/sb_test/panels/batch-duplicate';
+  const routes = {
+    [`POST ${url}`]: (body: unknown) => {
+      const { panel_ids: ids } = body as { panel_ids: string[] };
+      const copies = ep.panels
+        .filter((p) => ids.includes(p.id))
+        .map((panel, i) => ({
+          ...panel,
+          id: 'copy_' + panel.id,
+          order: ep.panels.length + i,
+          locked: false,
+        }));
+      ep = { ...ep, revision: ep.revision + 1, panels: [...ep.panels, ...copies] };
+      return ep;
+    },
+  };
+  it('saves the active draft before copying all selected frames once in story order', async () => {
+    const calls = start(false, routes);
+    fireEvent.change(prompt(), { target: { value: 'last edits' } });
+    fireEvent.click(rows()[1], { ctrlKey: true });
+    fireEvent.click(rows()[0], { ctrlKey: true });
+    fireEvent.contextMenu(rows()[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /复制所选分幕/ }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(calls.map((call) => call.url)).toEqual(['/api/episodes/sb_test/panels/p0', url]);
+    expect(calls[1].body).toEqual({ panel_ids: ['p0', 'p1'], revision: episode.revision + 1 });
+    expect(ep.panels[2].overrides.raw_prompt).toBe('last edits');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
+  });
+
+  it('opens the new frame when the copy comes from the active editor', async () => {
+    const calls = start(false, routes);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '第 1 幕 · 更多' }));
+    await user.click(screen.getByRole('menuitem', { name: '复制分幕' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute(
+        'data-editor-key',
+        'copy_p0',
+      ),
+    );
+    expect(calls[0].body).toEqual({ panel_ids: ['p0'], revision: episode.revision });
+  });
+
+  it('stops a copy if the saved draft contains a different frame order', async () => {
+    const calls = start(false, {
+      ...routes,
+      'PATCH /api/episodes/sb_test/panels/p0': () => ({
+        ...ep,
+        revision: ep.revision + 1,
+        panels: ep.panels.map((p, index) => ({ ...p, order: 1 - index })),
+      }),
+    });
+    fireEvent.change(prompt(), { target: { value: 'last edits' } });
+    fireEvent.contextMenu(rows()[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /复制这一幕/ }));
+    await waitFor(() => expect(toasts()).toContain('分镜顺序已更新，请核对后重试。'));
+    expect(calls.map((call) => call.method)).toEqual(['PATCH']);
+    expect(rows()).toHaveLength(2);
   });
 });
 

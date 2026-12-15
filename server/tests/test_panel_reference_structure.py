@@ -316,6 +316,55 @@ class PanelReferenceStructureTests(unittest.TestCase):
         self.assertEqual(episode.panel("b").order, 2)
         self.assert_d_still_references_b(episode)
 
+    def test_batch_copy_is_one_ordered_group_with_stable_references_and_no_takes(self):
+        before = self.current()
+        before.panel("a").description = "refer_image(4)"
+        before.panel("c").description = "Last selected"
+        before.panel("c").locked = True
+        before.panel("c").references = [AssetRef(panel_id="a")]
+        self.store.save_episode(before)
+        after = self.changed(
+            self.client.post(
+                self.prefix + "/panels/batch-duplicate",
+                json={"panel_ids": ["c", "a"], "revision": before.revision},
+            )
+        )
+        self.assertEqual(after.revision, before.revision + 1)
+        ordered = after.ordered_panels()
+        self.assertEqual([p.id for p in ordered[:3] + ordered[5:]], list("abcd"))
+        self.assertEqual(len({p.id for p in ordered}), 6)
+        first, second = ordered[3:5]
+        self.assertEqual(references_in(first.description, after), ["d"])
+        self.assertEqual(first.description, after.panel("a").description)
+        self.assertEqual(second.description, "Last selected")
+        self.assertEqual(second.references[0].panel_id, "a")
+        self.assertTrue(after.panel("c").locked)
+        self.assertFalse(second.locked)
+        self.assertEqual(after.takes, before.takes)
+        self.assert_d_still_references_b(after)
+
+    def test_invalid_copies_missing_anchors_and_stale_structure_never_write_a_revision(self):
+        before = self.current()
+        snapshots = self.store.episode_snapshots(before.id)
+        old = before.revision - 1
+        for path, payload, status in [
+            ("/batch-duplicate", {"panel_ids": []}, 400),
+            ("/batch-duplicate", {"panel_ids": ["a", "a"]}, 400),
+            ("/batch-duplicate", {"panel_ids": ["a", "gone"]}, 404),
+            ("/batch-duplicate", {"panel_ids": ["a", "gone"], "revision": old}, 409),
+            (f"/a/duplicate?revision={old}", None, 409),
+            ("/reorder", {"order": list("dcba"), "revision": old}, 409),
+            ("", {"panel": {}, "revision": old}, 409),
+            ("/import", {"panels": [{}], "revision": old}, 409),
+            ("", {"panel": {}, "after": "gone"}, 409),
+            ("/import", {"panels": [{}], "after": "gone"}, 409),
+        ]:
+            with self.subTest(path=path, payload=payload):
+                response = self.client.post(self.prefix + "/panels" + path, json=payload)
+                self.assertEqual(response.status_code, status, response.text)
+                self.assertEqual(self.current(), before)
+                self.assertEqual(self.store.episode_snapshots(before.id), snapshots)
+
     def test_duplicated_panel_keeps_its_original_reference_targets(self):
         original = self.current()
         original.panel("c").description = "refer_image(2)"
@@ -405,6 +454,7 @@ class PanelReferenceStructureTests(unittest.TestCase):
             ("POST", "/panels/reorder", {"order": ["b", "a", "c", "d"]}),
             ("POST", "/panels", {"panel": {"description": "Inserted"}, "after": "a"}),
             ("POST", "/panels/a/duplicate", None),
+            ("POST", "/panels/batch-duplicate", {"panel_ids": ["a"]}),
             ("POST", "/panels/batch-delete", {"panel_ids": ["a", "c"]}),
             ("POST", "/panels/import", {"panels": [{"description": "Inserted"}], "after": "a"}),
         ]

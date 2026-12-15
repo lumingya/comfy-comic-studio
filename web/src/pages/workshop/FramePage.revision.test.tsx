@@ -22,12 +22,11 @@ function editor() {
       sources={new Map()}
       used={new Map()}
       base=""
-      onSelect={() => {}}
+      onDuplicate={() => {}}
       onDelete={() => {}}
-      removing={false}
+      busy={false}
       registerSave={registerSave}
       moveFrame={async () => {}}
-      reordering={false}
     />
   );
 }

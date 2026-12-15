@@ -227,11 +227,11 @@ export function usePatchEpisode(episodeId: string) {
 export function useAddPanel(episodeId: string) {
   return useEpisodeMutation(
     episodeId,
-    async (vars: { panel?: Partial<Panel>; after?: string | null }) =>
+    async (vars: { panel?: Partial<Panel>; after?: string | null; revision: number }) =>
       data(
         await api.POST('/api/episodes/{episode_id}/panels', {
           params: ep(episodeId),
-          body: { panel: vars.panel ?? {}, after: vars.after ?? null },
+          body: { panel: vars.panel ?? {}, after: vars.after ?? null, revision: vars.revision },
         }),
       ),
   );
@@ -260,22 +260,25 @@ export function useDeletePanel(episodeId: string) {
   );
 }
 
-export function useDuplicatePanel(episodeId: string) {
-  return useEpisodeMutation(episodeId, async (panelId: string) =>
-    data(
-      await api.POST('/api/episodes/{episode_id}/panels/{panel_id}/duplicate', {
-        params: { path: { episode_id: episodeId, panel_id: panelId } },
-      }),
-    ),
+export function useDuplicatePanels(episodeId: string) {
+  return useEpisodeMutation(
+    episodeId,
+    async ({ panelIds, revision }: { panelIds: string[]; revision: number }) =>
+      data(
+        await api.POST('/api/episodes/{episode_id}/panels/batch-duplicate', {
+          params: ep(episodeId),
+          body: { panel_ids: panelIds, revision },
+        }),
+      ),
   );
 }
 
 export function useReorderPanels(episodeId: string) {
-  return useEpisodeMutation(episodeId, async (order: string[]) =>
+  return useEpisodeMutation(episodeId, async (body: { order: string[]; revision: number }) =>
     data(
       await api.POST('/api/episodes/{episode_id}/panels/reorder', {
         params: ep(episodeId),
-        body: { order, revision: null },
+        body,
       }),
     ),
   );
@@ -397,11 +400,11 @@ export async function undoPanelDeletion(
 export function useImportPanels(episodeId: string) {
   return useEpisodeMutation(
     episodeId,
-    async (vars: { panels: Record<string, unknown>[]; after: string | null }) =>
+    async (body: { panels: Record<string, unknown>[]; after: string | null; revision: number }) =>
       data(
         await api.POST('/api/episodes/{episode_id}/panels/import', {
           params: ep(episodeId),
-          body: { panels: vars.panels, after: vars.after },
+          body,
         }),
       ),
   );

@@ -322,6 +322,9 @@ const zh = {
   },
   batch: {
     selected: '已选 {{count}} 格',
+    duplicate: '复制 {{count}} 格',
+    orderChanged: '分镜顺序已更新，请核对后重试。',
+    synopsisChanged: '简介已有新版本。请先复制你写的内容，再核对最新简介。',
     edit: '批量编辑',
     title: '批量编辑 {{count}} 格',
     hint: '勾选要改的字段，没勾的保持各格原样。',
@@ -350,7 +353,7 @@ const zh = {
     moveHint: '把选中的 {{count}} 格移到第几格（1–{{max}}）',
     render: '出图 {{count}} 格',
     export: '导出 {{count}} 格（JSON）',
-    exported: '已导出 {{count}} 格，并复制到剪贴板',
+    exported: '已导出 {{count}} 格（JSON）',
     import: '导入分格（JSON）',
     importAfter: '在此之后导入…',
     imported: '已导入 {{count}} 格',
@@ -500,7 +503,7 @@ const zh = {
           },
           io: {
             q: '导入 / 导出？',
-            a: '导出选中的格为 JSON（同时复制到剪贴板），可在任何话里导入到指定位置；id 会重新分配。',
+            a: '将选中的格下载为 JSON 文件，可在任意一话的指定位置导入。导入后会为每格分配新 ID。',
           },
           render: {
             q: '想先看一张效果？',

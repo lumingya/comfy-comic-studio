@@ -335,6 +335,9 @@ const en: Widen<Dict> = {
   },
   batch: {
     selected: '{{count}} panels selected',
+    duplicate: 'Duplicate {{count}} panels',
+    orderChanged: 'The panel order changed. Review it and try again.',
+    synopsisChanged: 'The synopsis changed. Copy your draft before reviewing the latest version.',
     edit: 'Batch edit',
     title: 'Batch edit {{count}} panels',
     hint: 'Tick the fields to change; unticked fields keep each panel’s own value.',
@@ -365,7 +368,7 @@ const en: Widen<Dict> = {
     moveHint: 'Move the {{count}} selected panel(s) to position (1–{{max}})',
     render: 'Render {{count}} panels',
     export: 'Export {{count}} panels (JSON)',
-    exported: 'Exported {{count}} panels (also copied to the clipboard)',
+    exported: 'Exported {{count}} panels as JSON',
     import: 'Import panels (JSON)',
     importAfter: 'Import after this…',
     imported: 'Imported {{count}} panels',
@@ -525,7 +528,7 @@ const en: Widen<Dict> = {
           },
           io: {
             q: 'Import / export?',
-            a: 'Export the selected panels as JSON (also copied to the clipboard) and import them into any episode at a chosen position; ids are re-issued.',
+            a: 'Download the selected panels as a JSON file and import them at a chosen position in any episode. Each imported panel gets a new ID.',
           },
           render: {
             q: 'Want to see one image first?',

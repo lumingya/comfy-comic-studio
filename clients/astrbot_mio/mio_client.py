@@ -588,9 +588,30 @@ class MioClient(_Base):
         """POST /episodes/{episode_id}/panels/reorder — Reorder Panels."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/reorder", json=body)
 
-    def duplicate_panel(self, episode_id: str, panel_id: str) -> Any:
+    def duplicate_panel(
+        self,
+        episode_id: str,
+        panel_id: str,
+        *,
+        revision: Any | None = None,
+    ) -> Any:
         """POST /episodes/{episode_id}/panels/{panel_id}/duplicate — Duplicate Panel."""
-        return self._request("POST", f"/episodes/{_q(episode_id)}/panels/{_q(panel_id)}/duplicate")
+        return self._request(
+            "POST",
+            f"/episodes/{_q(episode_id)}/panels/{_q(panel_id)}/duplicate",
+            params={"revision": revision},
+        )
+
+    def duplicate_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/panels/batch-duplicate — Duplicate Panels.
+
+        Copy drafts in story order immediately after the last selected panel, in one revision.
+        """
+        return self._request(
+            "POST",
+            f"/episodes/{_q(episode_id)}/panels/batch-duplicate",
+            json=body,
+        )
 
     def panel_prompt(self, episode_id: str, panel_id: str, *, variant_id: Any | None = None) -> Any:
         """GET /episodes/{episode_id}/panels/{panel_id}/prompt — Panel Prompt.

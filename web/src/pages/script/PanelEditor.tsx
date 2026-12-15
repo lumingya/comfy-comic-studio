@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
-import { useDuplicatePanel, usePatchPanel } from '../../api/series';
+import { usePatchPanel } from '../../api/series';
 import {
   ANGLES,
   SHOTS,
@@ -95,6 +95,7 @@ export function PanelEditor(props: {
   panel: Panel;
   index: number;
   onDelete: () => void;
+  onDuplicate: () => void;
 }) {
   const { t } = useTranslation();
   const { episode, series } = props;
@@ -102,7 +103,6 @@ export function PanelEditor(props: {
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
   const patch = usePatchPanel(episode.id!);
-  const duplicate = useDuplicatePanel(episode.id!);
   const render = useRender(episode.id!);
   const [history, setHistory] = useState(false);
   const [draft, setDraft] = useState<Panel>(props.panel);
@@ -454,11 +454,7 @@ export function PanelEditor(props: {
                 {
                   label: t('script.duplicate'),
                   icon: <Copy size={14} />,
-                  disabled: duplicate.isPending,
-                  onSelect: () =>
-                    void flushDraft(autosave)
-                      .then(() => duplicate.mutateAsync(draft.id!))
-                      .catch(toastError),
+                  onSelect: props.onDuplicate,
                 },
                 {
                   label: t('script.deletePanel'),

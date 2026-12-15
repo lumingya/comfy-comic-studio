@@ -28,18 +28,15 @@ export default function StoryboardEditor() {
     panelIds,
     choose,
     removeSelected,
-    removing,
+    busy,
+    copySelected,
     registerSave,
     selection,
     basePrompt,
     addFrame,
     openBatch,
-    adding,
-    importing,
-    remembering,
     dropFrame,
     moveFrame,
-    reordering,
     batch,
     setBatch,
     addBatch,
@@ -57,7 +54,7 @@ export default function StoryboardEditor() {
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
-    enabled: !removing,
+    enabled: !busy,
     pinned: false,
     marqueeFromBlankOnly: true,
     escapeFromFields: true,
@@ -107,6 +104,7 @@ export default function StoryboardEditor() {
       const inEditor = !!target?.closest('[data-editor-key]');
       const inList = !!target?.closest('.workshop-frames-list');
       if (
+        busy ||
         !site?.contains(target) ||
         (!inEditor && !inList) ||
         !active?.id ||
@@ -155,9 +153,9 @@ export default function StoryboardEditor() {
           selection={selection}
           desktop={desktop}
           contextId={menu.state?.payload.focusId}
-          adding={adding || removing}
-          importing={importing || removing}
-          reordering={reordering || removing}
+          adding={busy}
+          importing={busy}
+          reordering={busy}
           onDragStart={menu.close}
           onReorder={dropFrame}
           onAdd={() => addFrame()}
@@ -174,12 +172,11 @@ export default function StoryboardEditor() {
             sources={sources}
             used={used}
             base={basePrompt()}
-            onSelect={(id) => void choose(id)}
+            onDuplicate={() => void copySelected([active.id], true)}
             onDelete={() => void removeSelected([active.id])}
-            removing={removing}
+            busy={busy}
             registerSave={registerSave}
             moveFrame={moveFrame}
-            reordering={reordering}
           />
         ) : (
           <section className="workshop-page is-empty">
@@ -194,7 +191,7 @@ export default function StoryboardEditor() {
           remembered={basePrompt()}
           known={known}
           sources={sources}
-          busy={importing || remembering}
+          busy={busy}
           onClose={() => setBatch(false)}
           onSubmit={(result) => void addBatch(result)}
         />
