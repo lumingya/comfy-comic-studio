@@ -3633,6 +3633,71 @@
     "title": "EpisodeDeliverables",
     "type": "object"
    },
+   "EpisodeDraftPatch": {
+    "additionalProperties": false,
+    "description": "Save a reviewed set of header fields and one panel together at an exact revision.",
+    "properties": {
+     "base_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Base Prompt"
+     },
+     "changes": {
+      "title": "Changes",
+      "type": "object"
+     },
+     "panel_id": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Panel Id"
+     },
+     "revision": {
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+     },
+     "synopsis": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Synopsis"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "required": [
+     "revision"
+    ],
+    "title": "EpisodeDraftPatch",
+    "type": "object"
+   },
    "EpisodePatch": {
     "additionalProperties": false,
     "properties": {
@@ -18954,6 +19019,70 @@
      "response"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/deliverables/export"
+   }
+  },
+  "/episodes/{episode_id}/draft": {
+   "patch": {
+    "description": "Apply just the reviewed fields. Preserve order, takes, layout and other authors' edits.",
+    "operationId": "save_episode_draft",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EpisodeDraftPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Episode"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Save Episode Draft",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "payload"
+    ],
+    "x-mio-operation": "PATCH /episodes/{episode_id}/draft"
    }
   },
   "/episodes/{episode_id}/edit": {

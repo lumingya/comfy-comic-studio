@@ -188,6 +188,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save Episode Draft
+         * @description Apply just the reviewed fields. Preserve order, takes, layout and other authors' edits.
+         */
+        patch: operations["save_episode_draft_api_episodes__episode_id__draft_patch"];
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/panels/{panel_id}": {
         parameters: {
             query?: never;
@@ -5137,6 +5157,24 @@ export interface components {
             formats: ("html" | "pdf" | "zip" | "png")[];
             /** Jobs */
             jobs: components["schemas"]["GenerationProgress"][];
+        };
+        /**
+         * EpisodeDraftPatch
+         * @description Save a reviewed set of header fields and one panel together at an exact revision.
+         */
+        EpisodeDraftPatch: {
+            /** Revision */
+            revision: number;
+            /** Title */
+            title?: string | null;
+            /** Synopsis */
+            synopsis?: string | null;
+            /** Base Prompt */
+            base_prompt?: string | null;
+            /** Panel Id */
+            panel_id?: string | null;
+            /** Changes */
+            changes?: Record<string, unknown>;
         };
         /** EpisodePatch */
         EpisodePatch: {
@@ -10756,6 +10794,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_episode_draft_api_episodes__episode_id__draft_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeDraftPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

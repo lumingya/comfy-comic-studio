@@ -65,6 +65,31 @@ class PanelPatch(BaseModel):
     revision: int | None = None
 
 
+class EpisodeDraftPatch(StrictModel):
+    """Save a reviewed set of header fields and one panel together at an exact revision."""
+
+    revision: int = Field(ge=0)
+    title: str | None = None
+    synopsis: str | None = None
+    base_prompt: str | None = None
+    panel_id: str | None = Field(default=None, min_length=1)
+    changes: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_draft(self):
+        if self.title is not None and not self.title.strip():
+            raise ValueError("title is required")
+        if (self.panel_id is not None) != bool(self.changes):
+            raise ValueError("panel_id and panel changes must be specified together")
+        if not self.changes and all(
+            value is None for value in (self.title, self.synopsis, self.base_prompt)
+        ):
+            raise ValueError("no draft changes")
+        if set(self.changes) - (set(Panel.model_fields) - {"id", "order"}):
+            raise ValueError("draft changes must target editable panel fields")
+        return self
+
+
 class Reorder(BaseModel):
     order: list[str]
     revision: int | None = None
@@ -410,6 +435,24 @@ def _merged(panel: Panel, changes: dict[str, Any]) -> Panel:
     if isinstance(changes.get("overrides"), dict):
         data["overrides"] = {**panel.overrides.model_dump(), **changes["overrides"]}
     return Panel.model_validate(data)
+
+
+@router.patch("/episodes/{episode_id}/draft", response_model=Episode)
+def save_episode_draft(ctx: Ctx, episode_id: str, payload: EpisodeDraftPatch) -> Episode:
+    """Apply just the reviewed fields. Preserve order, takes, layout and other authors' edits."""
+
+    def apply(ep: Episode) -> None:
+        if payload.panel_id is not None:
+            panel = ep.panel(payload.panel_id)
+            if panel is None:
+                raise Conflict("the edited panel is no longer in this episode")
+            ep.panels[ep.panels.index(panel)] = _merged(panel, payload.changes)
+        for field in ("title", "synopsis", "base_prompt"):
+            value = getattr(payload, field)
+            if value is not None:
+                setattr(ep, field, value)
+
+    return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
 
 
 @router.patch("/episodes/{episode_id}/panels/{panel_id}", response_model=Episode)

@@ -515,6 +515,13 @@ class MioClient(_Base):
         """POST /episodes/{episode_id}/panels — Add Panel."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels", json=body)
 
+    def save_episode_draft(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """PATCH /episodes/{episode_id}/draft — Save Episode Draft.
+
+        Apply just the reviewed fields. Preserve order, takes, layout and other authors' edits.
+        """
+        return self._request("PATCH", f"/episodes/{_q(episode_id)}/draft", json=body)
+
     def patch_panel(self, episode_id: str, panel_id: str, body: dict | list | None = None) -> Any:
         """PATCH /episodes/{episode_id}/panels/{panel_id} — Patch Panel."""
         return self._request(
