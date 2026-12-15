@@ -12,7 +12,7 @@ import math
 import re
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import (
@@ -969,6 +969,10 @@ class EpisodeCreate(StrictModel):
     order: int | None = Field(default=None, ge=0)
     synopsis: str = ""
     base_prompt: str = ""
+    panels: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Initial drafts in reading order. Internal panel references are remapped.",
+    )
 
 
 class EpisodePatch(StrictModel):

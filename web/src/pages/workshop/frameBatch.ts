@@ -4,6 +4,11 @@
 export const MAX_FRAMES = 512;
 export const DEFAULT_NAME_PATTERN = '第 {n} 幕';
 
+export const firstFrame = (description: string) => ({
+  description,
+  overrides: { raw_prompt: '' },
+});
+
 /**
  * The comma-separated segments every non-empty prompt starts with, e.g.
  * `"{character}, {outfit}, {style}, "`; '' when fewer than two prompts or nothing is shared.

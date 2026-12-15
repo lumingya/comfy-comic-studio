@@ -23,6 +23,7 @@ from ..longform.deletion import (
     undo_panel_deletion,
 )
 from ..longform.models import PanelDeletionPreview, PanelDeletionSummary, UndoPanelDeletion
+from ..longform.panel_import import create_draft_episode, imported_panels
 from ..longform.panel_text import PanelTextEdit, edit_panel_text, prompt_keys
 from ..models import (
     Box,
@@ -43,7 +44,7 @@ from ..models import (
 from ..pipeline import assistant as A
 from ..pipeline import variables as V
 from ..pipeline.compiler import preview as prompt_preview
-from ..pipeline.panel_refs import DIRECTIVE, PREFIX, choices, validate_graph
+from ..pipeline.panel_refs import PREFIX, choices, validate_graph
 from ..pipeline.story import apply_variant
 from ..storage import Conflict, NotFound
 from .deps import Ctx
@@ -159,6 +160,16 @@ class PanelImport(BaseModel):
     panels: list[dict[str, Any]]
     after: str | None = None
     revision: int | None = Field(default=None, ge=0)
+
+
+class EpisodeImport(StrictModel):
+    """One or more complete storyboards, written together in request order."""
+
+    episodes: list[EpisodeCreate] = Field(min_length=1)
+
+
+class EpisodeImportResult(StrictModel):
+    episode_ids: list[str]
 
 
 class PanelRestore(BaseModel):
@@ -324,17 +335,28 @@ def list_episodes(
     "/series/{series_id}/episodes", response_model=Episode, status_code=status.HTTP_201_CREATED
 )
 def create_episode(ctx: Ctx, series_id: str, payload: EpisodeCreate) -> Episode:
-    ctx.store.get_series(series_id)
-    order = payload.order if payload.order is not None else ctx.store.next_episode_order(series_id)
-    episode = Episode(
-        series_id=series_id,
-        title=payload.title,
-        order=order,
-        synopsis=payload.synopsis,
-        base_prompt=payload.base_prompt,
-        lettering_mode=payload.lettering_mode,
-    )
-    return ctx.store.create_episode(episode)
+    """Create a blank episode or store its first draft in the same transaction."""
+    with ctx.store.tx(immediate=True):
+        series = ctx.store.get_series(series_id)
+        return create_draft_episode(ctx.store, series, payload)
+
+
+@router.post(
+    "/series/{series_id}/episodes/import", response_model=EpisodeImportResult, status_code=201
+)
+def import_episodes(ctx: Ctx, series_id: str, payload: EpisodeImport) -> EpisodeImportResult:
+    """Import a group of storyboards atomically. Each document has its own panel identities."""
+    ids = []
+    with ctx.store.tx(immediate=True):
+        series = ctx.store.get_series(series_id)
+        for index, draft in enumerate(payload.episodes, 1):
+            try:
+                ids.append(create_draft_episode(ctx.store, series, draft).id)
+            except Conflict as exc:
+                raise Conflict(f"第 {index} 份分镜《{draft.title}》导入失败，{exc}") from exc
+            except ValueError as exc:
+                raise ValueError(f"第 {index} 份分镜《{draft.title}》导入失败，{exc}") from exc
+    return EpisodeImportResult(episode_ids=ids)
 
 
 @router.post(
@@ -537,39 +559,8 @@ def import_panels(ctx: Ctx, episode_id: str, payload: PanelImport) -> Episode:
     def apply(ep: Episode) -> None:
         ids = [p.id for p in ep.ordered_panels()]
         pos = _insert_position(ids, payload.after)
-        source = Episode(
-            series_id=ep.series_id,
-            title=ep.title,
-            order=ep.order,
-            panels=[
-                Panel.model_validate({"order": index, **raw})
-                for index, raw in enumerate(payload.panels)
-            ],
-        )
         series = ctx.store.get_series(ep.series_id)
-        fresh = []
-        panel_map = {panel.id: new_id("panel") for panel in source.panels}
-        if len(panel_map) != len(source.panels):
-            raise ValueError("imported panel IDs must be unique")
-        for panel in source.panels:
-            check_reference_variables(series, source, panel)
-            if panel_reference_ids(source, panel) - panel_map.keys():
-                raise Conflict("imported panel reference is outside the imported selection")
-            if any(
-                match[1].strip().strip("\"'").isascii()
-                and match[1].strip().strip("\"'").isdecimal()
-                for text in (
-                    panel.description,
-                    panel.overrides.raw_prompt,
-                    panel.overrides.append_prompt,
-                )
-                for match in DIRECTIVE.finditer(text or "")
-            ) and sorted(p.order for p in source.panels) != list(range(len(source.panels))):
-                raise Conflict("imported ordinal references require the complete original order")
-            clone = panel.model_copy(deep=True)
-            remap_panel_references(source, clone, panel_map)
-            clone.id = panel_map[panel.id]
-            fresh.append(clone)
+        fresh = imported_panels(series, payload.panels)
         order = ids[:pos] + [p.id for p in fresh] + ids[pos:]
         preserve_resequenced_references(series, ep, order)
         ep.panels.extend(fresh)

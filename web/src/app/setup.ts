@@ -4,6 +4,7 @@ import { assetUrl } from '../api/client';
 import { useCreateEpisode, useEpisodes, useSeriesList } from '../api/series';
 import { useBoardVariables, useWorkshop } from '../api/workshop';
 import { toastError } from '../components/toast';
+import { firstFrame } from '../pages/workshop/frameBatch';
 import { useSetupRoute } from './setupRoute';
 import { useRecents } from './recents';
 
@@ -30,7 +31,7 @@ export function useNewStory() {
   return () => {
     if (!ws.data) return navigate('/workshop/story');
     create.mutate(
-      { title: t('ws.story.untitled') },
+      { title: t('ws.story.untitled'), panels: [firstFrame(t('ws.story.frameN', { n: 1 }))] },
       { onSuccess: (e) => navigate(`/workshop/story/${e.id}`), onError: toastError },
     );
   };

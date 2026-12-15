@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { keys } from '../../api/keys';
 import { useCreateEpisode, usePatchEpisode } from '../../api/series';
 import type { Episode, Series } from '../../api/types';
 import { Icon } from '../../app/icons';
@@ -150,7 +149,6 @@ export function StoryboardMenus({
             onSelect: go(async () => {
               const e = await createStoryboard(createBoard, t);
               if (!e) return;
-              await qc.invalidateQueries({ queryKey: keys.episodesOf(series.id!) });
               navigate(workshopHref(`/workshop/story/${e.id}`, kitId));
             }),
           },
@@ -169,9 +167,8 @@ export function StoryboardMenus({
             icon: <Icon name="upload" sm />,
             hint: t('ws.story.menu.importHint'),
             onSelect: go(async () => {
-              const { last, count } = await importStoryboards(createBoard);
+              const { last, count } = await importStoryboards(qc, series.id);
               if (!last) return;
-              await qc.invalidateQueries({ queryKey: keys.episodesOf(series.id!) });
               navigate(workshopHref(`/workshop/story/${last}`, kitId));
               toast(t('ws.imported', { count }));
             }),

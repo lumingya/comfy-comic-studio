@@ -485,8 +485,18 @@ class MioClient(_Base):
         )
 
     def create_episode(self, series_id: str, body: dict | list | None = None) -> Any:
-        """POST /series/{series_id}/episodes — Create Episode."""
+        """POST /series/{series_id}/episodes — Create Episode.
+
+        Create a blank episode or store its first draft in the same transaction.
+        """
         return self._request("POST", f"/series/{_q(series_id)}/episodes", json=body)
+
+    def import_episodes(self, series_id: str, body: dict | list | None = None) -> Any:
+        """POST /series/{series_id}/episodes/import — Import Episodes.
+
+        Import a group of storyboards atomically. Each document has its own panel identities.
+        """
+        return self._request("POST", f"/series/{_q(series_id)}/episodes/import", json=body)
 
     def generate_episode(self, series_id: str, body: dict | list | None = None) -> Any:
         """POST /series/{series_id}/episodes/generate — Generate Episode.

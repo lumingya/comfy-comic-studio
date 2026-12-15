@@ -1,4 +1,4 @@
-import type { Episode, Panel } from '../../api/types';
+import type { Episode } from '../../api/types';
 import { localId, type Preset } from '../../api/workshop';
 import { bindingProblem, normalizeBinding } from './bindingRules';
 
@@ -22,11 +22,19 @@ export function pickJsonFiles(): Promise<unknown[]> {
     input.type = 'file';
     input.accept = '.json';
     input.multiple = true;
+    input.oncancel = () => resolve([]);
     input.onchange = async () => {
       try {
         const files = [...(input.files ?? [])];
         const docs = await Promise.all(
-          files.map(async (f) => JSON.parse(await f.text()) as unknown),
+          files.map(async (f) => {
+            const text = await f.text();
+            try {
+              return JSON.parse(text) as unknown;
+            } catch {
+              throw new Error(`《${f.name}》的 JSON 格式不正确`);
+            }
+          }),
         );
         // A multi-export is one file holding a list of documents.
         resolve(docs.flatMap((d) => (Array.isArray(d) ? (d as unknown[]) : [d])));
@@ -47,6 +55,7 @@ export interface BoardFile {
   synopsis: string;
   /** 起手模板: legacy `basePrompt`, `base_prompt` in our own files. */
   base_prompt: string;
+  lettering_mode?: Episode['lettering_mode'];
   panels: Obj[];
 }
 
@@ -75,35 +84,55 @@ export function frameToPanel(f: Obj): Obj {
 
 export function storyboardFromFile(raw: unknown): BoardFile {
   const d = (raw ?? {}) as Obj;
+  const checked = (items: unknown[]) =>
+    items.map((item, index) => {
+      if (item === null || typeof item !== 'object' || Array.isArray(item))
+        throw new Error(`第 ${index + 1} 幕的格式不正确`);
+      return item as Obj;
+    });
   if (Array.isArray(d.frames))
     return {
       title: str(d.title) || '导入的分镜',
       synopsis: str(d.outline),
       base_prompt: str(d.basePrompt),
-      panels: (d.frames as Obj[]).filter((f) => f && typeof f === 'object').map(frameToPanel),
+      panels: checked(d.frames).map(frameToPanel),
     };
-  if (Array.isArray(d.panels))
+  if (Array.isArray(d.panels)) {
+    const mode = d.lettering_mode;
+    if (mode !== undefined && mode !== 'auto' && mode !== 'model' && mode !== 'local')
+      throw new Error('无法识别分镜的排字方式');
     return {
       title: str(d.title) || '导入的分镜',
       synopsis: str(d.synopsis),
       base_prompt: str(d.base_prompt),
-      panels: d.panels as Obj[],
+      lettering_mode: mode,
+      panels: checked(d.panels),
     };
+  }
   throw new Error('不是分镜文件：缺少 frames / panels');
 }
 
 export function storyboardToFile(ep: Episode) {
+  // Keep source IDs so references can be resolved before the importer issues new ones.
+  const takes = new Map(ep.takes.map((take) => [take.id, take.asset_id]));
   const panels = [...ep.panels]
     .sort((a, b) => a.order - b.order)
-    .map((p: Panel) => {
-      const { id: _id, order: _order, ...rest } = p;
-      return rest;
-    });
+    .map((panel, order) => ({
+      ...panel,
+      order,
+      controls: panel.controls.map((control) => {
+        if (control.source !== 'take') return control;
+        const asset = control.take_id && takes.get(control.take_id);
+        if (!asset) throw new Error(`《${ep.title}》第 ${order + 1} 幕的控制图找不到对应的候选图`);
+        return { ...control, source: 'asset' as const, asset_id: asset, take_id: null };
+      }),
+    }));
   return {
     schema: 'mio.storyboard.v1',
     title: ep.title,
     synopsis: ep.synopsis,
     base_prompt: ep.base_prompt ?? '',
+    lettering_mode: ep.lettering_mode,
     panels,
   };
 }

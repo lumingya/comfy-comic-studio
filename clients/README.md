@@ -63,7 +63,10 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 显式选择。串联阶段的 `feed_output` 可指定上一阶段的输出节点及从零开始的图片序号。契约和示例见
 [扩展 SDK](../server/mio_server/extensions/README.md#comfyui-输出与插件状态)。
 
-- `POST /series/{id}/panels/transfer`：同作品内跨话复制或移动，传来源 / 目标 ID、两边 revision 和选择的 panel IDs。
+- 向 `POST /series/{id}/episodes` 传入 `title` 和可选的 `panels`，可以一次创建带分镜的初稿。批量导入用 `POST /series/{id}/episodes/import`，请求体为 `{"episodes":[{"title":"雨停了","panels":[{"description":"一把收起的伞"}]}]}`。按输入顺序返回 `episode_ids`，任一话失败会撤回本批全部写入。每话独立重建分镜 ID，保留同话内的跨幕引用。候选图控制输入应先转换为素材引用，JSON 不携带图片文件。
+- 用 `POST /series/{id}/panels/transfer` 在同作品内跨话复制或移动，传来源 / 目标 ID、两边 revision 和选择的 panel IDs。
+  复制会重映射候选和画布引用。锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。
+  不同画布宽度且已有图形内容时拒绝自动搬运。追加选区保留相对位置，源画布留白不自动压缩。
 - 向 `POST /episodes/{id}/panels/batch` 提交 `panel_ids`、`revision`、`changes` 和可选的 `prompt_edit`。例如 `{"mode":"append","negative":"glare"}` 会根据每格的模式追加到实际使用的负向词。用 `{"mode":"replace","positive":""}` 清空手写正向词。省略的字段保持原样。使用 `prompt_edit` 时，`changes.overrides` 和 `append_text` 中不要再指定正负提示词字段。
 - 批量删除可向 `POST /episodes/{id}/panels/batch-delete` 传入 `panel_ids` 和当前 `revision`。单格或批量删除成功后，向 `POST /episodes/{id}/panels/undo-delete` 提交原来的全部 `panel_ids` 和删除响应中的版本号 `deletion_revision`，原来的分镜、排版和跨格关系会一并恢复。每次删除可撤销一次。原稿被最近 60 版历史淘汰、顺序或画布有冲突时返回 409。
 - 用 `GET /episodes/{id}/panel-deletions` 按时间倒序列出记录。用 `GET /episodes/{id}/panel-deletions/{revision}` 读取该次删除的分镜、采用图 ID 和冲突原因，路径中的版本号取自列表的 `deletion_revision`。预览后恢复时，将预览里的 `current_revision` 作为 `expected_revision` 传给 `undo-delete`。版本变化时返回 409，请刷新预览。
@@ -71,8 +74,6 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 - 用 `POST /episodes/{id}/panels/batch-duplicate` 一次复制一组分镜，传入互不重复的 `panel_ids` 和当前整话的 `revision`。副本按故事顺序排在最后一个选中格之后，保留对原分镜的引用，默认解锁，不复制候选图。新增、导入、排序也可在请求体传 `revision`，单格 `.../{panel_id}/duplicate` 用同名查询参数。版本过期或插入位置 `after` 已失效会返回 409，整组不写入。
 - 用 `POST /episodes/{id}/panels/edit-text` 一次提交审阅过的原稿文字。请求包含整话的 `revision` 和 `changes`，每项写明 `panel_id`、`field`、完整原文 `before` 与改后全文 `after`。`field` 支持 `description`、`positive`、`negative` 和 `dialogue`。提示词只改当前模式，台词另传从 0 开始的 `dialogue_index`，改后需非空并去掉首尾空白。锁定格或锁定气泡、原文或版本不符、变量或参考图指令改变都会拒绝整组。撤销时可对调每项的 `before` 和 `after`，用本次响应的版本号提交。
 - 用 `PATCH /episodes/{id}/draft` 按核对过的整话 `revision` 一起保存标题、梗概、起手模板和一个分镜。只传采用的 `title`、`synopsis`、`base_prompt` 字段。修改分镜时同时传 `panel_id` 和 `changes`，其中 `overrides` 按键合并，数组按整体替换，不能改 ID 或顺序。版本过期、目标格已删除时整次请求返回 409。读取最新稿、对照本地草稿后再提交。
-  复制会重映射候选和画布引用；锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。
-  不同画布宽度且已有图形内容时拒绝自动搬运。追加选区保留相对位置，源画布留白不自动压缩。
 - `POST /episodes/{id}/copy` 和 `POST /series/{id}/episodes/reorder`：复制整话或按完整话列表与 revisions 原子重排。
 - `POST /series/{id}/variables/find`、`preview`、`apply`：精确处理合法 `{变量}`，保留 `{{转义}}`。
   预览返回明确字段、差异、冲突和 head；应用必须使用该 `expected_head`。不修改候选生成历史与未知扩展 JSON。

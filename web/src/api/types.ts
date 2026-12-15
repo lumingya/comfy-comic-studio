@@ -14,6 +14,7 @@ export type Prop = S['Prop-Output'];
 export type AssetRef = S['AssetRef-Output'];
 export type VariantSet = S['VariantSet-Output'];
 export type Episode = S['Episode'];
+export type EpisodeCreate = S['EpisodeCreate'];
 export type EpisodeDraftPatch = S['EpisodeDraftPatch'];
 export type Panel = S['Panel-Output'];
 export type PanelVersion = S['PanelVersion'];

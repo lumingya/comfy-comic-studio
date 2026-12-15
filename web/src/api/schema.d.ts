@@ -107,8 +107,31 @@ export interface paths {
         /** List Episodes */
         get: operations["list_episodes_api_series__series_id__episodes_get"];
         put?: never;
-        /** Create Episode */
+        /**
+         * Create Episode
+         * @description Create a blank episode or store its first draft in the same transaction.
+         */
         post: operations["create_episode_api_series__series_id__episodes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{series_id}/episodes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Episodes
+         * @description Import a group of storyboards atomically. Each document has its own panel identities.
+         */
+        post: operations["import_episodes_api_series__series_id__episodes_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5138,6 +5161,11 @@ export interface components {
              * @default
              */
             base_prompt?: string;
+            /**
+             * Panels
+             * @description Initial drafts in reading order. Internal panel references are remapped.
+             */
+            panels?: Record<string, unknown>[];
         };
         /** EpisodeDeliverables */
         EpisodeDeliverables: {
@@ -5175,6 +5203,19 @@ export interface components {
             panel_id?: string | null;
             /** Changes */
             changes?: Record<string, unknown>;
+        };
+        /**
+         * EpisodeImport
+         * @description One or more complete storyboards, written together in request order.
+         */
+        EpisodeImport: {
+            /** Episodes */
+            episodes: components["schemas"]["EpisodeCreate"][];
+        };
+        /** EpisodeImportResult */
+        EpisodeImportResult: {
+            /** Episode Ids */
+            episode_ids: string[];
         };
         /** EpisodePatch */
         EpisodePatch: {
@@ -10603,6 +10644,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_episodes_api_series__series_id__episodes_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpisodeImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeImportResult"];
                 };
             };
             /** @description Validation Error */

@@ -11,7 +11,6 @@ import {
 } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/client';
-import { keys } from '../../api/keys';
 import {
   useCreateEpisode,
   useEpisode,
@@ -159,6 +158,7 @@ function CreateStoryboardEntry({
 
 function StoryEmpty() {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const ws = useWorkshopSource();
   const navigate = useNavigate();
   const create = useCreateEpisode(ws.data?.id ?? '');
@@ -170,7 +170,8 @@ function StoryEmpty() {
           label={t('ws.import')}
           legacyLabel={t('kits.json')}
           onLegacy={() => {
-            void importStoryboards(create)
+            if (!ws.data) return;
+            void importStoryboards(qc, ws.data.id)
               .then(({ last }) => {
                 if (last) navigate(workshopHref(`/workshop/story/${last}`, ws.kitId));
               })
@@ -303,14 +304,12 @@ function StoryTabContent() {
   const newBoard = async () => {
     const e = await createStoryboard(create, t);
     if (!e) return;
-    await qc.invalidateQueries({ queryKey: keys.episodesOf(ws.data!.id!) });
     navigate(workshopHref(`/workshop/story/${e.id}`, ws.kitId));
   };
   const importBoards = async () => {
     try {
-      const { last, count } = await importStoryboards(create);
+      const { last, count } = await importStoryboards(qc, ep.series_id);
       if (last) {
-        await qc.invalidateQueries({ queryKey: keys.episodesOf(ws.data!.id!) });
         navigate(workshopHref(`/workshop/story/${last}`, ws.kitId));
         toast(t('ws.imported', { count }));
       }

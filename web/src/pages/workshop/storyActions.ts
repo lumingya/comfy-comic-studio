@@ -2,10 +2,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { api, data } from '../../api/client';
 import { keys } from '../../api/keys';
-import type { useCreateEpisode } from '../../api/series';
+import { importEpisodes, type useCreateEpisode } from '../../api/series';
 import type { Episode, EpisodeSummary } from '../../api/types';
 import { flushEditors } from '../../app/useAutoDraft';
 import { promptText } from '../../components/confirm';
+import { firstFrame } from './frameBatch';
 import { downloadJson, pickJsonFiles, storyboardFromFile, storyboardToFile } from './files';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -20,16 +21,7 @@ export async function createStoryboard(create: CreateEpisode, t: T): Promise<Epi
     required: true,
   });
   if (title === null) return null;
-  const e = await create.mutateAsync({ title });
-  const first = await api.POST('/api/episodes/{episode_id}/panels', {
-    params: { path: { episode_id: e.id! } },
-    body: {
-      panel: { description: t('ws.story.frameN', { n: 1 }), overrides: { raw_prompt: '' } },
-      after: null,
-      revision: e.revision,
-    },
-  });
-  return data(first);
+  return create.mutateAsync({ title, panels: [firstFrame(t('ws.story.frameN', { n: 1 }))] });
 }
 
 /** Legacy workshop-rename (textModal): returns the new title, or null when unchanged / cancelled. */
@@ -46,27 +38,25 @@ export async function askAssetTitle(current: string, t: T): Promise<string | nul
   return next && next !== current ? next : null;
 }
 
-/** Legacy workshop-import: every picked file becomes a storyboard; resolves to the last id. */
+/** Validate all files first. The server commits the group in the same transaction. */
 export async function importStoryboards(
-  create: CreateEpisode,
+  qc: QueryClient,
+  seriesId: string,
 ): Promise<{ last: string; count: number }> {
   const files = await pickJsonFiles();
-  let last = '';
-  for (const f of files) {
-    const board = storyboardFromFile(f);
-    const e = await create.mutateAsync({
-      title: board.title,
-      synopsis: board.synopsis,
-      base_prompt: board.base_prompt,
-    });
-    if (board.panels.length)
-      await api.POST('/api/episodes/{episode_id}/panels/import', {
-        params: { path: { episode_id: e.id! } },
-        body: { panels: board.panels, after: null },
-      });
-    last = e.id!;
-  }
-  return { last, count: files.length };
+  if (!files.length) return { last: '', count: 0 };
+  const boards = files.map((file, index) => {
+    try {
+      return storyboardFromFile(file);
+    } catch (error) {
+      throw new Error(
+        `第 ${index + 1} 份分镜无法导入，${error instanceof Error ? error.message : error}`,
+      );
+    }
+  });
+  await flushEditors();
+  const ids = await importEpisodes(qc, seriesId, boards);
+  return { last: ids.at(-1) ?? '', count: ids.length };
 }
 
 /** Legacy workshop-export: flush the open editors, then download the storyboard as JSON. */

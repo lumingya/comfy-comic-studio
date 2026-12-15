@@ -9,6 +9,7 @@ import { api, data } from './client';
 import { keys } from './keys';
 import type {
   Episode,
+  EpisodeCreate,
   EpisodeDraftPatch,
   EpisodeSummary,
   Page,
@@ -151,7 +152,7 @@ export function useEpisode(id: string | undefined) {
 export function useCreateEpisode(seriesId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { title: string; synopsis?: string; base_prompt?: string }) =>
+    mutationFn: async (body: EpisodeCreate) =>
       data(
         await api.POST('/api/series/{series_id}/episodes', {
           params: { path: { series_id: seriesId } },
@@ -160,6 +161,17 @@ export function useCreateEpisode(seriesId: string) {
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.episodesOf(seriesId) }),
   });
+}
+
+export async function importEpisodes(qc: QueryClient, seriesId: string, episodes: EpisodeCreate[]) {
+  const saved = data(
+    await api.POST('/api/series/{series_id}/episodes/import', {
+      params: { path: { series_id: seriesId } },
+      body: { episodes },
+    }),
+  );
+  await qc.invalidateQueries({ queryKey: keys.episodesOf(seriesId) });
+  return saved.episode_ids;
 }
 
 export function useGenerateEpisode(seriesId: string) {

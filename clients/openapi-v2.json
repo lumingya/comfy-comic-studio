@@ -3549,6 +3549,14 @@
       ],
       "title": "Order"
      },
+     "panels": {
+      "description": "Initial drafts in reading order. Internal panel references are remapped.",
+      "items": {
+       "type": "object"
+      },
+      "title": "Panels",
+      "type": "array"
+     },
      "synopsis": {
       "default": "",
       "title": "Synopsis",
@@ -3696,6 +3704,42 @@
      "revision"
     ],
     "title": "EpisodeDraftPatch",
+    "type": "object"
+   },
+   "EpisodeImport": {
+    "additionalProperties": false,
+    "description": "One or more complete storyboards, written together in request order.",
+    "properties": {
+     "episodes": {
+      "items": {
+       "$ref": "#/components/schemas/EpisodeCreate"
+      },
+      "minItems": 1,
+      "title": "Episodes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "episodes"
+    ],
+    "title": "EpisodeImport",
+    "type": "object"
+   },
+   "EpisodeImportResult": {
+    "additionalProperties": false,
+    "properties": {
+     "episode_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Episode Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "episode_ids"
+    ],
+    "title": "EpisodeImportResult",
     "type": "object"
    },
    "EpisodePatch": {
@@ -26505,6 +26549,7 @@
     "x-mio-operation": "GET /series/{series_id}/episodes"
    },
    "post": {
+    "description": "Create a blank episode or store its first draft in the same transaction.",
     "operationId": "create_episode",
     "parameters": [
      {
@@ -26628,6 +26673,70 @@
      "payload"
     ],
     "x-mio-operation": "POST /series/{series_id}/episodes/generate"
+   }
+  },
+  "/series/{series_id}/episodes/import": {
+   "post": {
+    "description": "Import a group of storyboards atomically. Each document has its own panel identities.",
+    "operationId": "import_episodes",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "series_id",
+      "required": true,
+      "schema": {
+       "title": "Series Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EpisodeImport"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EpisodeImportResult"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Import Episodes",
+    "tags": [
+     "series"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "series_id",
+     "payload"
+    ],
+    "x-mio-operation": "POST /series/{series_id}/episodes/import"
    }
   },
   "/series/{series_id}/episodes/reorder": {
