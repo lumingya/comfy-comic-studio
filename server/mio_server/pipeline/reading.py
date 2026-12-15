@@ -19,6 +19,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from ..album.build import caption
+from ..models import Episode, Series
 from ..storage import NotFound
 from . import episode_strip as ES
 from . import regions as R
@@ -48,7 +49,7 @@ class ReadingCache:
     def __init__(self, max_bytes=64 * 1024 * 1024, max_entries=4):
         self.max_bytes = max_bytes
         self.max_entries = max_entries
-        self.entries: OrderedDict[str, ReadingEntry] = OrderedDict()
+        self.entries: OrderedDict[tuple[bytes, bytes, str | None], ReadingEntry] = OrderedDict()
         self.bytes = 0
         self.lock = threading.Lock()
 
@@ -58,18 +59,28 @@ class ReadingCache:
             self.bytes = 0
 
     def get(self, ctx, episode_id: str, variant_id: str | None, width: int) -> ReadingEntry:
-        with ctx.store.lock:
-            ep = ctx.store.get_episode(episode_id)
-            series = ctx.store.get_series(ep.series_id)
-        payload = [ep.model_dump(mode="json"), series.model_dump(mode="json"), variant_id]
-        revision = hashlib.sha256(
-            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
-        key = revision
+        # A long chapter can contain hundreds of takes. Hash the stored UTF-8 once per
+        # request and only construct the full models when preparing a new composition.
+        ep_bytes, series_bytes = ctx.store.reading_documents(episode_id)
+        key = hashlib.sha256(ep_bytes).digest(), hashlib.sha256(series_bytes).digest(), variant_id
         with self.lock:
             if key in self.entries:
                 self.entries.move_to_end(key)
                 return self.entries[key]
+            ep = Episode.model_validate_json(ep_bytes)
+            series = Series.model_validate_json(series_bytes)
+            if (
+                ep.deleted_at
+                or series.deleted_at
+                or ep.id != episode_id
+                or ep.series_id != series.id
+            ):
+                raise NotFound(f"episode not found: {episode_id}")
+            # Retain the public revision across storage formatting changes.
+            payload = [ep.model_dump(mode="json"), series.model_dump(mode="json"), variant_id]
+            revision = hashlib.sha256(
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
             # A filmstrip thumbnail and a full panel share the same composition. Resize from
             # cached bytes below, rather than rendering another full episode for each width.
             entry = self._build(ctx, series, ep, variant_id, 3200, revision)

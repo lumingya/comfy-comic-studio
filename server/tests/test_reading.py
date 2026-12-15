@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import random
@@ -33,6 +34,7 @@ from mio_server.pipeline import layout as LY
 from mio_server.pipeline import regions as R
 from mio_server.pipeline import strip as SP
 from mio_server.pipeline.reading import ReadingCache
+from mio_server.storage import NotFound
 
 from .api_harness import ApiCase, FakeComfy, FakeLLM
 
@@ -495,6 +497,48 @@ class ReadingTests(ApiCase):
                 self.assertEqual(image.size, (160, 80))
             self.assertEqual(render.call_count, 1)
         self.assertEqual(len(self.ctx.reading.entries), 1)
+
+    def test_warm_panels_keep_public_revision_without_reparsing_documents(self):
+        store = self.ctx.store
+        documents = [
+            store.get_episode(self.ep.id).model_dump(mode="json"),
+            store.get_series(self.series.id).model_dump(mode="json"),
+            None,
+        ]
+        expected = hashlib.sha256(
+            json.dumps(documents, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        first = self.preview()
+        self.assertEqual(first.preview.revision, expected)
+        with (
+            mock.patch.object(Episode, "model_validate_json", side_effect=AssertionError),
+            mock.patch.object(Series, "model_validate_json", side_effect=AssertionError),
+        ):
+            for panel_id in ("p2", "p1"):
+                image = self.ctx.reading.image(self.ctx, self.ep.id, panel_id, None, 256)
+                self.assertEqual(image, first.images[panel_id])
+            self.assertIs(self.preview(), first)
+
+    def test_warm_cache_rechecks_trash_and_rollback_even_with_unchanged_revision(self):
+        store = self.ctx.store
+        first = self.preview()
+        with self.assertRaisesRegex(RuntimeError, "rollback"):
+            with store.tx() as db:
+                db.execute(
+                    "UPDATE series SET payload_json = json_set(payload_json, '$.variables.hero', ?) "
+                    "WHERE id = ?",
+                    ("Luna", self.series.id),
+                )
+                self.assertEqual(self.preview().preview.captions["p1"], "Luna arrives")
+                db.execute("UPDATE series SET deleted_at = 'now' WHERE id = ?", (self.series.id,))
+                with self.assertRaises(NotFound):
+                    self.preview()
+                db.execute("UPDATE series SET deleted_at = NULL WHERE id = ?", (self.series.id,))
+                db.execute("UPDATE episodes SET deleted_at = 'now' WHERE id = ?", (self.ep.id,))
+                with self.assertRaises(NotFound):
+                    self.preview()
+                raise RuntimeError("rollback")
+        self.assertIs(self.preview(), first)
 
     def test_fifty_concurrent_panel_requests_render_snapshot_once(self):
         def populate(ep):

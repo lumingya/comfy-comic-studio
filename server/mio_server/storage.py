@@ -432,6 +432,18 @@ class SQLiteStore:
             raise NotFound(f"episode is in the trash: {episode_id}")
         return episode
 
+    def reading_documents(self, episode_id: str) -> tuple[bytes, bytes]:
+        """Get the live episode and its series together, without parsing either on a cache hit."""
+        rows = self._rows(
+            """SELECT CAST(e.payload_json AS BLOB), CAST(s.payload_json AS BLOB)
+               FROM episodes AS e JOIN series AS s ON s.id = e.series_id
+               WHERE e.id = ? AND e.deleted_at IS NULL AND s.deleted_at IS NULL""",
+            (episode_id,),
+        )
+        if not rows:
+            raise NotFound(f"episode not found: {episode_id}")
+        return rows[0][0], rows[0][1]
+
     def list_episodes(self, series_id: str, deleted: bool = False) -> list[Episode]:
         self.get_series(series_id, include_deleted=deleted)
         cond = "deleted_at IS NOT NULL" if deleted else "deleted_at IS NULL"

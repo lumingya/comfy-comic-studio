@@ -253,6 +253,10 @@ class ExportTextBoundariesTests(unittest.TestCase):
                 lock=threading.RLock(),
                 get_series=lambda _: self.series,
                 get_episode=lambda _: self.episode,
+                reading_documents=lambda _: (
+                    self.episode.model_dump_json().encode(),
+                    self.series.model_dump_json().encode(),
+                ),
                 episode_summaries=lambda *a: ([], 1),
             ),
             registry=SimpleNamespace(
