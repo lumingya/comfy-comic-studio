@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useCreateEpisode, usePatchEpisode } from '../../api/series';
+import { useCreateEpisode } from '../../api/series';
 import type { Episode, Series } from '../../api/types';
 import { Icon } from '../../app/icons';
 import type { DesktopContext } from '../../app/useDesktopSelection';
@@ -15,12 +15,7 @@ import {
 import { toast, toastError } from '../../components/toast';
 import { useStoryboardExport } from './ExportPicker';
 import { MAX_FRAMES } from './frameBatch';
-import {
-  askAssetTitle,
-  createStoryboard,
-  exportStoryboard,
-  importStoryboards,
-} from './storyActions';
+import { createStoryboard, exportStoryboard, importStoryboards } from './storyActions';
 import { isEmptyFrame, promptOf } from './storyboardPrompts';
 import type { useStoryboardFrames } from './useStoryboardFrames';
 import { workshopHref } from './workshopSource';
@@ -29,12 +24,14 @@ const NATIVE_MENU =
   'input,textarea,select,[contenteditable]:not([contenteditable="false"]),a[href],dialog,[role=dialog],.context-menu';
 
 export function StoryboardMenus({
+  onRename,
   episode,
   series,
   editorRef,
   menu,
   frames,
 }: {
+  onRename?: () => void;
   episode: Episode;
   series: Series;
   editorRef: RefObject<HTMLDivElement | null>;
@@ -45,7 +42,6 @@ export function StoryboardMenus({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const createBoard = useCreateEpisode(series.id!);
-  const patchBoard = usePatchEpisode(episode.id!);
   const kitId = series.kind === 'kit' ? series.id : undefined;
   const exporter = useStoryboardExport(series.id, episode.id);
   const {
@@ -138,10 +134,8 @@ export function StoryboardMenus({
           {
             label: t('ws.story.menu.renameDots'),
             icon: <Icon name="edit" sm />,
-            onSelect: go(async () => {
-              const title = await askAssetTitle(episode.title, t);
-              if (title) await patchBoard.mutateAsync({ title });
-            }),
+            disabled: !onRename,
+            onSelect: () => onRename?.(),
           },
           {
             label: t('ws.story.menu.newDots'),

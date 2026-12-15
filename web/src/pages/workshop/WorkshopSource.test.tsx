@@ -192,6 +192,58 @@ describe('workshop creation-kit sources', () => {
     expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
   });
 
+  it('renames from the context menu through the same revision guard and keeps a conflicting title', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByRole('button', { name: '重命名' });
+    fireEvent.contextMenu(document.querySelector('.workshop-asset-head')!);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '重命名…' }));
+    const editor = screen.getByRole('textbox', { name: '分镜名称' });
+    expect(editor).toHaveFocus();
+    fireEvent.change(editor, { target: { value: 'My title' } });
+    const originalRevision = board.revision;
+    board = { ...board, title: 'Newer title', revision: originalRevision + 1 };
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    const review = await screen.findByRole('button', { name: '核对草稿' });
+    expect(board.title).toBe('Newer title');
+    expect(editor).toHaveValue('My title');
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
+      { title: 'My title', revision: originalRevision },
+    ]);
+    fireEvent.click(review);
+    fireEvent.click(await screen.findByRole('radio', { name: '标题 · 最新稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '采用最新稿' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.getElementById('workshop-story-select')).toHaveAttribute(
+      'title',
+      'Newer title',
+    );
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('saves pending title, synopsis and frame in order from the workshop shortcut', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    fireEvent.click(await screen.findByRole('button', { name: '重命名' }));
+    const title = screen.getByRole('textbox', { name: '分镜名称' });
+    const outline = document.getElementById('workshop-outline')!;
+    const frame = screen.getByRole('textbox', { name: '分幕名称' });
+    const originalRevision = board.revision;
+    fireEvent.change(title, { target: { value: 'Renamed' } });
+    fireEvent.change(outline, { target: { value: 'New outline' } });
+    fireEvent.change(frame, { target: { value: 'New frame' } });
+    expect(fireEvent.keyDown(outline, { key: 's', ctrlKey: true, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(outline, { key: 's', metaKey: true })).toBe(false);
+    await waitFor(() => expect(board.panels[0].description).toBe('New frame'));
+    expect(board.title).toBe('Renamed');
+    expect(board.synopsis).toBe('New outline');
+    expect(
+      calls
+        .filter((c) => c.method === 'PATCH')
+        .map((c) => (c.body as { revision: number }).revision),
+    ).toEqual([originalRevision, originalRevision + 1, originalRevision + 2]);
+  });
+
   it('waits for a kit save before switching, preserves the default library and does not reuse the draft', async () => {
     let finish!: () => void;
     const calls = mockFetch(

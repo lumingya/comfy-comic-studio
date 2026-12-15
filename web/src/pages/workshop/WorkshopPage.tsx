@@ -6,6 +6,7 @@ import {
   Outlet,
   useLocation,
   useNavigate,
+  useOutletContext,
   useParams,
   useSearchParams,
 } from 'react-router-dom';
@@ -23,8 +24,9 @@ import type { Series } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
 import { useRecents } from '../../app/recents';
+import { shortcutBlocked } from '../../app/shortcuts';
 import { usePageTitle } from '../../app/title';
-import { useAutoDraft } from '../../app/useAutoDraft';
+import { flushEditors, useAutoDraft } from '../../app/useAutoDraft';
 import { EpisodeDraftBoundary, EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 import { browserStorage } from '../../app/browserStorage';
 import { SaveState } from '../../components/SaveState';
@@ -202,6 +204,8 @@ function StoryEmpty() {
 }
 
 /** 分镜工坊 for one storyboard: 「当前分镜」 row, synopsis, and the frames editor. */
+type StoryContext = EpisodeContext & { rename: () => void };
+
 export function StoryTab() {
   const { episodeId } = useParams();
   const [params] = useSearchParams();
@@ -226,16 +230,21 @@ function StoryTabContent() {
   const [renaming, setRenaming] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
   const cancelRename = useRef(false);
+  const titleInput = useRef<HTMLInputElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
-  const titleDraft = useAutoDraft(episode.data?.title ?? '', async (value) => {
-    const title = value.trim();
-    if (!title) throw new Error(t('workshopSource.titleRequired'));
-    if (episode.data && title !== episode.data.title) {
-      await drafts.write(episode.data.revision, (revision) =>
-        patch.mutateAsync({ title, revision }),
-      );
-    }
-  });
+  const titleDraft = useAutoDraft(
+    episode.data?.title ?? '',
+    async (value) => {
+      const title = value.trim();
+      if (!title) throw new Error(t('workshopSource.titleRequired'));
+      if (episode.data && title !== episode.data.title) {
+        await drafts.write(episode.data.revision, (revision) =>
+          patch.mutateAsync({ title, revision }),
+        );
+      }
+    },
+    null,
+  );
   const { visit, forget } = useRecents();
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
@@ -288,11 +297,16 @@ function StoryTabContent() {
     return <Navigate to={`/workshop/assembly/${ep.id}`} replace />;
   }
 
+  const startRename = () => {
+    if (renaming) titleInput.current?.focus();
+    else setRenaming(true);
+  };
   const saveTitle = () => {
     if (cancelRename.current) {
       cancelRename.current = false;
       titleDraft.change(ep.title);
       titleDraft.discard();
+      patch.reset();
       setRenaming(false);
       return;
     }
@@ -357,6 +371,7 @@ function StoryTabContent() {
           {t('ws.story.current')}
           {renaming ? (
             <input
+              ref={titleInput}
               autoFocus
               onFocus={() => {
                 cancelRename.current = false;
@@ -367,6 +382,7 @@ function StoryTabContent() {
               onBlur={saveTitle}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (saveStoryShortcut(e)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   e.stopPropagation();
@@ -421,7 +437,7 @@ function StoryTabContent() {
             title={renaming ? t('ws.done') : t('ws.rename')}
             onClick={() => {
               if (renaming) return saveTitle();
-              setRenaming(true);
+              startRename();
             }}
           >
             <Icon name={renaming ? 'check' : 'edit'} />
@@ -457,7 +473,7 @@ function StoryTabContent() {
       />
       <Outlet
         key={`story-editor:${ep.id}`}
-        context={{ episode: ep, series: ws.data } satisfies EpisodeContext}
+        context={{ episode: ep, series: ws.data, rename: startRename } satisfies StoryContext}
       />
       {exporter.element}
       {checkpointsOpen ? (
@@ -470,6 +486,21 @@ function StoryTabContent() {
       ) : null}
     </WorkshopFrame>
   );
+}
+
+function saveStoryShortcut(e: React.KeyboardEvent) {
+  if (
+    !(e.ctrlKey || e.metaKey) ||
+    e.altKey ||
+    e.shiftKey ||
+    e.keyCode === 229 ||
+    e.key.toLowerCase() !== 's' ||
+    shortcutBlocked(e, e.currentTarget, true)
+  )
+    return false;
+  e.preventDefault();
+  if (!e.repeat) void flushEditors().catch(toastError);
+  return true;
 }
 
 function Synopsis({
@@ -508,7 +539,7 @@ function Synopsis({
     browserStorage.removeItem(key);
   }, [episodeId]);
   return (
-    <details className="story-synopsis">
+    <details className="story-synopsis" onKeyDown={saveStoryShortcut}>
       <summary>{t('ws.story.synopsis')}</summary>
       <div className="field">
         <label className="label" htmlFor="workshop-outline">
@@ -552,7 +583,8 @@ function Synopsis({
 
 /** 分镜工坊: the frames editor. Per-panel detail work happens in the assembly script tab. */
 export function StoryBody() {
-  return <StoryboardEditor />;
+  const { rename } = useOutletContext<StoryContext>();
+  return <StoryboardEditor onRename={rename} />;
 }
 
 /**

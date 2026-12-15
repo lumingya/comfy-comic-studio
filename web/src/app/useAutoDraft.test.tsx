@@ -9,6 +9,21 @@ beforeEach(() => vi.mocked(confirm).mockReset().mockResolvedValue(false));
 afterEach(() => vi.useRealTimers());
 
 describe('recoverable automatic drafts', () => {
+  it('holds a cancellable rename until an explicit save even after an extended pause', async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAutoDraft<string>('original', save, null));
+    act(() => result.current.change('intermediate'));
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(save).not.toHaveBeenCalled();
+    expect(result.current.busy()).toBe(true);
+    act(() => result.current.discard());
+    await act(() => result.current.flushAll());
+    expect(save).not.toHaveBeenCalled();
+    act(() => result.current.change('final'));
+    await act(() => result.current.flushAll());
+    expect(save).toHaveBeenCalledExactlyOnceWith('final');
+  });
   it('captures synchronous validation errors as dirty failures and allows a retry', async () => {
     const save = vi
       .fn()

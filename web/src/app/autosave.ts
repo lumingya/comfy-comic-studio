@@ -24,7 +24,7 @@ function useBeforeUnload(active: () => boolean) {
  * latest render's draft.  Saves never overlap (the next one waits), a pending edit is flushed when
  * the editor unmounts (switching panels / tabs), and closing the tab asks first.
  */
-export function useAutosave(save: () => Promise<unknown>, delay = 800) {
+export function useAutosave(save: () => Promise<unknown>, delay: number | null = 800) {
   const [state, setState] = useState<SaveState>('idle');
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -61,7 +61,8 @@ export function useAutosave(save: () => Promise<unknown>, delay = 800) {
     dirty.current = true;
     setState('pending');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => flush().catch(toastError), delay);
+    // Cancellable inline edits stay pending until blur, an explicit save or navigation.
+    if (delay !== null) timer.current = setTimeout(() => flush().catch(toastError), delay);
   }, [delay, flush]);
 
   /** Drop pending edits (e.g. the item was deleted). */

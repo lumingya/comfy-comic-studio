@@ -18,7 +18,11 @@ export async function flushDraft(save: AutosaveController): Promise<void> {
 }
 
 /** A single, synchronous draft ref prevents independent fields from overwriting each other. */
-export function useAutoDraft<T>(initial: T, persist: (value: T) => Promise<unknown>, delay = 800) {
+export function useAutoDraft<T>(
+  initial: T,
+  persist: (value: T) => Promise<unknown>,
+  delay: number | null = 800,
+) {
   const [value, setValue] = useState(initial);
   const current = useRef(value);
   const sender = useRef(persist);

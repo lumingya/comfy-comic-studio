@@ -16,7 +16,7 @@ import { useStoryboardFrames } from './useStoryboardFrames';
 
 export { useKnownVariables, usePromptSources } from './storyboardPrompts';
 
-export default function StoryboardEditor() {
+export default function StoryboardEditor({ onRename }: { onRename?: () => void }) {
   const { t } = useTranslation();
   const { episode, series } = useEpisodeContext();
   const known = useKnownVariables(series);
@@ -197,6 +197,7 @@ export default function StoryboardEditor() {
         />
       ) : null}
       <StoryboardMenus
+        onRename={onRename}
         episode={episode}
         series={series}
         editorRef={editorRef}
