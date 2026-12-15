@@ -1,9 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { QueryError } from '../../app/errors';
 import { Loading, Modal } from '../../components/ui';
 import { ExportPicker } from './ExportPicker';
-import { listStoryboards } from './storyActions';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import './creation-kits.css';
 
 export function CreationKitExport({
@@ -14,10 +13,7 @@ export function CreationKitExport({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const query = useQuery({
-    queryKey: ['kit-export-episodes', seriesId],
-    queryFn: () => listStoryboards(seriesId),
-  });
+  const query = useEpisodeDirectory(seriesId);
   if (!query.data)
     return (
       <Modal open title={t('kits.export')} onOpenChange={(open) => !open && onClose()}>

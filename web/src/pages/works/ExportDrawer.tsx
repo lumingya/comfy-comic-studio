@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import {
@@ -19,7 +18,7 @@ import { toastError } from '../../components/toast';
 import { Field, Select, TextInput } from '../../components/ui';
 import { albumBody, QUALITIES, useReport } from './presentation';
 import { TemplateStudio } from './TemplateStudio';
-import { listStoryboards } from '../workshop/storyActions';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { AlbumExportOptions, PlatformExportOptions } from './ExportOptions';
 import { ExportPreviewDialog } from './ExportPreviewDialog';
 import { FORMATS, type Format, type PresentationDrawerProps } from './exportTypes';
@@ -56,11 +55,9 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const [presetSelection, setPresets] = useState<string[]>([]);
   const selectedEpisodes = episodeSelection ?? (props.episodeId ? [props.episodeId] : []);
   const source = useSeries(props.open && format === 'kit' ? props.seriesId : undefined);
-  const allEpisodes = useQuery({
-    queryKey: ['kit-export-episodes', props.seriesId],
-    enabled: props.open && format === 'kit' && !!props.seriesId,
-    queryFn: () => listStoryboards(props.seriesId!),
-  });
+  const allEpisodes = useEpisodeDirectory(
+    props.open && format === 'kit' ? props.seriesId : undefined,
+  );
   const report = useReport();
   const slices = format === 'slices';
   useEffect(() => {

@@ -1,12 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  getOrganizableEpisode,
-  refreshOrganizedWork,
-  transferPanels,
-  useOrganizableEpisodes,
-} from '../../api/longform';
+import { getOrganizableEpisode, refreshOrganizedWork, transferPanels } from '../../api/longform';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import type { Episode } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { flushEditors } from '../../app/useAutoDraft';
@@ -27,7 +23,7 @@ export function TransferDialog({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const choices = useOrganizableEpisodes(episode.series_id);
+  const choices = useEpisodeDirectory(episode.series_id);
   const [source, setSource] = useState(episode);
   const [targetId, setTargetId] = useState('');
   const [mode, setMode] = useState<'copy' | 'move'>('copy');

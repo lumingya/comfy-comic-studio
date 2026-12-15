@@ -4,7 +4,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { assetUrl } from '../../api/client';
 import { readingPanelUrl, useReadingPreview } from '../../api/production';
 import { useAlbumTemplates } from '../../api/open';
-import { useEpisode, useEpisodes, useSeries } from '../../api/series';
+import { useEpisode, useSeries } from '../../api/series';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { usePageTitle } from '../../app/title';
 import { gallerySearch } from '../../app/navigation';
 import { shortcutBlocked } from '../../app/shortcuts';
@@ -52,8 +53,8 @@ export function useReaderController() {
   // as state: measuring and scroll tracking re-attach to the new element.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const series = useSeries(seriesId);
-  const episodes = useEpisodes(seriesId);
-  const items = episodes.data?.items ?? [];
+  const episodes = useEpisodeDirectory(seriesId);
+  const items = episodes.data ?? [];
   const epId = params.get('ep') ?? items[0]?.id;
   const episode = useEpisode(epId);
   const savedLayout = hasSavedReadingLayout(episode.data?.strip);

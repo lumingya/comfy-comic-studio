@@ -6,11 +6,11 @@ import {
   findVariable,
   previewVariable,
   refreshOrganizedWork,
-  useOrganizableEpisodes,
   type VariableCommand,
   type VariablePreview,
   type VariableSearch,
 } from '../../api/longform';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { flushEditors } from '../../app/useAutoDraft';
 import { toast } from '../../components/toast';
 import { Field, Modal, Select, TextArea, TextInput } from '../../components/ui';
@@ -27,7 +27,7 @@ export function VariableToolsDialog({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const episodes = useOrganizableEpisodes(seriesId);
+  const episodes = useEpisodeDirectory(seriesId);
   const [key, setKey] = useState('');
   const [action, setAction] = useState<VariableCommand['action']>('rename');
   const [value, setValue] = useState('');

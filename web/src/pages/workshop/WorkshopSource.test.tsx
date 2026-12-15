@@ -133,6 +133,24 @@ function mount(path = '/workshop/presets?kit=kit') {
 }
 
 describe('workshop creation-kit sources', () => {
+  it('offers all kit storyboards and retains the one opened beyond the first page', async () => {
+    let page = 0;
+    const calls = mockFetch(
+      routes({
+        'GET /api/series/kit/episodes': () => ({
+          items: page++ ? [board] : [{ id: 'early', title: 'Earlier', panel_count: 2 }],
+          total: 2,
+        }),
+      }),
+    );
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByRole('option', { name: /Earlier/ });
+    const select = document.getElementById('workshop-story-select')!;
+    expect(select).toHaveValue('kit_board');
+    expect(select.querySelectorAll('option')).toHaveLength(2);
+    expect(calls.some((call) => call.url.includes('offset=1'))).toBe(true);
+  });
+
   it('keeps library transfer actions together and opens export for the current storyboard', async () => {
     mockFetch(routes());
     mount('/workshop/story/kit_board?kit=kit');

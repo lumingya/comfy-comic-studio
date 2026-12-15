@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, data, download, downloadPost } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
 import { exportCreationKit } from '../../api/creationKits';
-import { listStoryboards } from '../workshop/storyActions';
+import { listEpisodeDirectory } from '../../api/episodeDirectory';
 import type { SeriesCard } from '../../api/types';
 import { toast, toastError } from '../../components/toast';
 import { Field, Modal, Select, TextInput } from '../../components/ui';
@@ -175,7 +175,7 @@ export function ExportBooks(props: {
           if (format === 'source') {
             await download(`/api/series/${book.id}/bundle`, `${book.title}.mio.zip`);
           } else {
-            const episodes = await listStoryboards(book.id!);
+            const episodes = await listEpisodeDirectory(book.id!);
             const source = includePresets
               ? data(
                   await api.GET('/api/series/{series_id}', {
@@ -194,7 +194,7 @@ export function ExportBooks(props: {
           setCompleted((ids) => [...ids, book.id!]);
         }
       } else {
-        const pages = await Promise.all(props.books.map((book) => listStoryboards(book.id!)));
+        const pages = await Promise.all(props.books.map((book) => listEpisodeDirectory(book.id!)));
         const episode_ids = pages.flatMap((page) => page.map((episode) => episode.id!));
         if (!episode_ids.length) throw new Error(t('classic.shelf.exportEmpty'));
         if (episode_ids.length > 50)

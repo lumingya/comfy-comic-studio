@@ -12,13 +12,8 @@ import {
 } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/client';
-import {
-  useCreateEpisode,
-  useEpisode,
-  useEpisodes,
-  usePatchEpisode,
-  useSeries,
-} from '../../api/series';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
+import { useCreateEpisode, useEpisode, usePatchEpisode, useSeries } from '../../api/series';
 import { useWorkshop } from '../../api/workshop';
 import type { Series } from '../../api/types';
 import { QueryError } from '../../app/errors';
@@ -100,7 +95,7 @@ export function WorkshopFrame({
 /** `/workshop/story` — reopen the last storyboard (or the first one). */
 export function StoryIndex() {
   const ws = useWorkshopSource();
-  const boards = useEpisodes(ws.data?.id);
+  const boards = useEpisodeDirectory(ws.data?.id);
   const recents = useRecents((s) => s.items);
   const [params] = useSearchParams();
   if (ws.error)
@@ -116,7 +111,7 @@ export function StoryIndex() {
       </div>
     );
   if (boards.error) return <QueryError error={boards.error} onRetry={boards.refetch} />;
-  const items = boards.data?.items ?? [];
+  const items = boards.data ?? [];
   const pick = recents.find((r) => items.some((e) => e.id === r.id))?.id ?? items[0]?.id;
   if (params.get('new') === '1')
     return <CreateStoryboardEntry workshopId={ws.data.id} kitId={ws.kitId} existing={pick} />;
@@ -224,7 +219,7 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   const qc = useQueryClient();
   const { episodeId } = useParams();
   const ws = useWorkshopSource();
-  const boards = useEpisodes(ws.data?.id);
+  const boards = useEpisodeDirectory(ws.data?.id);
   const episode = useEpisode(episodeId);
   const patch = usePatchEpisode(episodeId ?? '');
   const drafts = useEpisodeDrafts();
@@ -362,10 +357,10 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
         </>
       }
     >
-      {ws.error || episode.error ? (
+      {ws.error || episode.error || boards.error ? (
         <QueryError
-          error={ws.error ?? episode.error}
-          onRetry={() => Promise.all([ws.refetch(), episode.refetch()])}
+          error={ws.error ?? episode.error ?? boards.error}
+          onRetry={() => Promise.all([ws.refetch(), episode.refetch(), boards.refetch()])}
         />
       ) : null}
       <div className="workshop-asset-head">
@@ -403,11 +398,17 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
               id="workshop-story-select"
               title={ep.title}
               value={ep.id}
+              disabled={!boards.data?.length}
               onChange={(e) =>
                 navigate(workshopHref(`/workshop/story/${e.target.value}`, ws.kitId))
               }
             >
-              {(boards.data?.items ?? []).map((b) => (
+              {!boards.data?.some((b) => b.id === ep.id) && (
+                <option value={ep.id}>
+                  {ep.title} · {t('ws.story.frames', { count: ep.panels.length })}
+                </option>
+              )}
+              {(boards.data ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.id === ep.id ? ep.title : b.title}
                   {' · '}

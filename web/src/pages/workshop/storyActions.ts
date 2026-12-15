@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { api, data } from '../../api/client';
 import { keys } from '../../api/keys';
 import { importEpisodes, type useCreateEpisode } from '../../api/series';
-import type { Episode, EpisodeSummary } from '../../api/types';
+import type { Episode } from '../../api/types';
 import { flushEditors } from '../../app/useAutoDraft';
 import { promptText } from '../../components/confirm';
 import { firstFrame } from './frameBatch';
@@ -64,20 +64,6 @@ export async function exportStoryboard(qc: QueryClient, ep: Episode) {
   await flushEditors();
   const current = qc.getQueryData<Episode>(keys.episode(ep.id!)) ?? ep;
   downloadJson(`${current.title}.json`, storyboardToFile(current));
-}
-
-/** Every storyboard of the workshop (the list is paged by 200). */
-export async function listStoryboards(workshopId: string): Promise<EpisodeSummary[]> {
-  const out: EpisodeSummary[] = [];
-  for (let offset = 0; ; offset += 200) {
-    const page = data(
-      await api.GET('/api/series/{series_id}/episodes', {
-        params: { path: { series_id: workshopId }, query: { offset, limit: 200 } },
-      }),
-    ) as unknown as { items: EpisodeSummary[]; total: number };
-    out.push(...page.items);
-    if (!page.items.length || out.length >= page.total) return out;
-  }
 }
 
 /** 导出…: one storyboard → its own file; several → one list file that 「导入」 reads back. */

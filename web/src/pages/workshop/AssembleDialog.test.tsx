@@ -74,6 +74,42 @@ async function mount() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('assembly image service selection', () => {
+  it('keeps the storyboard selected when it is on the second page', async () => {
+    const first = Array.from({ length: 200 }, (_, i) => ({
+      id: 'earlier' + i,
+      title: 'Earlier ' + i,
+      panel_count: 1,
+    }));
+    let page = 0;
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/series/ws/episodes': () => ({
+        items: page++ ? [{ id: 'sb', title: 'Late chapter', panel_count: 1 }] : first,
+        total: 201,
+      }),
+    });
+    renderWithProviders(<AssembleDialog initialStory="sb" onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: /Late chapter/ });
+    expect(document.getElementById('designer-story')).toHaveValue('sb');
+    expect(calls.some((call) => call.url.includes('offset=200'))).toBe(true);
+  });
+
+  it('requires an explicit choice when the requested storyboard was moved', async () => {
+    const calls = mockFetch(routes());
+    renderWithProviders(<AssembleDialog initialStory="missing" onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: /Story/ });
+    const select = document.getElementById('designer-story')!;
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('option', { name: /这份分镜可能已被移走或删除/ })).toBeDisabled();
+    const route = screen.getByLabelText('出图工作流或云端服务');
+    await waitFor(() => expect(route).toBeEnabled());
+    fireEvent.change(route, { target: { value: 'workflow:wf_demo' } });
+    expect(screen.getByRole('button', { name: '下一步' })).toBeDisabled();
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+    fireEvent.change(select, { target: { value: 'sb' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '下一步' })).toBeEnabled());
+  });
+
   it('sends only changed LoRA fields to both preview and assembly', async () => {
     const calls = mockFetch({
       ...routes(),

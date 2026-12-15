@@ -10,7 +10,8 @@ import { QueryError } from '../../app/errors';
 import { flushEditors } from '../../app/useAutoDraft';
 import './creation-kits.css';
 import './export-picker.css';
-import { exportStoryboards, listStoryboards } from './storyActions';
+import { exportStoryboards } from './storyActions';
+import { listEpisodeDirectory } from '../../api/episodeDirectory';
 
 export interface ExportItem {
   id: string;
@@ -218,7 +219,7 @@ export function useStoryboardExport(workshopId: string | undefined, currentId: s
   const [items, setItems] = useState<ExportItem[] | null>(null);
   const open = () => {
     if (!workshopId) return;
-    listStoryboards(workshopId)
+    listEpisodeDirectory(workshopId)
       .then((list) =>
         setItems(
           list.map((b) => ({

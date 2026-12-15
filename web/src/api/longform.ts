@@ -1,8 +1,9 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { api, data } from './client';
+import { listEpisodeDirectory } from './episodeDirectory';
 import { keys } from './keys';
 import type { components } from './schema';
-import type { Episode, EpisodeSummary, Page, Series } from './types';
+import type { Episode, Series } from './types';
 
 type S = components['schemas'];
 export type TransferCommand = S['PanelTransfer'];
@@ -10,28 +11,6 @@ export type TransferResult = S['TransferResult'];
 export type VariableCommand = S['VariableOperation'];
 export type VariablePreview = S['VariablePreview'];
 export type VariableSearch = S['VariableSearch'];
-
-export async function listOrganizableEpisodes(seriesId: string): Promise<EpisodeSummary[]> {
-  const result: EpisodeSummary[] = [];
-  let offset = 0;
-  while (true) {
-    const page = data(
-      await api.GET('/api/series/{series_id}/episodes', {
-        params: { path: { series_id: seriesId }, query: { offset, limit: 200 } },
-      }),
-    ) as unknown as Page<EpisodeSummary>;
-    result.push(...page.items);
-    offset += page.items.length;
-    if (offset >= page.total || !page.items.length) return result;
-  }
-}
-
-export function useOrganizableEpisodes(seriesId: string) {
-  return useQuery({
-    queryKey: [...keys.episodesOf(seriesId), 'organize'],
-    queryFn: () => listOrganizableEpisodes(seriesId),
-  });
-}
 
 export async function getOrganizableEpisode(episodeId: string) {
   return data(
@@ -60,7 +39,7 @@ export async function copyOrganizableEpisode(episode: Episode) {
 }
 
 export async function nudgeEpisode(seriesId: string, episodeId: string, delta: -1 | 1) {
-  const episodes = await listOrganizableEpisodes(seriesId);
+  const episodes = await listEpisodeDirectory(seriesId);
   const index = episodes.findIndex((ep) => ep.id === episodeId);
   const other = index + delta;
   if (index < 0 || other < 0 || other >= episodes.length) return [];

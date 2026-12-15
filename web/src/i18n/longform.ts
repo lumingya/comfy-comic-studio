@@ -1,4 +1,5 @@
 export const longformZh = {
+  directoryChanged: '分集目录发生变化，请重新加载后再试。',
   organize: '整理',
   transfer: '复制或移动到其他话…',
   transferTitle: '整理所选 {{count}} 格',

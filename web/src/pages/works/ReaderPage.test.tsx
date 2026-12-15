@@ -111,6 +111,19 @@ afterEach(() => {
 });
 
 describe('saved reading composition', () => {
+  it('selects the requested chapter from the complete reading directory', async () => {
+    let page = 0;
+    mount('single', 'webtoon', '?ep=ep_1', undefined, {
+      'GET /api/series/ser_1/episodes': () => ({
+        items: page++ ? [{ id: 'ep_1', title: 'Second' }] : [{ id: 'early', title: 'First' }],
+        total: 2,
+      }),
+    });
+    const select = await screen.findByRole('combobox', { name: '章节' });
+    expect(select).toHaveValue('ep_1');
+    expect(select.querySelectorAll('option')).toHaveLength(2);
+  });
+
   it('imports an author ID, confirms a v2 replacement and keeps the selected edition and saved order', async () => {
     const id = 'press-summer';
     const path = '/api/series/ser_1/edition-orders/' + id;

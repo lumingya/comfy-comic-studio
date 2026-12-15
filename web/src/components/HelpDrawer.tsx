@@ -368,7 +368,7 @@ function useDiagnostics(page: HelpPage, checks: SetupCheck[]) {
     `${d('workflows')}：${(workflows.data ?? []).map((w) => w.name).join('、') || '—'}`,
     `${d('shelf')}：${settings.data?.collection_title || '—'} · ${t('guide.diag.shelfValue', {
       books: books.data?.length ?? 0,
-      stories: boards.data?.items.length ?? 0,
+      stories: boards.data?.total ?? boards.data?.items.length ?? 0,
       presets: ws.data?.presets.length ?? 0,
     })}`,
     `${d('jobs')}：${jobs.data?.length ?? 0}`,

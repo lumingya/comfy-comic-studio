@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCreationKits } from '../../api/creationKits';
-import { useEpisodes, useSeries } from '../../api/series';
+import { useSeries } from '../../api/series';
+import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { useSettings } from '../../api/system';
 import type { LoraSlotOverrides } from '../../api/workflowLoras';
 import {
@@ -48,7 +49,7 @@ export default function AssembleDialog({
   const kit = useSeries(kitId || undefined);
   const source = kitId ? (kit.data?.kind === 'kit' ? kit.data : undefined) : ws.data;
   const sourcePending = kitId ? kit.isPending : ws.isPending;
-  const boards = useEpisodes(source?.id);
+  const boards = useEpisodeDirectory(source?.id);
   const settings = useSettings();
   const collection = settings.data?.collection_title || t('classic.shelf.defaultTitle');
   const assemble = useAssemble(kitId || undefined);
@@ -70,7 +71,7 @@ export default function AssembleDialog({
   const [variables, setVariables] = useState<Record<string, string>>({});
   const intents = useRef(new AssemblyIntents());
   const presets = source?.presets ?? [];
-  const items = boards.data?.items ?? [];
+  const items = boards.data ?? [];
   const storyId = story ? items.find((item) => item.id === story)?.id : items[0]?.id;
   const board = items.find((b) => b.id === storyId);
   const storyReady = !!board && board.panel_count > 0;
@@ -355,6 +356,7 @@ export default function AssembleDialog({
                         className="input"
                         id="designer-story"
                         value={storyId ?? ''}
+                        disabled={!items.length}
                         onChange={(e) => {
                           setStory(e.target.value);
                           setChosen(null);
@@ -362,6 +364,11 @@ export default function AssembleDialog({
                           setVariables({});
                         }}
                       >
+                        {story && !board && boards.isSuccess ? (
+                          <option value="" disabled>
+                            {t('workshopSource.storyMissing')}
+                          </option>
+                        ) : null}
                         {items.map((b) => (
                           <option key={b.id} value={b.id}>
                             {b.title} · {t('ws.story.frames', { count: b.panel_count })}

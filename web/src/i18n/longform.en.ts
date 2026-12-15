@@ -1,6 +1,7 @@
 import type { longformZh } from './longform';
 
 export const longformEn: typeof longformZh = {
+  directoryChanged: 'The episode list changed. Reload it and try again.',
   organize: 'Organize',
   transfer: 'Copy or move to another episode…',
   transferTitle: 'Organize {{count}} selected panels',
