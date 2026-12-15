@@ -20,6 +20,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   Unlock,
   Upload,
@@ -51,6 +52,8 @@ import { PresetSyncDialog } from './PresetSyncDialog';
 import { editorPanel, rememberEditor } from './editorPosition';
 import { usePanelDeletion } from './usePanelDeletion';
 import { usePanelStructure } from './usePanelStructure';
+import { ScriptSearchDialog } from './ScriptSearchDialog';
+import { focusScriptMatch, type ScriptMatch } from './scriptSearch';
 
 export default function ScriptTab() {
   const { t } = useTranslation();
@@ -64,6 +67,12 @@ export default function ScriptTab() {
   const [batch, setBatch] = useState<{ initial: Episode; ids: string[] } | null>(null);
   const [storyImportOpen, setStoryImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [search, setSearch] = useState<{ initial: Episode; ids: string[]; query: string } | null>(
+    null,
+  );
+  const [jump, setJump] = useState<ScriptMatch | null>(null);
+  const editor = useRef<HTMLElement>(null);
+  const findOrigin = useRef<HTMLElement>(null);
   const [syncPanels, setSyncPanels] = useState<string[] | null>(null);
   const canSync =
     series.kind === 'album' && !!series.preset_sources?.length && !!episode.panels.length;
@@ -129,6 +138,21 @@ export default function ScriptTab() {
     clear: selection.clear,
   });
   const busy = removing || !!structure.pending;
+  const openFind = (query = '', origin: HTMLElement | null = storyImportTrigger.current) => {
+    findOrigin.current = origin;
+    void structure.review().then((latest) => {
+      if (latest) setSearch({ initial: latest, ids: selection.ids, query });
+    });
+  };
+  useEffect(() => {
+    // React Router can commit the new search parameters after the dialog unmounts.
+    if (!jump || search || selectedId !== jump.panelId || !editor.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.current) focusScriptMatch(editor.current, jump);
+      setJump(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, search, selectedId]);
   const byId = (list: string[]) =>
     list.map((id) => panels.find((p) => p.id === id)!).filter(Boolean);
   const indexOf = (id: string) => ids.indexOf(id);
@@ -412,7 +436,31 @@ export default function ScriptTab() {
   };
 
   return (
-    <div className="script-layout" inert={busy} aria-busy={busy}>
+    <div
+      className="script-layout"
+      inert={busy}
+      aria-busy={busy}
+      onKeyDown={(e) => {
+        if (
+          busy ||
+          e.repeat ||
+          e.altKey ||
+          e.shiftKey ||
+          !(e.metaKey || e.ctrlKey) ||
+          e.key.toLowerCase() !== 'f' ||
+          e.keyCode === 229 ||
+          shortcutBlocked(e, e.currentTarget, true)
+        )
+          return;
+        e.preventDefault();
+        const control = e.target;
+        const selectedText =
+          control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement
+            ? control.value.slice(control.selectionStart ?? 0, control.selectionEnd ?? 0)
+            : '';
+        openFind(selectedText.split(/\r?\n/)[0], control instanceof HTMLElement ? control : null);
+      }}
+    >
       <div
         className="script-rail desktop-list"
         ref={desktop.ref}
@@ -434,6 +482,11 @@ export default function ScriptTab() {
             triggerRef={storyImportTrigger}
             label={`${t('episode.script')} · ${t('common.more')}`}
             actions={[
+              {
+                label: t('scriptFind.title'),
+                icon: <Search size={14} />,
+                onSelect: () => openFind(),
+              },
               {
                 label: t('ws.story.textImport.open'),
                 icon: <FileText size={14} />,
@@ -544,7 +597,7 @@ export default function ScriptTab() {
           {t('batch.listHint')}
         </p>
       </div>
-      <section className="script-main">
+      <section className="script-main" ref={editor}>
         {selected ? (
           <PanelEditor
             key={selected.id}
@@ -574,6 +627,20 @@ export default function ScriptTab() {
           groups={[...menuGroups(menu.state.payload.ids), extensionMenu]}
           returnFocus={menu.state.payload.target}
           onClose={menu.close}
+        />
+      ) : null}
+      {search?.initial.id === episode.id ? (
+        <ScriptSearchDialog
+          initial={search.initial}
+          selected={search.ids}
+          initialQuery={search.query}
+          returnFocus={findOrigin}
+          onClose={() => setSearch(null)}
+          onJump={(match) => {
+            setSearch(null);
+            setJump(match);
+            select(match.panelId);
+          }}
         />
       ) : null}
       {batch?.initial.id === episode.id ? (

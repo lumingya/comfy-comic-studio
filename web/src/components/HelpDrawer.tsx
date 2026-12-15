@@ -77,6 +77,7 @@ const STUDIO_ITEMS: Record<StudioPage, string[]> = {
     'description',
     'camera',
     'select',
+    'find',
     'menu',
     'batch',
     'io',

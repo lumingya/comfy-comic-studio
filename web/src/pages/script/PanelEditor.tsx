@@ -596,7 +596,7 @@ export function PanelEditor(props: {
           />
         </section>
 
-        <details className="editor-fold" open={!!negative}>
+        <details className="editor-fold script-negative" open={!!negative}>
           <summary>{t('classic.editor.negative')}</summary>
           <TextArea
             mono

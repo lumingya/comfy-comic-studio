@@ -48,13 +48,13 @@ export function usePanelStructure(
     count = 0,
     open = true,
   ) => {
-    if (lock.current || !here()) return false;
+    if (lock.current || !here()) return;
     lock.current = true;
     setPending(kind);
     let sent = false;
     try {
       await flushEditors();
-      if (!here()) return false;
+      if (!here()) return;
       const latest = qc.getQueryData<Episode>(keys.episode(episode.id)) ?? episode;
       const ids = orderedIds(latest);
       const initial = orderedIds(episode);
@@ -66,21 +66,20 @@ export function usePanelStructure(
       }
       sent = true;
       const saved = await write(latest);
-      if (!saved) return false;
+      if (!saved) return;
       if (kind !== 'update') refreshPanelStructure(qc, episode.id);
-      if (!here()) return false;
+      if (!here()) return;
       if (open && count) {
         const known = new Set(ids);
         const created = orderedIds(saved).filter((id) => !known.has(id));
         if (created.length) onCreated(created[0], created.length);
       }
-      return true;
+      return saved;
     } catch (error) {
       if (sent && error instanceof ApiError && error.status === 409) {
         void qc.invalidateQueries({ queryKey: keys.episode(episode.id), exact: true });
       }
       toastError(error);
-      return false;
     } finally {
       lock.current = false;
       if (here()) setPending(null);
@@ -88,6 +87,7 @@ export function usePanelStructure(
   };
   return {
     pending,
+    review: () => run('update', async (latest) => latest),
     addPanel: (panel: Partial<Panel>, after: string | null) =>
       run('add', ({ revision }) => add.mutateAsync({ panel, after, revision }), 1),
     duplicatePanels: (panelIds: string[], open = true) =>

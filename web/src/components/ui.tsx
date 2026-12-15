@@ -183,6 +183,7 @@ export function Modal(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   closeDisabled?: boolean;
+  onOpenAutoFocus?: ComponentProps<typeof Dialog.Content>['onOpenAutoFocus'];
   onCloseAutoFocus?: ComponentProps<typeof Dialog.Content>['onCloseAutoFocus'];
   title: ReactNode;
   description?: ReactNode;
@@ -205,6 +206,7 @@ export function Modal(props: {
         <Dialog.Content
           id={props.id}
           className={`dialog dialog-frame ${props.size === 'lg' ? 'lg' : ''}`}
+          onOpenAutoFocus={props.onOpenAutoFocus}
           onCloseAutoFocus={props.onCloseAutoFocus}
         >
           <header className="dialog-head">

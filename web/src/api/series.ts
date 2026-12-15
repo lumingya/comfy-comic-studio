@@ -13,6 +13,7 @@ import type {
   Page,
   Panel,
   PanelPromptEdit,
+  PanelTextEdit,
   PromptPreview,
   Series,
 } from './types';
@@ -321,6 +322,19 @@ export function useBatchDeletePanels(episodeId: string) {
         }),
       ),
   );
+}
+
+/** Also used by the undo notification, which can outlive the editor. */
+export async function editPanelText(qc: QueryClient, episodeId: string, body: PanelTextEdit) {
+  const saved = data(
+    await api.POST('/api/episodes/{episode_id}/panels/edit-text', {
+      params: ep(episodeId),
+      body,
+    }),
+  );
+  publishEpisode(qc, episodeId, saved);
+  void qc.invalidateQueries({ queryKey: keys.stripReport(episodeId) });
+  return saved;
 }
 
 export const deletedPanelsKey = (episodeId: string) => ['panel-deletions', episodeId] as const;

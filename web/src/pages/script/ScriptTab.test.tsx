@@ -7,7 +7,11 @@ import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import ScriptTab from './ScriptTab';
 
-vi.mock('./PanelEditor', () => ({ PanelEditor: () => null }));
+vi.mock('./PanelEditor', () => ({
+  PanelEditor: ({ panel }: { panel: { description: string } }) => (
+    <input aria-label="原稿标题" className="panel-title-input" defaultValue={panel.description} />
+  ),
+}));
 vi.mock('../../app/useAutoDraft', () => ({ flushEditors: vi.fn() }));
 vi.mock('../../extensions/hostSlots', () => ({ useHostSlotMenu: () => ({ items: [] }) }));
 afterEach(() => {
@@ -36,6 +40,37 @@ it('returns focus to the script menu after closing text import', async () => {
   await user.click(screen.getByRole('menuitem', { name: '从文本拆幕' }));
   const dialog = await screen.findByRole('dialog', { name: '从故事文本拆幕' });
   await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it('searches selected text from the editor, jumps across panels and selects the correct match', async () => {
+  const user = mount();
+  const input = screen.getByRole('textbox', { name: '原稿标题' }) as HTMLInputElement;
+  input.focus();
+  input.setSelectionRange(0, 1);
+  fireEvent.keyDown(input, { key: 'f', ctrlKey: true, isComposing: true });
+  expect(flushEditors).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'f', ctrlKey: true });
+  expect(await screen.findByRole('searchbox')).toHaveValue('第');
+  expect(flushEditors).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole('button', { name: '前往第 2 格 · 画面描述' }));
+  const next = screen.getByRole('textbox', { name: '原稿标题' }) as HTMLInputElement;
+  await waitFor(() => expect(next).toHaveFocus());
+  expect(next.value).toBe('第 2 格');
+  expect([next.selectionStart, next.selectionEnd]).toEqual([0, 1]);
+});
+
+it('opens search from the script menu after the draft saves and restores focus on Escape', async () => {
+  const user = mount();
+  const trigger = screen.getByRole('button', { name: '剧本 · 更多' });
+  vi.mocked(flushEditors).mockRejectedValueOnce(new Error('草稿尚未保存'));
+  await user.click(trigger);
+  await user.click(screen.getByRole('menuitem', { name: '查找与替换' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(trigger);
+  await user.click(screen.getByRole('menuitem', { name: '查找与替换' }));
+  await screen.findByRole('searchbox');
   await user.keyboard('{Escape}');
   await waitFor(() => expect(trigger).toHaveFocus());
 });
