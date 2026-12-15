@@ -24,7 +24,7 @@ import type { useDesktopSelection } from '../../app/useDesktopSelection';
 import { captionText } from './caption';
 import { MAX_FRAMES } from './frameBatch';
 import { variableUsage } from './PromptSurface';
-import { isEmptyFrame, promptOf } from './storyboardPrompts';
+import { isEmptyFrame, negativeOf, promptOf } from './storyboardPrompts';
 import './storyboard-frames.css';
 
 type FrameFilter = 'all' | 'empty' | 'variables';
@@ -151,7 +151,7 @@ export function StoryboardFramesList({
       if (!empty) filled += 1;
       if (frameFilter === 'empty' && !empty) return [];
       const prompt = promptOf(panel);
-      const negative = panel.overrides.raw_negative ?? '';
+      const negative = negativeOf(panel);
       const caption = captionText(panel.dialogues);
       if (frameFilter === 'variables' && !variableUsage([prompt, negative, caption]).size)
         return [];

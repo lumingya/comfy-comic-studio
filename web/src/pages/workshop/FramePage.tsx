@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useBatchPatchPanels, usePatchPanel } from '../../api/series';
+import { usePatchPanel } from '../../api/series';
 import type { Panel, PanelOverrides } from '../../api/types';
 import { Icon } from '../../app/icons';
 import { useAutoDraft, type AutosaveController } from '../../app/useAutoDraft';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { SaveState } from '../../components/SaveState';
 import { ActionMenu } from '../../components/ui';
-import { toast, toastError } from '../../components/toast';
+import { toastError } from '../../components/toast';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { variableTable } from '../script/variables';
+import { authoredPrompt } from '../script/authoredPrompt';
 import { BibleAssist } from '../script/BibleAssist';
 import { biblePromptSources } from '../script/biblePrompts';
 import { PanelVariableFix } from '../script/PanelVariableFix';
@@ -29,7 +30,7 @@ export function FramePage({
   panel,
   index,
   count,
-  panels,
+  applyNegative,
   known,
   sources,
   used,
@@ -43,7 +44,7 @@ export function FramePage({
   panel: Panel;
   index: number;
   count: number;
-  panels: Panel[];
+  applyNegative: (sourceId: string, value: string) => void;
   known: KnownVariables;
   sources: PromptSources;
   used: PromptUsage;
@@ -60,7 +61,6 @@ export function FramePage({
   const eid = episode.id!;
   const patch = usePatchPanel(eid);
   const drafts = useEpisodeDrafts();
-  const batch = useBatchPatchPanels(eid);
   const initial = useMemo(
     () => ({
       description: panel.description,
@@ -136,14 +136,17 @@ export function FramePage({
     onChange: (description: string) => draft.change((previous) => ({ ...previous, description })),
     onBlur: commit,
   };
+  const authored = authoredPrompt(ov);
   const prompt = {
-    value: ov.raw_prompt ?? '',
-    onChange: (raw_prompt: string) => setOverrides({ raw_prompt }),
+    value: authored.positive,
+    onChange: (value: string) =>
+      setOverrides(authored.raw ? { raw_prompt: value } : { append_prompt: value }),
     onBlur: commit,
   };
   const negative = {
-    value: ov.raw_negative ?? '',
-    onChange: (raw_negative: string) => setOverrides({ raw_negative: raw_negative || null }),
+    value: authored.negative,
+    onChange: (value: string) =>
+      setOverrides(authored.raw ? { raw_negative: value || null } : { negative_prompt: value }),
     onBlur: commit,
   };
   const text = {
@@ -266,23 +269,8 @@ export function FramePage({
         <button
           type="button"
           className="btn small ghost"
-          disabled={batch.isPending}
-          onClick={async () => {
-            // Save this frame's pending edits first so the autosave cannot land after the batch.
-            try {
-              await draft.flushAll();
-              await drafts.write(episode.revision, (revision) =>
-                batch.mutateAsync({
-                  panelIds: panels.map((p) => p.id!),
-                  changes: { overrides: { raw_negative: negative.value || null } },
-                  revision,
-                }),
-              );
-              toast(t('ws.story.negativeAllDone', { n: panels.length }));
-            } catch (error) {
-              toastError(error);
-            }
-          }}
+          disabled={busy || count < 2}
+          onClick={() => applyNegative(panel.id, negative.value)}
         >
           <Icon name="copy" sm />
           {t('ws.story.negativeAll')}

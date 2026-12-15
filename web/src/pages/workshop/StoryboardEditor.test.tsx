@@ -6,6 +6,7 @@ import { mockFetch, renderWithProviders } from '../../test/utils';
 import { configSummary } from '../../test/configuration';
 import { workflowLoras } from '../../test/workflowLoras';
 import type { Episode } from '../../api/types';
+import { confirm } from '../../components/confirm';
 import { useToasts } from '../../components/toast';
 import StoryboardEditor from './StoryboardEditor';
 const toasts = () => useToasts.getState().items.map((i) => i.text);
@@ -16,6 +17,8 @@ beforeEach(() => {
   for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
   ep = structuredClone(episode);
   ep.id = 'sb_test';
+  for (const panel of ep.panels) panel.overrides.raw_prompt = '';
+  vi.mocked(confirm).mockClear();
 });
 afterEach(() => {
   const measure = HTMLElement.prototype.getBoundingClientRect;
@@ -125,6 +128,41 @@ describe('storyboard editing recovery', () => {
     await waitFor(() => expect(ep.panels[0].overrides.raw_negative).toBe('new negative'));
     expect(ep.panels[0].overrides.raw_prompt).toBe('new prompt');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+  it('searches and edits the active prompt pair without switching an imported frame to raw mode', async () => {
+    ep.panels[0].dialogues = [];
+    ep.panels[1].dialogues = [];
+    Object.assign(ep.panels[0].overrides, {
+      raw_prompt: null,
+      raw_negative: 'inactive text',
+      append_prompt: 'yellow umbrella',
+      negative_prompt: '{fog} far away',
+    });
+    ep.base_prompt = 'starting template';
+    start();
+    expect(prompt()).toHaveValue('yellow umbrella');
+    expect(negative()).toHaveValue('{fog} far away');
+    expect(screen.queryByRole('button', { name: '插入起手模板' })).toBeNull();
+    const filter = screen.getByRole('combobox', { name: '筛选分幕' });
+    const query = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    fireEvent.change(filter, { target: { value: 'empty' } });
+    expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p1']);
+    fireEvent.change(filter, { target: { value: 'variables' } });
+    fireEvent.change(query, { target: { value: 'far away' } });
+    expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p0']);
+    fireEvent.change(query, { target: { value: 'inactive text' } });
+    expect(rows()).toHaveLength(0);
+    fireEvent.change(prompt(), { target: { value: 'red umbrella' } });
+    fireEvent.change(negative(), { target: { value: 'new negative' } });
+    fireEvent.blur(negative());
+    await waitFor(() =>
+      expect(ep.panels[0].overrides).toMatchObject({
+        raw_prompt: null,
+        raw_negative: 'inactive text',
+        append_prompt: 'red umbrella',
+        negative_prompt: 'new negative',
+      }),
+    );
   });
   it('flushes the last keystroke before switching frames', async () => {
     start();
@@ -577,41 +615,49 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
 
 describe('负向「应用到所有分幕」', () => {
   it('saves the open frame first, then applies the typed negative to every frame', async () => {
-    const order: string[] = [];
-    mockFetch({
-      'GET /api/workshop': series,
-      'PATCH /api/episodes/sb_test/panels/p0': (body: unknown) => {
-        order.push('patch');
-        const changes = (body as { changes: { overrides?: object } }).changes;
-        ep = {
-          ...ep,
-          panels: ep.panels.map((p) =>
-            p.id === 'p0' ? { ...p, overrides: { ...p.overrides, ...changes.overrides } } : p,
-          ),
-        };
-        return ep;
-      },
-      'POST /api/episodes/sb_test/panels/batch': (body: unknown) => {
-        order.push('batch');
-        const { changes } = body as { changes: { overrides: object } };
-        ep = {
-          ...ep,
-          panels: ep.panels.map((p) => ({
-            ...p,
-            overrides: { ...p.overrides, ...changes.overrides },
-          })),
-        };
-        return ep;
-      },
+    ep.panels[1].overrides.raw_prompt = null;
+    ep.panels[1].overrides.raw_negative = 'inactive';
+    const calls = start(false, {
+      'POST /api/episodes/sb_test/panels/batch': () => ep,
     });
-    renderWithProviders(<StoryboardEditor />);
     fireEvent.change(prompt(), { target: { value: 'typed prompt' } });
     fireEvent.change(negative(), { target: { value: 'blurry' } });
-    fireEvent.click(screen.getByRole('button', { name: '应用到所有分幕' }));
+    const button = screen.getByRole('button', { name: '应用到所有分幕' });
+    fireEvent.click(button);
+    fireEvent.click(button);
     await waitFor(() => expect(toasts()).toContain('负向提示词已应用到 2 个分幕'));
-    expect(order).toEqual(['patch', 'batch']);
-    expect(ep.panels.map((p) => p.overrides.raw_negative)).toEqual(['blurry', 'blurry']);
+    expect(calls.map((call) => call.method)).toEqual(['PATCH', 'POST']);
+    expect(calls[1].body).toEqual({
+      panel_ids: ['p1'],
+      revision: episode.revision + 1,
+      changes: {},
+      append_text: {},
+      prompt_edit: { mode: 'replace', negative: 'blurry' },
+    });
+    expect(confirm).not.toHaveBeenCalled();
     expect(ep.panels[0].overrides.raw_prompt).toBe('typed prompt');
+  });
+  it('counts existing active negatives before clearing them and respects cancel', async () => {
+    ep.panels[1].overrides.raw_prompt = null;
+    ep.panels[1].overrides.negative_prompt = 'do not lose this';
+    vi.mocked(confirm).mockResolvedValueOnce(false);
+    const calls = start();
+    fireEvent.click(screen.getByRole('button', { name: '应用到所有分幕' }));
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '清空 1 幕的负向提示词？',
+          danger: true,
+        }),
+      ),
+    );
+    expect(calls).toHaveLength(0);
+  });
+  it('skips a redundant batch when all active negatives already agree', async () => {
+    const calls = start();
+    fireEvent.click(screen.getByRole('button', { name: '应用到所有分幕' }));
+    await waitFor(() => expect(toasts()).toContain('所有分幕的负向提示词已经相同。'));
+    expect(calls).toHaveLength(0);
   });
 });
 
@@ -791,8 +837,25 @@ describe('copying frames', () => {
 });
 
 describe('starting templates and pending drafts', () => {
+  it('fills mixed blank prompts in place, keeping their original modes', async () => {
+    ep.base_prompt = 'starting template';
+    ep.panels[1].overrides.raw_prompt = null;
+    const calls = start(false, { 'POST /api/episodes/sb_test/panels/batch': () => ep });
+    fireEvent.click(rows()[0], { ctrlKey: true });
+    fireEvent.click(rows()[1], { shiftKey: true });
+    fireEvent.contextMenu(rows()[1]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /为 2 幕空白提示词插入起手模板/ }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({
+      panel_ids: ['p0', 'p1'],
+      revision: ep.revision,
+      changes: {},
+      prompt_edit: { mode: 'replace', positive: 'starting template' },
+    });
+  });
   it('fills only prompts still empty after the active draft has been saved', async () => {
     ep.base_prompt = 'starting template';
+    ep.panels[1].overrides.raw_prompt = null;
     const calls = mockFetch({
       'GET /api/workshop': series,
       'PATCH /api/episodes/sb_test/panels/p0': (body: unknown) => {
@@ -835,7 +898,8 @@ describe('starting templates and pending drafts', () => {
     fireEvent.click(rows()[1], { shiftKey: true });
     fireEvent.contextMenu(rows()[1]);
     fireEvent.click(screen.getByRole('menuitem', { name: /为 2 幕空白提示词插入起手模板/ }));
-    await waitFor(() => expect(ep.panels[1].overrides.raw_prompt).toBe('starting template'));
+    await waitFor(() => expect(ep.panels[1].overrides.append_prompt).toBe('starting template'));
+    expect(ep.panels[1].overrides.raw_prompt).toBeNull();
     expect(ep.panels[0].overrides.raw_prompt).toBe('newly written prompt');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2);
     expect(calls.some((c) => c.url.endsWith('/panels/batch'))).toBe(false);

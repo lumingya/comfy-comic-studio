@@ -7,12 +7,13 @@ import { useBatchPatchPanels, usePatchEpisode, usePatchPanel } from '../../api/s
 import type { Episode, PanelOverrides } from '../../api/types';
 import { useSelection } from '../../app/selection';
 import { flushDraft, flushEditors, type AutosaveController } from '../../app/useAutoDraft';
+import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { usePanelDeletion } from '../script/usePanelDeletion';
 import { usePanelStructure } from '../script/usePanelStructure';
 import type { BatchFramesResult } from './BatchFramesDialog';
 import { MAX_FRAMES } from './frameBatch';
-import { promptOf } from './storyboardPrompts';
+import { negativeOf, promptOf } from './storyboardPrompts';
 
 export function useStoryboardFrames(episode: Episode) {
   const { t } = useTranslation();
@@ -70,21 +71,59 @@ export function useStoryboardFrames(episode: Episode) {
   const applyBase = async (ids: string[]) => {
     await structure.update(async (latest) => {
       const base = latest.base_prompt ?? '';
-      const blank = latest.panels
-        .filter((p) => ids.includes(p.id!) && !promptOf(p).trim())
-        .map((p) => p.id!);
+      const wanted = new Set(ids);
+      const blank = latest.panels.filter((p) => wanted.has(p.id) && !promptOf(p).trim());
       if (!base || !blank.length) return;
       if (blank.length === 1)
         return patchOne.mutateAsync({
-          panelId: blank[0],
+          panelId: blank[0].id,
           revision: latest.revision,
-          changes: { overrides: { raw_prompt: base } },
+          changes: {
+            overrides:
+              blank[0].overrides.raw_prompt == null
+                ? { append_prompt: base }
+                : { raw_prompt: base },
+          },
         });
       return patchMany.mutateAsync({
-        panelIds: blank,
+        panelIds: blank.map((p) => p.id),
         revision: latest.revision,
-        changes: { overrides: { raw_prompt: base } },
+        changes: {},
+        promptEdit: { mode: 'replace', positive: base },
       });
+    });
+  };
+  const applyNegative = (sourceId: string, value: string) => {
+    void structure.update(async (latest) => {
+      const source = latest.panels.find((p) => p.id === sourceId);
+      if (!source || negativeOf(source) !== value) throw new Error(t('ws.story.negativeChanged'));
+      const targets = latest.panels.filter((p) => negativeOf(p) !== value);
+      if (!targets.length) {
+        toast(t('ws.story.negativeSame'));
+        return;
+      }
+      const overwritten = targets.filter((p) => negativeOf(p).trim()).length;
+      const clear = !value.trim();
+      if (
+        overwritten &&
+        !(await confirm({
+          title: t(clear ? 'ws.story.negativeClear' : 'ws.story.negativeReplace', {
+            n: overwritten,
+          }),
+          description: t('ws.story.negativeImpact', { n: targets.length }),
+          confirmLabel: t(clear ? 'common.clear' : 'common.apply'),
+          danger: clear,
+        }))
+      )
+        return;
+      const saved = await patchMany.mutateAsync({
+        panelIds: targets.map((p) => p.id),
+        changes: {},
+        promptEdit: { mode: 'replace', negative: value },
+        revision: latest.revision,
+      });
+      toast(t('ws.story.negativeAllDone', { n: latest.panels.length }));
+      return saved;
     });
   };
   const [batch, setBatch] = useState(false);
@@ -144,6 +183,7 @@ export function useStoryboardFrames(episode: Episode) {
     copySelected,
     moveFrame,
     applyBase,
+    applyNegative,
     transfer,
     setTransfer,
     openTransfer,

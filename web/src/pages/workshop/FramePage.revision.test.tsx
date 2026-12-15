@@ -17,7 +17,7 @@ function editor() {
       panel={ep.panels[0]}
       index={0}
       count={ep.panels.length}
-      panels={ep.panels}
+      applyNegative={() => {}}
       known={new Map()}
       sources={new Map()}
       used={new Map()}

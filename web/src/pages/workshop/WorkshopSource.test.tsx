@@ -285,7 +285,8 @@ describe('workshop creation-kit sources', () => {
     );
     expect(board.synopsis).toBe('revised kit outline');
     expect(board.base_prompt).toBe('revised kit base');
-    expect(board.panels[0].overrides.raw_prompt).toBe('kit frame change');
+    expect(board.panels[0].overrides.append_prompt).toBe('kit frame change');
+    expect(board.panels[0].overrides.raw_prompt).toBeNull();
     expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.url)).toEqual([
       '/api/episodes/kit_board',
       '/api/episodes/kit_board/panels/p0',

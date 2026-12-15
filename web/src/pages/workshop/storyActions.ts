@@ -23,9 +23,13 @@ export async function createStoryboard(create: CreateEpisode, t: T): Promise<Epi
   const e = await create.mutateAsync({ title });
   const first = await api.POST('/api/episodes/{episode_id}/panels', {
     params: { path: { episode_id: e.id! } },
-    body: { panel: { description: t('ws.story.frameN', { n: 1 }) }, after: null },
+    body: {
+      panel: { description: t('ws.story.frameN', { n: 1 }), overrides: { raw_prompt: '' } },
+      after: null,
+      revision: e.revision,
+    },
   });
-  return first.data ?? e;
+  return data(first);
 }
 
 /** Legacy workshop-rename (textModal): returns the new title, or null when unchanged / cancelled. */

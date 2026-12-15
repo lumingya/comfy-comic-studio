@@ -11,7 +11,7 @@ import { FramePage } from './FramePage';
 import { StoryboardFramesList } from './StoryboardFramesList';
 import { StoryboardMenus } from './StoryboardMenus';
 import { variableUsage } from './PromptSurface';
-import { promptOf, useKnownVariables, usePromptSources } from './storyboardPrompts';
+import { negativeOf, promptOf, useKnownVariables, usePromptSources } from './storyboardPrompts';
 import { useStoryboardFrames } from './useStoryboardFrames';
 
 export { useKnownVariables, usePromptSources } from './storyboardPrompts';
@@ -48,7 +48,7 @@ export default function StoryboardEditor() {
   const pendingFocus = useRef<{ id: string; target: 'prompt' | 'list' } | null>(null);
   const scrollToFrame = useRef<string | null>(null);
   const used = useMemo(
-    () => variableUsage(panels.flatMap((p) => [promptOf(p), p.overrides.raw_negative ?? ''])),
+    () => variableUsage(panels.flatMap((p) => [promptOf(p), negativeOf(p)])),
     [panels],
   );
   const desktop = useDesktopSelection({
@@ -167,7 +167,7 @@ export default function StoryboardEditor() {
             panel={active}
             index={panels.indexOf(active)}
             count={panels.length}
-            panels={panels}
+            applyNegative={frames.applyNegative}
             known={known}
             sources={sources}
             used={used}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { Panel, Series } from '../../api/types';
+import { authoredPrompt } from '../script/authoredPrompt';
 import { captionText } from './caption';
 import type { KnownVariables, PromptSources } from './PromptSurface';
 /** Every variable some preset defines (true when at least one gives it a value). */
@@ -27,6 +28,7 @@ export function usePromptSources(source: Series): PromptSources {
   }, [source]);
 }
 
-export const promptOf = (p: Panel) => p.overrides.raw_prompt ?? '';
+export const promptOf = (p: Panel) => authoredPrompt(p.overrides).positive;
+export const negativeOf = (p: Panel) => authoredPrompt(p.overrides).negative;
 /** Legacy 只选空白分幕: neither a prompt nor dialogue. */
 export const isEmptyFrame = (p: Panel) => !promptOf(p).trim() && !captionText(p.dialogues).trim();
