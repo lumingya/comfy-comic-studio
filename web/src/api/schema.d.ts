@@ -6833,6 +6833,42 @@ export interface components {
             reason_code?: ("assembly_input" | "album_edit" | "later_preset" | "panel_edit" | "removed") | null;
         };
         /**
+         * PanelVersion
+         * @description One distinct saved panel state and the live episode revision used for comparison.
+         */
+        PanelVersion: {
+            /** Revision */
+            revision: number;
+            /** Episode Revision */
+            episode_revision: number;
+            /** Created At */
+            created_at: string;
+            /** Take Id */
+            take_id: string | null;
+            /** Asset Id */
+            asset_id: string | null;
+            /** Lettering Count */
+            lettering_count: number;
+            /** Lettering */
+            lettering: components["schemas"]["LetteringLayer-Output"][];
+            /** Panel Box */
+            panel_box: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Shot */
+            shot: string;
+            /** Description */
+            description: string;
+            /** Prompt */
+            prompt: string;
+            /** Dialogue */
+            dialogue: string;
+            panel: components["schemas"]["Panel-Output"];
+        };
+        /**
          * PanelWidth
          * @enum {string}
          */
@@ -10954,7 +10990,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, unknown>[];
+                    "application/json": components["schemas"]["PanelVersion"][];
                 };
             };
             /** @description Validation Error */

@@ -1,18 +1,13 @@
-import { History, Play, RotateCcw } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { History, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
 import { useActiveRenders } from '../../api/jobs';
-import { keys } from '../../api/keys';
-import { usePanelHistory, useRestorePanel, type PanelVersion } from '../../api/series';
 import { useProfiles } from '../../api/system';
 import type { Episode, Panel } from '../../api/types';
 import { relativeTime } from '../../app/format';
-import { QueryError } from '../../app/errors';
-import { toast } from '../../components/toast';
-import { Field, Loading, Modal, NumberInput, Select, TextInput } from '../../components/ui';
+import { Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { SAMPLERS } from './options';
 
 type Values = Record<string, unknown>;
@@ -199,113 +194,6 @@ function VarRow(props: {
         {t('common.remove')}
       </button>
     </>
-  );
-}
-
-/** Earlier saved versions of this panel; restoring keeps the id and position. */
-interface HistoryProps {
-  episodeId: string;
-  expectedRevision: number;
-  panel: Panel;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export function HistoryDialog(props: HistoryProps) {
-  return props.open ? <HistoryContents key={props.panel.id} {...props} /> : null;
-}
-
-function HistoryContents(props: HistoryProps) {
-  const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
-  // The draft may have just saved. Its new cache entry can precede the parent rerender.
-  const [expectedRevision] = useState(
-    () =>
-      qc.getQueryData<Episode>(keys.episode(props.episodeId))?.revision ?? props.expectedRevision,
-  );
-  const q = usePanelHistory(props.episodeId, props.panel.id, expectedRevision);
-  const restore = useRestorePanel(props.episodeId);
-  const versions = (q.data ?? []).slice(1); // [0] is the current state
-  const summary = (v: PanelVersion) =>
-    v.panel?.overrides?.raw_prompt ||
-    v.prompt ||
-    v.dialogue ||
-    v.description ||
-    (v.shot ? t(`script.shots.${v.shot}`) : '') ||
-    '—';
-  return (
-    <Modal
-      open={props.open}
-      closeDisabled={restore.isPending}
-      onOpenChange={props.onOpenChange}
-      title={t('history.title')}
-      description={t('recovery.panelProtection')}
-      size="lg"
-    >
-      {q.isLoading ? <Loading /> : null}
-      {q.error ? <QueryError error={q.error} onRetry={q.refetch} /> : null}
-      {restore.error ? <QueryError error={restore.error} /> : null}
-      {expectedRevision !== props.expectedRevision ? (
-        <p className="notice warn">{t('recovery.changedSincePreview')}</p>
-      ) : null}
-      {q.data && !versions.length ? <p className="muted small">{t('history.none')}</p> : null}
-      {versions.length ? (
-        <ol className="version-list">
-          {versions.map((v) => (
-            <li key={v.revision}>
-              <span className="small muted mono">
-                {v.asset_id ? (
-                  <img
-                    className="panel-thumb"
-                    src={assetUrl(v.asset_id, 96)}
-                    alt={t('recovery.panelPreview')}
-                    loading="lazy"
-                  />
-                ) : null}
-                #{v.revision}
-              </span>
-              <span className="ellipsis" title={summary(v)}>
-                <span className="ellipsis" style={{ display: 'block' }}>
-                  {summary(v)}
-                </span>
-                <span className="small muted">
-                  {relativeTime(v.created_at, i18n.language)}
-                  {v.lettering_count
-                    ? ` · ${t('recovery.panelLetters', { count: v.lettering_count })}`
-                    : null}
-                </span>
-              </span>
-              <button
-                className="btn ghost sm"
-                disabled={restore.isPending || expectedRevision !== props.expectedRevision}
-                onClick={() =>
-                  restore.mutate(
-                    { panelId: props.panel.id!, revision: v.revision, expectedRevision },
-                    {
-                      onSuccess: () => {
-                        for (const key of [
-                          'checkpoints',
-                          'panel-history',
-                          'series',
-                          'strip-report',
-                          'reading-preview',
-                        ]) {
-                          void qc.invalidateQueries({ queryKey: [key] });
-                        }
-                        toast(t('history.restored', { n: v.revision }));
-                        props.onOpenChange(false);
-                      },
-                    },
-                  )
-                }
-              >
-                <RotateCcw size={13} /> {t('history.restore')}
-              </button>
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </Modal>
   );
 }
 

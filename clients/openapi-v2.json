@@ -10215,6 +10215,120 @@
     "title": "PanelVariableDiff",
     "type": "object"
    },
+   "PanelVersion": {
+    "additionalProperties": false,
+    "description": "One distinct saved panel state and the live episode revision used for comparison.",
+    "properties": {
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "dialogue": {
+      "title": "Dialogue",
+      "type": "string"
+     },
+     "episode_revision": {
+      "title": "Episode Revision",
+      "type": "integer"
+     },
+     "lettering": {
+      "items": {
+       "$ref": "#/components/schemas/LetteringLayer-Output"
+      },
+      "title": "Lettering",
+      "type": "array"
+     },
+     "lettering_count": {
+      "title": "Lettering Count",
+      "type": "integer"
+     },
+     "panel": {
+      "$ref": "#/components/schemas/Panel-Output"
+     },
+     "panel_box": {
+      "anyOf": [
+       {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Panel Box"
+     },
+     "prompt": {
+      "title": "Prompt",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "shot": {
+      "title": "Shot",
+      "type": "string"
+     },
+     "take_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Take Id"
+     }
+    },
+    "required": [
+     "revision",
+     "episode_revision",
+     "created_at",
+     "take_id",
+     "asset_id",
+     "lettering_count",
+     "lettering",
+     "panel_box",
+     "shot",
+     "description",
+     "prompt",
+     "dialogue",
+     "panel"
+    ],
+    "title": "PanelVersion",
+    "type": "object"
+   },
    "PanelWidth": {
     "enum": [
      "full",
@@ -20020,7 +20134,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "type": "object"
+          "$ref": "#/components/schemas/PanelVersion"
          },
          "title": "Response Panel History",
          "type": "array"

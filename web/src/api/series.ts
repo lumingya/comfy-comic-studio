@@ -407,29 +407,20 @@ export function useImportPanels(episodeId: string) {
   );
 }
 
-export interface PanelVersion {
-  asset_id?: string | null;
-  lettering_count?: number;
-  revision: number;
-  created_at: string;
-  shot: string;
-  description: string;
-  prompt: string;
-  dialogue: string;
-  panel: Panel;
-}
-
 export function usePanelHistory(episodeId: string, panelId: string, revision: number) {
   return useQuery({
     // The newest entry is hidden as "current", so never reuse an earlier revision's list.
     queryKey: ['panel-history', episodeId, panelId, revision],
     gcTime: 0,
-    queryFn: async () =>
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async ({ signal }) =>
       data(
         await api.GET('/api/episodes/{episode_id}/panels/{panel_id}/history', {
           params: { path: { episode_id: episodeId, panel_id: panelId! } },
+          signal,
         }),
-      ) as unknown as PanelVersion[],
+      ),
   });
 }
 

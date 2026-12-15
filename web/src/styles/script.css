@@ -442,31 +442,7 @@ details > summary {
   align-items: center;
 }
 
-/* history / recent takes strips */
-.version-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 55vh;
-  overflow: auto;
-}
-
-.version-list li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-
-.version-list .ellipsis {
-  min-width: 0;
-}
+/* Recent takes */
 
 .take-strip {
   display: flex;

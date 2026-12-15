@@ -24,9 +24,11 @@ from ..longform.deletion import (
 )
 from ..longform.models import PanelDeletionPreview, PanelDeletionSummary, UndoPanelDeletion
 from ..models import (
+    Box,
     Episode,
     EpisodeCreate,
     EpisodePatch,
+    LetteringLayer,
     Panel,
     Series,
     SeriesCard,
@@ -138,6 +140,24 @@ class PanelImport(BaseModel):
 class PanelRestore(BaseModel):
     revision: int
     expected_revision: int | None = Field(default=None, ge=0)
+
+
+class PanelVersion(StrictModel):
+    """One distinct saved panel state and the live episode revision used for comparison."""
+
+    revision: int
+    episode_revision: int
+    created_at: str
+    take_id: str | None
+    asset_id: str | None
+    lettering_count: int
+    lettering: list[LetteringLayer]
+    panel_box: Box | None
+    shot: str
+    description: str
+    prompt: str
+    dialogue: str
+    panel: Panel
 
 
 class GenerateEpisode(BaseModel):
@@ -498,41 +518,51 @@ def import_panels(ctx: Ctx, episode_id: str, payload: PanelImport) -> Episode:
     return ctx.store.update_episode(episode_id, apply)
 
 
-@router.get("/episodes/{episode_id}/panels/{panel_id}/history")
-def panel_history(ctx: Ctx, episode_id: str, panel_id: str) -> list[dict]:
+@router.get("/episodes/{episode_id}/panels/{panel_id}/history", response_model=list[PanelVersion])
+def panel_history(ctx: Ctx, episode_id: str, panel_id: str) -> list[PanelVersion]:
     """Earlier saved versions of one panel (newest first, unchanged saves collapsed)."""
-    ctx.store.get_episode(episode_id)
-    out: list[dict] = []
+    with ctx.store.tx():
+        head = ctx.store.episode_revision(episode_id)
+        snapshots = list(ctx.store.panel_snapshots(episode_id, panel_id))
+    out: list[PanelVersion] = []
     last = None
-    for snapshot in ctx.store.panel_snapshots(episode_id, panel_id):
+    for snapshot in snapshots:
         panel = snapshot.panel
         fingerprint = (
             panel.model_dump(exclude={"order"}),
             snapshot.take_id,
             snapshot.asset_id,
             snapshot.lettering,
+            snapshot.panel_box[:2] if snapshot.lettering and snapshot.panel_box else None,
         )
         if fingerprint == last:
             # Report the earliest save of this state, with its own timestamp and panel order.
-            out[-1].update(
-                revision=snapshot.revision,
-                created_at=snapshot.created_at,
-                panel=panel.model_dump(),
-            )
+            out[-1].revision = snapshot.revision
+            out[-1].created_at = snapshot.created_at
+            out[-1].panel = panel
+            out[-1].panel_box = snapshot.panel_box
             continue
         last = fingerprint
         out.append(
-            {
-                "revision": snapshot.revision,
-                "created_at": snapshot.created_at,
-                "asset_id": snapshot.asset_id,
-                "lettering_count": len(snapshot.lettering),
-                "shot": panel.shot,
-                "description": panel.description,
-                "prompt": panel.overrides.append_prompt,
-                "dialogue": panel.dialogues[0].text if panel.dialogues else "",
-                "panel": panel.model_dump(),
-            }
+            PanelVersion(
+                revision=snapshot.revision,
+                episode_revision=head,
+                created_at=snapshot.created_at,
+                asset_id=snapshot.asset_id,
+                take_id=snapshot.take_id,
+                lettering_count=len(snapshot.lettering),
+                lettering=snapshot.lettering,
+                panel_box=snapshot.panel_box,
+                shot=panel.shot,
+                description=panel.description,
+                prompt=(
+                    panel.overrides.raw_prompt
+                    if panel.overrides.raw_prompt is not None
+                    else panel.overrides.append_prompt
+                ),
+                dialogue=panel.dialogues[0].text if panel.dialogues else "",
+                panel=panel,
+            )
         )
     return out
 
@@ -623,7 +653,7 @@ def _check_restored_references(series: Series, ep: Episode, restored: Panel) -> 
 @router.post("/episodes/{episode_id}/panels/{panel_id}/restore", response_model=Episode)
 def restore_panel(ctx: Ctx, episode_id: str, panel_id: str, payload: PanelRestore) -> Episode:
     """Restore a draft, its selected image and text layers at the panel's current position."""
-    with ctx.engine.operation_guard({episode_id}), ctx.store.tx():
+    with ctx.engine.operation_guard({episode_id}), ctx.store.tx(immediate=True):
         ep = ctx.store.get_episode(episode_id)
         if payload.expected_revision is not None and ep.revision != payload.expected_revision:
             raise Conflict("本话已修改，请重新查看历史版本再回退")

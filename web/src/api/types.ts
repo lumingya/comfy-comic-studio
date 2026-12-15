@@ -15,6 +15,7 @@ export type AssetRef = S['AssetRef-Output'];
 export type VariantSet = S['VariantSet-Output'];
 export type Episode = S['Episode'];
 export type Panel = S['Panel-Output'];
+export type PanelVersion = S['PanelVersion'];
 export type PanelCharacter = S['PanelCharacter-Output'];
 export type PanelOverrides = S['PanelOverrides-Output'];
 export type PanelPromptEdit = S['PanelPromptEdit'];

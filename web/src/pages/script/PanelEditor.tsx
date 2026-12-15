@@ -34,7 +34,8 @@ import { ActionMenu, Field, NumberInput, Select, TagInput, TextArea } from '../.
 import { CastPicker } from './CastPicker';
 import { CompositionEditor } from './CompositionEditor';
 import { GenerateStage } from './GenerateStage';
-import { HistoryDialog, RenderValuesFields, VariableOverrides } from './PanelExtras';
+import { RenderValuesFields, VariableOverrides } from './PanelExtras';
+import { HistoryDialog } from './HistoryDialog';
 import { CastEditor, DialogueEditor, PromptPreview } from './parts';
 import { RATIOS, WIDTHS } from './options';
 import { StripFields } from './StripFields';
@@ -644,6 +645,7 @@ export function PanelEditor(props: {
       ) : null}
 
       <HistoryDialog
+        series={series}
         episodeId={episode.id!}
         expectedRevision={episode.revision}
         panel={draft}

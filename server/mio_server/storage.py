@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from .album.templates import AlbumTemplate
 from .auth import ApiToken
 from .collection_models import CollectionLibrary
-from .models import Episode, Panel, Series, WorkshopQueue, now_iso
+from .models import Box, Episode, Panel, Series, WorkshopQueue, now_iso
 from .render_models import Asset, ComfyInstance, RenderProfile, WorkflowDoc
 from .settings import AppSettings
 from .themes import Theme
@@ -138,6 +138,7 @@ class PanelSnapshot(NamedTuple):
     take_id: str | None
     asset_id: str | None
     lettering: list[dict]
+    panel_box: Box | None
 
 
 class SQLiteStore:
@@ -618,6 +619,17 @@ class SQLiteStore:
         row = rows[0]
         return row["created_at"], Episode.model_validate_json(row["payload_json"])
 
+    def episode_revision(self, episode_id: str) -> int:
+        """The live revision without decoding the episode's artwork and take metadata."""
+        rows = self._rows(
+            "SELECT json_extract(payload_json, '$.revision') AS revision "
+            "FROM episodes WHERE id = ? AND deleted_at IS NULL",
+            (episode_id,),
+        )
+        if not rows:
+            raise NotFound(f"episode not found: {episode_id}")
+        return rows[0]["revision"] or 0
+
     def panel_snapshots(self, episode_id: str, panel_id: str) -> Iterator[PanelSnapshot]:
         """Project one panel, its primary selection and its layers before decoding in Python."""
         rows = self._rows(
@@ -629,6 +641,8 @@ class SQLiteStore:
                        AND json_extract(t.value, '$.variant_id') IS NULL
                        AND json_extract(t.value, '$.status') = 'adopted'
                      LIMIT 1) AS selection,
+                   (SELECT b.value FROM json_each(s.payload_json, '$.strip.panel_boxes') AS b
+                     WHERE b.key = ?2 LIMIT 1) AS panel_box,
                    (SELECT json_group_array(json(l.value))
                       FROM json_each(s.payload_json, '$.strip.lettering') AS l
                      WHERE json_extract(l.value, '$.panel_id') = ?2) AS lettering
@@ -652,6 +666,7 @@ class SQLiteStore:
                 take_id,
                 asset_id,
                 json.loads(row["lettering"]),
+                tuple(json.loads(row["panel_box"])) if row["panel_box"] else None,
             )
 
     def update_episode(

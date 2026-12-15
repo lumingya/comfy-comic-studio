@@ -67,6 +67,7 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 - 向 `POST /episodes/{id}/panels/batch` 提交 `panel_ids`、`revision`、`changes` 和可选的 `prompt_edit`。例如 `{"mode":"append","negative":"glare"}` 会根据每格的模式追加到实际使用的负向词。用 `{"mode":"replace","positive":""}` 清空手写正向词。省略的字段保持原样。使用 `prompt_edit` 时，`changes.overrides` 和 `append_text` 中不要再指定正负提示词字段。
 - 批量删除可向 `POST /episodes/{id}/panels/batch-delete` 传入 `panel_ids` 和当前 `revision`。单格或批量删除成功后，向 `POST /episodes/{id}/panels/undo-delete` 提交原来的全部 `panel_ids` 和删除响应中的版本号 `deletion_revision`，原来的分镜、排版和跨格关系会一并恢复。每次删除可撤销一次。原稿被最近 60 版历史淘汰、顺序或画布有冲突时返回 409。
 - 用 `GET /episodes/{id}/panel-deletions` 按时间倒序列出记录。用 `GET /episodes/{id}/panel-deletions/{revision}` 读取该次删除的分镜、采用图 ID 和冲突原因，路径中的版本号取自列表的 `deletion_revision`。预览后恢复时，将预览里的 `current_revision` 作为 `expected_revision` 传给 `undo-delete`。版本变化时返回 409，请刷新预览。
+- 用 `GET /episodes/{id}/panels/{panel_id}/history` 查看单格历史。每版包含单格原稿、主采用图、文字图层和该格在画布上的位置。相邻相同内容会合并，`revision` 记录该状态最早一次保存的版本号。回退选中版本时，向同一格的 `POST .../restore` 传入这一条的 `revision` 与当前整话的 `expected_revision`，后者取列表里的 `episode_revision`。
   复制会重映射候选和画布引用；锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。
   不同画布宽度且已有图形内容时拒绝自动搬运。追加选区保留相对位置，源画布留白不自动压缩。
 - `POST /episodes/{id}/copy` 和 `POST /series/{id}/episodes/reorder`：复制整话或按完整话列表与 revisions 原子重排。

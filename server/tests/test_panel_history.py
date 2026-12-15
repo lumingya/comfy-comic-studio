@@ -64,7 +64,10 @@ class PanelHistoryTests(ApiCase):
             )
         )
         self.store.save_episode(ep)
-        with patch.object(self.store, "episode_snapshots", side_effect=AssertionError):
+        with (
+            patch.object(self.store, "episode_snapshots", side_effect=AssertionError),
+            patch.object(self.store, "get_episode", side_effect=AssertionError),
+        ):
             history = self.ok(self.client.get(self.url + "/history"))
         self.assertEqual([v["revision"] for v in history], [4, 3, 2, 1, 0])
         self.assertEqual([v["lettering_count"] for v in history], [0, 1, 1, 1, 1])
@@ -73,6 +76,40 @@ class PanelHistoryTests(ApiCase):
             [None, self.new.asset_id, self.new.asset_id, self.new.asset_id, self.first.asset_id],
         )
         self.assertEqual(history[0]["created_at"], self.store.episode_snapshot(ep.id, 4)[0])
+        self.assertTrue(all(v["episode_revision"] == ep.revision for v in history))
+        self.assertEqual([v["take_id"] for v in history], [None, "new", "new", "new", "old"])
+        self.assertEqual(history[-1]["panel_box"], [10, 10, 400, 200])
+        self.assertEqual(history[1]["lettering"][0]["text"], "改台词")
+        self.assertEqual(history[2]["lettering"][0]["box"], [23, 30, 95, 50])
+        self.assertEqual(history[3]["lettering"][0]["box"], [20, 20, 90, 50])
+        self.assertTrue(all(layer["panel_id"] == "a" for v in history for layer in v["lettering"]))
+
+    def test_history_uses_active_prompt_and_distinguishes_a_moved_panel_with_fixed_bubbles(self):
+        ep = self.store.get_episode(self.ep.id)
+        ov = ep.panel("a").overrides
+        ov.raw_prompt = ""
+        ov.append_prompt = "not in use"
+        self.store.save_episode(ep)
+        ep.strip.panel_boxes["a"] = (10, 40, 400, 230)
+        self.store.save_episode(ep)
+        ov.raw_prompt = "rain and dusk"
+        self.store.save_episode(ep)
+        ep.panel("b").description = "另一格"
+        self.store.save_episode(ep)
+        history = self.ok(self.client.get(self.url + "/history"))
+        self.assertEqual([v["prompt"] for v in history], ["rain and dusk", "", "", ""])
+        self.assertEqual([v["revision"] for v in history], [3, 2, 1, 0])
+        self.assertEqual([v["panel_box"][1] for v in history], [40, 40, 10, 10])
+        self.assertEqual(history[0]["episode_revision"], 4)
+
+    def test_history_requires_a_live_episode(self):
+        ep = self.store.get_episode(self.ep.id)
+        ep.deleted_at = "2026-12-15T00:00:00+00:00"
+        self.store.save_episode(ep)
+        self.assertEqual(self.client.get(self.url + "/history").status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/episodes/no-such-episode/panels/a/history").status_code, 404
+        )
 
     def test_restore_preserves_position_siblings_variants_new_takes_and_original_draft(self):
         ep = self.store.get_episode(self.ep.id)
