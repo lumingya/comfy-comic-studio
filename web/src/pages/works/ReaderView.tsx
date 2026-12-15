@@ -28,6 +28,11 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     items,
     epId,
     episode,
+    chapter,
+    missingChapter,
+    alternative,
+    readAlternative,
+    canExport,
     savedLayout,
     mode,
     layout,
@@ -75,7 +80,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
   const filmstrip = useRef<HTMLDivElement>(null);
   const openedBook = useRef<string | undefined>(undefined);
   const markOpened = () => {
-    if (!seriesId || episode.data?.series_id !== seriesId || !pages.length) return;
+    if (!seriesId || !chapter || !pages.length) return;
     if (openedBook.current === seriesId) return;
     openedBook.current = seriesId;
     rememberOpenedBook(seriesId);
@@ -150,7 +155,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       id="reader"
       ref={ref}
       className={`reader-dialog art-reader presentation-reader ${native ? '' : 'is-template'} ${
-        panel === 'export' ? 'presentation-panel-open' : ''
+        panel === 'export' && canExport ? 'presentation-panel-open' : ''
       }`}
       aria-labelledby="reader-panel-label"
       data-mode={stage}
@@ -180,15 +185,27 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
               {t('common.backToWorks')}
             </button>
           </div>
+        ) : missingChapter ? (
+          <div className="notice error query-error" role="alert">
+            <span className="grow">{t('reader.chapterMissing')}</span>
+            {alternative ? (
+              <button type="button" className="btn sm" onClick={readAlternative}>
+                {t('reader.readChapter', { title: alternative.title })}
+              </button>
+            ) : null}
+            <button type="button" className="btn sm" onClick={close}>
+              {t('common.backToWorks')}
+            </button>
+          </div>
         ) : failed ? (
           <QueryError error={failed.error} onRetry={() => failed.refetch()} />
         ) : panel === 'layout' && context ? (
           <div className="room-canvas room-layout workspace-body">
             <Outlet key={context.episode.id} context={context} />
           </div>
-        ) : drawerStage === 'platform' && epId ? (
-          <SlicePreview episodeId={epId} preset={draft.preset} revision={episode.data?.revision} />
-        ) : !native && epId && episode.data ? (
+        ) : drawerStage === 'platform' && chapter ? (
+          <SlicePreview episodeId={chapter.id} preset={draft.preset} revision={chapter.revision} />
+        ) : !native && epId && chapter ? (
           <div
             key={`${epId}|${look}`}
             className="room-canvas room-template"
@@ -202,7 +219,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
               title={series.data?.title}
               lettered={savedLayout}
               draft={draft}
-              revision={episode.data?.revision}
+              revision={chapter.revision}
             />
           </div>
         ) : (
@@ -428,30 +445,32 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
           </div>
         </footer>
       ) : null}
-      <PresentationDrawer
-        open={panel === 'export'}
-        onClose={() => navigate(`${base}${keep}`)}
-        templates={list}
-        infos={templates.data ?? []}
-        loadingTemplates={templates.isFetching}
-        templateError={templates.error}
-        retryTemplates={templates.refetch}
-        images={pages}
-        editionOrders={series.data?.edition_orders}
-        look={look}
-        native={NATIVE}
-        onLook={setLookSaved}
-        draft={draft}
-        onDraft={setDraft}
-        layout={layout}
-        onLayout={setLayoutSaved}
-        episodeId={episode.data?.id}
-        seriesId={seriesId}
-        episodes={items}
-        title={series.data?.title ?? ''}
-        lettered={savedLayout}
-        onPlatform={setPlatformOpen}
-      />
+      {!missingChapter && (
+        <PresentationDrawer
+          open={panel === 'export' && canExport}
+          onClose={() => navigate(`${base}${keep}`)}
+          templates={list}
+          infos={templates.data ?? []}
+          loadingTemplates={templates.isFetching}
+          templateError={templates.error}
+          retryTemplates={templates.refetch}
+          images={pages}
+          editionOrders={series.data?.edition_orders}
+          look={look}
+          native={NATIVE}
+          onLook={setLookSaved}
+          draft={draft}
+          onDraft={setDraft}
+          layout={layout}
+          onLayout={setLayoutSaved}
+          episodeId={chapter?.id}
+          seriesId={seriesId}
+          episodes={items}
+          title={series.data?.title ?? ''}
+          lettered={savedLayout}
+          onPlatform={setPlatformOpen}
+        />
+      )}
     </dialog>
   );
 }

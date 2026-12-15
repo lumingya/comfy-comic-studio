@@ -878,6 +878,8 @@ const en: Widen<Dict> = {
   },
   reader: {
     albumMissing: 'This album may have been moved or deleted.',
+    chapterMissing: 'This chapter was moved, deleted, or belongs to another album.',
+    readChapter: 'Read “{{title}}”',
     ...readerEn,
     composed: 'Composited exactly as exported',
     stacked: 'Not laid out yet — previewing adopted images in order',

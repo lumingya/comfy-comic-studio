@@ -32,7 +32,7 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
         <span id="reader-title" title={series.data?.title}>
           {series.data?.title ?? 'Mio'}
         </span>
-        {items.length > 1 ? (
+        {items.length > 1 && epId ? (
           <Select
             className="room-episode"
             aria-label={t('reader.episode')}
@@ -64,6 +64,7 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
         title={t('reader.export')}
         aria-expanded={panel === 'export'}
         aria-controls="presentation-drawer"
+        disabled={!reader.canExport}
         onClick={() => togglePanel('export')}
       >
         <Icon name="download" sm />
@@ -75,6 +76,7 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
         aria-label={t('reader.layout')}
         title={t('reader.layout')}
         aria-pressed={panel === 'layout'}
+        disabled={!reader.context}
         onClick={() => togglePanel('layout')}
       >
         <Icon name="grid" sm />

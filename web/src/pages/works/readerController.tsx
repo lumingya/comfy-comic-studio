@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { assetUrl } from '../../api/client';
+import { ApiError, assetUrl } from '../../api/client';
 import { readingPanelUrl, useReadingPreview } from '../../api/production';
 import { useAlbumTemplates } from '../../api/open';
 import { useEpisode, useSeries } from '../../api/series';
@@ -55,9 +55,23 @@ export function useReaderController() {
   const series = useSeries(seriesId);
   const episodes = useEpisodeDirectory(seriesId);
   const items = episodes.data ?? [];
-  const epId = params.get('ep') ?? items[0]?.id;
-  const episode = useEpisode(epId);
-  const savedLayout = hasSavedReadingLayout(episode.data?.strip);
+  // A saved link can outlive a transfer. Check both the directory and the loaded
+  // document before handing a chapter to the layout editor, preview or export.
+  const requested = params.get('ep');
+  const selectedId = requested === null ? items[0]?.id : items.find((e) => e.id === requested)?.id;
+  const episode = useEpisode(selectedId);
+  const missingChapter =
+    series.isSuccess &&
+    episodes.isSuccess &&
+    ((requested !== null && !selectedId) ||
+      (episode.error instanceof ApiError && episode.error.status === 404) ||
+      (!!episode.data && (episode.data.id !== selectedId || episode.data.series_id !== seriesId)));
+  const epId = missingChapter ? undefined : selectedId;
+  const chapter =
+    epId && series.isSuccess && episodes.isSuccess && episode.isSuccess ? episode.data : undefined;
+  const canExport =
+    !!chapter || (series.isSuccess && episodes.isSuccess && !items.length && requested === null);
+  const savedLayout = hasSavedReadingLayout(chapter?.strip);
   const [mode, setMode] = useState<ReadingMode>(() =>
     readingMode(browserStorage.getItem(MODE_KEY)),
   );
@@ -92,11 +106,13 @@ export function useReaderController() {
   const [loadedSizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
   const environment = useReaderEnvironment(ref, scroller);
   const { view, desktop } = environment;
-  const panel = pathname.endsWith('/export')
-    ? 'export'
-    : pathname.endsWith('/layout')
-      ? 'layout'
-      : '';
+  const panel = missingChapter
+    ? ''
+    : pathname.endsWith('/export')
+      ? 'export'
+      : pathname.endsWith('/layout')
+        ? 'layout'
+        : '';
   const wasExporting = useRef(panel === 'export');
   const { refetch: refreshTemplates } = templates;
   useEffect(() => {
@@ -104,14 +120,10 @@ export function useReaderController() {
     wasExporting.current = panel === 'export';
   }, [panel, refreshTemplates]);
   usePageTitle(series.data?.title ?? t('reader.title'));
-  const reading = useReadingPreview(
-    episode.data,
-    series.data,
-    look === NATIVE && panel !== 'layout',
-  );
+  const reading = useReadingPreview(chapter, series.data, look === NATIVE && panel !== 'layout');
 
   const pages = useMemo(() => {
-    const ep = episode.data;
+    const ep = chapter;
     if (!ep) return [];
     const images = pickAdopted(ep.takes);
     return [...ep.panels]
@@ -128,7 +140,7 @@ export function useReaderController() {
           ? (reading.data?.display_captions?.[p.id] ?? reading.data?.captions[p.id] ?? '')
           : (reading.data?.captions[p.id] ?? ''),
       }));
-  }, [episode.data, reading.data, draft.deduplicateCaptions]);
+  }, [chapter, reading.data, draft.deduplicateCaptions]);
   const currentSources = useRef(new Map<string, string>());
   currentSources.current = new Map(pages.map((p) => [p.id, p.src]));
   const sizes = useMemo(
@@ -263,6 +275,14 @@ export function useReaderController() {
     navigate(`/gallery${gallerySearch(params)}`);
   };
   const base = `/gallery/${seriesId}`;
+  const alternative = missingChapter ? items.find((item) => item.id !== selectedId) : undefined;
+  const readAlternative = () => {
+    if (!alternative) return;
+    const next = new URLSearchParams(gallerySearch(params));
+    next.set('ep', alternative.id);
+    setPage(0);
+    navigate(`${base}?${next}`, { replace: true });
+  };
   const keep = params.size ? `?${params}` : '';
   const togglePanel = (to: 'export' | 'layout') =>
     navigate(panel === to ? `${base}${keep}` : `${base}/${to}${keep}`);
@@ -319,11 +339,11 @@ export function useReaderController() {
   const drawerStage = panel === 'export' && platformOpen ? 'platform' : '';
   // Reading mode, paging and the filmstrip drive the native stage only; templates, platform cuts
   // and layout render elsewhere, where those controls would silently do nothing.
-  const nativeStage = native && !drawerStage && panel !== 'layout';
+  const nativeStage = !missingChapter && native && !drawerStage && panel !== 'layout';
   const templateStage = !native && !drawerStage && panel !== 'layout';
   const context =
-    episode.data && series.data
-      ? ({ episode: episode.data, series: series.data } satisfies EpisodeContext)
+    chapter && series.data
+      ? ({ episode: chapter, series: series.data } satisfies EpisodeContext)
       : null;
 
   return {
@@ -340,6 +360,11 @@ export function useReaderController() {
     items,
     epId,
     episode,
+    chapter,
+    missingChapter,
+    alternative,
+    readAlternative,
+    canExport,
     savedLayout,
     mode,
     layout,

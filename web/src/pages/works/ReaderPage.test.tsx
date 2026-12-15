@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { keys } from '../../api/keys';
 import type { Episode } from '../../api/types';
 import { hasOpenedBook } from '../../app/onboarding';
@@ -27,6 +27,15 @@ const geometry = {
   display_captions: {} as Record<string, string>,
 };
 let metadata = geometry;
+
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <span hidden data-testid="location">
+      {location.pathname + location.search}
+    </span>
+  );
+}
 
 function mount(
   mode: string | null = 'single',
@@ -67,6 +76,7 @@ function mount(
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/gallery/ser_1${suffix}`]}>
+        <LocationProbe />
         <ConfirmHost />
         <Routes>
           <Route path="/gallery/:seriesId" element={<ReaderPage />}>
@@ -111,6 +121,58 @@ afterEach(() => {
 });
 
 describe('saved reading composition', () => {
+  it.each(['/export', '/layout'])(
+    'rejects a foreign chapter link before opening %s',
+    async (path) => {
+      const { calls } = mount('single', 'webtoon', path + '?ep=foreign&q=rain&starred=1');
+      expect(await screen.findByRole('alert')).toHaveTextContent('不属于这本画册');
+      expect(calls.some((call) => call.url.startsWith('/api/episodes/'))).toBe(false);
+      expect(calls.some((call) => call.method === 'POST')).toBe(false);
+      expect(screen.getByRole('button', { name: '模板与导出' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '条漫排版' })).toBeDisabled();
+      expect(screen.queryByRole('region', { name: 'Layout editor' })).toBeNull();
+      expect(document.querySelector('.export-drawer-footer')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '阅读《第一话》' }));
+      await screen.findByAltText('第 1 格');
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/gallery/ser_1?q=rain&starred=1&ep=ep_1',
+      );
+      expect(screen.getByRole('button', { name: '条漫排版' })).toBeEnabled();
+      expect(calls.some((call) => call.url.includes('foreign'))).toBe(false);
+    },
+  );
+
+  it('does not preview a moved chapter when the directory is stale', async () => {
+    currentEpisode = { ...savedEpisode, series_id: 'other_book' };
+    saveLook('ser_1', 'export-monograph');
+    const { calls } = mount('single', 'webtoon', '/export?ep=ep_1');
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: '阅读《第一话》' })).toBeNull();
+    expect(screen.getByRole('button', { name: '回到作品' })).toBeEnabled();
+    expect(screen.queryByTitle('展示模板预览')).toBeNull();
+    expect(calls.some((call) => call.url.endsWith('/reading') || call.method === 'POST')).toBe(
+      false,
+    );
+    expect(hasOpenedBook(series.id)).toBe(false);
+  });
+
+  it('offers a different chapter if the listed one disappeared just before loading', async () => {
+    const { calls } = mount('single', 'webtoon', '?ep=deleted', undefined, {
+      'GET /api/series/ser_1/episodes': {
+        items: [
+          { id: 'deleted', title: 'Old' },
+          { id: 'ep_1', title: 'Still here' },
+        ],
+      },
+      'GET /api/episodes/deleted': Response.json({ detail: 'missing' }, { status: 404 }),
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('已被移走');
+    expect(calls.some((call) => call.url.includes('ep_1'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '阅读《Still here》' }));
+    await screen.findByAltText('第 1 格');
+    expect(screen.getByRole('combobox', { name: '章节' })).toHaveValue('ep_1');
+  });
+
   it('selects the requested chapter from the complete reading directory', async () => {
     let page = 0;
     mount('single', 'webtoon', '?ep=ep_1', undefined, {
@@ -545,6 +607,7 @@ describe('saved reading composition', () => {
   it('opens the same template gallery from the reader after viewing other formats', async () => {
     const { calls } = mount();
     const toggle = await screen.findByRole('button', { name: '模板与导出' });
+    await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
     fireEvent.change(await screen.findByLabelText('导出格式'), { target: { value: 'slices' } });
     expect(screen.queryByRole('button', { name: '精装对页' })).toBeNull();

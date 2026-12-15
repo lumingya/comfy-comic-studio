@@ -828,6 +828,8 @@ const zh = {
   },
   reader: {
     albumMissing: '这本画册可能已被移走或删除。',
+    chapterMissing: '这话已被移走、删除，或不属于这本画册。',
+    readChapter: '阅读《{{title}}》',
     ...readerZh,
     composed: '与导出一致的合成效果',
     stacked: '尚未排版：按顺序预览已采用的图',
