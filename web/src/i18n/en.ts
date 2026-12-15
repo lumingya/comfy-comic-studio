@@ -596,7 +596,7 @@ const en: Widen<Dict> = {
           },
           batch: {
             q: 'Batch-change fields?',
-            a: '“Batch edit” lets you tick the fields to change; unticked ones keep each panel’s value. The prompt can append or replace.',
+            a: 'In Batch edit, tick the fields to change. You can append to, replace or clear positive and negative prompts. Review the preview for each panel before applying.',
           },
           io: {
             q: 'Import / export?',
@@ -612,7 +612,11 @@ const en: Widen<Dict> = {
           },
           history: {
             q: 'Broke something?',
-            a: 'Choose History to restore one panel. After deleting one or more panels, choose Undo in the notification to restore the images, layout and bubbles together.',
+            a: 'Open a revision in History to copy a line or restore a panel. After a deletion, choose Undo to restore images, layout and bubbles. If the notification is gone, open Episode checkpoints → Recently deleted.',
+          },
+          draft: {
+            q: 'What if another window edited this episode?',
+            a: 'Choose Review draft to see the original text. For each field changed in both windows, pick your draft or the latest version and save your choices. Cancelling keeps your input on this page.',
           },
           preview: {
             q: 'Where do the compiled tags come from?',

@@ -35,7 +35,7 @@ export const guideZh = {
     },
     stories: {
       title: '分镜工坊',
-      text: '分镜是一本画册的脚本，每一幕写提示词、台词和画面参数。在提示词或台词里写 {变量名}，生成时换成预设里的值。修改会自动保存。',
+      text: '每一幕可写提示词、台词和画面参数。写入 {变量名}，生成时会换成预设里的值。修改自动保存。若本话已有新版本，点「核对草稿」选择保留的内容。误删的幕可到「创作存档 → 最近删除」找回。',
     },
     presets: {
       title: '预设工坊',
@@ -118,6 +118,7 @@ export const guideZh = {
     help: '帮助与快捷键',
     esc: '关闭弹窗或取消选择',
     save: '立即保存',
+    scriptFind: '剧本内查找与替换',
     home: '首页',
     gallery: '画册集',
     workshop: '创作工坊',
@@ -232,7 +233,7 @@ export const guideEn: Widen<typeof guideZh> = {
     },
     stories: {
       title: 'Storyboards',
-      text: 'A storyboard is the script of an album: each scene has a prompt, lines and picture settings. Write {name} in a prompt or line and it becomes the preset value when assembled. Changes save automatically.',
+      text: 'Each scene has a prompt, lines and image settings. Write {name} to insert a preset value when assembled. Changes save automatically. If the episode changed elsewhere, choose Review draft to decide what to keep. Find deleted scenes in Creative checkpoints → Recently deleted.',
     },
     presets: {
       title: 'Presets',
@@ -316,6 +317,7 @@ export const guideEn: Widen<typeof guideZh> = {
     help: 'Help & shortcuts',
     esc: 'Close a dialog or clear the selection',
     save: 'Save now',
+    scriptFind: 'Find and replace in the script',
     home: 'Home',
     gallery: 'Collection',
     workshop: 'Workshop',

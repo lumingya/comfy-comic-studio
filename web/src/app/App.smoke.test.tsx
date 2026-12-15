@@ -512,6 +512,9 @@ describe('every route mounts with API data', () => {
     fireEvent.keyDown(document.body, { key: '?' });
     expect(await screen.findByText('剧本：分格编辑')).toBeInTheDocument();
     expect(screen.getByText('景别 / 角度必须选吗？')).toBeInTheDocument();
+    expect(screen.getByText('剧本内查找与替换')).toBeInTheDocument();
+    expect(screen.getByText(/点「核对草稿」查看原文/)).toBeInTheDocument();
+    expect(screen.getByText(/本话存档 → 最近删除/)).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: '?' });
     await waitFor(() => expect(screen.queryByText('剧本：分格编辑')).not.toBeInTheDocument());
   });
