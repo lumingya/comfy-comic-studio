@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Panel } from '../../api/types';
 import { Icon } from '../../app/icons';
@@ -184,6 +184,18 @@ export function StoryboardFramesList({
     void onReorder(String(active.id), String(over.id));
   };
   const selectedCount = (desktop.snapshot ?? selection.ids).length;
+  const activeRow = visible.findIndex(({ panel }) => panel.id === activeId);
+  useLayoutEffect(() => {
+    if (activeRow < 0) return;
+    const list = desktop.ref.current;
+    const row = list?.querySelector<HTMLElement>('[data-selection-id][aria-current=true]');
+    if (!row || !list || list.scrollHeight <= list.clientHeight) return;
+    // Only scroll the chapter rail. Moving the outer page would interrupt text editing.
+    const box = list.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.top < box.top) list.scrollTop += item.top - box.top;
+    else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom;
+  }, [desktop.ref, activeId, activeRow]);
 
   return (
     <nav className="workshop-frames" aria-label={t('ws.story.framesLabel')}>

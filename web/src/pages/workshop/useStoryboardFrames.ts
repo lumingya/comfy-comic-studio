@@ -1,10 +1,11 @@
 import { arrayMove } from '@dnd-kit/sortable';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keys } from '../../api/keys';
 import { useBatchPatchPanels, usePatchEpisode, usePatchPanel } from '../../api/series';
 import type { Episode, PanelOverrides } from '../../api/types';
+import { browserStorage } from '../../app/browserStorage';
 import { useSelection } from '../../app/selection';
 import { flushDraft, flushEditors, type AutosaveController } from '../../app/useAutoDraft';
 import { confirm } from '../../components/confirm';
@@ -15,7 +16,27 @@ import type { BatchFramesResult } from './BatchFramesDialog';
 import { MAX_FRAMES } from './frameBatch';
 import { negativeOf, promptOf } from './storyboardPrompts';
 
-export function useStoryboardFrames(episode: Episode) {
+type FramePosition = { episodeId: string; panelId: string; index: number };
+export type FramePositionRef = RefObject<FramePosition | null>;
+
+function readPosition(episodeId: string, position?: FramePositionRef): FramePosition | null {
+  if (position?.current?.episodeId === episodeId) return position.current;
+  try {
+    const saved = JSON.parse(browserStorage.getItem(`mio.workshop.frame.${episodeId}`) ?? 'null');
+    if (
+      saved?.episodeId === episodeId &&
+      typeof saved.panelId === 'string' &&
+      Number.isSafeInteger(saved.index) &&
+      saved.index >= 0
+    )
+      return saved;
+  } catch {
+    // Invalid browser preferences must not prevent opening a storyboard.
+  }
+  return null;
+}
+
+export function useStoryboardFrames(episode: Episode, position?: FramePositionRef) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const patchBoard = usePatchEpisode(episode.id!);
@@ -23,8 +44,20 @@ export function useStoryboardFrames(episode: Episode) {
     () => [...episode.panels].sort((a, b) => a.order - b.order),
     [episode.panels],
   );
-  const [activeId, setActiveId] = useState<string | undefined>(panels[0]?.id);
-  const active = panels.find((p) => p.id === activeId) ?? panels[0];
+  const [initial] = useState(() => (position ? readPosition(episode.id, position) : null));
+  const [activeId, setActiveId] = useState<string | undefined>(initial?.panelId ?? panels[0]?.id);
+  const lastIndex = useRef(initial?.index ?? 0);
+  const found = panels.findIndex((p) => p.id === activeId);
+  const index = found >= 0 ? found : Math.min(lastIndex.current, panels.length - 1);
+  const active = panels[index];
+  useLayoutEffect(() => {
+    if (!active) return;
+    lastIndex.current = index;
+    if (!position) return;
+    const next = { episodeId: episode.id, panelId: active.id, index };
+    position.current = next;
+    browserStorage.setItem(`mio.workshop.frame.${episode.id}`, JSON.stringify(next));
+  }, [episode.id, active?.id, index, position]);
   const editorSave = useRef<AutosaveController | null>(null);
   const registerSave = useCallback((save: AutosaveController | null) => {
     editorSave.current = save;

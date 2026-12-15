@@ -42,6 +42,7 @@ import { EpisodeOrganizeMenu } from '../longform/EpisodeOrganizeMenu';
 import { PromptSurface } from './PromptSurface';
 import { EpisodeExtensionMenu } from '../../extensions/hostSlots';
 import StoryboardEditor, { useKnownVariables, usePromptSources } from './StoryboardEditor';
+import type { FramePositionRef } from './useStoryboardFrames';
 import { useWorkshopSource, WorkshopSourcePicker, workshopHref } from './workshopSource';
 import './workshop.css';
 
@@ -204,19 +205,20 @@ function StoryEmpty() {
 }
 
 /** 分镜工坊 for one storyboard: 「当前分镜」 row, synopsis, and the frames editor. */
-type StoryContext = EpisodeContext & { rename: () => void };
+type StoryContext = EpisodeContext & { rename: () => void; position: FramePositionRef };
 
 export function StoryTab() {
   const { episodeId } = useParams();
   const [params] = useSearchParams();
+  const position: FramePositionRef = useRef(null);
   return (
     <EpisodeDraftBoundary key={`${params.get('kit') ?? ''}:${episodeId}`}>
-      <StoryTabContent />
+      <StoryTabContent position={position} />
     </EpisodeDraftBoundary>
   );
 }
 
-function StoryTabContent() {
+function StoryTabContent({ position }: { position: FramePositionRef }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -473,7 +475,9 @@ function StoryTabContent() {
       />
       <Outlet
         key={`story-editor:${ep.id}`}
-        context={{ episode: ep, series: ws.data, rename: startRename } satisfies StoryContext}
+        context={
+          { episode: ep, series: ws.data, rename: startRename, position } satisfies StoryContext
+        }
       />
       {exporter.element}
       {checkpointsOpen ? (
@@ -583,8 +587,8 @@ function Synopsis({
 
 /** 分镜工坊: the frames editor. Per-panel detail work happens in the assembly script tab. */
 export function StoryBody() {
-  const { rename } = useOutletContext<StoryContext>();
-  return <StoryboardEditor onRename={rename} />;
+  const { rename, position } = useOutletContext<StoryContext>();
+  return <StoryboardEditor onRename={rename} position={position} />;
 }
 
 /**

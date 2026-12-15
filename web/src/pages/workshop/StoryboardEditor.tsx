@@ -12,16 +12,22 @@ import { StoryboardFramesList } from './StoryboardFramesList';
 import { StoryboardMenus } from './StoryboardMenus';
 import { variableUsage } from './PromptSurface';
 import { negativeOf, promptOf, useKnownVariables, usePromptSources } from './storyboardPrompts';
-import { useStoryboardFrames } from './useStoryboardFrames';
+import { useStoryboardFrames, type FramePositionRef } from './useStoryboardFrames';
 
 export { useKnownVariables, usePromptSources } from './storyboardPrompts';
 
-export default function StoryboardEditor({ onRename }: { onRename?: () => void }) {
+export default function StoryboardEditor({
+  onRename,
+  position,
+}: {
+  onRename?: () => void;
+  position?: FramePositionRef;
+}) {
   const { t } = useTranslation();
   const { episode, series } = useEpisodeContext();
   const known = useKnownVariables(series);
   const sources = usePromptSources(series);
-  const frames = useStoryboardFrames(episode);
+  const frames = useStoryboardFrames(episode, position);
   const {
     active,
     panels,

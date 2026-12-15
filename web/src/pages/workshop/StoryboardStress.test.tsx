@@ -102,6 +102,18 @@ async function liftFirstFrame() {
 }
 
 describe('120-frame storyboard data consistency', () => {
+  it('reveals the active frame inside the list without moving the page or stealing editor focus', async () => {
+    start();
+    const list = document.querySelector<HTMLElement>('.workshop-frames-list')!;
+    Object.defineProperties(list, { scrollHeight: { value: 6000 }, clientHeight: { value: 350 } });
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 100, 210, 350));
+    vi.spyOn(rows()[119], 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 6050, 210, 40));
+    fireEvent.click(rows()[119]);
+    await waitFor(() => expect(editor()).toHaveAttribute('data-editor-key', 'p119'));
+    expect(list.scrollTop).toBe(5640);
+    expect(rows()[119]).not.toHaveFocus();
+    expect(window.scrollY).toBe(0);
+  });
   it('filters and searches all frames without changing the active draft or persisting a partial list', () => {
     const calls = start();
     expect(rows()).toHaveLength(120);

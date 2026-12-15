@@ -192,6 +192,75 @@ describe('workshop creation-kit sources', () => {
     expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
   });
 
+  it('remembers a storyboard frame by ID across visits without storing its text', async () => {
+    const calls = mockFetch(routes());
+    const { router } = mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    fireEvent.click(document.querySelector('[data-selection-id="p1"]')!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1'),
+    );
+    const key = 'mio.workshop.frame.kit_board';
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+      episodeId: board.id,
+      panelId: 'p1',
+      index: 1,
+    });
+    await act(() => router.navigate('/workshop/assembly'));
+    board.panels[0].order = 1;
+    board.panels[1].order = 0;
+    await act(() => router.navigate('/workshop/story/kit_board?kit=kit'));
+    await waitFor(() =>
+      expect(document.querySelector('[data-selection-id="p1"]')).toHaveAttribute(
+        'aria-current',
+        'true',
+      ),
+    );
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).index).toBe(0));
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it.each([
+    ['{invalid', 'p0'],
+    [JSON.stringify({ episodeId: 'other', panelId: 'p1', index: 1 }), 'p0'],
+    [JSON.stringify({ episodeId: 'kit_board', panelId: 'removed', index: 15 }), 'p1'],
+  ])('safely resolves a missing or unrelated frame preference %s', async (saved, current) => {
+    localStorage.setItem('mio.workshop.frame.kit_board', saved);
+    mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', current);
+  });
+
+  it('keeps the edited frame through a draft review when browser storage is unavailable', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    mockFetch(
+      routes({
+        'PATCH /api/episodes/kit_board/panels/p1': () =>
+          new Response(JSON.stringify({ detail: 'revision conflict' }), { status: 409 }),
+      }),
+    );
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    fireEvent.click(document.querySelector('[data-selection-id="p1"]')!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1'),
+    );
+    const name = screen.getByRole('textbox', { name: '分幕名称' });
+    fireEvent.change(name, { target: { value: 'my second frame' } });
+    board.panels[1].description = 'latest second frame';
+    board.revision++;
+    fireEvent.blur(name);
+    fireEvent.click(await screen.findByRole('button', { name: '核对草稿' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '画面描述 · 最新稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '采用最新稿' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveValue('latest second frame');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1');
+  });
+
   it('renames from the context menu through the same revision guard and keeps a conflicting title', async () => {
     const calls = mockFetch(routes());
     mount('/workshop/story/kit_board?kit=kit');
