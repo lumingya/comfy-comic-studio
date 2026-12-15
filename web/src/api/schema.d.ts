@@ -229,6 +229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/panels/edit-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit Text
+         * @description Apply exact, reviewed changes to draft text. Preserve variables, image references and locks.
+         */
+        post: operations["edit_text_api_episodes__episode_id__panels_edit_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/panels/batch-delete": {
         parameters: {
             query?: never;
@@ -6805,6 +6825,35 @@ export interface components {
             /** Expected Revision */
             expected_revision?: number | null;
         };
+        /** PanelTextChange */
+        PanelTextChange: {
+            /** Panel Id */
+            panel_id: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "description" | "dialogue" | "positive" | "negative";
+            /**
+             * Dialogue Index
+             * @description Zero-based dialogue index.
+             */
+            dialogue_index?: number | null;
+            /** Before */
+            before: string;
+            /** After */
+            after: string;
+        };
+        /** PanelTextEdit */
+        PanelTextEdit: {
+            /**
+             * Revision
+             * @description Episode revision reviewed by the author.
+             */
+            revision: number;
+            /** Changes */
+            changes: components["schemas"]["PanelTextChange"][];
+        };
         /** PanelTransfer */
         PanelTransfer: {
             /** Source Episode Id */
@@ -10805,6 +10854,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PanelBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Episode"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_text_api_episodes__episode_id__panels_edit_text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PanelTextEdit"];
             };
         };
         responses: {

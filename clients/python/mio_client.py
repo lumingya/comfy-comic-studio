@@ -537,6 +537,13 @@ class MioClient(_Base):
         """
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/batch", json=body)
 
+    def edit_text(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/panels/edit-text — Edit Text.
+
+        Apply exact, reviewed changes to draft text. Preserve variables, image references and locks.
+        """
+        return self._request("POST", f"/episodes/{_q(episode_id)}/panels/edit-text", json=body)
+
     def delete_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/panels/batch-delete — Delete Panels."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/panels/batch-delete", json=body)

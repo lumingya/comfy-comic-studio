@@ -69,6 +69,7 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 - 用 `GET /episodes/{id}/panel-deletions` 按时间倒序列出记录。用 `GET /episodes/{id}/panel-deletions/{revision}` 读取该次删除的分镜、采用图 ID 和冲突原因，路径中的版本号取自列表的 `deletion_revision`。预览后恢复时，将预览里的 `current_revision` 作为 `expected_revision` 传给 `undo-delete`。版本变化时返回 409，请刷新预览。
 - 用 `GET /episodes/{id}/panels/{panel_id}/history` 查看单格历史。每版包含单格原稿、主采用图、文字图层和该格在画布上的位置。相邻相同内容会合并，`revision` 记录该状态最早一次保存的版本号。回退选中版本时，向同一格的 `POST .../restore` 传入这一条的 `revision` 与当前整话的 `expected_revision`，后者取列表里的 `episode_revision`。
 - 用 `POST /episodes/{id}/panels/batch-duplicate` 一次复制一组分镜，传入互不重复的 `panel_ids` 和当前整话的 `revision`。副本按故事顺序排在最后一个选中格之后，保留对原分镜的引用，默认解锁，不复制候选图。新增、导入、排序也可在请求体传 `revision`，单格 `.../{panel_id}/duplicate` 用同名查询参数。版本过期或插入位置 `after` 已失效会返回 409，整组不写入。
+- 用 `POST /episodes/{id}/panels/edit-text` 一次提交审阅过的原稿文字。请求包含整话的 `revision` 和 `changes`，每项写明 `panel_id`、`field`、完整原文 `before` 与改后全文 `after`。`field` 支持 `description`、`positive`、`negative` 和 `dialogue`。提示词只改当前模式，台词另传从 0 开始的 `dialogue_index`，改后需非空并去掉首尾空白。锁定格或锁定气泡、原文或版本不符、变量或参考图指令改变都会拒绝整组。撤销时可对调每项的 `before` 和 `after`，用本次响应的版本号提交。
   复制会重映射候选和画布引用；锁定内容或跨选择边界的引用默认拒绝，跨边界气泡需要显式拆开。
   不同画布宽度且已有图形内容时拒绝自动搬运。追加选区保留相对位置，源画布留白不自动压缩。
 - `POST /episodes/{id}/copy` 和 `POST /series/{id}/episodes/reorder`：复制整话或按完整话列表与 revisions 原子重排。

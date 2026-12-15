@@ -23,6 +23,7 @@ from ..longform.deletion import (
     undo_panel_deletion,
 )
 from ..longform.models import PanelDeletionPreview, PanelDeletionSummary, UndoPanelDeletion
+from ..longform.panel_text import PanelTextEdit, edit_panel_text, prompt_keys
 from ..models import (
     Box,
     Episode,
@@ -85,11 +86,7 @@ class PanelPromptEdit(StrictModel):
 
     def fields(self, panel: Panel) -> dict[str, str]:
         ov = panel.overrides
-        positive, negative = (
-            ("raw_prompt", "raw_negative")
-            if ov.raw_prompt is not None
-            else ("append_prompt", "negative_prompt")
-        )
+        positive, negative = prompt_keys(panel)
         fields = {}
         for key, value in ((positive, self.positive), (negative, self.negative)):
             if value is None:
@@ -453,6 +450,16 @@ def patch_panels(ctx: Ctx, episode_id: str, payload: PanelBatch) -> Episode:
             return _merged(panel, changes)
 
         ep.panels = [edit(p) if p.id in wanted else p for p in ep.panels]
+
+    return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
+
+
+@router.post("/episodes/{episode_id}/panels/edit-text", response_model=Episode)
+def edit_text(ctx: Ctx, episode_id: str, payload: PanelTextEdit) -> Episode:
+    """Apply exact, reviewed changes to draft text. Preserve variables, image references and locks."""
+
+    def apply(ep: Episode) -> None:
+        edit_panel_text(ctx.store.get_series(ep.series_id), ep, payload)
 
     return ctx.store.update_episode(episode_id, apply, expected_revision=payload.revision)
 
