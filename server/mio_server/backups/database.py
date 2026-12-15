@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from itertools import groupby
 from pathlib import Path
 
 from ..assets import MIME_EXT, AssetStore
@@ -127,32 +128,71 @@ def validate_schema(db, expected) -> None:
         raise ValueError("backup database contains broken foreign keys")
 
 
+def _canonical(value: dict) -> bytes:
+    # UTF-8 has the same lexical order as Unicode, without retaining four-byte strings
+    # for the whole table just because a single character is outside the BMP.
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _head_row(table: str, columns: list[str], row: sqlite3.Row) -> bytes:
+    value = dict(zip(columns, row))
+    for column in columns:
+        if column.endswith("_json") and value[column] is not None:
+            value[column] = json.loads(value[column])
+    if table == "documents" and value["kind"] in {"api_token", "workshop_queue"}:
+        value.pop("updated_at", None)
+        value["payload_json"].pop("updated_at", None)
+        value["payload_json"].pop("last_used_at", None)
+    return _canonical(value)
+
+
+def _ordered_head_rows(db, table, fields):
+    """Keep only small sort keys and the full rows tied on the same canonical prefix."""
+    rows = db.execute(f'SELECT * FROM "{table}"')
+    columns = [item[0] for item in rows.description]
+    if "payload_json" not in columns or set(columns) != set(fields.split()):
+        yield from sorted(_head_row(table, columns, row) for row in rows)
+        return
+    rows.close()
+
+    # Every field preceding payload_json in these documents is a scalar. Encode the
+    # literal JSON prefix (including the comma) so 1, 10, quotes and non-ASCII IDs
+    # compare exactly like the complete rows used by existing restore plans.
+    names = [name for name in sorted(fields.split()) if name < "payload_json"]
+    keys = []
+    for row in db.execute(f'SELECT rowid, {", ".join(names)} FROM "{table}"'):
+        prefix = _canonical(dict(zip(names, row[1:])))[:-1] + b","
+        keys.append((prefix, row[0]))
+    keys.sort()
+    fetch = f'SELECT * FROM "{table}" WHERE rowid = ?'
+    for _, group in groupby(keys, key=lambda item: item[0]):
+        yield from sorted(
+            _head_row(table, columns, db.execute(fetch, (row_id,)).fetchone())
+            for _, row_id in group
+        )
+
+
 def logical_head(store_db, jobs_db) -> str:
     digest = hashlib.sha256()
-    for label, db in (("store", store_db), ("jobs", jobs_db)):
-        for table in sorted(tables(db) - {"sqlite_sequence"}):
-            if table not in (STORE_COLUMNS if label == "store" else JOB_COLUMNS):
-                raise ValueError("workspace contains tables not supported by workspace backup")
-            encoded = []
-            cursor = db.execute(f'SELECT * FROM "{table}"')
-            columns = [item[0] for item in cursor.description]
-            for row in cursor:
-                value = dict(zip(columns, row))
-                for column in columns:
-                    if column.endswith("_json") and value[column] is not None:
-                        value[column] = json.loads(value[column])
-                if table == "documents" and value["kind"] in {"api_token", "workshop_queue"}:
-                    value.pop("updated_at", None)
-                    value["payload_json"].pop("updated_at", None)
-                    value["payload_json"].pop("last_used_at", None)
-                encoded.append(
-                    json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-                )
-            if encoded or table not in OPTIONAL:
+    for label, db, expected in (("store", store_db, STORE_COLUMNS), ("jobs", jobs_db, JOB_COLUMNS)):
+        # Pin each database while looking up the sorted rowids, including when called
+        # from a reader with an existing transaction or from the read-only startup path.
+        db.execute("SAVEPOINT mio_backup_head")
+        try:
+            for table in sorted(tables(db) - {"sqlite_sequence"}):
+                if table not in expected:
+                    raise ValueError("workspace contains tables not supported by workspace backup")
+                if (
+                    table in OPTIONAL
+                    and not db.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone()
+                ):
+                    continue
                 digest.update(f"{label}:{table}\n".encode())
-                for value in sorted(encoded):
-                    digest.update(value.encode())
+                for value in _ordered_head_rows(db, table, expected[table]):
+                    digest.update(value)
                     digest.update(b"\n")
+        finally:
+            db.execute("RELEASE SAVEPOINT mio_backup_head")
     return digest.hexdigest()
 
 
