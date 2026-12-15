@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { useAllEpisodes } from '../api/series';
 import { manualHref, useHelp, useQuickStart } from '../components/HelpDrawer';
 import { ownCancel } from '../components/topLayer';
+import { toastError } from '../components/toast';
 import { setLocale } from '../i18n';
 import { Icon, type IconName } from './icons';
 import { NAV } from './nav';
@@ -106,7 +107,7 @@ export function CommandPalette() {
         label: t('legacy.palette.language'),
         kind: 'pref',
         icon: 'spark',
-        run: () => setLocale(i18n.language === 'en' ? 'zh-CN' : 'en'),
+        run: () => void setLocale(i18n.language === 'en' ? 'zh-CN' : 'en').catch(toastError),
       },
       {
         id: 'help',

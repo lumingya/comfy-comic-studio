@@ -17,23 +17,3 @@ export const letteringZh = {
   tags: '标签版本',
   oldDraft: '旧稿候选',
 };
-
-export const letteringEn = {
-  episode: 'Episode lettering',
-  panel: 'Panel lettering',
-  episodeChoice: 'Episode · {{mode}}',
-  panelChoice: 'Panel · {{mode}}',
-  auto: 'By model',
-  inherit: 'Use episode setting',
-  model: 'Draw in image',
-  local: 'Typeset locally',
-  letteringChanged: 'Dialogue changed. Reading and export still use the chosen image.',
-  drawn: 'Dialogue at generation',
-  current: 'Current dialogue',
-  noLines: 'No dialogue',
-  referenceChanged: 'Reference images from panel {{numbers}} changed. Redraw only if you wish.',
-  missingReference: 'A referenced panel was removed. The chosen image is still in place.',
-  referenceChip: 'Reference changed',
-  tags: 'Tag version',
-  oldDraft: 'Earlier draft',
-};

@@ -1,8 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { browserStorage } from '../app/browserStorage';
-import en from './en';
-import zh from './zh';
 
 export const LOCALES = ['zh-CN', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -13,25 +11,49 @@ function initial(): Locale {
   return typeof navigator !== 'undefined' && navigator.language.startsWith('zh') ? 'zh-CN' : 'en';
 }
 
-const initialLocale = initial();
 const syncDocumentLanguage = (locale: string) => {
   if (typeof document !== 'undefined') document.documentElement.lang = locale;
 };
-syncDocumentLanguage(initialLocale);
 i18n.on('languageChanged', syncDocumentLanguage);
 
-void i18n.use(initReactI18next).init({
-  resources: { 'zh-CN': { translation: zh }, en: { translation: en } },
-  lng: initialLocale,
-  fallbackLng: 'zh-CN',
-  interpolation: { escapeValue: false },
-  returnNull: false,
-});
+const dictionaries = {
+  'zh-CN': () => import('./zh'),
+  en: () => import('./en'),
+};
 
-export function setLocale(locale: Locale): void {
+/** Load one dictionary before mounting the studio, without overwriting a saved preference. */
+export async function startI18n(preferred = initial()) {
+  syncDocumentLanguage(preferred);
+  let locale = preferred;
+  const dictionary = await dictionaries[locale]().catch(() => {
+    locale = preferred === 'en' ? 'zh-CN' : 'en';
+    return dictionaries[locale]();
+  });
+  await i18n.use(initReactI18next).init({
+    resources: { [locale]: { translation: dictionary.default } },
+    lng: locale,
+    fallbackLng: 'zh-CN',
+    interpolation: { escapeValue: false },
+    returnNull: false,
+  });
+}
+
+let switchRequest = 0;
+export async function setLocale(locale: Locale): Promise<void> {
+  const request = ++switchRequest;
+  if (!i18n.hasResourceBundle(locale, 'translation')) {
+    try {
+      const dictionary = await dictionaries[locale]();
+      if (request !== switchRequest) return;
+      i18n.addResourceBundle(locale, 'translation', dictionary.default);
+    } catch {
+      if (request !== switchRequest) return;
+      throw new Error(i18n.t('common.languageLoadFailed'));
+    }
+  }
+  await i18n.changeLanguage(locale);
+  if (request !== switchRequest) return;
   browserStorage.setItem('mio.locale', locale);
-  void i18n.changeLanguage(locale);
-  document.documentElement.lang = locale;
 }
 
 export default i18n;

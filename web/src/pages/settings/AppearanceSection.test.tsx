@@ -48,9 +48,9 @@ it('retains the labelled language selector and updates its translated choices', 
   render(<AppearanceSection />);
   const language = screen.getByRole('combobox', { name: '界面语言' });
   await userEvent.selectOptions(language, 'en');
+  expect(await screen.findByRole('combobox', { name: 'Display typeface' })).toBeInTheDocument();
   expect(localStorage.getItem('mio.locale')).toBe('en');
   expect(document.documentElement).toHaveAttribute('lang', 'en');
-  expect(await screen.findByRole('combobox', { name: 'Display typeface' })).toBeInTheDocument();
 });
 
 it('defaults to pausing unfocused wallpaper and persists wallpaper power choices', async () => {

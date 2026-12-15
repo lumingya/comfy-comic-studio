@@ -20,7 +20,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
+          react: ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
           data: ['@tanstack/react-query', 'zustand', 'openapi-fetch', 'i18next', 'react-i18next'],
           radix: [
             '@radix-ui/react-dialog',

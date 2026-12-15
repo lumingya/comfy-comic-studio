@@ -91,8 +91,8 @@ it('uses the same readable sample priority on the home page', async () => {
       <HomePage />
     </>,
   );
-  const open = screen.getByRole('button', { name: '翻开一本已有画册' });
-  await waitFor(() => expect(open).toBeEnabled());
+  const open = await screen.findByRole('button', { name: `${letter.title} 翻开一本已有画册` });
+  expect(open).toBeEnabled();
   fireEvent.click(open);
   expect(screen.getByRole('status')).toHaveTextContent(`/gallery/${letter.id}`);
 });

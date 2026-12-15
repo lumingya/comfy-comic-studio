@@ -8,6 +8,8 @@ import {
 } from '../../app/ui-store';
 import { Icon, type IconName } from '../../app/icons';
 import { Select } from '../../components/ui';
+import { toastError } from '../../components/toast';
+import { LOCALES, setLocale } from '../../i18n';
 import type { ReactNode } from 'react';
 import './AppearanceSection.css';
 
@@ -74,15 +76,6 @@ function SettingSwitch(props: {
  */
 export function AppearanceSection() {
   const { t, i18n } = useTranslation();
-  const setLocale = (lang: string) => {
-    try {
-      localStorage.setItem('mio.locale', lang);
-    } catch {
-      /* ignore */
-    }
-    i18n.changeLanguage(lang);
-    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-  };
   const {
     setDensity,
     setFontScale,
@@ -242,8 +235,8 @@ export function AppearanceSection() {
               id="ui-language"
               label={t('legacy.settings.language')}
               value={i18n.language === 'en' ? 'en' : 'zh-CN'}
-              onChange={setLocale}
-              options={['zh-CN', 'en']}
+              onChange={(locale) => void setLocale(locale).catch(toastError)}
+              options={LOCALES}
               labels={{ 'zh-CN': '简体中文', en: 'English' }}
             />
           }

@@ -58,6 +58,7 @@ const zh = {
     removeRecent: '从最近打开中移除「{{title}}」',
   },
   common: {
+    languageLoadFailed: '语言包加载失败，已保留当前语言。请检查工作室连接后重试。',
     resizePanel: '调整{{name}}宽度',
     panelWidth: '{{width}} 像素',
     resizeHint: '拖动调整宽度；方向键微调，Home / End 到边界，双击或 Enter 恢复默认。',

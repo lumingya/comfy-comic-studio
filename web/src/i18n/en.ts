@@ -1,19 +1,19 @@
-import { interactionEn } from './interaction';
-import { conceptsEn } from './concepts';
-import { exportEn } from './exportUi';
-import { workspaceBackupsEn } from './workspaceBackups';
-import { longformEn } from './longform';
-import { kitsEn } from './creationKits';
-import { workshopSourceEn } from './workshopSource';
-import { recoveryEn } from './recovery';
+import { interactionEn } from './interaction.en';
+import { conceptsEn } from './concepts.en';
+import { exportEn } from './exportUi.en';
+import { workspaceBackupsEn } from './workspaceBackups.en';
+import { longformEn } from './longform.en';
+import { kitsEn } from './creationKits.en';
+import { workshopSourceEn } from './workshopSource.en';
+import { recoveryEn } from './recovery.en';
 import type { Dict } from './zh';
-import { guideEn } from './guide';
-import { configEn } from './configuration';
-import { routeEn } from './route';
-import { cloudRequestEn } from './cloudRequest';
-import { letteringEn } from './lettering';
-import { presetSyncEn } from './presetSync';
-import { readerEn, wsEn } from './ws';
+import { guideEn } from './guide.en';
+import { configEn } from './configuration.en';
+import { routeEn } from './route.en';
+import { cloudRequestEn } from './cloudRequest.en';
+import { letteringEn } from './lettering.en';
+import { presetSyncEn } from './presetSync.en';
+import { readerEn, wsEn } from './ws.en';
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
 
@@ -62,6 +62,8 @@ const en: Widen<Dict> = {
     removeRecent: 'Remove “{{title}}” from recent',
   },
   common: {
+    languageLoadFailed:
+      'Could not load the language pack. Your language is unchanged. Check the studio connection and try again.',
     resizePanel: 'Resize {{name}}',
     panelWidth: '{{width}} pixels',
     resizeHint:

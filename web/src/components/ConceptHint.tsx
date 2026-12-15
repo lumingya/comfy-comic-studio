@@ -2,7 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { ArrowUpRight, CircleHelp } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { conceptDocs } from '../i18n/concepts';
+import { conceptDocs } from '../i18n/conceptDocs';
 import './concept-hint.css';
 
 type Concept = keyof typeof conceptDocs;
