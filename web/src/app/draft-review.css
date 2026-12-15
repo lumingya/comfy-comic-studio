@@ -1,0 +1,87 @@
+.draft-version,
+.draft-tools,
+.draft-sides label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.draft-version,
+.draft-tools {
+  justify-content: space-between;
+}
+.draft-version {
+  margin-bottom: 18px;
+}
+.draft-comparison {
+  min-inline-size: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 0 0 22px;
+}
+.draft-comparison:last-child {
+  padding-bottom: 0;
+}
+.draft-comparison legend {
+  font-weight: 600;
+  padding: 0 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.draft-comparison details {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.draft-comparison pre {
+  font: inherit;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 0 2px;
+}
+.draft-tools {
+  margin: 4px 0 6px;
+}
+.draft-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.draft-sides label {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.draft-sides label.selected {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  border-color: var(--accent);
+}
+.draft-sides label > span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.draft-sides input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+#draft-review .dialog-foot {
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .draft-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .draft-sides label {
+    padding: 9px;
+  }
+  #draft-review .dialog-foot [role='status'] {
+    flex-basis: 100%;
+  }
+}

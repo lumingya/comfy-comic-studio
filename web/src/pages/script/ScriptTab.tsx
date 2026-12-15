@@ -73,10 +73,9 @@ function Synopsis({ episode }: { episode: Episode }) {
   const draft = useAutoDraft(episode.synopsis ?? '', (synopsis) =>
     drafts.write(episode.revision, (revision) => patch.mutateAsync({ synopsis, revision })),
   );
-  useEffect(() => drafts.sync(episode.revision), [drafts, episode.revision]);
+  useEffect(() => drafts.sync(episode), [drafts, episode]);
   return (
     <details className="synopsis editor-fold">
-      <EpisodeDraftGuard save={draft} />
       <summary className="small muted">
         {t('episode.synopsis')}
         {draft.state !== 'idle' ? <SaveState state={draft.state} /> : null}
@@ -87,6 +86,7 @@ function Synopsis({ episode }: { episode: Episode }) {
         value={draft.value}
         onChange={draft.change}
       />
+      <EpisodeDraftGuard save={draft} read={() => ({ synopsis: draft.read() })} />
       {draft.state === 'error' ? (
         <button className="btn sm" onClick={() => void draft.flushAll().catch(toastError)}>
           {t('common.retry')}
@@ -99,7 +99,8 @@ function Synopsis({ episode }: { episode: Episode }) {
 function ScriptEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { episode, series } = useEpisodeContext();
+  const { episode: source, series } = useEpisodeContext();
+  const episode = useEpisodeDrafts().editable(source);
   const [params, setParams] = useSearchParams();
   const patchMany = useBatchPatchPanels(episode.id!);
   const render = useRender(episode.id!);

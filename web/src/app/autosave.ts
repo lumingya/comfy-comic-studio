@@ -34,6 +34,7 @@ export function useAutosave(save: () => Promise<unknown>, delay = 800) {
 
   const flush = useCallback(async (): Promise<void> => {
     clearTimeout(timer.current);
+    timer.current = undefined;
     // A timer queued while a save is in flight must not turn a failed request into an
     // implicit retry. The original failure already restored `dirty`; an explicit flush
     // can retry it, while this queued invocation should propagate the same failure.
@@ -66,11 +67,22 @@ export function useAutosave(save: () => Promise<unknown>, delay = 800) {
   /** Drop pending edits (e.g. the item was deleted). */
   const discard = useCallback(() => {
     clearTimeout(timer.current);
+    timer.current = undefined;
     dirty.current = false;
     setState('idle');
   }, []);
 
   const busy = useCallback(() => dirty.current || running.current !== null, []);
+
+  /** Stop only a scheduled save while its draft is being reviewed. Never retry an error. */
+  const hold = useCallback(() => {
+    const scheduled = timer.current !== undefined;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    return () => {
+      if (scheduled && dirty.current && timer.current === undefined) touch();
+    };
+  }, [touch]);
 
   useEffect(
     () => () => {
@@ -80,7 +92,7 @@ export function useAutosave(save: () => Promise<unknown>, delay = 800) {
   );
   useBeforeUnload(busy);
 
-  return { state, touch, flush, discard, busy };
+  return { state, touch, flush, discard, busy, hold };
 }
 
 /** For editors with an explicit Save: confirm before leaving the route with unsaved changes. */

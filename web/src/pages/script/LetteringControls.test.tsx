@@ -13,7 +13,7 @@ describe('lettering controls', () => {
   it('saves a pending draft before patching the episode and keeps panel overrides independent', async () => {
     const beforeChange = vi.fn().mockResolvedValue(undefined);
     const drafts = new EpisodeDrafts();
-    drafts.sync(7);
+    drafts.sync({ ...episode, revision: 7 });
     const onChange = vi.fn();
     const calls = mockFetch({
       'PATCH /api/episodes/ep_1': { ...episode, revision: 8, lettering_mode: 'local' },

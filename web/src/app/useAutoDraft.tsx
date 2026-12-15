@@ -46,9 +46,11 @@ export function useAutoDraft<T>(initial: T, persist: (value: T) => Promise<unkno
 export function AutoSaveGuard({
   save,
   includeSearch = false,
+  pauseNavigation,
 }: {
   save: AutosaveController;
   includeSearch?: boolean;
+  pauseNavigation?: () => boolean;
 }) {
   useEffect(() => {
     mountedEditors.add(save);
@@ -57,9 +59,19 @@ export function AutoSaveGuard({
     };
   }, [save.flush]);
   const router = useContext(UNSAFE_DataRouterContext);
-  return router ? <Guard save={save} includeSearch={includeSearch} /> : null;
+  return router ? (
+    <Guard save={save} includeSearch={includeSearch} pauseNavigation={pauseNavigation} />
+  ) : null;
 }
-function Guard({ save, includeSearch }: { save: AutosaveController; includeSearch: boolean }) {
+function Guard({
+  save,
+  includeSearch,
+  pauseNavigation,
+}: {
+  save: AutosaveController;
+  includeSearch: boolean;
+  pauseNavigation?: () => boolean;
+}) {
   const { t } = useTranslation();
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -71,6 +83,11 @@ function Guard({ save, includeSearch }: { save: AutosaveController; includeSearc
   latest.current = { save, blocker };
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
+    // Going back while a review is open must not retry or discard the pending draft.
+    if (pauseNavigation?.()) {
+      latest.current.blocker.reset?.();
+      return;
+    }
     let active = true;
     const leave = async () => {
       try {
@@ -96,6 +113,6 @@ function Guard({ save, includeSearch }: { save: AutosaveController; includeSearc
     return () => {
       active = false;
     };
-  }, [blocker.state, t]);
+  }, [blocker.state, t, pauseNavigation]);
   return null;
 }

@@ -10,8 +10,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
-import { keys } from '../../api/keys';
 import { useRender } from '../../api/production';
 import { usePatchPanel } from '../../api/series';
 import {
@@ -100,7 +98,6 @@ export function PanelEditor(props: {
 }) {
   const { t } = useTranslation();
   const { episode, series } = props;
-  const queryClient = useQueryClient();
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
   const patch = usePatchPanel(episode.id!);
@@ -116,9 +113,8 @@ export function PanelEditor(props: {
 
   const panelSave = useAutosave(async () => {
     if (modeSave.current) await modeSave.current;
-    // List/context/batch deletions remove the panel from the cache before unmounting us.
-    const cached = queryClient.getQueryData<Episode>(keys.episode(episode.id!));
-    if (cached && !cached.panels.some((panel) => panel.id === draft.id)) return;
+    // Local deletes flush first. A deletion elsewhere must produce a revision conflict,
+    // even if a newer query result has already removed the panel from the cache.
     if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));
     const { id, order: _order, ...changes } = panelSnapshot(draft, nodeText);
     await drafts.write(episode.revision, (revision) =>
@@ -140,7 +136,7 @@ export function PanelEditor(props: {
   // Server-side changes (undo, another tab) replace the draft unless edits are pending.
   useEffect(() => {
     if (autosave.busy()) return;
-    drafts.sync(episode.revision);
+    drafts.sync(episode);
     setDraft(props.panel);
     setNodeText(nodeJson(props.panel));
   }, [props.panel, episode.revision, drafts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -403,7 +399,6 @@ export function PanelEditor(props: {
         }
       }}
     >
-      <EpisodeDraftGuard save={autosave} />
       <div className="editor-main">
         <div className="save-bar editor-head">
           <span className="panel-badge mono" title={draft.id}>
@@ -419,6 +414,13 @@ export function PanelEditor(props: {
           />
           <span className="sr-only">{t('script.panelNo', { n: props.index + 1 })}</span>
           <SaveState state={autosave.state} invalid={nodeOverrides === null} />
+          <EpisodeDraftGuard
+            save={autosave}
+            read={() => {
+              if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));
+              return { panel: { id: draft.id, values: panelSnapshot(draft, nodeText) } };
+            }}
+          />
           <span className="editor-actions">
             <button
               className={`btn ghost icon sm ${draft.locked ? 'active' : ''}`}

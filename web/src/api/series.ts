@@ -9,6 +9,7 @@ import { api, data } from './client';
 import { keys } from './keys';
 import type {
   Episode,
+  EpisodeDraftPatch,
   EpisodeSummary,
   Page,
   Panel,
@@ -211,6 +212,29 @@ function useEpisodeMutation<V>(episodeId: string, fn: (vars: V) => Promise<Episo
 }
 
 const ep = (episode_id: string) => ({ path: { episode_id } });
+
+/** Reading a conflict preview must not replace the editor's active panel in the cache. */
+export async function readDraftSource(episodeId: string, signal?: AbortSignal) {
+  return data(
+    await api.GET('/api/episodes/{episode_id}', {
+      params: ep(episodeId),
+      signal,
+      cache: 'no-store',
+    }),
+  );
+}
+
+export async function resolveDraft(qc: QueryClient, episodeId: string, body: EpisodeDraftPatch) {
+  const saved = data(
+    await api.PATCH('/api/episodes/{episode_id}/draft', { params: ep(episodeId), body }),
+  );
+  publishEpisode(qc, episodeId, saved);
+  return saved;
+}
+
+export function acceptDraftSource(qc: QueryClient, episode: Episode) {
+  publishEpisode(qc, episode.id, episode);
+}
 
 export function usePatchEpisode(episodeId: string) {
   return useEpisodeMutation(

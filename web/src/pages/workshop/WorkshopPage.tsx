@@ -239,7 +239,7 @@ function StoryTabContent() {
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
   useEffect(() => {
-    if (loaded) drafts.sync(loaded.revision);
+    if (loaded) drafts.sync(loaded);
   }, [loaded, drafts]);
   useEffect(() => {
     if (loaded && ws.data && loaded.series_id === ws.data.id)
@@ -273,7 +273,7 @@ function StoryTabContent() {
         />
       </WorkshopFrame>
     );
-  const ep = episode.data;
+  const ep = drafts.editable(episode.data);
   const saveEpisode = (changes: { title?: string; synopsis?: string; base_prompt?: string }) =>
     drafts.write(ep.revision, (revision) => patch.mutateAsync({ ...changes, revision }));
   // An album's episode opened through an old link: its frames live in the queue task.
@@ -347,7 +347,6 @@ function StoryTabContent() {
         </>
       }
     >
-      <EpisodeDraftGuard save={titleDraft} />
       {ws.error || episode.error ? (
         <QueryError
           error={ws.error ?? episode.error}
@@ -405,6 +404,14 @@ function StoryTabContent() {
         </label>
         <SaveState
           state={patch.isError ? 'error' : patch.isPending ? 'saving' : titleDraft.state}
+        />
+        <EpisodeDraftGuard
+          save={titleDraft}
+          read={() => {
+            const title = titleDraft.read().trim();
+            if (!title) throw new Error(t('workshopSource.titleRequired'));
+            return { title };
+          }}
         />
         <div>
           <button
@@ -503,7 +510,6 @@ function Synopsis({
   }, [episodeId]);
   return (
     <details className="story-synopsis">
-      <EpisodeDraftGuard save={draft} />
       <summary>{t('ws.story.synopsis')}</summary>
       <div className="field">
         <label className="label" htmlFor="workshop-outline">
@@ -534,6 +540,7 @@ function Synopsis({
         />
         <p className="help">{t('ws.story.baseHelp')}</p>
         <SaveState state={draft.state} />
+        <EpisodeDraftGuard save={draft} read={draft.read} />
         {draft.state === 'error' ? (
           <button type="button" className="btn small" onClick={commit}>
             {t('common.save')}

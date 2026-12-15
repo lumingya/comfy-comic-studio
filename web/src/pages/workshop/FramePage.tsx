@@ -93,7 +93,7 @@ export function FramePage({
     },
   };
   useEffect(() => {
-    if (!draft.busy()) drafts.sync(episode.revision);
+    if (!draft.busy()) drafts.sync(episode);
   }, [episode.revision, drafts]);
   useEffect(() => {
     registerSave(draft);
@@ -182,7 +182,6 @@ export function FramePage({
         }
       }}
     >
-      <EpisodeDraftGuard save={draft} />
       <div className="workshop-page-title">
         <input
           value={name.value}
@@ -193,6 +192,10 @@ export function FramePage({
         />
         <div className="workshop-frame-actions">
           <SaveState state={draft.state} />
+          <EpisodeDraftGuard
+            save={draft}
+            read={() => ({ panel: { id: panel.id, values: draft.read() } })}
+          />
           <button
             type="button"
             className="btn sm"
