@@ -337,24 +337,25 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                   : 1);
         }}
       >
-        {pages.map((p, i) => (
-          <button
-            key={p.id}
-            type="button"
-            className={i === current ? 'active' : ''}
-            aria-current={i === current ? 'page' : undefined}
-            aria-label={t('reader.pageN', { n: i + 1 })}
-            onClick={() => go(i)}
-          >
-            {reading.data && epId ? (
-              <img
-                src={readingPanelUrl(epId, p.id, reading.data.revision, 256)}
-                alt=""
-                loading="lazy"
-              />
-            ) : null}
-          </button>
-        ))}
+        {filmOpen &&
+          pages.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              className={i === current ? 'active' : ''}
+              aria-current={i === current ? 'page' : undefined}
+              aria-label={t('reader.pageN', { n: i + 1 })}
+              onClick={() => go(i)}
+            >
+              {reading.data && epId ? (
+                <img
+                  src={readingPanelUrl(epId, p.id, reading.data.revision, 256)}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : null}
+            </button>
+          ))}
       </div>
       {fullscreenHint ? (
         <div id="reader-fullscreen-hint" className="reader-fullscreen-hint" role="status">

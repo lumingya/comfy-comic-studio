@@ -71,7 +71,7 @@ export function useReaderController() {
     epId && series.isSuccess && episodes.isSuccess && episode.isSuccess ? episode.data : undefined;
   const canExport =
     !!chapter || (series.isSuccess && episodes.isSuccess && !items.length && requested === null);
-  const savedLayout = hasSavedReadingLayout(chapter?.strip);
+  const savedLayout = useMemo(() => hasSavedReadingLayout(chapter?.strip), [chapter?.strip]);
   const [mode, setMode] = useState<ReadingMode>(() =>
     readingMode(browserStorage.getItem(MODE_KEY)),
   );
@@ -141,8 +141,9 @@ export function useReaderController() {
           : (reading.data?.captions[p.id] ?? ''),
       }));
   }, [chapter, reading.data, draft.deduplicateCaptions]);
-  const currentSources = useRef(new Map<string, string>());
-  currentSources.current = new Map(pages.map((p) => [p.id, p.src]));
+  const sources = useMemo(() => new Map(pages.map((p) => [p.id, p.src])), [pages]);
+  const currentSources = useRef(sources);
+  currentSources.current = sources;
   const sizes = useMemo(
     () =>
       Object.fromEntries(
@@ -228,10 +229,25 @@ export function useReaderController() {
         if (scrollingTo.current !== null) return;
         const top = root.getBoundingClientRect().top;
         const line = top + 1; // fractional scroll offsets are rounded by the browser
+        const anchors = root.querySelectorAll<HTMLElement>('[data-page-anchor]');
         let index = 0;
-        root.querySelectorAll<HTMLElement>('[data-page-anchor]').forEach((el) => {
-          if (el.getBoundingClientRect().top <= line) index = Number(el.dataset.pageAnchor);
-        });
+        if (anchors[0]?.classList.contains('reader-strip-anchor')) {
+          // Hand-placed panels can overlap or appear above earlier panels.
+          for (const el of anchors) {
+            if (el.getBoundingClientRect().top <= line) index = Number(el.dataset.pageAnchor);
+          }
+        } else {
+          // Stages and ordinary mobile rows flow top to bottom. A long chapter
+          // only needs a handful of layout reads per scroll frame.
+          let lo = 0,
+            hi = anchors.length;
+          while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (anchors[mid].getBoundingClientRect().top <= line) lo = mid + 1;
+            else hi = mid;
+          }
+          if (lo) index = Number(anchors[lo - 1].dataset.pageAnchor);
+        }
         setPage((p) => (p === index ? p : index));
       });
     };

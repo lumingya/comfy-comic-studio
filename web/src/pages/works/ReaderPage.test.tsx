@@ -454,16 +454,25 @@ describe('saved reading composition', () => {
     );
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(count * 225);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(720);
+    let anchorReads = 0;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
       const index = Number(this.dataset.pageAnchor);
+      if (this.hasAttribute('data-page-anchor')) anchorReads++;
       const scroll = document.getElementById('reader-canvas')?.scrollTop ?? 0;
       const top = this.hasAttribute('data-page-anchor') ? 64 + index * 225 - scroll : 64;
       return new DOMRect(0, top, 390, 210);
     });
-    const { client } = mount('auto');
+    const { client, calls } = mount('auto');
     await screen.findByAltText('Mobile scene 1');
+    const previews = () =>
+      client.getQueryCache().findAll({
+        queryKey: ['reading-preview', { id: 'ep_1' }],
+        type: 'active',
+      });
+    expect(previews()).toHaveLength(1);
+    expect(JSON.stringify(previews()[0].queryKey).length).toBeLessThan(180);
     expect(screen.getByAltText('Mobile scene 1')).toHaveAttribute('width', '800');
     expect(screen.getByAltText('Mobile scene 1')).toHaveAttribute('height', '280');
     expect(screen.getByAltText('Mobile scene 120')).toHaveStyle({ width: 'min(100%, 800px)' });
@@ -479,8 +488,11 @@ describe('saved reading composition', () => {
       },
     });
     expect(root.style.overflowAnchor).toBe('none');
+    anchorReads = 0;
     fireEvent.scroll(root);
     await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(anchorReads).toBeGreaterThan(0);
+    expect(anchorReads).toBeLessThanOrEqual(8);
     expect(document.querySelector('#page-position')).toHaveTextContent('01 / 120');
     for (const next of [2, 3, 4, 5]) {
       fireEvent.keyDown(document.body, { key: 'ArrowRight' });
@@ -510,6 +522,7 @@ describe('saved reading composition', () => {
     fireEvent(root, new Event('scrollend'));
     await previousFromScroll;
     await waitFor(() => expect(position).toHaveTextContent('10 / 120'));
+    expect(calls.filter((call) => call.url.includes('/reading?'))).toHaveLength(1);
     await act(async () => {
       metadata = { ...metadata, revision: 'mobile-updated' };
       client.setQueryData(keys.episode('ep_1'), { ...currentEpisode, revision: 2 });
@@ -552,11 +565,14 @@ describe('saved reading composition', () => {
   it('closes an expanded filmstrip before leaving the reader', async () => {
     mount();
     await screen.findByAltText('第 1 格');
+    expect(document.querySelectorAll('#room-filmstrip img')).toHaveLength(0);
     const film = document.querySelector<HTMLButtonElement>('[aria-controls="room-filmstrip"]')!;
     fireEvent.click(film);
     expect(document.querySelector('#room-filmstrip')).toBeVisible();
+    expect(document.querySelectorAll('#room-filmstrip img')).toHaveLength(2);
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: true, cancelable: true }));
     expect(document.querySelector('#room-filmstrip')).not.toBeVisible();
+    expect(document.querySelectorAll('#room-filmstrip img')).toHaveLength(0);
     expect(film).toHaveFocus();
     expect(screen.getByRole('dialog')).toBeVisible();
   });
@@ -811,6 +827,27 @@ describe('saved reading composition', () => {
     expect(document.querySelector('.scroll-caption')).toHaveTextContent('Updated variable caption');
     expect(calls.filter((call) => call.url.startsWith('/api/episodes/ep_1/reading'))).toHaveLength(
       3,
+    );
+  });
+
+  it('refreshes a restored chapter even if the restored revision is the same', async () => {
+    const { client } = mount();
+    await screen.findByAltText('第 1 格');
+    metadata = { ...metadata, revision: 'restored-copy' };
+    await act(async () => {
+      client.setQueryData(keys.episode('ep_1'), {
+        ...savedEpisode,
+        panels: savedEpisode.panels.map((p) => ({
+          ...p,
+          description: p.description + ' restored',
+        })),
+      });
+    });
+    await waitFor(() =>
+      expect(screen.getByAltText('第 1 格 restored')).toHaveAttribute(
+        'src',
+        expect.stringContaining('restored-copy'),
+      ),
     );
   });
 

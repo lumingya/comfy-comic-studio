@@ -109,20 +109,36 @@ export function stripUrl(episodeId: string, bust: string | number) {
   return `/api/episodes/${episodeId}/strip.png?${q}`;
 }
 
+// TanStack hashes the key on each render. An immutable cached document needs only a
+// small identity here, even when it contains every candidate and workflow snapshot.
+// Replacing a document with a restored copy can change content at the same revision.
+const readingSnapshots = new WeakMap<Episode | Series, number>();
+let nextReadingSnapshot = 0;
+function readingSnapshot(document?: Episode | Series) {
+  if (!document) return null;
+  let snapshot = readingSnapshots.get(document);
+  if (snapshot === undefined) {
+    snapshot = ++nextReadingSnapshot;
+    readingSnapshots.set(document, snapshot);
+  }
+  return { id: document.id, snapshot };
+}
+
 /** Native reading uses the compositor's geometry and expanded captions for this saved snapshot. */
 export function useReadingPreview(
   episode: Episode | undefined,
   series: Series | undefined,
   enabled: boolean,
 ) {
+  const id = episode?.id;
   return useQuery({
-    queryKey: ['reading-preview', episode, series],
-    enabled: enabled && !!episode && !!series,
+    queryKey: ['reading-preview', readingSnapshot(episode), readingSnapshot(series)],
+    enabled: enabled && !!id && !!series,
     retry: false,
     queryFn: async ({ signal }) =>
       data(
         await api.GET('/api/episodes/{episode_id}/reading', {
-          params: { path: { episode_id: episode!.id }, query: { width: 1600 } },
+          params: { path: { episode_id: id! }, query: { width: 1600 } },
           signal,
         }),
       ),
