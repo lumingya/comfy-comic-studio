@@ -37,7 +37,7 @@ TOKEN_RE = re.compile(r"^mio_(tok_[A-Za-z0-9]+)_([A-Za-z0-9_-]{20,})$")
 
 RENDER_RE = re.compile(
     r"^/(series/[^/]+/episodes/generate"
-    r"|episodes/[^/]+/(render|finalize|edit|qa|assistant/propose)"
+    r"|episodes/[^/]+/(render|render-missing|finalize|edit|qa|assistant/propose)"
     r"|jobs/[^/]+/(retry|resume)"
     r"|jobs/[^/]+/items/[^/]+/(restore-state|replay-result|resolve)"
     r"|workshop/queue/(start|resume)"

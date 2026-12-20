@@ -590,6 +590,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/render-missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Missing Panels
+         * @description Fill selected empty base panels once, returning only the panels actually queued.
+         */
+        post: operations["render_missing_panels_api_episodes__episode_id__render_missing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/finalize": {
         parameters: {
             query?: never;
@@ -6115,6 +6135,22 @@ export interface components {
              */
             url?: string;
         };
+        /** MissingRenderReceipt */
+        MissingRenderReceipt: {
+            /** Job Id */
+            job_id: string | null;
+            /** Panel Ids */
+            panel_ids: string[];
+        };
+        /** MissingRenderRequest */
+        MissingRenderRequest: {
+            /** Series Id */
+            series_id: string;
+            /** Panel Ids */
+            panel_ids: string[];
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
         /** ModelCatalog */
         ModelCatalog: {
             /** Models */
@@ -11590,6 +11626,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, unknown>;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_missing_panels_api_episodes__episode_id__render_missing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissingRenderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingRenderReceipt"];
                 };
             };
             /** @description Validation Error */

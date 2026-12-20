@@ -48,6 +48,7 @@ class ScopeTests(unittest.TestCase):
             ("PATCH", "/episodes/e1/panels/p1"): "write",
             ("POST", "/series/s1/episodes/generate"): "render",
             ("POST", "/episodes/e1/render"): "render",
+            ("POST", "/episodes/e1/render-missing"): "render",
             ("POST", "/episodes/e1/assistant/propose"): "render",
             ("POST", "/episodes/e1/assistant/apply"): "write",
             ("POST", "/jobs/j1/retry"): "render",

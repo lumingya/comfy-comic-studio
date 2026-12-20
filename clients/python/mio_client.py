@@ -671,6 +671,13 @@ class MioClient(_Base):
         """POST /episodes/{episode_id}/render — Render."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/render", json=body)
 
+    def render_missing_panels(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/render-missing — Render Missing Panels.
+
+        Fill selected empty base panels once, returning only the panels actually queued.
+        """
+        return self._request("POST", f"/episodes/{_q(episode_id)}/render-missing", json=body)
+
     def finalize_episode(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/finalize — Finalize."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/finalize", json=body)

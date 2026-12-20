@@ -57,6 +57,90 @@ class QueueTest(ApiCase):
     def jobs_of(self, episode_id):
         return self.ctx.engine.list(owner=episode_id)
 
+    def test_fill_missing_returns_actual_base_panels_and_replays_the_frozen_selection(self):
+        album, eid = self.assemble("Book")
+        ep = self.ctx.store.get_episode(eid)
+        first, second = ep.ordered_panels()
+        first.locked = True
+        third, fourth = Panel(order=2), Panel(order=3)
+        ep.panels.extend([third, fourth])
+        ep.takes = [
+            Take(panel_id=second.id, asset_id="draft"),
+            Take(panel_id=third.id, asset_id="chosen", status="adopted"),
+            Take(panel_id=fourth.id, asset_id="other", variant_id="winter", status="adopted"),
+            Take(panel_id=fourth.id, asset_id="old", status="rejected"),
+        ]
+        fourth.overrides.raw_prompt = "a quiet library"
+        self.ctx.store.save_episode(ep)
+        path = f"/api/episodes/{eid}/render-missing"
+        body = dict(series_id=album, panel_ids=[p.id for p in ep.panels], idempotency_key="fill")
+        receipt = self.ok(self.client.post(path, json=body))
+        self.assertEqual(receipt["panel_ids"], [fourth.id])
+        job = self.ctx.engine.get(receipt["job_id"])
+        self.assertEqual(len(job["items"]), 1)
+        self.assertTrue(job["snapshot"]["render_request"]["only_missing"])
+        self.assertEqual(self.ok(self.client.post(path, json=body)), receipt)
+        other = dict(body, panel_ids=[first.id])
+        self.assertEqual(self.client.post(path, json=other).status_code, 409)
+        drain(self.ctx.engine, job["id"])
+        saved = self.ctx.store.get_episode(eid)
+        self.assertIsNotNone(saved.adopted(fourth.id))
+        self.assertEqual(self.ok(self.client.post(path, json=body)), receipt)
+        again = dict(body, idempotency_key="check-again")
+        self.assertEqual(
+            self.ok(self.client.post(path, json=again)), {"job_id": None, "panel_ids": []}
+        )
+        self.assertEqual(len(self.jobs_of(eid)), 1)
+
+    def test_fill_missing_refuses_unrelated_chapters_and_ambiguous_selections(self):
+        a, eid = self.assemble("Book")
+        b, _ = self.assemble("Another")
+        path = f"/api/episodes/{eid}/render-missing"
+        panel = self.ctx.store.get_episode(eid).panels[0].id
+        body = dict(series_id=a, panel_ids=[panel], idempotency_key="intent")
+        self.assertEqual(self.client.post(path, json=dict(body, series_id=b)).status_code, 404)
+        for fields in [
+            dict(panel_ids=[]),
+            dict(panel_ids=[panel, panel]),
+            dict(panel_ids=[" "]),
+            dict(idempotency_key=""),
+            dict(idempotency_key="   "),
+            dict(adopt_replace=True),
+        ]:
+            with self.subTest(fields=fields):
+                self.assertEqual(self.client.post(path, json=body | fields).status_code, 422)
+        self.assertEqual(self.jobs_of(eid), [])
+
+    def test_fill_missing_does_not_overtake_queue_or_repeat_active_panel(self):
+        first, _ = self.assemble("Active")
+        waiting, eid = self.assemble("Waiting")
+        self.ctx.queue.start([first, waiting])
+        panel = self.ctx.store.get_episode(eid).panels[0].id
+        path = f"/api/episodes/{eid}/render-missing"
+        body = dict(series_id=waiting, panel_ids=[panel], idempotency_key="waiting")
+        self.assertEqual(self.client.post(path, json=body).status_code, 409)
+        self.assertEqual(self.jobs_of(eid), [])
+        self.assertEqual(self.ctx.queue.state().lane, [waiting])
+        self.ctx.queue.remove(waiting)
+        receipt = self.ok(self.client.post(path, json=body))
+        self.ctx.engine.pause(receipt["job_id"])
+        duplicate = dict(body, idempotency_key="other-tab")
+        self.assertEqual(self.client.post(path, json=duplicate).status_code, 409)
+        self.assertEqual(len(self.jobs_of(eid)), 1)
+
+    def test_fill_missing_rechecks_even_a_single_panel_before_dispatch(self):
+        album, eid = self.assemble("Book")
+        panel = self.ctx.store.get_episode(eid).panels[0].id
+        path = f"/api/episodes/{eid}/render-missing"
+        body = dict(series_id=album, panel_ids=[panel], idempotency_key="single")
+        job = self.ok(self.client.post(path, json=body))
+        take = Take(panel_id=panel, asset_id="candidate-arrived-before-dispatch")
+        self.ctx.store.update_episode(eid, lambda ep: ep.takes.append(take))
+        item = drain(self.ctx.engine, job["job_id"])["items"][0]
+        self.assertEqual((item["state"], item["error"]["kind"]), ("skipped", "panel_filled"))
+        self.assertFalse(item["sent"])
+        self.assertIsNone(self.ctx.store.get_episode(eid).adopted(panel))
+
     def test_shelf_tracks_rendering_beyond_first_page_and_ignores_non_render_jobs(self):
         a, _ = self.assemble("Long")
         b, other = self.assemble("Other")
@@ -241,6 +325,12 @@ class QueueTest(ApiCase):
             owner=episode_id,
         )
         self.assertEqual(drain(self.ctx.engine, original["id"])["state"], "blocked")
+        result = self.client.post(
+            f"/api/episodes/{episode_id}/render-missing",
+            json=dict(series_id=album, panel_ids=[first.id], idempotency_key="after-timeout"),
+        )
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("核对", result.text)
         q = self.ctx.queue.start([album])
         pending = self.ctx.engine.get(q.active_job)
         self.assertEqual([i["input"]["meta"]["panel_id"] for i in pending["items"]], [second.id])

@@ -4,11 +4,15 @@ import constellation from '../../../server/mio_server/album/builtin/export-const
 import diorama from '../../../server/mio_server/album/builtin/export-diorama.json';
 import infinite from '../../../server/mio_server/album/builtin/export-infinite.json';
 import kaleidoscope from '../../../server/mio_server/album/builtin/export-kaleidoscope.json';
+import fleur from '../../../server/mio_server/album/builtin/export-fleur.json';
+import proof from '../../../server/mio_server/album/builtin/export-proof.json';
 import cabinetScript from '../../../server/mio_server/album/readers/cabinet/scene.js?raw';
 import constellationScript from '../../../server/mio_server/album/readers/constellation/scene.js?raw';
 import dioramaScript from '../../../server/mio_server/album/readers/diorama/scene.js?raw';
 import infiniteScript from '../../../server/mio_server/album/readers/infinite/scene.js?raw';
 import kaleidoscopeScript from '../../../server/mio_server/album/readers/kaleidoscope/scene.js?raw';
+import fleurScript from '../../../server/mio_server/album/readers/fleur/scene.js?raw';
+import proofScript from '../../../server/mio_server/album/readers/proof/scene.js?raw';
 import stage from '../../../server/mio_server/album/readers/stage.js?raw';
 
 const scenes = {
@@ -17,6 +21,8 @@ const scenes = {
   diorama: [diorama, dioramaScript],
   infinite: [infinite, infiniteScript],
   kaleidoscope: [kaleidoscope, kaleidoscopeScript],
+  fleur: [fleur, fleurScript],
+  proof: [proof, proofScript],
 } as const;
 type Scene = keyof typeof scenes;
 
@@ -274,5 +280,46 @@ it('keeps all three optical modes usable after the WebGL context request fails',
   expect(get('.iris-plane')).toHaveAttribute('hidden');
   expect(get('.iris-art img')).toHaveAttribute('alt', '画 2');
   get('.iris-art').click();
+  expect(get('#page img')).toHaveAttribute('alt', '画 2');
+});
+
+it('reprints the same flower on return and keeps night mode local to the reader', () => {
+  const { doc, get, key, child } = mount('fleur');
+  const first = get('.garden').innerHTML;
+  key('ArrowRight');
+  expect(get('.garden').innerHTML).not.toBe(first);
+  expect(get('.print img')).toHaveAttribute('alt', '画 2');
+  key('Home');
+  expect(get('.garden').innerHTML).toBe(first);
+  get('#tools button:last-child').click();
+  expect(doc.body).toHaveClass('night');
+  get('#tools button:first-child').click();
+  expect(doc.querySelectorAll('#page img')).toHaveLength(3);
+  child.dispatchEvent(new child.Event('pagehide'));
+  expect(doc.body).not.toHaveClass('night');
+});
+
+it('keeps the proof press artwork, plate toggles, and SVG fallback usable without WebGL', () => {
+  const { doc, get, key, context } = mount('proof', { reduced: true });
+  expect(context).toHaveBeenCalled();
+  expect(get('.pp-plate')).toHaveClass('is-svg');
+  expect(get('.pp-slug')).toHaveTextContent('画 1');
+  const inks = doc.querySelectorAll<HTMLButtonElement>('.pp-ink');
+  expect(inks).toHaveLength(4);
+  inks[0].click();
+  expect(inks[0]).toHaveAttribute('aria-pressed', 'false');
+  expect(get('.pp-svg-plates [data-plate="c"]')).toHaveClass('is-off');
+  inks[0].click();
+  expect(inks[0]).toHaveAttribute('aria-pressed', 'true');
+  const spot = get('.pp-btn.is-spot');
+  spot.click();
+  expect(spot).toHaveAttribute('aria-pressed', 'true');
+  expect(get('#stage')).toHaveClass('is-spot');
+  for (const img of doc.querySelectorAll('.pp-svg-plates img')) {
+    expect(img).not.toHaveAttribute('data-mio-asset');
+  }
+  key('ArrowRight');
+  expect(get('.pp-slug')).toHaveTextContent('画 2');
+  get('.pp-sheet').click();
   expect(get('#page img')).toHaveAttribute('alt', '画 2');
 });

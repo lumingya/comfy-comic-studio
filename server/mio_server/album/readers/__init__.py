@@ -34,6 +34,8 @@ SCENES = {
     "constellation": "万象星馆",
     "cabinet": "记忆标本馆",
     "kaleidoscope": "镜界",
+    "fleur": "花信",
+    "proof": "校样台",
 }
 READERS = {"midnight": "永夜列车", **SCENES}
 

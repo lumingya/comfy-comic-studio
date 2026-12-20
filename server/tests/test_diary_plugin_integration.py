@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import importlib
+import io
+import re
 import sys
 import types
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+from PIL import Image
+
+from mio_server.album.media import preview
 
 from .api_harness import ApiCase
 from .test_compile_executor import FakeClient, builtin, png
@@ -52,8 +59,10 @@ class ApiTransport:
         self.jobs = []
         self.downloads = []
         self.failure = None
+        self.requests = []
 
     async def request(self, method, path, body=None, params=None):
+        self.requests.append((method, path, body))
         response = self.case.client.request(
             method, "/api/v2" + path, json=body, params=params, headers=self.headers
         )
@@ -153,7 +162,7 @@ class DiaryPluginIntegrationTests(ApiCase):
         self.assertNotEqual(state["phase"], "uncertain", state["pending_feedback"])
         return state
 
-    def test_batch_reference_chain_actual_v2_render_layout_html(self):
+    def test_batch_reference_chain_actual_v2_render_unlettered_html(self):
         async def scenario():
             service = await self.make_service()
             event = DiaryEvent()
@@ -203,7 +212,20 @@ class DiaryPluginIntegrationTests(ApiCase):
                 )
                 self.assertEqual(len(episode.takes), 2)
                 self.assertTrue(all(t.status == "adopted" for t in episode.takes))
-                self.assertTrue(episode.strip.lettering)
+                self.assertEqual(episode.strip.lettering, [])
+                self.assertFalse(
+                    any(path.endswith("/layout") for _, path, _ in self.transport.requests)
+                )
+                exports = [
+                    body
+                    for method, path, body in self.transport.requests
+                    if method == "POST" and path.startswith("/export/jobs/")
+                ]
+                self.assertEqual(len(exports), 1)
+                self.assertIs(exports[0]["lettered"], False)
+                self.assertEqual(
+                    [line.text for line in episode.panels[1].dialogues], ["谢谢。", "不客气。"]
+                )
                 generated_series = self.ctx.store.get_series(episode.series_id)
                 speaker_id = episode.panels[1].dialogues[0].speaker_id
                 self.assertEqual(generated_series.bible.character(speaker_id).name, "乘客甲")
@@ -223,6 +245,28 @@ class DiaryPluginIntegrationTests(ApiCase):
                 html = html_paths[0].read_text(encoding="utf-8")
                 self.assertIn("谢谢。", html)
                 self.assertIn("乘客甲", html)
+                encoded_images = re.findall(r"data:image/[^;]+;base64,([A-Za-z0-9+/=]+)", html)
+                self.assertTrue(encoded_images)
+                adopted = episode.adopted(episode.panels[1].id)
+                with Image.open(io.BytesIO(self.ctx.assets.read(adopted.asset_id))) as original:
+                    # AlbumExport's default is the JPEG preview profile. Compare with
+                    # the same encoding of the adopted original, without composition.
+                    with Image.open(io.BytesIO(preview(original, 1400))) as processed:
+                        expected = processed.convert("RGB")
+                try:
+                    decoded = []
+                    for encoded in encoded_images:
+                        with Image.open(io.BytesIO(base64.b64decode(encoded))) as image:
+                            with image.convert("RGB") as rgb:
+                                decoded.append((rgb.size, rgb.tobytes()))
+                    self.assertTrue(
+                        any(
+                            size == expected.size and pixels == expected.tobytes()
+                            for size, pixels in decoded
+                        )
+                    )
+                finally:
+                    expected.close()
                 reading = self.ok(
                     self.client.get(
                         f"/api/v2/episodes/{episode_id}/reading", headers=self.transport.headers

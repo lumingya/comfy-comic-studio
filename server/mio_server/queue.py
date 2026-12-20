@@ -22,7 +22,7 @@ import shutil
 import threading
 from pathlib import Path
 
-from .jobs import JobNotFound
+from .jobs import JobConflict, JobNotFound
 from .jobs.operations import operation_serialized
 from .models import Episode, Series, WorkshopQueue, new_id
 from .storage import NotFound
@@ -271,21 +271,56 @@ class ProductionQueue:
                 q.notices.pop(album_id, None)
                 self._save(q)
 
+    @operation_serialized
+    def render_missing(
+        self, series_id: str, episode_id: str, panel_ids: list[str], idempotency_key: str
+    ) -> dict | None:
+        """Submit an explicit chapter selection without taking over a lane or a running job."""
+        with self.lock:
+            live = self.store._rows(
+                """SELECT 1 FROM episodes e JOIN series s ON e.series_id = s.id
+                   WHERE e.id = ? AND s.id = ? AND e.deleted_at IS NULL AND s.deleted_at IS NULL
+                     AND json_extract(s.payload_json, '$.kind') = 'album'""",
+                (episode_id, series_id),
+            )
+            if not live:
+                raise NotFound("找不到这本画册中的指定章节，请刷新书架")
+            # Keep the original selection in the frozen intent. The planner filters locks
+            # and delivered images again, and validates the intent on a lost-response retry.
+            key = f"missing:{idempotency_key}"
+            if self.engine.find_submission(key) is None:
+                if series_id in self.state().lane:
+                    raise JobConflict("这本画册已在顺序队列中，请到装配队列查看进度")
+                occupied = self._occupied_panels(episode_id)
+                if any(occupied.get(pid) == "uncertain" for pid in panel_ids):
+                    raise JobConflict("有分幕的结果未确认，请先到任务详情核对")
+                if any(pid in occupied for pid in panel_ids):
+                    raise JobConflict("分幕已有生成任务，请到任务详情查看进度")
+            return self.render.render(
+                episode_id,
+                panel_ids,
+                candidates=1,
+                adopt_first=True,
+                only_missing=True,
+                idempotency_key=key,
+            )
+
     # ------------------------------------------------------------------ the lane
     def _occupied_panels(self, episode_id: str) -> dict[str, str]:
         """A lane receipt can be gone while its original render still needs review."""
         occupied = {}
-        for job in self.engine.list(
-            owner=episode_id, active_only=True, kinds=(RENDER_KIND, "cloud.render"), limit=-1
-        ):
-            for item in self.engine.get(job["id"])["items"]:
-                if item["state"] not in ("pending", "running", "uncertain"):
-                    continue
-                meta = item["input"].get("meta", {})
-                panel = meta.get("panel_id")
-                if panel and not meta.get("variant_id") and not meta.get("edit"):
-                    if occupied.get(panel) != "uncertain":
-                        occupied[panel] = item["state"]
+        with self.engine.lock:
+            for panel, state in self.engine.db.execute(
+                """SELECT json_extract(i.input_json, '$.meta.panel_id'), i.state
+                   FROM jobs j JOIN job_items i ON i.job_id = j.id
+                   WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+                     AND i.state IN ('pending', 'running', 'uncertain')
+                     AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
+                     AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')""",
+                (episode_id,),
+            ):
+                if panel and occupied.get(panel) != "uncertain":
+                    occupied[panel] = state
         return occupied
 
     @operation_serialized

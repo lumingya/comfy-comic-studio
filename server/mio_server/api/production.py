@@ -7,7 +7,7 @@ from collections import Counter
 from typing import Any, Literal
 
 from fastapi import Query, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..models import Strip
 from ..pipeline import assistant as A
@@ -39,6 +39,24 @@ class RenderRequest(BaseModel):
         description="Adopt the first new image of each panel even if the panel already has one "
         "(the queue's 单幕重跑: the rerun replaces the album image; the old one stays a candidate).",
     )
+
+
+class MissingRenderRequest(BaseModel, extra="forbid"):
+    series_id: str = Field(min_length=1)
+    panel_ids: list[str] = Field(min_length=1, max_length=512)
+    idempotency_key: str = Field(min_length=1, max_length=256, pattern=r"\S")
+
+    @field_validator("panel_ids")
+    @classmethod
+    def distinct_panels(cls, ids: list[str]) -> list[str]:
+        if any(not pid.strip() for pid in ids) or len(set(ids)) != len(ids):
+            raise ValueError("分幕 ID 不能为空或重复")
+        return ids
+
+
+class MissingRenderReceipt(BaseModel):
+    job_id: str | None
+    panel_ids: list[str]
 
 
 class FinalizeRequest(BaseModel):
@@ -310,6 +328,19 @@ def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
         adopt_first=body.adopt_first,
         adopt_replace=body.adopt_replace,
     )
+
+
+@router.post("/episodes/{episode_id}/render-missing")
+def render_missing_panels(
+    ctx: Ctx, episode_id: str, body: MissingRenderRequest
+) -> MissingRenderReceipt:
+    """Fill selected empty base panels once, returning only the panels actually queued."""
+    job = ctx.queue.render_missing(body.series_id, episode_id, body.panel_ids, body.idempotency_key)
+    if job is None:
+        return MissingRenderReceipt(job_id=None, panel_ids=[])
+    # A cloud draft and its local refinement describe the same panel.
+    ids = dict.fromkeys(item["input"]["meta"]["panel_id"] for item in job["items"])
+    return MissingRenderReceipt(job_id=job["id"], panel_ids=list(ids))
 
 
 @router.post("/episodes/{episode_id}/finalize")

@@ -8272,6 +8272,67 @@
     ],
     "title": "WorkspaceToFrame"
    },
+   "MissingRenderReceipt": {
+    "properties": {
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Panel Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "job_id",
+     "panel_ids"
+    ],
+    "title": "MissingRenderReceipt",
+    "type": "object"
+   },
+   "MissingRenderRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "idempotency_key": {
+      "maxLength": 256,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "panel_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 512,
+      "minItems": 1,
+      "title": "Panel Ids",
+      "type": "array"
+     },
+     "series_id": {
+      "minLength": 1,
+      "title": "Series Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "series_id",
+     "panel_ids",
+     "idempotency_key"
+    ],
+    "title": "MissingRenderRequest",
+    "type": "object"
+   },
    "ModelCatalog": {
     "additionalProperties": false,
     "properties": {
@@ -21056,6 +21117,70 @@
      "body"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/render"
+   }
+  },
+  "/episodes/{episode_id}/render-missing": {
+   "post": {
+    "description": "Fill selected empty base panels once, returning only the panels actually queued.",
+    "operationId": "render_missing_panels",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MissingRenderRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MissingRenderReceipt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Render Missing Panels",
+    "tags": [
+     "production"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "body"
+    ],
+    "x-mio-operation": "POST /episodes/{episode_id}/render-missing"
    }
   },
   "/episodes/{episode_id}/restore": {

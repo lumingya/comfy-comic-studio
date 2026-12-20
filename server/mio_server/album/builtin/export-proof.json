@@ -1,0 +1,21 @@
+{
+  "id": "export-proof",
+  "title": "校样台 · Proof Press",
+  "description": "每页在校样台重印一遍：拨套色、看网点、拆 CMYK 分版，读画如读印",
+  "author": "Mio",
+  "version": "1.0.0",
+  "layout": "gallery",
+  "reader": "proof",
+  "controls": [
+    "captions",
+    "signature"
+  ],
+  "options": {
+    "accent": "#c4285d",
+    "background": "#b9b8b3",
+    "paper": "#f5f1e8",
+    "text": "#21211f",
+    "font": "serif"
+  },
+  "html": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{{collectionTitle}}</title><style>body{--bg:{{background}};--fg:{{textColor}};--accent:{{themeColor}};--muted:{{paperColor}};margin:0;background:{{background}};color:{{textColor}}}figure{margin:1em auto;text-align:center}figure img{height:auto;max-width:100%;max-height:none;object-fit:contain}</style></head><body><main id=\"stage\" aria-label=\"校样台\"></main><section id=\"originals\" data-credit=\"{{signature}}\">{{#books}}<article data-cc-book aria-label=\"{{title}}\">{{#frames}}<figure data-cc-frame data-width=\"{{width}}\" data-height=\"{{height}}\" data-palette=\"{{palette1}},{{palette2}},{{palette3}}\"><img loading=\"lazy\" decoding=\"async\" src=\"{{image}}\" alt=\"{{name}}\"><figcaption data-cc-caption>{{caption}}</figcaption></figure>{{/frames}}</article>{{/books}}</section></body></html>"
+}

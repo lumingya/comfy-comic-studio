@@ -101,10 +101,17 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 | 分镜、角色与预设 | `/series`、`/episodes`、`/episodes/{id}/panels` |
 | 预览与装配 | `/workshop/assemble/preview`、`/workshop/assemble` |
 | 工作流与渠道 | `/workflows`、`/profiles`、`/instances`、`/settings` |
-| 明确生成与核对 | `/episodes/{id}/render`、`/jobs`、任务事件 / 取消 / 重试 / 恢复 |
+| 明确生成与核对 | `/episodes/{id}/render`、`/episodes/{id}/render-missing`、`/jobs`、任务事件 / 取消 / 重试 / 恢复 |
 | 采用与排版 | `/episodes/{id}/takes/{take_id}/adopt`、`/episodes/{id}/strip` |
 | 阅读与输出 | `/episodes/{id}/reading`、`/episodes/{id}/panels/{panel_id}/image`、各导出接口 |
 | 专业处理 | `/episodes/{id}/edit`、`qa`、`finalize`、`assistant/*`、动态漫接口 |
+
+补图前可用 `GET /api/v2/workshop/production?series_ids=...` 查看全册分幕状态。
+`POST /api/v2/episodes/{id}/render-missing` 需要 `render` 权限，传入画册 `series_id`、
+本话明确选中的 `panel_ids` 与本次 `idempotency_key`。每幕只生成一张并自动采用，跳过锁定、已采用
+或仍有候选的分幕。画册正在顺序队列里等待，或目标分幕正在生成、结果待核对时返回 409。
+响应中的 `panel_ids` 是实际入队的分幕。全部跳过时 `job_id` 为 null，未创建任务。
+若提交后的响应丢失，用相同内容和键重试可取回已创建的任务。需要主动重绘时使用原有 `/render`。
 
 令牌签发、吊销、扩展安装 / 启用 / 停用 / 删除及主题操作均可通过 v2 完成。
 首次令牌通过本机 `/api/tokens` 或设置页创建；后续由 `admin` 令牌调用 `/api/v2/tokens` 管理。

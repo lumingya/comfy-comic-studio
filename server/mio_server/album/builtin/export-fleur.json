@@ -1,0 +1,21 @@
+{
+  "id": "export-fleur",
+  "title": "花信 · Florilegium",
+  "description": "象牙纸上的花卉版画集。每幅画开出不同的花，轻触原画放大，也可切换夜读。",
+  "author": "Mio",
+  "version": "1.0.0",
+  "layout": "gallery",
+  "reader": "fleur",
+  "controls": [
+    "captions",
+    "signature"
+  ],
+  "options": {
+    "accent": "#a22b37",
+    "background": "#f6f1e5",
+    "paper": "#65584a",
+    "text": "#302821",
+    "font": "serif"
+  },
+  "html": "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{{collectionTitle}}</title><style>body{--bg:{{background}};--fg:{{textColor}};--accent:{{themeColor}};--muted:{{paperColor}};margin:0;background:{{background}};color:{{textColor}}}figure{margin:1em auto;text-align:center}figure img{height:auto;max-width:100%;max-height:none;object-fit:contain}</style></head><body><main id=\"stage\" aria-label=\"花信\"></main><section id=\"originals\" data-credit=\"{{signature}}\">{{#books}}<article data-cc-book aria-label=\"{{title}}\">{{#frames}}<figure data-cc-frame data-width=\"{{width}}\" data-height=\"{{height}}\" data-palette=\"{{palette1}},{{palette2}},{{palette3}}\"><img loading=\"lazy\" decoding=\"async\" src=\"{{image}}\" alt=\"{{name}}\"><figcaption data-cc-caption>{{caption}}</figcaption></figure>{{/frames}}</article>{{/books}}</section></body></html>"
+}
