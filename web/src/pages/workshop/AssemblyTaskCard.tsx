@@ -7,6 +7,7 @@ import { usePatchSeries } from '../../api/series';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
+import { useRetryError } from '../jobs/jobControls';
 import {
   errorCategory,
   failureSummary,
@@ -75,6 +76,7 @@ export function AssemblyTaskCard({
   const render = useRender(episode?.id ?? '');
   const patch = usePatchSeries(album.id!);
   const retry = useRetryJob();
+  const retryError = useRetryError();
   const [retrying, setRetrying] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -114,10 +116,14 @@ export function AssemblyTaskCard({
     )
       return;
     setRetrying(true);
+    let submitted = 0;
     try {
       for (const group of failure.retries) {
-        await retry.mutateAsync(group).catch(toastError);
+        await retry.mutateAsync(group);
+        submitted++;
       }
+    } catch (error) {
+      await retryError(error, submitted);
     } finally {
       setRetrying(false);
     }

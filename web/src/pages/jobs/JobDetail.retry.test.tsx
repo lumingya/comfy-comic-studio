@@ -5,6 +5,7 @@ import { ConfirmHost } from '../../components/confirm';
 import { job as runningJob } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { JobDetail } from './JobDetail';
+import { ResendReview } from './ResendReview';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -131,16 +132,71 @@ it('asks before retrying a canceled item whose upstream result is unknown', asyn
     'POST /api/jobs/job_1/retry': job,
   });
   renderWithProviders(<JobDetail id="job_1" />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: i18n.t('jobs.retryCanceled', { count: 1 }) }),
-  );
+  fireEvent.click(await screen.findByRole('button', { name: i18n.t('jobs.reviewSent') }));
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
-  fireEvent.click(await screen.findByRole('button', { name: i18n.t('jobs.resubmit') }));
+  expect(
+    screen.getByRole('button', { name: i18n.t('jobs.resendSelected', { count: 0 }) }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Fixture/ }));
+  fireEvent.click(
+    screen.getByRole('button', { name: i18n.t('jobs.resendSelected', { count: 1 }) }),
+  );
   await waitFor(() => expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1));
   expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
     indexes: [0],
     confirm_uncertain: true,
   });
+});
+
+it('keeps unsent items separate and only resubmits the sent item the user reviewed', async () => {
+  const job = {
+    ...runningJob,
+    state: 'canceled',
+    canceled: true,
+    items: ['海岸', '灯塔', '礁石', '渔船'].map((label, idx) => ({
+      ...runningJob.items![0],
+      idx,
+      label,
+      state: 'canceled',
+      sent: idx < 2,
+      upstream: idx === 0 ? 'upstream_823' : null,
+      error: idx === 1 ? { kind: 'cloud_error', message: 'HTTP 502' } : null,
+    })),
+  };
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': job,
+    'POST /api/jobs/job_1/retry': job,
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  fireEvent.click(await screen.findByRole('button', { name: '仅运行未发出项（2）' }));
+  await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+  const review = screen.getByRole('button', { name: /核对并选择重发/ });
+  await waitFor(() => expect(review).toBeEnabled());
+  fireEvent.click(review);
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
+  expect(dialog.getByText('upstream_823')).toBeVisible();
+  expect(dialog.getByText('HTTP 502')).toBeVisible();
+  fireEvent.click(dialog.getByRole('checkbox', { name: /灯塔/ }));
+  fireEvent.click(dialog.getByRole('button', { name: '确认重发（1）' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { indexes: [2, 3] },
+    { indexes: [1], confirm_uncertain: true },
+  ]);
+});
+
+it('drops the check mark if a new attempt at the same index was canceled', () => {
+  const item = { ...runningJob.items![0], state: 'canceled' as const, sent: true };
+  const review = (epoch: number) => (
+    <ResendReview items={[{ ...item, epoch }]} busy={false} onSubmit={vi.fn()} onCancel={vi.fn()} />
+  );
+  const { rerender } = renderWithProviders(review(4));
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByRole('button', { name: '确认重发（1）' })).toBeEnabled();
+  rerender(review(5));
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '确认重发（0）' })).toBeDisabled();
 });
 
 it('offers review instead of pause or resume when blocked and keeps a reconciliation miss visible', async () => {

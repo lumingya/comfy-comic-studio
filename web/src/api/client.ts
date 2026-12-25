@@ -3,6 +3,13 @@ import i18n from '../i18n';
 import type { paths } from './schema';
 import { fetchWithExtensionLifecycle } from './extensionLifecycle';
 
+interface DraftReview {
+  job_id: string;
+  index: number;
+  state: 'running' | 'pending' | 'uncertain' | 'canceled';
+  retry_index: number;
+}
+
 /** Error thrown for every non-2xx response; `kind` mirrors the server's error envelope. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +17,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly kind: string = 'error',
     readonly frameNumbers?: number[],
+    readonly review?: DraftReview,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -28,19 +36,35 @@ async function toError(response: Response): Promise<ApiError> {
   let detail: unknown = response.statusText;
   let kind = 'error';
   let frames: number[] | undefined;
+  let review: DraftReview | undefined;
   try {
     const body = await response.clone().json();
     detail = body?.detail ?? detail;
     kind = body?.kind ?? (response.status === 422 ? 'invalid' : kind);
     if (Array.isArray(body?.frame_numbers))
       frames = body.frame_numbers.filter((n: number) => Number.isSafeInteger(n) && n > 0);
+    const source = body?.review;
+    if (
+      kind === 'draft_retry_conflict' &&
+      typeof source?.job_id === 'string' &&
+      source.job_id &&
+      ['running', 'pending', 'uncertain', 'canceled'].includes(source.state) &&
+      [source.index, source.retry_index].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+      review = source;
   } catch {
     /* not JSON */
   }
   if (Array.isArray(detail)) {
     detail = detail.map((d) => `${(d.loc ?? []).slice(1).join('.')}: ${d.msg}`).join('；');
   }
-  return new ApiError(String(detail || `HTTP ${response.status}`), response.status, kind, frames);
+  return new ApiError(
+    String(detail || `HTTP ${response.status}`),
+    response.status,
+    kind,
+    frames,
+    review,
+  );
 }
 
 const throwOnError: Middleware = {

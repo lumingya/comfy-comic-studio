@@ -956,11 +956,37 @@ const en: Widen<Dict> = {
       requeued:
         'Requeued failed items in {{count}} jobs. Choose Resume dispatch for the {{paused}} still paused.',
       noFailed: 'There are no failed items left to retry.',
+      retryPartial: 'Requeued {{count}} earlier jobs. Further submissions stopped. ',
     },
     retryFailed: 'Retry failed ({{count}})',
     requeueFailed: 'Requeue failed ({{count}})',
     pausedItems: 'Resume dispatch will send all {{count}} queued requests.',
     retryCanceled: 'Retry canceled ({{count}})',
+    retryUnsent: 'Run unsent only ({{count}})',
+    retryOne: 'Retry item {{n}}',
+    queueOne: 'Requeue item {{n}}',
+    requeue: 'Queue',
+    itemNumber: 'Item {{n}}',
+    sentCanceled: 'Canceled after dispatch',
+    sentCount: '{{count}} canceled after dispatch',
+    sentHint: 'The provider may still be working. Check for results to avoid duplicate charges.',
+    reviewSent: 'Review and select…',
+    sentReviewTitle: 'Review requests canceled after dispatch',
+    sentReviewHint:
+      'Check the provider or ComfyUI history. Select only requests with no result that you want to send again.',
+    resendSelected: 'Resubmit ({{count}})',
+    confirmRequeue: 'Confirm requeue',
+    resolvePaused: 'The job will stay paused. Choose Resume dispatch to send the request again.',
+    conflictTitle: 'Item {{n}} overlaps another job. Retry stopped.',
+    openRelated: 'View related job',
+    conflict: {
+      canceled:
+        'Item {{n}} in another job was canceled after dispatch for the same frame. Check the provider history to avoid duplicate charges.',
+      uncertain:
+        'Item {{n}} in another job has an unconfirmed result. Review it before sending another request.',
+      pending: 'The same frame is already queued as item {{n}} in another job. Check its progress.',
+      running: 'Item {{n}} in another job is generating the same frame. Wait for its result.',
+    },
     waitingRetry: 'Waiting to retry',
     noOriginalError: 'Failure confirmed. The original error is unavailable.',
     resolution: {

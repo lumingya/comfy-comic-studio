@@ -13,7 +13,7 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
-import { confirmCancel, jobControls } from './jobControls';
+import { confirmCancel, jobControls, useRetryError } from './jobControls';
 import { QueueSettings } from '../workshop/QueueSettings';
 import './jobs.css';
 
@@ -29,6 +29,7 @@ export default function JobsPage() {
   const menu = useContextMenu<DesktopContext>();
   const control = useJobControl();
   const retry = useRetryJob();
+  const retryError = useRetryError();
   const [batchBusy, setBatchBusy] = useState(false);
   const jobOf = (id: string) => jobs.data?.find((j) => j.id === id);
   const desktop = useDesktopSelection({
@@ -38,7 +39,7 @@ export default function JobsPage() {
     pinned: false,
     contextOpen: !!menu.state,
     onExit: selection.clear,
-    onOpen: (id) => set({ job: id }),
+    onOpen: (id) => set({ job: id, item: null }),
     onDelete: (list) => controlMany(list, 'cancel'),
     onContext: menu.openAt,
     onCloseContext: menu.close,
@@ -65,8 +66,8 @@ export default function JobsPage() {
     if (batchBusy) return;
     const targets = list.map(jobOf).filter((j): j is Job => !!j && (j.failed ?? 0) > 0);
     setBatchBusy(true);
+    let count = 0;
     try {
-      let count = 0;
       let paused = 0;
       for (const { id } of targets) {
         // Omitting indexes also selects skipped, canceled and unconfirmed requests.
@@ -84,7 +85,7 @@ export default function JobsPage() {
         }),
       );
     } catch (error) {
-      toastError(error);
+      await retryError(error, count);
     } finally {
       setBatchBusy(false);
     }
@@ -144,7 +145,7 @@ export default function JobsPage() {
       <div className="page-toolbar">
         <Switch
           checked={activeOnly}
-          onChange={(v) => set({ active: v ? '1' : null, job: null })}
+          onChange={(v) => set({ active: v ? '1' : null, job: null, item: null })}
           label={t('jobs.activeOnly')}
         />
         <span className="grow" />

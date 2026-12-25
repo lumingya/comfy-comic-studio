@@ -1,29 +1,38 @@
 import { QueryError } from '../../app/errors';
 import { Ban, CircleAlert, Pause, Play, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { assetUrl, downloadFile } from '../../api/client';
 import { useJob, useJobControl, useLive, useResolveItem, useRetryJob } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { toastError } from '../../components/toast';
 import { ActionMenu, Loading, Modal, Progress } from '../../components/ui';
-import { confirmCancel, jobControls } from './jobControls';
+import { confirmCancel, jobControls, reviewPath, useRetryError } from './jobControls';
+import { ResendReview } from './ResendReview';
 
 function ItemRow({
   jobId,
   item,
   holdState,
   busy,
+  highlight,
+  onRetry,
   onResolve,
 }: {
   jobId: string;
   item: JobItem;
   holdState?: 'paused' | 'blocked';
   busy: boolean;
+  highlight: boolean;
+  onRetry?: (i: JobItem) => void;
   onResolve: (i: JobItem) => void;
 }) {
   const { t } = useTranslation();
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (highlight) row.current?.scrollIntoView?.({ block: 'center' });
+  }, [highlight]);
   const progress = useLive((s) => s.progress[`${jobId}:${item.idx}`]);
   const images = item.result?.images ?? [];
   const waiting = item.state === 'pending' && !!item.auto_retries;
@@ -33,8 +42,11 @@ function ItemRow({
       : null;
   const providerCode = item.error?.detail?.provider_code;
   const state = item.state === 'pending' && holdState ? holdState : item.state;
+  const sent = item.state === 'canceled' && item.sent;
+  const related = item.error?.review_job_id;
+  const relatedIndex = item.error?.review_index;
   return (
-    <tr className={`item-${item.state}`}>
+    <tr ref={row} className={`item-${item.state}`} aria-current={highlight || undefined}>
       <td className="mono muted">{item.idx + 1}</td>
       <td>
         <div className="job-line">
@@ -55,7 +67,7 @@ function ItemRow({
             {t('jobs.upstream')} <code>{item.upstream}</code>
           </div>
         ) : null}
-        {item.error ? (
+        {item.error && !(sent && item.error.kind === 'canceled_after_send') ? (
           <div className={waiting ? 'small muted' : 'small danger'}>
             {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
             {typeof providerCode === 'string' && <code> {providerCode}</code>}
@@ -64,6 +76,11 @@ function ItemRow({
             ) : null}
           </div>
         ) : null}
+        {related && typeof relatedIndex === 'number' && (
+          <Link className="small" to={reviewPath(related, relatedIndex)}>
+            {t('jobs.openRelated')}
+          </Link>
+        )}
         {item.auto_retries && item.max_retries && item.state !== 'canceled' ? (
           <div className="small muted">
             {t(waiting ? 'jobs.nextRetry' : 'jobs.autoRetry', {
@@ -81,9 +98,25 @@ function ItemRow({
       </td>
       <td>
         <div className="job-line-state">
-          <span className={`chip state-${state}`}>
-            {waiting && !holdState ? t('jobs.waitingRetry') : t(`jobs.states.${state}`)}
+          <span className={`chip state-${sent ? 'sent' : state}`}>
+            {sent
+              ? t('jobs.sentCanceled')
+              : waiting && !holdState
+                ? t('jobs.waitingRetry')
+                : t(`jobs.states.${state}`)}
           </span>
+          {onRetry && item.state === 'failed' && (
+            <button
+              className="btn sm"
+              aria-label={t(holdState === 'paused' ? 'jobs.queueOne' : 'jobs.retryOne', {
+                n: item.idx + 1,
+              })}
+              disabled={busy}
+              onClick={() => onRetry(item)}
+            >
+              {t(holdState === 'paused' ? 'jobs.requeue' : 'common.retry')}
+            </button>
+          )}
           {item.state === 'running' && progress !== undefined ? (
             <Progress value={progress} />
           ) : null}
@@ -104,16 +137,20 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const control = useJobControl();
   const retry = useRetryJob();
   const resolve = useResolveItem();
+  const retryError = useRetryError();
+  const [params] = useSearchParams();
+  const focusItem = params.get('job') === id ? params.get('item') : null;
   const [resolvingIdx, setResolvingIdx] = useState<number | null>(null);
   const [miss, setMiss] = useState(false);
-  const [confirmRetry, setConfirmRetry] = useState<number[] | null>(null);
+  const [reviewSent, setReviewSent] = useState(false);
   if (job.isError) return <QueryError error={job.error} onRetry={job.refetch} />;
   if (job.isLoading || !job.data) return <Loading />;
   const j = job.data;
   const items = j.items ?? [];
   const done = items.filter((i) => ['complete', 'skipped'].includes(i.state)).length;
   const failed = items.filter((i) => i.state === 'failed');
-  const canceled = items.filter((i) => i.state === 'canceled');
+  const unsent = items.filter((i) => i.state === 'canceled' && !i.sent);
+  const sent = items.filter((i) => i.state === 'canceled' && i.sent);
   const uncertain = items.filter((i) => i.state === 'uncertain');
   const resolving = uncertain.find((item) => item.idx === resolvingIdx);
   const controls = jobControls(j);
@@ -127,16 +164,18 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const retryItems = (targets: JobItem[], confirmed = false) => {
     if (pending || !targets.length) return;
     const indexes = targets.map((item) => item.idx);
-    if (!confirmed && targets.some((item) => item.state === 'canceled' && item.sent)) {
-      setConfirmRetry(indexes);
-      return;
-    }
+    if (!confirmed && targets.some((item) => item.state === 'canceled' && item.sent)) return;
     retry.mutate(
       { id, indexes, ...(confirmed ? { confirm_uncertain: true } : {}) },
-      { onSuccess: () => setConfirmRetry(null), onError: toastError },
+      {
+        onSuccess: () => setReviewSent(false),
+        onError: (error) => {
+          setReviewSent(false);
+          void retryError(error);
+        },
+      },
     );
   };
-  const confirmedItems = canceled.filter((item) => confirmRetry?.includes(item.idx));
   const act = async (action: 'pause' | 'resume' | 'cancel') => {
     if (pending || !controls[action]) return;
     if (action === 'cancel' && !(await confirmCancel(t, [j]))) return;
@@ -162,7 +201,11 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
           }
           setResolvingIdx(null);
         },
-        onError: toastError,
+        onError: (error) => {
+          if (action !== 'resubmit') return toastError(error);
+          setResolvingIdx(null);
+          void retryError(error);
+        },
       },
     );
 
@@ -216,9 +259,10 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             </button>
           ) : null}
           {!controls.resume && retryButton}
-          {canceled.length ? (
-            <button className="btn" disabled={pending} onClick={() => retryItems(canceled)}>
-              <RotateCcw size={14} /> {t('jobs.retryCanceled', { count: canceled.length })}
+          {unsent.length ? (
+            <button className="btn" disabled={pending} onClick={() => retryItems(unsent)}>
+              <Play size={14} />{' '}
+              {t(sent.length ? 'jobs.retryUnsent' : 'jobs.retryCanceled', { count: unsent.length })}
             </button>
           ) : null}
           {controls.cancel ? (
@@ -238,6 +282,23 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
         </div>
       </header>
       <Progress value={items.length ? done / items.length : 0} />
+      {sent.length > 0 && (
+        <div className="notice warn job-review job-sent-review">
+          <CircleAlert size={17} aria-hidden />
+          <span>
+            <strong>{t('jobs.sentCount', { count: sent.length })}</strong>
+            {t('jobs.sentHint')}
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={pending}
+            onClick={() => setReviewSent(true)}
+          >
+            {t('jobs.reviewSent')}
+          </button>
+        </div>
+      )}
       {controls.resume && (pausedItems || retryButton) ? (
         <div className="notice warn job-review">
           <Pause size={15} aria-hidden />
@@ -282,28 +343,21 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
               item={it}
               holdState={holdState}
               busy={pending}
+              highlight={focusItem === String(it.idx)}
+              onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
               onResolve={openReview}
             />
           ))}
         </tbody>
       </table>
-      <Modal
-        open={!!confirmedItems.length}
-        onOpenChange={(open) => !open && !retry.isPending && setConfirmRetry(null)}
-        title={t('jobs.resubmit')}
-        description={t('jobs.resubmitWarn')}
-        footer={
-          <button
-            className="btn danger"
-            disabled={pending}
-            onClick={() => retryItems(confirmedItems, true)}
-          >
-            {t('jobs.resubmit')}
-          </button>
-        }
-      >
-        <p className="small muted">{t('jobs.resolveHint')}</p>
-      </Modal>
+      {reviewSent && sent.length > 0 && (
+        <ResendReview
+          items={sent}
+          busy={pending}
+          onCancel={() => setReviewSent(false)}
+          onSubmit={(targets) => retryItems(targets, true)}
+        />
+      )}
       <Modal
         open={!!resolving}
         onOpenChange={(o) => !resolve.isPending && !o && setResolvingIdx(null)}
@@ -318,7 +372,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
               {t('jobs.reconcile')}
             </button>
             <button className="btn danger" disabled={pending} onClick={() => doResolve('resubmit')}>
-              {t('jobs.resubmit')}
+              {t(j.paused ? 'jobs.confirmRequeue' : 'jobs.resubmit')}
             </button>
           </>
         }
@@ -330,6 +384,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
           </p>
         )}
         <p className="small muted">{t('jobs.markFailedHint')}</p>
+        {j.paused && <p className="small muted">{t('jobs.resolvePaused')}</p>}
         <p className="small muted">{t('jobs.resubmitWarn')}</p>
       </Modal>
     </div>

@@ -1,10 +1,104 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ConfirmHost } from '../../components/confirm';
 import { job } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import JobsPage from './JobsPage';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('links a rejected single retry to the exact sent request without submitting a second time', async () => {
+  const failed = {
+    ...job,
+    failed: 2,
+    state: 'failed',
+    items: ['近景', '远景'].map((label, idx) => ({
+      ...job.items![0],
+      idx,
+      label,
+      state: 'failed',
+    })),
+  };
+  const calls = mockFetch({
+    'GET /api/jobs': [failed],
+    'GET /api/jobs/job_1': failed,
+    'POST /api/jobs/job_1/retry': Response.json(
+      {
+        detail: '重复分幕',
+        kind: 'draft_retry_conflict',
+        review: { job_id: 'job_sent', index: 1, state: 'canceled', retry_index: 1 },
+      },
+      { status: 409 },
+    ),
+    'GET /api/jobs/job_sent': {
+      ...job,
+      id: 'job_sent',
+      title: '原任务',
+      state: 'canceled',
+      items: [{ ...job.items![0], idx: 1, label: '灯塔', state: 'canceled', sent: true }],
+    },
+  });
+  renderWithProviders(
+    <>
+      <JobsPage />
+      <ConfirmHost />
+    </>,
+    '/jobs?job=job_1',
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '重试第 2 项' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText(/第 2 项与另一任务重复/)).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: '查看关联任务' }));
+  expect((await screen.findByText('灯塔')).closest('tr')).toHaveAttribute('aria-current', 'true');
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [1] } },
+  ]);
+});
+
+it('reports partial progress and stops a batch on a duplicate request', async () => {
+  const jobs = ['第一话', '第二话', '第三话'].map((title, i) => ({
+    ...job,
+    id: 'job_' + (i + 1),
+    title,
+    state: 'failed',
+    failed: 1,
+    items: [{ ...job.items![0], state: 'failed' }],
+  }));
+  const calls = mockFetch({
+    'GET /api/jobs': jobs,
+    'GET /api/jobs/job_1': jobs[0],
+    'GET /api/jobs/job_2': jobs[1],
+    'GET /api/jobs/job_3': jobs[2],
+    'POST /api/jobs/job_1/retry': jobs[0],
+    'POST /api/jobs/job_2/retry': Response.json(
+      {
+        detail: '重复分幕',
+        kind: 'draft_retry_conflict',
+        review: { job_id: 'job_sent', index: 2, state: 'running', retry_index: 0 },
+      },
+      { status: 409 },
+    ),
+  });
+  renderWithProviders(
+    <>
+      <JobsPage />
+      <ConfirmHost />
+    </>,
+    '/jobs',
+  );
+  const rail = within(await screen.findByRole('navigation'));
+  for (const row of rail.getAllByRole('button')) fireEvent.click(row, { ctrlKey: true });
+  fireEvent.keyDown(rail.getByRole('button', { name: '更多' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '重跑失败项（3）' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('此前已有 1 个任务重新排队');
+  expect(dialog).toHaveTextContent('第 3 项正在生成');
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([
+    '/api/jobs/job_1/retry',
+    '/api/jobs/job_2/retry',
+  ]);
+});
 
 it('keeps batch commands in a single menu with the selected failure count', async () => {
   const calls = mockFetch({

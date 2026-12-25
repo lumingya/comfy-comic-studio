@@ -1,6 +1,34 @@
 import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
+import { ApiError } from '../../api/client';
 import type { Job } from '../../api/types';
 import { confirm } from '../../components/confirm';
+import { toast, toastError } from '../../components/toast';
+
+export function reviewPath(id: string, index: number) {
+  return '/jobs?' + new URLSearchParams({ job: id, item: String(index) });
+}
+
+export function useRetryError() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return async (error: unknown, submitted = 0) => {
+    const partial = submitted ? t('jobs.batch.retryPartial', { count: submitted }) : '';
+    if (!(error instanceof ApiError) || !error.review) {
+      if (partial) toast(partial);
+      toastError(error);
+      return;
+    }
+    const { job_id, index, state, retry_index } = error.review;
+    const open = await confirm({
+      title: t('jobs.conflictTitle', { n: retry_index + 1 }),
+      description: partial + t(`jobs.conflict.${state}`, { n: index + 1 }),
+      confirmLabel: t('jobs.openRelated'),
+    });
+    if (open) navigate(reviewPath(job_id, index));
+  };
+}
 
 export function jobControls(job?: Job) {
   const active = !!job && ['queued', 'running', 'paused', 'blocked'].includes(job.state);

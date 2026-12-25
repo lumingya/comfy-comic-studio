@@ -86,6 +86,71 @@
   margin-inline-start: auto;
 }
 
+.job-sent-review strong {
+  display: block;
+  color: var(--amber);
+  margin-bottom: 2px;
+}
+
+.job-detail .state-sent {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 44%, var(--line));
+  justify-self: center;
+  width: max-content;
+  max-width: min(11rem, 30vw);
+  height: auto;
+  min-height: 22px;
+  padding-block: 3px;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: center;
+}
+
+.job-detail tr[aria-current] {
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  box-shadow: inset 3px 0 var(--amber);
+}
+
+.job-resend-items {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.job-resend-items label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.job-resend-items label:has(:checked) {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-color: var(--accent);
+}
+
+.job-resend-items input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.job-resend-items span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.job-resend-items small {
+  color: var(--muted);
+}
+
 .job-detail-meta code {
   min-width: 0;
   user-select: all;

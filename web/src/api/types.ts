@@ -94,6 +94,7 @@ export type ItemState =
 
 export interface JobItem {
   idx: number;
+  epoch?: number;
   state: ItemState;
   label: string;
   attempts: number;
@@ -107,6 +108,8 @@ export interface JobItem {
     kind: string;
     message: string;
     detail?: { provider_code?: string } | null;
+    review_job_id?: string;
+    review_index?: number;
     resolution?: { action: 'failed'; source: 'api_v2' | 'local_api' | 'internal' };
   } | null;
   result: { images?: { asset_id: string }[] } | null;
