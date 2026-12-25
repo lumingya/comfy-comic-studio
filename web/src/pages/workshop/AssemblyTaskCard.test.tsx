@@ -75,6 +75,42 @@ function mountCard(current: Task) {
   return onStart;
 }
 
+it('explains queued retries and opens the original job instead of submitting the panel again', () => {
+  const queued = renderJob('job_wait', 'queued', [renderItem(0, 'p0', 'pending', 'HTTP 429')]);
+  const onStart = mountCard({
+    ...task,
+    state: 'running',
+    episode: productionEpisode([queued], false),
+    jobs: [queued],
+    recent: [queued],
+  });
+  const notice = screen.getByText(/1 幕等待自动重试/);
+  expect(notice).toHaveTextContent('HTTP 429');
+  expect(screen.queryByRole('button', { name: '重试失败分幕' })).toBeNull();
+  fireEvent.click(notice.querySelector('button')!);
+  expect(screen.getByText('/jobs?job=job_wait')).toBeInTheDocument();
+  expect(onStart).not.toHaveBeenCalled();
+});
+
+it('opens the rejected panel for editing without reusing its frozen prompt', () => {
+  const rejected = renderJob('job_filter', 'failed', [
+    {
+      ...renderItem(0, 'p0', 'failed'),
+      error: { kind: 'content_filter', message: '请修改提示词' },
+    },
+  ]);
+  const calls = mockFetch({});
+  mountCard({
+    ...task,
+    state: 'failed',
+    episode: productionEpisode([rejected], false),
+    recent: [rejected],
+  });
+  fireEvent.click(screen.getByRole('button', { name: '编辑本次提示词' }));
+  expect(screen.getByText(`/workshop/assembly/${episode.id}/script?panel=p0`)).toBeInTheDocument();
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+});
+
 it.each([true, false])(
   'sends unresolved results to their original job without a render (adopted: %s)',
   async (adopted) => {

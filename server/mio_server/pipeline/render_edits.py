@@ -194,6 +194,7 @@ class EditsMixin:
             title=f"{episode.title} · 单格修图（{kind}）",
             idempotency_key=idempotency_key,
             priority=10,
+            max_retries=self.auto_retries(),
             owner=episode.id,
         )
 
@@ -257,6 +258,7 @@ class EditsMixin:
             resource=LOCAL,
             label="指令修图 · 云端",
         )
+        retry_count = self.freeze_cloud_retries([spec])
         return self.engine.submit(
             "cloud.render",
             [spec],
@@ -264,6 +266,7 @@ class EditsMixin:
             title=f"{episode.title} · 指令修图",
             idempotency_key=idempotency_key,
             priority=10,
+            max_retries=retry_count,
             owner=episode.id,
         )
 
@@ -436,6 +439,7 @@ class EditsMixin:
         if not specs:
             raise RenderError("没有要出图的格")
         alternatives = PR.connect_items(specs, dependencies, episode)
+        retry_count = self.freeze_cloud_retries(specs)
         return self.engine.submit(
             "cloud.render",
             specs,
@@ -454,4 +458,5 @@ class EditsMixin:
             priority=priority,
             owner=episode.id,
             window=default_window(self.store, series) or self.auto_window(),
+            max_retries=retry_count,
         )

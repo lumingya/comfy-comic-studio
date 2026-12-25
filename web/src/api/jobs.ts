@@ -111,6 +111,7 @@ const REFRESH = new Set([
   'canceled',
   'resumed',
   'retried',
+  'retry_scheduled',
   'started',
   'failure_limit',
   'reconcile_miss',
@@ -291,7 +292,8 @@ export function useJobEvents() {
         live.set({ previews: { ...live.previews, [key]: `data:${mime};base64,${d.data}` } });
       }
       const itemDone = ITEM_DONE.has(event.type) && typeof event.idx === 'number';
-      if (itemDone || event.type === 'started') clearLive(event.job_id, event.idx ?? undefined);
+      if (itemDone || event.type === 'started' || event.type === 'retry_scheduled')
+        clearLive(event.job_id, event.idx ?? undefined);
       if (event.type === 'canceled' || event.type === 'retried') clearLive(event.job_id);
       if (REFRESH.has(event.type) || itemDone) {
         // A finished item has already written (and with adopt_first adopted) its take: the

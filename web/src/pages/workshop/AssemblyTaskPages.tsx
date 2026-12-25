@@ -72,11 +72,13 @@ export function AssemblyTaskPages({
                   >
                     <span className="production-page-status">
                       <strong className={`page-${st}`}>
-                        {page.resumable
-                          ? t('ws.queue.state.ready')
-                          : st === 'standby' && p.has_candidate
-                            ? t('composition.takeStatus.candidate')
-                            : t(`ws.queue.state.${st}`)}
+                        {page.retryMessage && st === 'queued'
+                          ? t('jobs.waitingRetry')
+                          : page.resumable
+                            ? t('ws.queue.state.ready')
+                            : st === 'standby' && p.has_candidate
+                              ? t('composition.takeStatus.candidate')
+                              : t(`ws.queue.state.${st}`)}
                       </strong>
                       {p.locked ? <small>{t('longform.locked')}</small> : null}
                       <small>{t('ws.queue.tries', { count: tries })}</small>

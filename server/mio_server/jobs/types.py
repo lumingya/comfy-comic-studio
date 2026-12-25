@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, Protocol
 from .pool import LOCAL, InstanceSlot
 
 if TYPE_CHECKING:
+    from ..retry_policy import RetryPolicy
     from .engine import JobEngine
 
 ITEM_STATES = ("pending", "running", "complete", "failed", "uncertain", "canceled", "skipped")
@@ -22,14 +23,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     window INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 0, failure_limit INTEGER NOT NULL DEFAULT 3,
     paused INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0, canceled INTEGER NOT NULL DEFAULT 0,
     owner TEXT NOT NULL DEFAULT '', error TEXT, created REAL NOT NULL, updated REAL NOT NULL,
-    has_dependencies INTEGER NOT NULL DEFAULT 0);
+    has_dependencies INTEGER NOT NULL DEFAULT 0, max_retries INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS job_items (
     job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, idx INTEGER NOT NULL, state TEXT NOT NULL,
     epoch INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, resource TEXT NOT NULL,
     group_key TEXT NOT NULL DEFAULT '', instances TEXT NOT NULL DEFAULT '[]', label TEXT NOT NULL DEFAULT '',
     input_json TEXT NOT NULL, result_json TEXT, error_json TEXT, upstream TEXT, sent INTEGER NOT NULL DEFAULT 0,
     instance_id TEXT, started REAL, finished REAL, updated REAL NOT NULL,
-    depends_on TEXT NOT NULL DEFAULT '[]', bound_input_json TEXT, PRIMARY KEY(job_id, idx));
+    depends_on TEXT NOT NULL DEFAULT '[]', bound_input_json TEXT,
+    auto_retries INTEGER NOT NULL DEFAULT 0, retry_after REAL, PRIMARY KEY(job_id, idx));
 CREATE INDEX IF NOT EXISTS idx_items_dispatch ON job_items(state, job_id, idx);
 CREATE TABLE IF NOT EXISTS job_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, idx INTEGER, type TEXT NOT NULL,
@@ -86,6 +88,7 @@ class ItemSpec:
     label: str = ""
     instances: tuple[str, ...] = ()
     depends_on: tuple[int, ...] = ()
+    retry_policy: RetryPolicy | None = None
 
 
 @dataclass

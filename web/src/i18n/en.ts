@@ -921,7 +921,7 @@ const en: Widen<Dict> = {
   },
   jobs: {
     heading: 'Jobs',
-    sub: 'Renders and exports queue here. Unconfirmed requests are never retried automatically.',
+    sub: 'Renders and exports queue here. Set image retry options for each provider in Cloud API.',
     activeOnly: 'Active only',
     none: 'No jobs',
     noneActive: 'No jobs in progress',
@@ -941,6 +941,10 @@ const en: Widen<Dict> = {
       retry: 'Retried failed items of {{count}} jobs',
     },
     retryFailed: 'Retry failed ({{count}})',
+    waitingRetry: 'Waiting to retry',
+    nextRetry: 'Next automatic retry {{n}}/{{max}}',
+    autoRetry: 'Automatic retries {{n}}/{{max}}',
+    retryPending: '{{count}} panel(s) waiting to retry',
     resolve: 'Resolve',
     resolveTitle: 'Resolve unconfirmed item: {{label}}',
     resolveHint:
@@ -1129,6 +1133,10 @@ const en: Widen<Dict> = {
     imageModels: 'Image models',
     timeout: 'Timeout (s)',
     pace: 'Request spacing (s)',
+    retryCount: 'Auto retries on failure',
+    retryCountError: 'Enter a whole number from 0 to 10.',
+    retryCountHint:
+      'Set to 0 to disable. Only confirmed failures are retried by default. Override per provider in Cloud API.',
     safety: 'Safety & retention',
     guardTerms: 'Blocked terms',
     guardHint: 'Prompts containing these are refused before submission',

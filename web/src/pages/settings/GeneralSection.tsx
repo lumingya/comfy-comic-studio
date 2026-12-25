@@ -25,7 +25,10 @@ export function GeneralSection() {
   const llm = (change: Partial<AppSettings['llm']>) =>
     Object.entries(change).forEach(([key, value]) => draft.change(['llm', key], value));
   const dirty = draft.dirty;
-  const invalid = !validHttpUrl(d.llm.base_url);
+  const invalidUrl = !validHttpUrl(d.llm.base_url);
+  const retryCount = d.retry_count ?? 2;
+  const invalidCount = !Number.isInteger(retryCount) || retryCount < 0 || retryCount > 10;
+  const invalid = invalidUrl || invalidCount;
   const modelRequest = { kind: 'openai', base_url: d.llm.base_url, api_key: d.llm.api_key };
   return (
     <form
@@ -81,7 +84,7 @@ export function GeneralSection() {
             onSelect={(id) => llm({ image_models: [...new Set([...d.llm.image_models, id])] })}
           />
         </div>
-        <Advanced title={t('config.general.request')}>
+        <Advanced title={t('config.general.request')} hint={t('config.general.requestHint')}>
           <div className="grid-2">
             <Field label={t('settings.timeout')}>
               <NumberInput
@@ -101,6 +104,20 @@ export function GeneralSection() {
               />
             </Field>
           </div>
+          <Field label={t('settings.retryCount')} hint={t('settings.retryCountHint')}>
+            <NumberInput
+              value={Number.isFinite(retryCount) ? retryCount : null}
+              min={0}
+              max={10}
+              step={1}
+              onChange={(value) => draft.change(['retry_count'], value ?? NaN)}
+            />
+          </Field>
+          {invalidCount ? (
+            <p className="notice error" role="alert">
+              {t('settings.retryCountError')}
+            </p>
+          ) : null}
         </Advanced>
         <Advanced title={t('settings.safety')}>
           <Field label={t('settings.guardTerms')} hint={t('settings.guardHint')}>
@@ -118,7 +135,7 @@ export function GeneralSection() {
             />
           </Field>
         </Advanced>
-        {invalid ? (
+        {invalidUrl ? (
           <p className="notice error" role="alert">
             {t('config.invalidUrl')}
           </p>

@@ -2,17 +2,14 @@
 
 Every channel exposes the same ``generate_image(prompt, refs, models=None, timeout, retries)``
 → ``(bytes, Reply)`` as :class:`llm.Client`, so :class:`pipeline.cloud.CloudRenderer` and the
-``cloud.render`` executor work unchanged.  Failures raise :class:`llm.LLMError` with the HTTP
-status, which keeps the executor's "definitive 4xx vs uncertain" rule intact.
+``cloud.render`` executor work unchanged. Failures carry a category, HTTP status and
+delivery evidence for the retry rules on the submitted job.
 
 Kinds (registry point ``cloud_adapter``; extensions can add more):
 
 * ``chat_image`` – the configured LLM proxy (chat completions with image output).
 * ``openai_images`` – ``/images/generations``, or ``/images/edits`` when references are given.
 * ``novelai`` – ``/ai/generate-image`` (V3 and V4/V4.5 prompt formats, reference images).
-
-These adapters are ports of the legacy ones; they are covered by offline request/response tests
-only, not verified against the live services.
 """
 
 from __future__ import annotations
@@ -29,11 +26,13 @@ from typing import Any
 import httpx
 from pydantic import Field, field_validator
 
+from .. import cloud_errors as CE
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..cloud_options import json_value, validate_options
 from ..models import StrictModel
 from ..registry import Contribution
+from ..retry_policy import RetryPolicy
 from . import cloud_request as CR
 
 NOVELAI_BASE = "https://image.novelai.net"
@@ -156,6 +155,7 @@ BUILTIN_METADATA = {
 
 class ImageChannel(StrictModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
+    retry_policy: RetryPolicy | None = None
     label: str = ""
     kind: str = Field(
         default="openai_images",
@@ -188,13 +188,14 @@ class ImageChannel(StrictModel):
 def _raise_for(resp: httpx.Response, what: str, secrets=()) -> None:
     if resp.status_code < 400:
         return
-    detail = L.redact_error(resp.text, secrets)[:300].strip()
+    detail = L.redact_error(resp.text, secrets).strip()
     retryable = resp.status_code in (408, 429) or resp.status_code >= 500
     raise L.LLMError(
-        f"{what} HTTP {resp.status_code}：{detail}",
+        f"{what} HTTP {resp.status_code}：{detail[:300]}",
         resp.status_code,
         retryable,
-        reference_unsupported=L.reference_rejection(detail),
+        reference_unsupported=L.reference_rejection(detail[:300]),
+        detail=CE.provider_detail(resp.status_code, detail, resp.headers),
     )
 
 
@@ -235,7 +236,7 @@ class HttpChannel:
             with HTTP.operation(timeout):
                 return self._generate_image_once(refs, timeout, retries)
         except HTTP.HttpStopped as exc:
-            raise L.LLMError(str(exc), retryable=False, sent=True) from None
+            raise L.image_timeout(exc) from None
 
     def _generate_image_once(self, refs, timeout, retries):
         refs, failures, started = list(refs), [], time.monotonic()
@@ -262,18 +263,26 @@ class HttpChannel:
                 reply.attempts = failures
                 return data, reply
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                code = "timeout" if isinstance(exc, httpx.ConnectTimeout) else "network_error"
                 raise L.LLMError(
-                    L.redact_error(f"{self.what}连接失败：{exc}", self._secrets()), sent=False
+                    L.redact_error(f"{self.what}连接失败：{exc}", self._secrets()),
+                    sent=False,
+                    detail={"code": code},
                 ) from None
             except httpx.TimeoutException:
                 raise L.LLMError(
-                    f"{self.what}超时（{timeout:.0f}s）", None, True, sent=True
+                    f"{self.what}超时（{timeout:.0f}s）",
+                    None,
+                    True,
+                    sent=True,
+                    detail={"code": "timeout"},
                 ) from None
             except httpx.HTTPError as exc:
                 # A read/write/protocol failure cannot prove that a paid request
                 # was rejected. Normalize diagnostics before the job persists them.
                 raise L.LLMError(
-                    L.redact_error(f"{self.what}传输失败：{exc}", self._secrets())
+                    L.redact_error(f"{self.what}传输失败：{exc}", self._secrets()),
+                    detail={"code": "network_error"},
                 ) from None
             except L.LLMError as exc:
                 exc.redact(self._secrets())
@@ -307,36 +316,52 @@ class OpenAIImages(HttpChannel):
             resp = http.post(f"{base}/images/generations", json=fields)
         _raise_for(resp, self.what, self._secrets())
         try:
-            item = resp.json()["data"][0]
+            results = resp.json()["data"]
+            if results == []:
+                raise L.LLMError(f"{self.what}没有返回图片", 200, detail={"code": "empty_response"})
+            item = results[0]
+            if not isinstance(item, dict):
+                raise TypeError
         except (ValueError, KeyError, IndexError, TypeError):
-            detail = L.redact_error(resp.text, self._secrets())[:200]
-            raise L.LLMError(f"{self.what}返回格式无法识别：{detail}", 200) from None
+            body = L.redact_error(resp.text, self._secrets()).strip()
+            detail = CE.provider_detail(200, body) if body else {"code": "empty_response"}
+            raise L.LLMError(
+                f"{self.what}返回格式无法识别：{body[:200]}", 200, detail=detail
+            ) from None
         if item.get("b64_json"):
-            return base64.b64decode(item["b64_json"])
+            try:
+                return base64.b64decode(item["b64_json"])
+            except (ValueError, TypeError):
+                raise L.LLMError(
+                    "渠道返回的图片数据无效", 200, sent=True, detail={"code": "download_error"}
+                ) from None
         if item.get("url"):
             # Provider keys belong to the API origin, not to arbitrary image CDNs. Use a
             # separate header set even on the first hop; httpx also strips auth on redirects.
-            request = http.build_request("GET", item["url"])
-            api_url, image_url = httpx.URL(base), request.url
-            if image_url.scheme not in ("http", "https"):
-                raise L.LLMError("图片已生成，但返回的下载地址不是 HTTP(S)", sent=True)
-            if (api_url.scheme, api_url.host, api_url.port) != (
-                image_url.scheme,
-                image_url.host,
-                image_url.port,
-            ):
-                request.headers.pop("authorization", None)
-                request.headers.pop("cookie", None)
             try:
+                request = http.build_request("GET", item["url"])
+                api_url, image_url = httpx.URL(base), request.url
+                if image_url.scheme not in ("http", "https"):
+                    raise L.LLMError("图片已生成，但返回的下载地址不是 HTTP(S)", sent=True)
+                if (api_url.scheme, api_url.host, api_url.port) != (
+                    image_url.scheme,
+                    image_url.host,
+                    image_url.port,
+                ):
+                    request.headers.pop("authorization", None)
+                    request.headers.pop("cookie", None)
                 got = http.send(request, follow_redirects=True)
                 _raise_for(got, "下载图片", self._secrets())
                 return got.content
             except L.LLMError as exc:
                 exc.sent, exc.retryable = True, False  # never regenerate an already-paid image
+                exc.detail = {"code": "download_error", "status": exc.status}
                 raise
-            except httpx.HTTPError as exc:
-                raise L.LLMError(f"图片已生成，但下载失败：{exc}", sent=True) from None
-        raise L.LLMError(f"{self.what}没有返回图片", 200)
+            except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError, TypeError):
+                raise L.LLMError(
+                    "图片已生成，但下载失败", sent=True, detail={"code": "download_error"}
+                ) from None
+        raise L.LLMError(f"{self.what}没有返回图片", 200, detail={"code": "empty_response"})
 
 
 class NovelAI(HttpChannel):

@@ -14,6 +14,7 @@ export interface PageProgress {
   jobId?: string;
   idx?: number;
   locked?: boolean;
+  retryMessage?: string;
   /** A prior dependency skip now has adopted references. Submit a new request explicitly. */
   resumable?: boolean;
 }
@@ -81,6 +82,7 @@ export function pageProgress(
         ...base,
         ...ref,
         state: isPaused(job) || job.state === 'blocked' ? 'paused' : 'queued',
+        ...(item.error?.message ? { retryMessage: item.error.message } : {}),
       });
     else if (item.state === 'skipped' && item.error?.kind === 'dependency_ready')
       out.set(id, { ...base, resumable: !asset && !panel.locked && !panel.has_candidate });
@@ -136,7 +138,7 @@ export function errorCategory(
     return 'connection';
   if (['rejected', 'execution_error', 'no_image', 'bad_input', 'upload_failed'].includes(kind))
     return 'workflow';
-  if (kind === 'cloud_error') return 'channel';
+  if (kind === 'cloud_error' || kind === 'content_filter') return 'channel';
   if (kind === 'rate_limited') return 'rate';
   return 'other';
 }

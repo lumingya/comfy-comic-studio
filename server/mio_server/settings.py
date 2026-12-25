@@ -63,6 +63,13 @@ class AppSettings(StrictModel):
         default_factory=list, description="Blocked terms, checked before submit"
     )
     trash_days: int = Field(default=30, ge=1, le=3650)
+    retry_count: int = Field(
+        default=2,
+        ge=0,
+        le=10,
+        strict=True,
+        description="Default extra attempts per render item, unless overridden by its channel.",
+    )
     locale: str = "zh-CN"
     collection_title: str = Field(
         default=DEFAULT_COLLECTION, max_length=80, description="Name of the works shelf (画册集)"

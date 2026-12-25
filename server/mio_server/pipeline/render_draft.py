@@ -240,6 +240,7 @@ class DraftPlanningMixin:
             idempotency_key=idempotency_key,
             window=default_window(self.store, series) or self.auto_window(),
             priority=priority,
+            max_retries=self.auto_retries(),
             owner=episode.id,
         )
 

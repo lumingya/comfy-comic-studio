@@ -161,6 +161,88 @@ class EngineTests(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(ex.calls, 2)
 
+    def test_auto_retry_retries_transient_failure_up_to_max_retries(self):
+        engine = self.make(retry_backoff=0.0)
+
+        def flaky(ctx):
+            if ctx.idx == 0 and ctx.attempt <= 2:
+                raise ExecError(f"temp failure {ctx.attempt}", kind="unreachable", sent=False)
+            return {"attempt": ctx.attempt}
+
+        ex = Recorder(flaky)
+        engine.register("demo", ex)
+        job = engine.submit(
+            "demo",
+            [ItemSpec({}), ItemSpec({}, depends_on=(0,))],
+            failure_limit=1,
+            max_retries=2,
+        )
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "completed")
+        self.assertEqual(ex.calls, 4)  # item 0 ran 3 times, item 1 ran once
+        self.assertEqual(finished["items"][0]["attempts"], 3)
+        self.assertEqual(finished["items"][0]["auto_retries"], 2)
+        self.assertEqual(finished["items"][1]["state"], "complete")
+        scheduled = [e for e in engine.events(job["id"]) if e["type"] == "retry_scheduled"]
+        self.assertEqual([e["data"]["retry"] for e in scheduled], [1, 2])
+        self.assertNotIn("failure_limit", [e["type"] for e in engine.events(job["id"])])
+
+    def test_auto_retry_exhaustion_marks_failed_and_skips_dependents(self):
+        engine = self.make(retry_backoff=0.0)
+
+        def always_fail(ctx):
+            raise ExecError("still down", kind="unreachable", sent=False)
+
+        ex = Recorder(always_fail)
+        engine.register("demo", ex)
+        job = engine.submit(
+            "demo",
+            [ItemSpec({}), ItemSpec({}, depends_on=(0,))],
+            failure_limit=1,
+            max_retries=2,
+        )
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "failed")
+        self.assertEqual(ex.calls, 3)
+        self.assertEqual(finished["items"][0]["attempts"], 3)
+        self.assertEqual(finished["items"][0]["auto_retries"], 2)
+        self.assertEqual(finished["items"][1]["state"], "skipped")
+        self.assertEqual(finished["items"][1]["error"]["kind"], "dependency_blocked")
+
+    def test_auto_retry_skips_non_retryable_and_uncertain_errors(self):
+        engine = self.make(retry_backoff=0.0)
+
+        def reject(ctx):
+            if ctx.idx == 0:
+                raise ExecError("blocked", kind="guard", sent=False)
+            if ctx.idx == 1:
+                raise ExecError("bad", kind="bad_input", sent=False)
+            raise ExecError("unknown", kind="cloud_error", sent=True)
+
+        ex = Recorder(reject)
+        engine.register("demo", ex)
+        job = engine.submit("demo", items(3), window=3, failure_limit=0, max_retries=2)
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(ex.calls, 3)
+        self.assertEqual(
+            [item["state"] for item in finished["items"]], ["failed", "failed", "uncertain"]
+        )
+        self.assertEqual([item["auto_retries"] for item in finished["items"]], [0, 0, 0])
+
+    def test_auto_retry_delayed_backoff_reschedules_via_poll(self):
+        engine = self.make(retry_backoff=0.05)
+
+        def fail_once(ctx):
+            if ctx.attempt == 1:
+                raise ExecError("busy", kind="rate_limited", sent=False)
+            return {"ok": True}
+
+        engine.register("demo", Recorder(fail_once))
+        job = engine.submit("demo", items(1), max_retries=1)
+        finished = engine.wait(job["id"], timeout=5)
+        self.assertEqual(finished["state"], "completed")
+        self.assertEqual(finished["items"][0]["attempts"], 2)
+
     def test_success_resets_consecutive_failures_even_when_failed_items_remain(self):
         engine = self.make()
 

@@ -14,15 +14,23 @@ const ACTIVE = ['queued', 'running', 'paused', 'blocked'];
 function ItemRow({
   jobId,
   item,
+  held,
   onResolve,
 }: {
   jobId: string;
   item: JobItem;
+  held: boolean;
   onResolve: (i: JobItem) => void;
 }) {
   const { t } = useTranslation();
   const progress = useLive((s) => s.progress[`${jobId}:${item.idx}`]);
   const images = item.result?.images ?? [];
+  const waiting = item.state === 'pending' && !!item.auto_retries;
+  const scheduled =
+    waiting && !held && item.retry_after && item.retry_after * 1000 > Date.now()
+      ? new Date(item.retry_after * 1000)
+      : null;
+  const providerCode = item.error?.detail?.provider_code;
   return (
     <tr className={`item-${item.state}`}>
       <td className="mono muted">{item.idx}</td>
@@ -40,11 +48,34 @@ function ItemRow({
             </div>
           ) : null}
         </div>
-        {item.error ? <div className="small danger">{item.error.message}</div> : null}
+        {item.error ? (
+          <div className={waiting ? 'small muted' : 'small danger'}>
+            {item.error.message}
+            {typeof providerCode === 'string' && <code> {providerCode}</code>}
+          </div>
+        ) : null}
+        {item.auto_retries && item.max_retries && item.state !== 'canceled' ? (
+          <div className="small muted">
+            {t(waiting ? 'jobs.nextRetry' : 'jobs.autoRetry', {
+              n: item.auto_retries,
+              max: item.max_retries,
+            })}
+            {scheduled ? (
+              <time dateTime={scheduled.toISOString()}>
+                {' · '}
+                {scheduled.toLocaleTimeString()}
+              </time>
+            ) : null}
+          </div>
+        ) : null}
       </td>
       <td>
         <div className="job-line-state">
-          <span className={`chip state-${item.state}`}>{t(`jobs.states.${item.state}`)}</span>
+          <span className={`chip state-${item.state}`}>
+            {waiting
+              ? t(held ? 'jobs.states.paused' : 'jobs.waitingRetry')
+              : t(`jobs.states.${item.state}`)}
+          </span>
           {item.state === 'running' && progress !== undefined ? (
             <Progress value={progress} />
           ) : null}
@@ -163,7 +194,13 @@ export function JobDetail({ id }: { id: string }) {
         </thead>
         <tbody>
           {items.map((it) => (
-            <ItemRow key={it.idx} jobId={id} item={it} onResolve={setResolving} />
+            <ItemRow
+              key={it.idx}
+              jobId={id}
+              item={it}
+              held={j.paused || j.blocked}
+              onResolve={setResolving}
+            />
           ))}
         </tbody>
       </table>

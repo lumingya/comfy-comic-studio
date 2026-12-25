@@ -486,3 +486,15 @@ class QueueTest(ApiCase):
             free_space.set()
             self.assertTrue(submitted.wait(3))
             self.assertEqual(len(self.jobs_of(episode)), 1)
+
+    def test_render_jobs_inherit_retry_count_setting_defaulting_to_two(self):
+        self.assertEqual(self.ok(self.client.get("/api/settings"))["retry_count"], 2)
+        album, episode = self.assemble("Retries")
+        job = self.ok(self.client.post(f"/api/episodes/{episode}/render", json={}))
+        self.assertEqual(job["max_retries"], 2)
+        self.ok(self.client.patch("/api/settings", json={"retry_count": 4}))
+        second = self.ok(self.client.post(f"/api/episodes/{episode}/render", json={}))
+        self.assertEqual(second["max_retries"], 4)
+        self.ok(self.client.patch("/api/settings", json={"retry_count": 0}))
+        third = self.ok(self.client.post(f"/api/episodes/{episode}/render", json={}))
+        self.assertEqual(third["max_retries"], 0)

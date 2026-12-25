@@ -61,8 +61,13 @@ class DiaryBackupTests(ApiCase):
 
     def test_migrated_schema_is_accepted_by_strict_backup_schema_validation(self):
         old_schema = SCHEMA.replace(
-            ",\n    has_dependencies INTEGER NOT NULL DEFAULT 0", ""
-        ).replace("    depends_on TEXT NOT NULL DEFAULT '[]', bound_input_json TEXT, ", "    ")
+            ",\n    has_dependencies INTEGER NOT NULL DEFAULT 0, max_retries INTEGER NOT NULL DEFAULT 0",
+            "",
+        ).replace(
+            "    depends_on TEXT NOT NULL DEFAULT '[]', bound_input_json TEXT,\n"
+            "    auto_retries INTEGER NOT NULL DEFAULT 0, retry_after REAL, ",
+            "    ",
+        )
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "jobs.sqlite"
             with closing(sqlite3.connect(path)) as db:

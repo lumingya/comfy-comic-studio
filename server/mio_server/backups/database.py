@@ -38,8 +38,8 @@ STORE_COLUMNS = {
 }
 JOB_COLUMNS = {
     "job_executor_bindings": "job_id kind source digest",
-    "jobs": "id kind title state idempotency_key snapshot_json snapshot_sha window priority failure_limit paused blocked canceled owner error created updated has_dependencies",
-    "job_items": "job_id idx state resource group_key instances label input_json updated epoch attempts sent upstream instance_id started finished error_json result_json depends_on bound_input_json",
+    "jobs": "id kind title state idempotency_key snapshot_json snapshot_sha window priority failure_limit paused blocked canceled owner error created updated has_dependencies max_retries",
+    "job_items": "job_id idx state resource group_key instances label input_json updated epoch attempts sent upstream instance_id started finished error_json result_json depends_on bound_input_json auto_retries retry_after",
     "job_events": "seq job_id idx type data_json at",
     "job_deliveries": "job_id idx attempt state result_sha result_json created updated error",
     "state_leases": "endpoint token job_id idx epoch base_url data_json",

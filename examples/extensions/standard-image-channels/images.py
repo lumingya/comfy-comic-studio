@@ -76,7 +76,7 @@ def result(value, transfer):
             raise error("Image service returned an unsupported data URL", sent=True)
         return decode64(match[1], transfer)
     if url:
-        return image_bytes(transfer.download(url), transfer.limit)
+        return transfer.download(url, validate=image_bytes)
     raise error("Image service returned no image", sent=True)
 
 

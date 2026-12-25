@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from . import cloud_errors as CE
 from . import http_operation as HTTP
 from .cloud_options import SECRET_OPTION_NAME
 from .image_reference_policy import validate_reference_count
@@ -100,12 +101,16 @@ class LLMError(RuntimeError):
         *,
         sent: bool | None = None,
         reference_unsupported: bool = False,
+        detail: dict | None = None,
     ):
         super().__init__(message)
         self.status = status
         self.retryable = retryable
         self.sent = sent  # None = unknown; False only when the request provably was not sent
         self.reference_unsupported = reference_unsupported
+        self.detail = detail or CE.provider_detail(status)
+        if status is not None:
+            self.detail["status"] = status
 
     def redact(self, secrets):
         marker = f"HTTP {self.status}"
@@ -116,6 +121,14 @@ class LLMError(RuntimeError):
             else redact_error(str(self), secrets),
         )
         return self
+
+
+def image_timeout(exc: HTTP.HttpStopped) -> LLMError:
+    # Exiting the outer HTTP budget can mask a timeout while fetching a completed image.
+    previous = exc.__context__
+    if isinstance(previous, LLMError) and previous.detail.get("code") == "download_error":
+        return previous
+    return LLMError(str(exc), sent=True, detail={"code": "timeout"})
 
 
 def reference_rejection(detail: str) -> bool:
@@ -178,9 +191,20 @@ def content_text(message: dict) -> str:
 
 def image_urls(message: dict) -> list[str]:
     urls = []
-    for item in message.get("images") or []:
-        if isinstance(item, dict):
-            urls.append((item.get("image_url") or {}).get("url") or item.get("url"))
+    for key in ("images", "content"):
+        parts = message.get(key)
+        if not isinstance(parts, list):
+            continue
+        for item in parts:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("image_url")
+            if isinstance(url, dict):
+                url = url.get("url")
+            if key == "images":
+                url = url or item.get("url")
+            if isinstance(url, str) and url.strip():
+                urls.append(url.strip())
     urls += re.findall(r"!\[[^\]]*\]\((\S+?)\)", content_text(message))
     out = []
     for url in urls:
@@ -322,7 +346,7 @@ class Client:
             with operation(self.timeout if timeout is None else timeout):
                 return self._post_once(path, payload, timeout)
         except HttpStopped as exc:
-            raise LLMError(str(exc), retryable=False, sent=True) from None
+            raise LLMError(str(exc), sent=True, detail={"code": "timeout"}) from None
 
     def _post_once(self, path: str, payload: dict, timeout: float | None) -> dict:
         self._wait_turn()
@@ -337,33 +361,43 @@ class Client:
         )
         try:
             with self._opener.open(req, timeout=timeout or self.timeout) as resp:
-                return json.loads(resp.read())
+                raw = resp.read()
+                if not raw.strip():
+                    raise LLMError("渠道返回空响应", 200, True, detail={"code": "empty_response"})
+                return json.loads(raw)
         except urllib.error.HTTPError as exc:
             body_failed = False
             try:
-                body = redact_error(exc.read().decode("utf-8", "replace"), self._secrets())[:300]
+                body = redact_error(exc.read().decode("utf-8", "replace"), self._secrets()).strip()
             except (OSError, http.client.HTTPException):
                 body_failed = True
                 body = "上游错误正文无法读取"
             finally:
                 _close_error_response(exc)
             raise LLMError(
-                f"HTTP {exc.code}: {body}",
+                f"HTTP {exc.code}: {body[:300]}",
                 exc.code,
                 exc.code in RETRYABLE_STATUS,
                 sent=True if body_failed or exc.code >= 500 else None,
-                reference_unsupported=reference_rejection(body),
+                reference_unsupported=reference_rejection(body[:300]),
+                detail=CE.provider_detail(exc.code, body, exc.headers),
             ) from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
+            code = "network_error"
+            if isinstance(reason, TimeoutError):
+                code = "timeout"
+            elif isinstance(reason, http.client.IncompleteRead):
+                code = "stream_ended"
             raise LLMError(
                 redact_error(f"连接失败：{reason}", self._secrets()),
                 None,
                 True,
                 sent=not isinstance(reason, ConnectionRefusedError),
+                detail={"code": code},
             ) from None
         except ValueError:
-            raise LLMError("返回的不是 JSON", None, True) from None
+            raise LLMError("返回的不是 JSON", 200, True) from None
 
     def chat(
         self,
@@ -399,8 +433,16 @@ class Client:
                             if isinstance(error, (dict, list))
                             else str(error)
                         )
-                        raise LLMError(redact_error(detail, self._secrets())[:300], None, True)
-                    message = data["choices"][0]["message"]
+                        detail = redact_error(detail, self._secrets()).strip()
+                        raise LLMError(
+                            detail[:300], 200, True, detail=CE.provider_detail(200, detail)
+                        )
+                    if need_image and data.get("choices") == []:
+                        raise LLMError(
+                            "渠道未返回候选", 200, True, detail={"code": "empty_response"}
+                        )
+                    choice = data["choices"][0]
+                    message = choice["message"]
                     reply = Reply(
                         content_text(message),
                         data.get("model") or model,
@@ -409,8 +451,13 @@ class Client:
                         list(failures),
                     )
                     if need_image and not reply.images:
-                        detail = redact_error(reply.text, self._secrets())[:160]
-                        raise LLMError(f"没有返回图片：{detail}", None, True)
+                        code = CE.missing_image(choice, reply.text)
+                        hint = (
+                            "渠道拒绝生成图片，请修改提示词后再提交。"
+                            if code == "content_filter"
+                            else "渠道没有返回图片"
+                        )
+                        raise LLMError(hint, 200, code != "content_filter", detail={"code": code})
                     if not need_image and not reply.text.strip():
                         raise LLMError("空回复", None, True)
                     if need_image:
@@ -434,9 +481,9 @@ class Client:
                     if not exc.retryable or attempt == tries - 1:
                         break
                     HTTP.wait(retry_wait(str(exc), attempt))
-                except (KeyError, IndexError, TypeError) as exc:
+                except (KeyError, IndexError, TypeError, AttributeError) as exc:
                     if need_image and retries == 0:
-                        raise LLMError(f"{model}: 回复格式不对 {exc}", sent=True) from None
+                        raise LLMError(f"{model}: 回复格式不对", 200, sent=True) from None
                     failures.append(f"{model}: 回复格式不对 {exc}")
                     break
         raise LLMError("全部模型失败：" + "；".join(failures))
@@ -507,7 +554,7 @@ class Client:
             with operation(timeout):
                 return self._image_request(request, refs, timeout, retries, models)
         except HttpStopped as exc:
-            raise LLMError(str(exc), retryable=False, sent=True) from None
+            raise image_timeout(exc) from None
 
     def _image_request(self, request, refs, timeout, retries, models):
         from .pipeline import cloud_request as CR
@@ -560,7 +607,12 @@ class Client:
                 data = self.download(reply.images[0])
             except LLMError as exc:
                 exc.redact(self._secrets())
+                exc.detail["code"] = "download_error"
                 raise
+            except (ValueError, IndexError, TypeError, AttributeError):
+                raise LLMError(
+                    "渠道返回的图片数据无效", sent=True, detail={"code": "download_error"}
+                ) from None
             reply.attempts = failures + reply.attempts
             return data, reply
         raise LLMError("出图失败：" + "；".join(failures))

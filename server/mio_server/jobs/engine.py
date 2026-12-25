@@ -8,10 +8,11 @@ Safety semantics inherited from the legacy paid-request engine:
   the same key with a different snapshot is a conflict.  A double click never double-submits.
 * **Epochs** – every claim / stop bumps the item epoch.  A worker that returns after its item was
   stopped or re-queued is *stale*: its result is logged but never applied.
-* **uncertain** – a request that may have reached the upstream is never resubmitted implicitly.
+* **uncertain** – only an explicit channel policy may resubmit a matching ambiguous failure.
   Independent draft panels and ready DAG branches can continue. The unresolved item awaits
   reconciliation (e.g. Comfy history lookup), a failure decision, or an explicit resubmit.
-* **No implicit retry** – ``failed`` items stay failed.  A failure limit pauses the job.
+* **Bounded retries** – only eligible failures use the frozen retry budget. A failure limit
+  counts exhausted items and pauses the job.
 * **Stop** – ``cancel`` signals running work and calls the executor's ``abort`` (Comfy:
   interrupt / delete from queue). A result already being committed finishes first; a stop
   that wins the commit guard prevents result application. Other jobs remain independent.
@@ -73,6 +74,7 @@ class JobEngine(
         autostart: bool = True,
         poll: float = 0.2,
         max_workers: int = 8,
+        retry_backoff: float = 1.0,
     ):
         self.path = str(path)
         self.pool = pool or ResourcePool()
@@ -80,6 +82,7 @@ class JobEngine(
         self.executors = ExecutorView(self)
         self.catalog_loading = False
         self.artifact_store = None
+        self.retry_backoff = max(0.0, float(retry_backoff))
         # Domain checks run on workers before an executor can send a request.
         self.before_execute: Callable[[ItemContext], dict | None] | None = None
         self.lock = threading.RLock()
@@ -112,15 +115,24 @@ class JobEngine(
                     )
                 if "bound_input_json" not in columns:
                     self.db.execute("ALTER TABLE job_items ADD COLUMN bound_input_json TEXT")
-                if "has_dependencies" not in {
-                    r[1] for r in self.db.execute("PRAGMA table_info(jobs)")
-                }:
+                if "auto_retries" not in columns:
+                    self.db.execute(
+                        "ALTER TABLE job_items ADD COLUMN auto_retries INTEGER NOT NULL DEFAULT 0"
+                    )
+                if "retry_after" not in columns:
+                    self.db.execute("ALTER TABLE job_items ADD COLUMN retry_after REAL")
+                job_columns = {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}
+                if "has_dependencies" not in job_columns:
                     self.db.execute(
                         "ALTER TABLE jobs ADD COLUMN has_dependencies INTEGER NOT NULL DEFAULT 0"
                     )
                     self.db.execute(
                         "UPDATE jobs SET has_dependencies = EXISTS (SELECT 1 FROM job_items i "
                         "WHERE i.job_id = jobs.id AND i.depends_on != '[]')"
+                    )
+                if "max_retries" not in job_columns:
+                    self.db.execute(
+                        "ALTER TABLE jobs ADD COLUMN max_retries INTEGER NOT NULL DEFAULT 0"
                     )
             self.running: dict[tuple[str, int], ItemContext] = {}
             self.listeners: list[Callable[[dict], None]] = []
@@ -226,6 +238,7 @@ class JobEngine(
         window: int = 1,
         priority: int = 0,
         failure_limit: int = 3,
+        max_retries: int = 0,
         owner: str = "",
         paused: bool = False,
     ) -> dict:
@@ -269,8 +282,8 @@ class JobEngine(
                 raise JobError("executor does not support the requested resources")
             self.db.execute(
                 """INSERT INTO jobs(id, kind, title, state, idempotency_key, snapshot_json, snapshot_sha, window,
-                   priority, failure_limit, paused, owner, created, updated, has_dependencies)
-                   VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   priority, failure_limit, paused, owner, created, updated, has_dependencies, max_retries)
+                   VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     job_id,
                     kind,
@@ -286,11 +299,17 @@ class JobEngine(
                     now,
                     now,
                     int(any(prerequisites)),
+                    max(0, int(max_retries)),
                 ),
             )
             if binding:
                 self._write_executor_ref(job_id, binding.ref)
             for idx, item in enumerate(items):
+                # Scheduling preferences, like the job's retry count and window, do not
+                # change the logical idempotency key of an already submitted request.
+                payload = item.input
+                if item.retry_policy is not None:
+                    payload = {**payload, "retry_policy": item.retry_policy.model_dump()}
                 self.db.execute(
                     """INSERT INTO job_items(job_id, idx, state, resource, group_key, instances, label, input_json,
                        updated, depends_on) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)""",
@@ -301,7 +320,7 @@ class JobEngine(
                         item.group,
                         json.dumps(list(item.instances)),
                         item.label,
-                        canonical(item.input),
+                        canonical(payload),
                         now,
                         canonical(prerequisites[idx]),
                     ),
@@ -345,7 +364,7 @@ class JobEngine(
                 rows = self.db.execute(
                     "SELECT * FROM job_items WHERE job_id = ? ORDER BY idx", (job_id,)
                 ).fetchall()
-                job["items"] = [self._item_dict(r) for r in rows]
+                job["items"] = [self._item_dict(r, job) for r in rows]
             return job
 
     def find_submission(self, idempotency_key: str) -> dict | None:
@@ -462,7 +481,8 @@ class JobEngine(
                 (now, job_id),
             )
             self.db.execute(
-                "UPDATE job_items SET state = 'canceled', updated = ?, epoch = epoch + 1 "
+                "UPDATE job_items SET state = 'canceled', retry_after = NULL, updated = ?, "
+                "epoch = epoch + 1 "
                 "WHERE job_id = ? AND state IN ('pending', 'uncertain')",
                 (now, job_id),
             )
@@ -550,7 +570,8 @@ class JobEngine(
             for idx in reset:
                 self.db.execute(
                     "UPDATE job_items SET state = 'pending', error_json = NULL, sent = 0, upstream = NULL, "
-                    "instance_id = NULL, epoch = epoch + 1, updated = ? WHERE job_id = ? AND idx = ?",
+                    "instance_id = NULL, auto_retries = 0, retry_after = NULL, epoch = epoch + 1, updated = ? "
+                    "WHERE job_id = ? AND idx = ?",
                     (now, job_id, idx),
                 )
             self.db.execute(

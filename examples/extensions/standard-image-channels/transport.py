@@ -300,16 +300,29 @@ class Transfer:
             if response is not None:
                 response.close()
 
-    def download(self, value):
-        url = self.download_url(value)
-        for attempt in range(3):
-            status, headers, body = self.request("GET", url, artifact=True)
-            if 200 <= status < 300:
-                return body
-            if attempt < 2:
-                self.wait(retry_after(headers.get("Retry-After")))
-        raise error(
-            "Generated image download failed; remote work was not repeated",
-            sent=True,
-            status=status,
-        )
+    def download(self, value, *, validate=None):
+        # The service has already generated the image. Only the GET can be repeated,
+        # including when the last response was a 429/5xx or failed pixel validation.
+        try:
+            url = self.download_url(value)
+            for attempt in range(3):
+                status, headers, body = self.request("GET", url, artifact=True)
+                if 200 <= status < 300:
+                    return validate(body, self.limit) if validate else body
+                if attempt < 2:
+                    self.wait(retry_after(headers.get("Retry-After")))
+            raise error(
+                "Generated image download failed; remote work was not repeated",
+                sent=True,
+                status=status,
+            )
+        except LLMError as exc:
+            exc.sent = True
+            exc.detail["code"] = "download_error"
+            raise
+        except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError):
+            raise LLMError(
+                "Generated image could not be downloaded",
+                sent=True,
+                detail={"code": "download_error"},
+            ) from None

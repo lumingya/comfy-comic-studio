@@ -4,17 +4,20 @@ import { Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { Advanced, SecretInput, validHttpUrl } from './ConfigurationParts';
 import { ModelCatalog } from './ModelCatalog';
 import { ExtensionOptions } from './ChannelExtensionOptions';
+import { ChannelRetryPolicy } from './ChannelRetryPolicy';
 
 export const BUILTIN_KINDS = ['openai_images', 'novelai', 'chat_image'];
 
 export function ChannelFields({
   channel: c,
+  sharedRetries,
   kinds,
   adapter,
   onChange,
   onInvalidChange,
 }: {
   channel: ImageChannel;
+  sharedRetries: number;
   kinds: string[];
   adapter?: ImageAdapterInfo;
   onChange: (channel: ImageChannel) => void;
@@ -172,6 +175,11 @@ export function ChannelFields({
         </div>
       ) : null}
       {chat ? <p className="small muted">{t('config.cloud.noChatSize')}</p> : null}
+      <ChannelRetryPolicy
+        value={c.retry_policy}
+        sharedRetries={sharedRetries}
+        onChange={(retry_policy) => set({ retry_policy })}
+      />
       <Advanced
         title={t('config.cloud.advanced')}
         hint={novelai ? t('config.cloud.novelAdvancedHint') : t('config.cloud.advancedHint')}

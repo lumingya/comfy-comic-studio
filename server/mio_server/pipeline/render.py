@@ -21,6 +21,7 @@ import random
 import threading
 from contextlib import contextmanager
 
+from .. import settings as SET
 from ..comfy.compile import asset_value, builtin_workflows
 from ..generation import profile_for
 from ..hooks import HookBus
@@ -148,6 +149,20 @@ class RenderService(
         """Panels a render job runs at once when nobody chose: two per ComfyUI instance."""
         return max(1, len(self.engine.pool.instances) or 1) * 2
 
+    def auto_retries(self) -> int:
+        """User-configured automatic retries per definitively failed panel."""
+        return SET.load(self.store).retry_count
+
+    def freeze_cloud_retries(self, specs: list[ItemSpec]) -> int:
+        """A batch can mix channels and local refinement. Use each resolved request's ID."""
+        settings = SET.load(self.store)
+        policies = {c.id: c.retry_policy for c in settings.image_channels}
+        for spec in specs:
+            request = spec.input.get("request")
+            if request:
+                spec.retry_policy = policies.get(request["channel_id"])
+        return settings.retry_count
+
     def render(
         self, episode_id: str, *args, idempotency_key: str | None = None, **kw
     ) -> dict | None:
@@ -266,6 +281,8 @@ class RenderService(
             {"episode_id": episode.id, "purpose": "final"},
             title=f"{episode.title} · 成品档 {len(specs)} 格",
             idempotency_key=idempotency_key,
+            failure_limit=3,
+            max_retries=self.auto_retries(),
             owner=episode.id,
         )
 

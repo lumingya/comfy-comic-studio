@@ -97,9 +97,12 @@ export interface JobItem {
   state: ItemState;
   label: string;
   attempts: number;
+  auto_retries?: number;
+  max_retries?: number;
+  retry_after?: number | null;
   sent: boolean;
   instance_id: string | null;
-  error: { kind: string; message: string } | null;
+  error: { kind: string; message: string; detail?: { provider_code?: string } | null } | null;
   result: { images?: { asset_id: string }[] } | null;
   input?: { meta?: { panel_id?: string; variant_id?: string | null; take_id?: string } };
   started: number | null;
@@ -213,10 +216,21 @@ export interface WorkflowDocument {
   };
 }
 
+export interface RetryPolicy {
+  mode: 'off' | 'transient' | 'custom';
+  max_retries: number;
+  codes: string[];
+  initial_delay_ms: number;
+  max_delay_ms: number;
+  jitter: number;
+  retry_uncertain: boolean;
+}
+
 export interface ImageChannel {
   id: string;
   label: string;
   kind: string;
+  retry_policy?: RetryPolicy | null;
   base_url: string;
   api_key: string;
   model: string;
@@ -269,6 +283,7 @@ export interface AppSettings {
   qa: { votes: number; faces: boolean; auto_adopt: boolean };
   guard_terms: string[];
   trash_days: number;
+  retry_count?: number;
   locale: string;
   theme: string;
   /** The works shelf (画册集) name; defaults to 遇见你，真好 on the server. */

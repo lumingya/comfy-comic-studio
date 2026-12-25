@@ -313,7 +313,15 @@ describe('job events recovery', () => {
       socket.emit('progress', 0, { value: 9, max: 10 });
       socket.emit('progress', 0, { type: 'preview', data: 'image', format: 'png' });
     };
-    for (const event of ['complete', 'failed', 'uncertain', 'started', 'retried', 'canceled']) {
+    for (const event of [
+      'complete',
+      'failed',
+      'uncertain',
+      'started',
+      'retry_scheduled',
+      'retried',
+      'canceled',
+    ]) {
       await run(progress);
       expect(useLive.getState().previews['job_1:0']).toBe('data:image/png;base64,image');
       await run(() => socket.emit(event, event === 'retried' || event === 'canceled' ? null : 0));

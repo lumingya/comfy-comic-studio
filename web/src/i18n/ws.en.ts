@@ -499,8 +499,10 @@ export const wsEn: Widen<typeof wsZh> = {
       count: '{{count}} frames failed',
       held: 'Paused automatically; the other frames are waiting',
       retry: 'Retry failed frames',
+      retryOriginal: 'Retry original requests',
       review: 'Review results in job details',
-      retryHint: 'Resubmit the failed frames; finished images are not redrawn',
+      retryHint:
+        'Reuse the original prompts and retry settings. After editing, generate the frame again.',
       instances: 'Check the ComfyUI connection',
       workflows: 'Open workflows',
       channels: 'Image service settings',

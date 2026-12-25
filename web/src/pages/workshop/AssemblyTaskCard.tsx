@@ -80,6 +80,9 @@ export function AssemblyTaskCard({
   const checking = !task.ready;
   const pages = pageProgress(episode, task.recent);
   const unresolved = [...pages.values()].find((page) => page.state === 'uncertain');
+  const waiting = [...pages.values()].filter(
+    (page) => page.state === 'queued' && page.retryMessage,
+  );
   const blocked = !unresolved && task.jobs.find((job) => job.state === 'blocked');
   const failure = state === 'done' ? null : failureSummary(pages, task.recent);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
@@ -107,6 +110,10 @@ export function AssemblyTaskCard({
     }
   };
   const category = failure ? errorCategory(failure.kind) : 'other';
+  const rejected = panels.find((panel) => {
+    const page = pages.get(panel.id);
+    return page?.error?.kind === 'content_filter' && page.state === 'failed' && !panel.locked;
+  });
   const settingsTab =
     category === 'workflow'
       ? 'workflows'
@@ -227,6 +234,18 @@ export function AssemblyTaskCard({
         <span>{t('ws.queue.metaProfile', { name: profileName ?? 'ComfyUI' })}</span>
       </p>
       <OverridesSummary parts={overrides} />
+      {waiting.length > 0 && (
+        <div className="production-notice" role="status">
+          {t('jobs.retryPending', { count: waiting.length })} · {waiting[0].retryMessage}{' '}
+          <button
+            className="btn ghost sm"
+            type="button"
+            onClick={() => navigate(`/jobs?job=${waiting[0].jobId}`)}
+          >
+            {t('ws.queue.fail.details')}
+          </button>
+        </div>
+      )}
       <div className={`production-strip ${panels.length > 48 ? 'dense' : ''}`} aria-hidden="true">
         {panels.map((p) => (
           <i key={p.id} className={`seg-${pageOf(p.id!).state}`} />
@@ -282,6 +301,18 @@ export function AssemblyTaskCard({
           {failure.message ? <p className="production-error">{failure.message}</p> : null}
           {failure.note ? <p className="production-error-tail">{failure.note}</p> : null}
           <div className="production-error-actions">
+            {rejected && episode ? (
+              <button
+                type="button"
+                className="btn small"
+                onClick={() =>
+                  navigate(`/workshop/assembly/${episode.id}/script?panel=${rejected.id}`)
+                }
+              >
+                <Icon name="edit" sm />
+                {t('ws.queue.pageEdit')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn small"
@@ -297,7 +328,7 @@ export function AssemblyTaskCard({
               onClick={retryFailed}
             >
               <Icon name="refresh" sm />
-              {t('ws.queue.fail.retry')}
+              {t(rejected ? 'ws.queue.fail.retryOriginal' : 'ws.queue.fail.retry')}
             </button>
             <button
               type="button"

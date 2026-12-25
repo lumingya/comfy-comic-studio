@@ -12,6 +12,7 @@ import threading
 import time
 from contextlib import contextmanager
 
+from ..retry_policy import RetryPolicy
 from .operations import OperationBusy, operation_serialized
 from .pool import COMFY, LOCAL, Candidate
 from .types import (  # noqa: F401
@@ -30,6 +31,32 @@ log = logging.getLogger("mio.jobs")
 # Revisit the queue head for new priority work while continuing a bounded scan past
 # resource-blocked items. Neither the candidate list nor decoded inputs grow with the queue.
 SCHEDULE_PAGE_SIZE = 250
+# Definitive failures where repeating the exact same frozen snapshot cannot succeed.
+NON_RETRYABLE_KINDS = frozenset(
+    {
+        "guard",
+        "bad_input",
+        "no_instance",
+        "no_executor",
+        "executor_missing",
+        "panel_reference_missing",
+        "output_selection",
+        "resolved_failed",
+        "apply_failed",
+        "executor_crash",
+        "canceled",
+        "canceled_after_send",
+    }
+)
+
+
+def _cloud_policy(job: dict, resource: str, payload: dict) -> RetryPolicy | None:
+    if job["kind"] != "cloud.render" or resource != LOCAL:
+        return None
+    if "retry_policy" in payload:
+        return RetryPolicy.model_validate(payload["retry_policy"])
+    limit = job["max_retries"]
+    return RetryPolicy(max_retries=limit) if limit else RetryPolicy(mode="off")
 
 
 class EngineRuntime:
@@ -82,17 +109,18 @@ class EngineRuntime:
 
     @operation_serialized
     def _schedule(self) -> tuple[int, bool]:
+        now = time.time()
         with self.lock:
-            rows = self._schedule_page()
+            rows = self._schedule_page(now=now)
             if not rows:
                 self._schedule_cursor = None
-                return 0, False
+                return 0, self._has_delayed_retries(now)
             # Always keep the highest-ranked head in view. The other half of the
             # budget advances by value, so removals cannot shift unseen items away.
             after = self._schedule_order(rows[-1])
             if self._schedule_cursor is not None:
                 after = max(after, self._schedule_cursor)
-            following = self._schedule_page(after)
+            following = self._schedule_page(after, now=now)
             self._schedule_cursor = (
                 self._schedule_order(following[-1])
                 if len(following) == SCHEDULE_PAGE_SIZE
@@ -125,16 +153,28 @@ class EngineRuntime:
                 if ctx:
                     self.workers.submit(self._run, ctx, cand.resource, instance_id)
                     started += 1
-            return started, bool(rows)
+            return started, bool(rows) or self._has_delayed_retries(now)
+
+    def _has_delayed_retries(self, now: float) -> bool:
+        return bool(
+            self.db.execute(
+                "SELECT 1 FROM job_items i JOIN jobs j ON j.id = i.job_id "
+                "WHERE i.state = 'pending' AND j.paused = 0 AND j.blocked = 0 AND j.canceled = 0 "
+                "AND i.retry_after IS NOT NULL AND i.retry_after > ? LIMIT 1",
+                (now,),
+            ).fetchone()
+        )
 
     @staticmethod
     def _schedule_order(row) -> tuple:
         return (-row["priority"], row["created"], row["idx"], row["job_id"])
 
-    def _schedule_page(self, after: tuple | None = None):
+    def _schedule_page(self, after: tuple | None = None, now: float | None = None):
+        current = time.time() if now is None else now
         continuation = (
             "AND (-j.priority, j.created, i.idx, i.job_id) > (?, ?, ?, ?)" if after else ""
         )
+        params = (current, *after, SCHEDULE_PAGE_SIZE) if after else (current, SCHEDULE_PAGE_SIZE)
         return self.db.execute(
             f"""SELECT i.job_id, i.idx, i.resource, i.group_key, i.instances, i.input_json,
                 j.priority, j.created, j.window,
@@ -142,13 +182,14 @@ class EngineRuntime:
                  WHERE r.job_id = i.job_id AND r.state = 'running') AS active
                 FROM job_items i JOIN jobs j ON j.id = i.job_id
                 WHERE i.state = 'pending' AND j.paused = 0 AND j.blocked = 0 AND j.canceled = 0
+                  AND (i.retry_after IS NULL OR i.retry_after <= ?)
                   AND NOT EXISTS (
                     SELECT 1 FROM json_each(i.depends_on) edge
                     LEFT JOIN job_items parent ON parent.job_id = i.job_id AND parent.idx = edge.value
                     WHERE parent.state IS NULL OR parent.state != 'complete')
                 {continuation}
                 ORDER BY j.priority DESC, j.created, i.idx, i.job_id LIMIT ?""",
-            (*after, SCHEDULE_PAGE_SIZE) if after else (SCHEDULE_PAGE_SIZE,),
+            params,
         ).fetchall()
 
     def executors_resources(self) -> set[str]:
@@ -184,6 +225,8 @@ class EngineRuntime:
             if state is None or state["paused"] or state["blocked"] or state["canceled"]:
                 return None
             item = self._item_row(cand.job_id, cand.idx)
+            if item["retry_after"] is not None and item["retry_after"] > now:
+                return None
             if self.db.execute(
                 "SELECT 1 FROM json_each(?) edge LEFT JOIN job_items parent "
                 "ON parent.job_id = ? AND parent.idx = edge.value "
@@ -210,7 +253,7 @@ class EngineRuntime:
                     cur = self.db.execute(
                         "UPDATE job_items SET state = 'running', epoch = epoch + 1, "
                         "attempts = attempts + 1, sent = 0, upstream = NULL, instance_id = ?, "
-                        "started = ?, finished = NULL, error_json = NULL, updated = ? "
+                        "started = ?, finished = NULL, error_json = NULL, retry_after = NULL, updated = ? "
                         "WHERE job_id = ? AND idx = ? AND state = 'pending'",
                         (instance_id, now, now, cand.job_id, cand.idx),
                     )
@@ -455,7 +498,7 @@ class EngineRuntime:
                             "on_complete",
                             job,
                             {
-                                **self._item_dict(row),
+                                **self._item_dict(row, job),
                                 "delivery_id": self._delivery_id(delivery),
                                 "delivery_sha": delivery["result_sha"],
                             },
@@ -480,8 +523,61 @@ class EngineRuntime:
                 "detail": error,
             }
         with self.lock, self.db:
+            delay = None
+            if (
+                row["state"] == "running"
+                and state in ("failed", "uncertain")
+                and delivery is None
+                and not retained
+                and not job["canceled"]
+                and (error or {}).get("kind") not in NON_RETRYABLE_KINDS
+            ):
+                policy = _cloud_policy(job, row["resource"], json.loads(row["input_json"]))
+                limit = policy.limit if policy else job["max_retries"]
+                if policy:
+                    delay = policy.delay(
+                        error or {}, uncertain=state == "uncertain", retries=row["auto_retries"]
+                    )
+                elif state == "failed" and row["auto_retries"] < limit:
+                    delay = min(self.retry_backoff * (2 ** row["auto_retries"]), 30.0)
+            if delay is not None:
+                next_retry = row["auto_retries"] + 1
+                retry_at = now + delay if delay > 0 else None
+                updated = self.db.execute(
+                    "UPDATE job_items SET state = 'pending', error_json = ?, auto_retries = ?, "
+                    "retry_after = ?, sent = ?, upstream = NULL, instance_id = NULL, "
+                    "finished = NULL, updated = ? "
+                    "WHERE job_id = ? AND idx = ? AND epoch = ? AND state = 'running'",
+                    (
+                        json.dumps(error, ensure_ascii=False, default=str) if error else None,
+                        next_retry,
+                        retry_at,
+                        int(state == "uncertain"),
+                        now,
+                        job_id,
+                        idx,
+                        epoch,
+                    ),
+                )
+                if updated.rowcount != 1:
+                    self._event(job_id, idx, "stale_result", {"state": state})
+                    return
+                self._event(
+                    job_id,
+                    idx,
+                    "retry_scheduled",
+                    {
+                        "retry": next_retry,
+                        "max_retries": limit,
+                        "delay": delay,
+                        "error": error,
+                    },
+                )
+                self._aggregate(job_id, check_limit=False)
+                return
             updated = self.db.execute(
-                "UPDATE job_items SET state = ?, result_json = ?, error_json = ?, finished = ?, updated = ? "
+                "UPDATE job_items SET state = ?, result_json = ?, error_json = ?, finished = ?, "
+                "retry_after = NULL, updated = ? "
                 "WHERE job_id = ? AND idx = ? AND epoch = ? AND state IN ('running', 'uncertain')",
                 (
                     state,
@@ -683,6 +779,7 @@ class EngineRuntime:
             "window": row["window"],
             "priority": row["priority"],
             "failure_limit": row["failure_limit"],
+            "max_retries": row["max_retries"],
             "paused": bool(row["paused"]),
             "blocked": bool(row["blocked"]),
             "canceled": bool(row["canceled"]),
@@ -694,18 +791,23 @@ class EngineRuntime:
         }
 
     @staticmethod
-    def _item_dict(row) -> dict:
+    def _item_dict(row, job) -> dict:
+        payload = json.loads(row["input_json"])
+        policy = _cloud_policy(job, row["resource"], payload)
         return {
             "idx": row["idx"],
             "state": row["state"],
             "epoch": row["epoch"],
             "attempts": row["attempts"],
+            "auto_retries": row["auto_retries"],
+            "max_retries": policy.limit if policy else job["max_retries"],
+            "retry_after": row["retry_after"],
             "resource": row["resource"],
             "group": row["group_key"],
             "label": row["label"],
             "instances": json.loads(row["instances"]),
             "depends_on": json.loads(row["depends_on"]),
-            "input": json.loads(row["input_json"]),
+            "input": payload,
             "bound_input": json.loads(row["bound_input_json"]) if row["bound_input_json"] else None,
             "result": json.loads(row["result_json"]) if row["result_json"] else None,
             "error": json.loads(row["error_json"]) if row["error_json"] else None,

@@ -27,6 +27,7 @@ from mio_server.extensions.ctk import check_package
 from mio_server.llm import LLMError
 from mio_server.pipeline import cloud_request as CR
 from mio_server.pipeline import providers as PV
+from mio_server.retry_policy import RetryPolicy
 
 from .api_harness import ApiCase
 
@@ -274,6 +275,7 @@ class ChannelPackageTests(unittest.TestCase):
                     )
                 ).generate_image("a kettle", retries=8)
             self.assertTrue(caught.exception.sent)
+            self.assertEqual(caught.exception.detail["code"], "download_error")
             self.assertEqual(len(seen), 1)
         seen = []
 
@@ -288,6 +290,7 @@ class ChannelPackageTests(unittest.TestCase):
         with self.assertRaises(LLMError) as caught:
             adapter(redirect).generate_image("a kettle")
         self.assertTrue(caught.exception.sent)
+        self.assertEqual(caught.exception.detail, {"code": "download_error", "status": 302})
         self.assertEqual(len(seen), 2)
 
         for succeed in (True, False):
@@ -309,7 +312,52 @@ class ChannelPackageTests(unittest.TestCase):
                 with self.assertRaises(LLMError) as caught:
                     adapter(limited).generate_image("a kettle", retries=10)
                 self.assertTrue(caught.exception.sent)
+                self.assertEqual(caught.exception.detail, {"code": "download_error", "status": 503})
             self.assertEqual([request.method for request in seen], ["POST"] + ["GET"] * 3)
+
+    def test_download_failures_never_authorize_a_new_generation(self):
+        policy = RetryPolicy(
+            mode="custom", codes=["429", "503", "download_error", "unknown"], retry_uncertain=True
+        )
+        for failure, gets in (
+            (429, 3),
+            (503, 3),
+            (httpx.ConnectError, 3),
+            (httpx.ReadTimeout, 3),
+            (httpx.ReadError, 3),
+            (b"", 1),
+            (PNG[:20], 1),
+            (b"x" * 1025, 1),
+        ):
+            seen = []
+
+            def respond(request):
+                seen.append(request.method)
+                if request.method == "POST":
+                    return httpx.Response(200, json={"data": [{"url": "/result"}]})
+                if isinstance(failure, type):
+                    raise failure(PRIVATE, request=request)
+                if isinstance(failure, bytes):
+                    return httpx.Response(200, content=failure)
+                return httpx.Response(failure, headers={"Retry-After": "0"})
+
+            with (
+                self.subTest(failure=str(failure)[:24]),
+                mock.patch.object(MODULE.channels.Transfer, "wait"),
+                self.assertRaises(LLMError) as caught,
+            ):
+                adapter(respond, options={"max_result_bytes": 1024}).generate_image("a kettle")
+            error = caught.exception
+            self.assertTrue(error.sent)
+            self.assertFalse(error.retryable)
+            self.assertEqual(error.detail["code"], "download_error")
+            self.assertNotIn(PRIVATE, str(error))
+            self.assertEqual(seen, ["POST"] + ["GET"] * gets)
+            self.assertIsNone(
+                policy.delay(
+                    {"kind": "cloud_error", "detail": error.detail}, uncertain=True, retries=0
+                )
+            )
 
     def test_poll_get_faults_retry_with_a_finite_budget_and_one_post(self):
         seen = []

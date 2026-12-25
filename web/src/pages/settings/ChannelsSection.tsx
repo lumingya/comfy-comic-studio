@@ -17,6 +17,7 @@ import { toast, toastError } from '../../components/toast';
 import { Empty, Field, Loading, Select } from '../../components/ui';
 import { ConfigurationGuard, ConfigurationSaveBar, validHttpUrl } from './ConfigurationParts';
 import { BUILTIN_KINDS, ChannelFields } from './ChannelFields';
+import { retryProblem } from './ChannelRetryPolicy';
 import { settingsIntentBody, useSettingsDraft } from './settingsDraft';
 
 export type { ImageChannel } from '../../api/types';
@@ -73,7 +74,8 @@ export function ChannelsSection() {
   const users = (profiles.data ?? []).filter((p) => p.cloud_channel === active?.id);
   const used = active && (active.id === current || users.length > 0);
   const invalidDefault = !!current && !list.some((c) => c.id === current);
-  const invalid = duplicate || invalidUrl || invalidDefault || invalidOptions;
+  const invalidRetry = list.some((c) => retryProblem(c.retry_policy));
+  const invalid = duplicate || invalidUrl || invalidDefault || invalidOptions || invalidRetry;
 
   if (settings.isError) return <QueryError error={settings.error} onRetry={settings.refetch} />;
   if (!settings.data) return <Loading />;
@@ -186,6 +188,9 @@ export function ChannelsSection() {
                   {!validHttpUrl(c.base_url, true) ? (
                     <small className="danger">{t('config.cloud.invalidAddress')}</small>
                   ) : null}
+                  {retryProblem(c.retry_policy) ? (
+                    <small className="danger">{t('config.retry.invalid')}</small>
+                  ) : null}
                 </button>
               ))}
             </nav>
@@ -213,6 +218,7 @@ export function ChannelsSection() {
                 </div>
                 <ChannelFields
                   channel={active}
+                  sharedRetries={draft.view?.retry_count ?? 2}
                   kinds={kinds}
                   adapter={adapters.data?.find((item) => item.id === active.kind)}
                   onChange={(next) => {

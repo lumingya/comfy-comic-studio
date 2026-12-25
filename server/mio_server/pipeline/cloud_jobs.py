@@ -1,9 +1,8 @@
 """Job executor for cloud image requests through the local proxy (kind ``cloud.render``).
 
 Modes: ``shape`` (hybrid step 1: compose the panel from character references) and ``edit``
-(instruction edit of an existing take).  Cloud requests are paid / rate-limited, so the item is
-marked *sent* before the call: a timeout becomes ``uncertain`` and is never retried implicitly.
-Only definitive rejections (4xx other than 408/429) or connection refusals are plain failures.
+(instruction edit of an existing take).  Report delivery evidence separately from the error
+category so the job engine can apply the retry policy frozen with the submission.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ import warnings
 
 from PIL import Image
 
+from .. import cloud_errors as CE
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..jobs import ExecError, ItemContext
@@ -48,6 +48,7 @@ def _validate_image_output(data: bytes) -> None:
             "渠道返回的图片无法完整解码，未保存为候选。请先核对渠道结果，再决定是否重试。",
             kind="cloud_image_invalid",
             sent=True,
+            detail={"code": "download_error"},
         ) from None
 
 
@@ -72,7 +73,13 @@ class CloudExecutor:
                 return self._execute(ctx)
         except HTTP.HttpStopped as exc:
             ctx.raise_if_cancelled()
-            raise ExecError(str(exc), kind="cloud_error", sent=True) from None
+            error = L.image_timeout(exc)
+            raise ExecError(
+                CE.job_message(error.detail, str(error)),
+                kind="cloud_error",
+                sent=True,
+                detail=error.detail,
+            ) from None
 
     def _execute(self, ctx: ItemContext) -> dict:
         from .panel_refs import PREFIX
@@ -132,15 +139,17 @@ class CloudExecutor:
             else:
                 raise ExecError(f"unknown cloud mode {inp['mode']}", kind="bad_input", sent=False)
         except L.LLMError as exc:
+            code = exc.detail["code"]
+            # A complete 429 or an explicit refusal is a rejection. Preserve stronger
+            # delivery evidence, e.g. a 429 from the CDN after generation succeeded.
             definitive = (
-                exc.status is not None and 400 <= exc.status < 500 and exc.status not in (408, 429)
-            )
-            # Error text is not evidence of delivery (a read timeout can say "connection").
-            # Adapters may prove an unsent connect failure or an already-generated download.
+                exc.status is not None and 400 <= exc.status < 500 and exc.status != 408
+            ) or (exc.status == 200 and code in {"content_filter", "quota_exhausted", "auth_error"})
             sent = exc.sent if exc.sent is not None else not definitive
-            # 429 after the client's own retries: the channel is throttling (legacy 服务限流).
-            kind = "rate_limited" if exc.status == 429 else "cloud_error"
-            raise ExecError(str(exc), kind=kind, sent=sent) from None
+            kind = code if code in {"rate_limited", "content_filter"} else "cloud_error"
+            raise ExecError(
+                CE.job_message(exc.detail, str(exc)), kind=kind, sent=sent, detail=exc.detail
+            ) from None
         _validate_image_output(data)
         asset = self.assets.describe(data, source=f"cloud:{meta.get('model')}")
         actual = meta.get("request")

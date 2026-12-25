@@ -103,6 +103,20 @@
               decode as images before becoming candidates. Reconcile uncertain results with the
               service before choosing to retry.
             </p>
+            <h2 id="retry">Automatic retries</h2>
+            <p>
+              Under Request controls, set the default number of retries per image. Enter 0 to turn
+              retries off. To override this setting, select a provider in Cloud API and expand
+              Automatic retries below the model. Choose Custom error codes to select categories or
+              add an HTTP status or provider code. The delay doubles up to your maximum. A longer
+              cooldown requested by the provider takes precedence.
+            </p>
+            <p>
+              A timeout, connection loss or empty response can occur after a request was accepted.
+              Retrying an unknown outcome may incur duplicate charges. Check the retry progress in
+              job details. If the provider rejects the prompt, edit the frame and generate it again.
+              Retrying the original job reuses its original prompt and settings.
+            </p>
             <h2 id="section-2">Find and choose models</h2>
             <p>
               Enter the connection details and click Get models without saving first. Text, vision,

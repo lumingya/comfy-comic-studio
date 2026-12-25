@@ -257,3 +257,30 @@ it('sends only channel A label intent and observes remote B model and new channe
     ],
   });
 });
+
+it('defaults auto retries to 2 and patches only retry_count', async () => {
+  const settings = { ...structuredClone(configSettings), retry_count: 2 };
+  const calls = mockFetch(
+    configurationRoutes({
+      'GET /api/settings': () => settings,
+      'PATCH /api/settings': (body: unknown) => ({ ...settings, ...(body as object) }),
+    }),
+  );
+  renderWithProviders(<GeneralSection />);
+  await screen.findByDisplayValue('https://shared.test/v1');
+  await userEvent.click(screen.getByText('请求控制'));
+  const retryInput = screen.getByLabelText(/^失败自动重试次数/);
+  expect(retryInput).toHaveValue(2);
+  await userEvent.clear(retryInput);
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+  await userEvent.type(retryInput, '0');
+  expect(retryInput).toHaveValue(0);
+  expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+  fireEvent.change(retryInput, { target: { value: '3' } });
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+  expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({
+    retry_count: 3,
+    expected: { retry_count: 2 },
+  });
+});
