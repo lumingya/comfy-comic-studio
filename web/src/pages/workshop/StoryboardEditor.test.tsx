@@ -254,6 +254,66 @@ describe('storyboard editing recovery', () => {
     expect(ep.panels[0].dialogues).toHaveLength(1);
     expect(ep.panels[0].dialogues[0].kind).toBe('speech');
   });
+  it('keeps a cleared narration separate from speech across autosave and frame changes', async () => {
+    const [speech] = ep.panels[0].dialogues;
+    const narration = { kind: 'narration' as const, bridge: true, speaker_id: null, text: 'Rain' };
+    ep.panels[0].dialogues = [speech, narration];
+    const calls = start();
+    const caption = () => document.getElementById('workshop-frame-caption')!;
+    const field = caption();
+    field.focus();
+    expect(field).toHaveValue('Rain');
+    fireEvent.change(field, { target: { value: '' } });
+    expect(field).toHaveValue('');
+    await waitFor(() => expect(ep.panels[0].dialogues).toEqual([speech]), { timeout: 3000 });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('');
+    fireEvent.change(field, { target: { value: 'The rain stopped.' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(ep.panels[0].dialogues).toEqual([speech, { ...narration, text: 'The rain stopped.' }]),
+    );
+    fireEvent.click(rows()[1]);
+    await waitFor(() => expect(caption()).not.toBe(field));
+    fireEvent.click(rows()[0]);
+    await waitFor(() => expect(caption()).toHaveValue('The rain stopped.'));
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
+  });
+
+  it('keeps the speaker and bridge when retyping from an empty speech field', async () => {
+    const speech = { ...ep.panels[0].dialogues[0], bridge: true };
+    ep.panels[0].dialogues = [speech];
+    start();
+    const field = document.getElementById('workshop-frame-caption')!;
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.change(field, { target: { value: ' ' } });
+    expect(field).toHaveValue(' ');
+    fireEvent.change(field, { target: { value: 'Come in!' } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(ep.panels[0].dialogues).toEqual([{ ...speech, text: 'Come in!' }]));
+  });
+
+  it('commits an intentional deletion on blur and lets the next edit target the remaining line', async () => {
+    const [speech] = ep.panels[0].dialogues;
+    ep.panels[0].dialogues.push({
+      kind: 'narration',
+      bridge: false,
+      speaker_id: null,
+      text: 'Fade out',
+    });
+    start();
+    const field = document.getElementById('workshop-frame-caption')!;
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(ep.panels[0].dialogues).toEqual([speech]));
+    expect(field).toHaveValue(speech.text);
+    fireEvent.change(field, { target: { value: 'Welcome back!' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(ep.panels[0].dialogues).toEqual([{ ...speech, text: 'Welcome back!' }]),
+    );
+  });
+
   it('expands unsaved frame variables, leaving escaped braces plain and marking missing values', async () => {
     ep.panels[0].overrides.values = { $preview_label: '{description} near {scene}' };
     const calls = start();

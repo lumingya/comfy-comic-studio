@@ -149,14 +149,29 @@ export function FramePage({
       setOverrides(authored.raw ? { raw_negative: value || null } : { negative_prompt: value }),
     onBlur: commit,
   };
+  // Clearing a line removes it from the saved draft. Until blur, typing in the same
+  // field still edits that line, even if an autosave has already echoed the deletion.
+  const [cleared, setCleared] = useState<{
+    original: Panel['dialogues'];
+    remaining: Panel['dialogues'];
+    value: string;
+  } | null>(null);
+  const editingBlank =
+    cleared && JSON.stringify(cleared.remaining) === JSON.stringify(draft.value.dialogues)
+      ? cleared
+      : null;
   const text = {
-    value: captionText(draft.value.dialogues),
-    onChange: (value: string) =>
-      draft.change((previous) => ({
-        ...previous,
-        dialogues: replaceCaption(previous.dialogues, value),
-      })),
-    onBlur: commit,
+    value: editingBlank?.value ?? captionText(draft.value.dialogues),
+    onChange: (value: string) => {
+      const original = editingBlank?.original ?? draft.read().dialogues;
+      const dialogues = replaceCaption(original, value);
+      setCleared(value.trim() ? null : { original, remaining: dialogues, value });
+      draft.change((previous) => ({ ...previous, dialogues }));
+    },
+    onBlur: () => {
+      setCleared(null);
+      commit();
+    },
   };
 
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
