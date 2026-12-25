@@ -5,9 +5,12 @@ from typing import Literal
 from mio_server.extensions.public import Scope, StrictModel
 from pydantic import Field, model_validator
 
+CHANNEL_BINDING_FIELDS = ("provider", "base_url", "model", "api_key")
+
 
 class Channel(StrictModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    revision: str = Field(default="initial", pattern=r"^[A-Za-z0-9_-]{1,64}$")
     name: str = Field(default="", max_length=80)
     provider: Literal["openai", "deepseek", "gemini"] = "openai"
     base_url: str = Field(default="", max_length=2048)
@@ -58,6 +61,7 @@ class MessageRequest(StrictModel):
     attachment_ids: list[str] = Field(default_factory=list, max_length=4)
     idempotency_key: str = Field(min_length=1, max_length=128)
     expected_channel_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    expected_channel_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class ApprovalRequest(StrictModel):

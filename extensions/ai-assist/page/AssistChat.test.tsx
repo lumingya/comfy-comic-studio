@@ -46,6 +46,36 @@ const baseRoutes = (conversation = makeChat()) => ({
 const compose = () =>
   screen.getByRole('textbox', { name: '描述你的想法，或让 AI 帮你操作工作室…' });
 
+const switched = {
+  ...settings,
+  active_channel_id: 'review',
+  channels: [
+    { ...settings.channels[0], revision: 'original' },
+    { ...settings.channels[0], id: 'review', revision: 'second', name: '审稿渠道' },
+  ],
+};
+function pendingDraft() {
+  localStorage.setItem('mio.assist.conversation', 'chat_1');
+  sessionStorage.setItem(
+    'mio.assist.draft.chat_1',
+    JSON.stringify({
+      text: '再画一把伞',
+      attachments: [{ id: 'image-a', name: '雨伞.png' }],
+      pending: {
+        id: 'chat_1',
+        key: 'unconfirmed',
+        payload: {
+          content: '再画一把伞',
+          attachment_ids: ['image-a'],
+          expected_channel_id: 'cloud',
+          expected_channel_revision: 'original',
+        },
+      },
+    }),
+  );
+}
+const unreceived = { found: false, status: 'not_found', conversation: makeChat() };
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -150,6 +180,47 @@ describe('AI assistant conversations', () => {
     fireEvent.keyDown(compose(), { key: 'Enter' });
     await waitFor(() => expect(compose()).toHaveValue(''));
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      expected_channel_id: 'another',
+    });
+  });
+
+  it('shows the pinned approval channel separately from the next destination', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    const current = makeChat({
+      run: {
+        id: 'r',
+        status: 'waiting_approval',
+        channel_id: 'cloud',
+        pending_calls: [{ id: 'a', name: 'call', status: 'pending', arguments: {} }],
+      },
+    });
+    mockFetch({ ...baseRoutes(current), 'GET /api/ext/ai-assist/settings': switched });
+    renderWithProviders(<AssistChat />);
+    const label = await screen.findByText('本轮使用');
+    expect(label.parentElement).toHaveTextContent('我的渠道 · text-model');
+    expect(screen.getByText(/下轮使用/)).toHaveTextContent('审稿渠道 · text-model');
+    expect(screen.queryByText(/Enter 发送/)).not.toBeInTheDocument();
+  });
+
+  it('keeps separate drafts in the page and warns before a refresh when storage is full', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    mockFetch(baseRoutes());
+    renderWithProviders(<AssistChat />);
+    await screen.findByText('我们从雨后的书店开始。');
+    fireEvent.change(compose(), { target: { value: '另一段未发出的文字' } });
+    expect(await screen.findByText(/关闭或刷新前请复制/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '新对话' }));
+    expect(compose()).toHaveValue('');
+    fireEvent.change(compose(), { target: { value: '新对话里的草稿' } });
+    await userEvent.click(screen.getByRole('button', { name: '对话记录' }));
+    await userEvent.click(screen.getByRole('button', { name: '雨后借阅室' }));
+    expect(compose()).toHaveValue('另一段未发出的文字');
+    await userEvent.click(screen.getByRole('button', { name: '新对话' }));
+    expect(compose()).toHaveValue('新对话里的草稿');
   });
 
   it('creates and sends a conversation when browser storage is blocked', async () => {
@@ -556,6 +627,130 @@ describe('AI assistant conversations', () => {
     expect(calls.indexOf(receiptCalls[1])).toBeLessThan(calls.indexOf(sent[1]));
   });
 
+  it('withdraws a missing request before editing and requires a new send after switching channels', async () => {
+    pendingDraft();
+    const calls = mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/settings': switched,
+      'GET /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed': unreceived,
+      'POST /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed/withdraw': {
+        ...unreceived,
+        status: 'withdrawn',
+      },
+      'POST /api/ext/ai-assist/conversations/chat_1/messages': makeChat(),
+    });
+    renderWithProviders(<AssistChat />);
+    expect(await screen.findByText('我的渠道 · text-model')).toBeVisible();
+    expect(screen.getByText(/下轮使用/)).toHaveTextContent('审稿渠道 · text-model');
+    expect(screen.queryByRole('button', { name: '返回编辑' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '查询原请求' }));
+    const edit = await screen.findByRole('button', { name: '返回编辑' });
+    expect(screen.queryByRole('button', { name: '按原内容重试' })).not.toBeInTheDocument();
+    await userEvent.click(edit);
+    await waitFor(() => expect(compose()).not.toHaveAttribute('readonly'));
+    expect(compose()).toHaveValue('再画一把伞');
+    expect(screen.getByRole('img', { name: '雨伞.png' })).toBeVisible();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    expect(JSON.parse(sessionStorage.getItem('mio.assist.draft.chat_1')!).pending).toBeNull();
+    fireEvent.change(compose(), { target: { value: '修改后的文字' } });
+    await userEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(compose()).toHaveValue(''));
+    expect(calls.find((c) => c.url.endsWith('/messages'))?.body).toMatchObject({
+      expected_channel_id: 'review',
+      expected_channel_revision: 'second',
+      content: '修改后的文字',
+      attachment_ids: ['image-a'],
+      idempotency_key: expect.not.stringMatching(/^unconfirmed$/),
+    });
+  });
+
+  it('blocks a replay after the original channel is replaced under the same ID', async () => {
+    pendingDraft();
+    mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/settings': {
+        ...settings,
+        channels: [{ ...settings.channels[0], revision: 'replaced' }],
+      },
+      'GET /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed': unreceived,
+    });
+    renderWithProviders(<AssistChat />);
+    await userEvent.click(screen.getByRole('button', { name: '查询原请求' }));
+    await screen.findByRole('button', { name: '返回编辑' });
+    expect(screen.getByText('原渠道已修改或删除')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '按原内容重试' })).not.toBeInTheDocument();
+  });
+
+  it('recovers an acceptance racing with return to draft without sending again', async () => {
+    pendingDraft();
+    const calls = mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed': unreceived,
+      'POST /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed/withdraw': {
+        found: true,
+        status: 'accepted',
+        conversation: makeChat({
+          messages: [{ id: 'late', role: 'assistant', content: '已收到这把伞。' }],
+        }),
+      },
+    });
+    renderWithProviders(<AssistChat />);
+    await userEvent.click(screen.getByRole('button', { name: '查询原请求' }));
+    await userEvent.click(await screen.findByRole('button', { name: '返回编辑' }));
+    expect(await screen.findByText('已收到这把伞。')).toBeVisible();
+    expect(compose()).toHaveValue('');
+    expect(calls.filter((c) => c.url.endsWith('/messages'))).toHaveLength(0);
+  });
+
+  it('keeps a draft locked until a lost withdrawal can be confirmed', async () => {
+    pendingDraft();
+    let checks = 0;
+    const calls = mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed': () =>
+        ++checks === 1 ? unreceived : { ...unreceived, status: 'withdrawn' },
+      'POST /api/ext/ai-assist/conversations/chat_1/requests/unconfirmed/withdraw': () => {
+        throw new TypeError('Network disconnected');
+      },
+    });
+    renderWithProviders(<AssistChat />);
+    await userEvent.click(screen.getByRole('button', { name: '查询原请求' }));
+    await userEvent.click(await screen.findByRole('button', { name: '返回编辑' }));
+    expect(await screen.findByText('Network disconnected')).toBeVisible();
+    expect(compose()).toHaveAttribute('readonly');
+    await userEvent.click(screen.getByRole('button', { name: '查询原请求' }));
+    await waitFor(() => expect(compose()).not.toHaveAttribute('readonly'));
+    expect(compose()).toHaveValue('再画一把伞');
+    expect(calls.filter((c) => c.url.endsWith('/messages'))).toHaveLength(0);
+  });
+
+  it('refreshes the channel after a rejected stale send and keeps the draft editable', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    let changed = false;
+    const calls = mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/settings': () => (changed ? switched : settings),
+      'POST /api/ext/ai-assist/conversations/chat_1/messages': () => {
+        changed = true;
+        return Response.json(
+          { kind: 'assist_channel_changed', detail: 'changed' },
+          { status: 409 },
+        );
+      },
+    });
+    renderWithProviders(<AssistChat />);
+    await screen.findByRole('option', { name: '我的渠道 · text-model' });
+    fireEvent.change(compose(), { target: { value: '不应自动改发' } });
+    await userEvent.click(screen.getByRole('button', { name: '发送' }));
+    await screen.findByText(/请确认当前渠道后重新发送/);
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '选择渠道' })).toHaveValue('review'),
+    );
+    expect(compose()).toHaveValue('不应自动改发');
+    expect(compose()).not.toHaveAttribute('readonly');
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
   it('recovers a lost response from the request receipt without resending a historical request', async () => {
     localStorage.setItem('mio.assist.conversation', 'chat_1');
     const recovered = makeChat({
@@ -645,6 +840,7 @@ describe('AI assistant conversations', () => {
     const saved = JSON.parse(sessionStorage.getItem('mio.assist.draft.chat_1')!);
     expect(saved.pending.payload).toEqual({
       content: '原始消息',
+      expected_channel_id: 'cloud',
       attachment_ids: ['img-original'],
     });
     first.unmount();
@@ -691,6 +887,7 @@ describe('AI assistant conversations', () => {
     expect(calls.find((c) => c.url.endsWith('/messages'))!.body).toEqual({
       content: '旧版草稿',
       attachment_ids: ['img-old'],
+      expected_channel_id: 'cloud',
       idempotency_key: 'legacy-key',
     });
   });

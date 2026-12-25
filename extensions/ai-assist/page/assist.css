@@ -183,6 +183,62 @@
 .assist-working {
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.assist-channel-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.assist-channel-line b {
+  min-width: 0;
+  color: var(--accent);
+  font-weight: 550;
+}
+.assist-approval .assist-channel-line {
+  margin-top: 6px;
+}
+.assist-next-channel {
+  color: var(--soft);
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assist-recovery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: var(--radius-card);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.assist-recovery p {
+  margin: 0;
+  font-size: 13px;
+}
+.assist-recovery p:not(.error) {
+  color: var(--soft);
+}
+.assist-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.assist-recovery-actions .btn {
+  min-height: 34px;
+}
+.assist-recovery-actions .ghost {
+  margin-left: -6px;
 }
 .assist-compose-wrap {
   flex: 0 1 auto;

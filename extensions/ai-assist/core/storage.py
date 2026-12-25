@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mio_server.extensions.public import MASK, NotFound, now_iso
 
-from .models import AssistSettings
+from .models import CHANNEL_BINDING_FIELDS, AssistSettings
 
 
 def uid(prefix=""):
@@ -114,15 +114,22 @@ class ConversationStore:
         with self.lock:
             old = {c.id: c for c in self.settings().channels}
             for channel in settings.channels:
+                previous = old.get(channel.id)
                 if channel.api_key == MASK:
-                    if channel.id not in old:
+                    if previous is None:
                         raise ValueError("新渠道需要自己的密钥")
                     if (channel.base_url, channel.provider) != (
-                        old[channel.id].base_url,
-                        old[channel.id].provider,
+                        previous.base_url,
+                        previous.provider,
                     ):
                         raise ValueError("地址已改变，请重新填写此渠道的密钥")
-                    channel.api_key = old[channel.id].api_key
+                    channel.api_key = previous.api_key
+                # Never accept a client-selected revision or derive it from credentials.
+                unchanged = previous is not None and all(
+                    getattr(channel, key) == getattr(previous, key)
+                    for key in CHANNEL_BINDING_FIELDS
+                )
+                channel.revision = previous.revision if unchanged else uid()
             write_json(self.root / "config.json", settings.model_dump())
             if self.on_settings_saved:
                 self.on_settings_saved(settings)

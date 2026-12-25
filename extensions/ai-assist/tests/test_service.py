@@ -4,8 +4,10 @@ import asyncio
 import io
 import json
 import os
+import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -172,6 +174,123 @@ class AssistTests(ApiCase):
         self.ok(self.client.delete(f"/api/ext/ai-assist/conversations/{cid}"), 204)
         self.ok(self.client.get(f"/api/ext/ai-assist/conversations/{cid}"), 404)
 
+    def test_withdraw_reserves_only_the_missing_key_even_after_reopening(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        calls = []
+
+        def chat(*args, **kwargs):
+            calls.append(1)
+            return {"content": "收到"}
+
+        service.chat = chat
+        cid = self.conversation()
+        route = f"/api/ext/ai-assist/conversations/{cid}"
+        receipt = route + "/requests/missing"
+        self.assertEqual(self.ok(self.client.get(receipt))["status"], "not_found")
+        withdrawn = self.ok(self.client.post(receipt + "/withdraw"))
+        self.assertEqual((withdrawn["found"], withdrawn["status"]), (False, "withdrawn"))
+        self.assertEqual(withdrawn["conversation"]["messages"], [])
+        self.assertNotIn("requests", withdrawn["conversation"])
+        self.assertEqual(self.ok(self.client.post(receipt + "/withdraw")), withdrawn)
+        service.store = ConversationStore(service.store.root)
+        self.assertEqual(self.ok(self.client.get(receipt)), withdrawn)
+        late = self.ok(
+            self.client.post(
+                route + "/messages",
+                json={
+                    "content": "旧消息",
+                    "idempotency_key": "missing",
+                    "expected_channel_id": "old",
+                },
+            ),
+            409,
+        )
+        self.assertEqual(late["kind"], "assist_request_withdrawn")
+        self.assertEqual(calls, [])
+        self.assertEqual(service.get(cid), withdrawn["conversation"])
+        self.send(cid, "edited")
+        self.assertEqual(self.settled(cid)["run"]["status"], "completed")
+        self.assertEqual(calls, [1])
+        self.assertEqual(self.ok(self.client.get(receipt))["status"], "withdrawn")
+        self.assertNotIn("requests", self.ok(self.client.get(route)))
+
+    def test_withdraw_and_send_serialize_in_either_order(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        put = service.store.put
+        for first_send in [False, True]:
+            with self.subTest(first_send=first_send):
+                cid = self.conversation()
+                route = f"/api/ext/ai-assist/conversations/{cid}"
+                receipt = route + "/requests/race"
+                saving, competing, release = threading.Event(), threading.Event(), threading.Event()
+                finish = threading.Event()
+                canceled = []
+
+                def chat(*args, cancel, **kwargs):
+                    finish.wait(5)
+                    canceled.append(cancel())
+                    return {"content": "完成"}
+
+                def delayed_put(data):
+                    if not saving.is_set():
+                        saving.set()
+                        release.wait(5)
+                    return put(data)
+
+                def post(sending):
+                    if sending != first_send:
+                        competing.set()
+                    if sending:
+                        return self.client.post(
+                            route + "/messages",
+                            json={"content": "初稿", "idempotency_key": "race"},
+                        )
+                    return self.client.post(receipt + "/withdraw")
+
+                service.chat = chat
+                with patch.object(service.store, "put", delayed_put), ThreadPoolExecutor(2) as pool:
+                    try:
+                        first = pool.submit(post, first_send)
+                        self.assertTrue(saving.wait(3))
+                        second = pool.submit(post, not first_send)
+                        self.assertTrue(competing.wait(3))
+                        release.set()
+                        sent, withdrawn = (first, second) if first_send else (second, first)
+                        self.ok(sent.result(), 202 if first_send else 409)
+                        result = self.ok(withdrawn.result())
+                        self.assertEqual(result["found"], first_send)
+                        self.assertEqual(result["status"], "running" if first_send else "withdrawn")
+                    finally:
+                        release.set()
+                        finish.set()
+                    done = self.settled(cid)
+                self.assertEqual(canceled, [False] if first_send else [])
+                self.assertEqual(done["run"]["status"], "completed" if first_send else "idle")
+                self.assertEqual(
+                    self.ok(self.client.post(receipt + "/withdraw"))["status"],
+                    "completed" if first_send else "withdrawn",
+                )
+
+    def test_withdraw_requires_render_scope_and_bounds_the_key(self):
+        self.enable()
+        cid = self.conversation()
+        path = f"/ext/ai-assist/conversations/{cid}/requests/"
+        key = "k" * 128
+        self.ok(self.client.post("/api" + path + key + "a/withdraw"), 422)
+        token, raw = issue("limited", ["read", "write"])
+        self.ctx.store.put_doc(token)
+        headers = {"Authorization": "Bearer " + raw}
+        route = "/api/v2" + path + key
+        self.ok(self.client.post(route + "/withdraw", headers=headers), 403)
+        self.assertEqual(self.ok(self.client.get(route, headers=headers))["status"], "not_found")
+        token, raw = issue("allowed", ["read", "write", "render"])
+        self.ctx.store.put_doc(token)
+        headers = {"Authorization": "Bearer " + raw}
+        result = self.ok(self.client.post(route + "/withdraw", headers=headers))
+        self.assertEqual(result["status"], "withdrawn")
+
     def test_real_operation_confirmation_and_no_duplicate_approval(self):
         self.enable()
         replies = iter([self.call(), {"content": "创建完成", "tool_calls": []}])
@@ -282,6 +401,94 @@ class AssistTests(ApiCase):
         self.ok(self.client.post(endpoint, json=request), 202)
         self.assertEqual(self.settled(cid)["run"]["status"], "completed")
         self.assertEqual(calls, ["fake", "second"])
+
+    def test_channel_revision_tracks_only_server_side_destination_changes(self):
+        self.enable()
+        route = "/api/ext/ai-assist/settings"
+        store = self.ctx.extension_services["ai-assist"].store
+        config = self.ok(self.client.get(route))
+        config.pop("storage_path")
+        revision = config["channels"][0]["revision"]
+        self.assertNotEqual(revision, "initial")
+        config["channels"][0].update(name="改名", timeout=150, revision="forged")
+        config["preferences"]["wide_chat"] = True
+        saved = self.ok(self.client.put(route, json=config))
+        self.assertEqual(saved["channels"][0]["revision"], revision)
+        self.assertEqual(ConversationStore(store.root).public_settings(), saved)
+        for field, value in (
+            ("model", "another"),
+            ("api_key", "updated"),
+            ("base_url", "http://other/v1"),
+            ("provider", "deepseek"),
+        ):
+            with self.subTest(field=field):
+                config["channels"][0].update({field: value, "revision": revision})
+                saved = self.ok(self.client.put(route, json=config))
+                new_revision = saved["channels"][0]["revision"]
+                self.assertNotEqual(new_revision, revision)
+                revision = new_revision
+        self.ok(self.client.put(route, json={}))
+        config["channels"][0]["revision"] = revision
+        replacement = self.ok(self.client.put(route, json=config))
+        self.assertNotEqual(replacement["channels"][0]["revision"], revision)
+
+    def test_existing_channel_without_revision_is_stable_across_reads_and_unrelated_saves(self):
+        self.enable()
+        store = self.ctx.extension_services["ai-assist"].store
+        data = store.settings().model_dump()
+        data["channels"][0].pop("revision")
+        (store.root / "config.json").write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(store.public_settings()["channels"][0]["revision"], "initial")
+        settings = store.settings()
+        settings.mode = "page"
+        saved = store.save_settings(settings)
+        self.assertEqual(saved["channels"][0]["revision"], "initial")
+        settings.channels[0].model = "new"
+        changed = store.save_settings(settings)
+        self.assertNotEqual(changed["channels"][0]["revision"], "initial")
+
+    def test_pending_message_cannot_follow_a_replaced_channel_with_the_same_id(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        calls = []
+
+        def chat(channel, *args, **kwargs):
+            calls.append(channel)
+            return {"content": "完成"}
+
+        service.chat = chat
+        cid = self.conversation()
+        endpoint = f"/api/ext/ai-assist/conversations/{cid}/messages"
+        settings = service.store.public_settings()
+        channel = settings["channels"][0]
+        request = {
+            "content": "初稿",
+            "idempotency_key": "accepted",
+            "expected_channel_id": channel["id"],
+            "expected_channel_revision": channel["revision"],
+        }
+        self.ok(self.client.post(endpoint, json=request), 202)
+        original = self.settled(cid)
+        self.assertEqual(original["run"]["status"], "completed")
+        self.assertNotIn("revision", calls[0])
+        providers = sys.modules[type(service).__module__].providers
+        with patch.object(providers, "discover_models", return_value=[]) as models:
+            self.ok(self.client.post("/api/ext/ai-assist/models", json=channel))
+            self.assertNotIn("revision", models.call_args.args[0])
+        settings.pop("storage_path")
+        channel["model"] = "new"
+        saved = self.ok(self.client.put("/api/ext/ai-assist/settings", json=settings))
+        self.assertEqual(self.ok(self.client.post(endpoint, json=request), 202), original)
+        request["idempotency_key"] = "unsent"
+        conflict = self.ok(self.client.post(endpoint, json=request), 409)
+        self.assertEqual(conflict["kind"], "assist_channel_changed")
+        self.assertFalse(service.request_receipt(cid, "unsent")["found"])
+        self.assertEqual(service.get(cid), original)
+        self.assertEqual(len(calls), 1)
+        request["expected_channel_revision"] = saved["channels"][0]["revision"]
+        self.ok(self.client.post(endpoint, json=request), 202)
+        self.assertEqual(self.settled(cid)["run"]["status"], "completed")
+        self.assertEqual([call["model"] for call in calls], ["test", "new"])
 
     def test_changed_or_removed_channel_invalidates_waiting_tool_before_approval(self):
         self.enable()

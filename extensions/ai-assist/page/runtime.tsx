@@ -7,6 +7,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly kind?: string,
   ) {
     super(message);
   }
@@ -15,13 +16,15 @@ export async function raw(path: string, init?: RequestInit) {
   const response = await fetch(path, init);
   if (!response.ok) {
     let message = response.statusText;
+    let kind: string | undefined;
     try {
       const body = await response.json();
       message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+      if (typeof body.kind === 'string') kind = body.kind;
     } catch {
       /* Non-JSON response. */
     }
-    throw new ApiError(message || `HTTP ${response.status}`, response.status);
+    throw new ApiError(message || `HTTP ${response.status}`, response.status, kind);
   }
   return response;
 }

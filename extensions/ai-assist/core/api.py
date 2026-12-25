@@ -4,7 +4,7 @@ from email import policy
 from email.parser import BytesParser
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import FileResponse, JSONResponse
 from mio_server.extensions.http import read_body
 from mio_server.extensions.public import SCOPES
@@ -16,7 +16,7 @@ from .models import (
     MessageRequest,
     NewConversation,
 )
-from .service import ChannelChanged
+from .service import ChannelChanged, RequestWithdrawn
 
 
 def get_service(request: Request):
@@ -24,6 +24,7 @@ def get_service(request: Request):
 
 
 Service = Annotated[object, Depends(get_service)]
+RequestKey = Annotated[str, Path(min_length=1, max_length=128)]
 
 router = APIRouter(tags=["ai-assist"])
 
@@ -78,8 +79,17 @@ def ai_assist_get_conversation(service: Service, conversation_id: str) -> dict:
 
 
 @router.get("/conversations/{conversation_id}/requests/{request_key}")
-def ai_assist_request_receipt(service: Service, conversation_id: str, request_key: str) -> dict:
+def ai_assist_request_receipt(
+    service: Service, conversation_id: str, request_key: RequestKey
+) -> dict:
     return service.request_receipt(conversation_id, request_key)
+
+
+@router.post("/conversations/{conversation_id}/requests/{request_key}/withdraw")
+def ai_assist_withdraw_request(
+    service: Service, conversation_id: str, request_key: RequestKey
+) -> dict:
+    return service.request_receipt(conversation_id, request_key, withdraw=True)
 
 
 @router.patch("/conversations/{conversation_id}")
@@ -101,7 +111,7 @@ def ai_assist_send_message(
     token = getattr(request.state, "api_token", None)
     try:
         return service.send(conversation_id, body, _scopes(request), token.id if token else "")
-    except ChannelChanged as exc:
+    except (ChannelChanged, RequestWithdrawn) as exc:
         return JSONResponse({"kind": exc.kind, "detail": str(exc)}, status_code=409)
 
 
@@ -175,6 +185,6 @@ for route in router.routes:
     scope = "read" if "GET" in methods else "write"
     if route.path in {"/settings", "/models"}:
         scope = "admin"
-    elif route.path.endswith(("/messages", "/approval")):
+    elif route.path.endswith(("/messages", "/approval", "/withdraw")):
         scope = "render"
     route.openapi_extra = {**(route.openapi_extra or {}), "x-mio-scope": scope}

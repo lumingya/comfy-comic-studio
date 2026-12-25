@@ -22,7 +22,8 @@
 - 选择渠道后发送消息。支持新建、重命名、删除和导出对话，以及粘贴、拖放或选择图片。
 - 配置、对话和图片保存在运行数据目录的 `extensions_data/ai-assist/` 下，与扩展代码分开。可以在「对话偏好」底部查看对话保存位置。卸载时默认保留数据，也可选择一并删除。
 - 「停止」阻止后续回答和工具操作。已经提交到上游的模型请求或生成任务不能假装撤回；其结果可能仍需在任务记录中确认。
-- 网络中断后先读取原对话状态，发送请求使用稳定的请求标识去重，不自动重复生成。
+- 工具等待确认时，先看确认卡上的「本轮使用」。在别处切换渠道只影响下一轮，本轮的工具结果仍发给原渠道。若原渠道被删除或更换了地址、模型、服务商或密钥，本轮停止，请先核对已执行的操作。
+- 网络中断后点「查询原请求」。已收到的消息会直接恢复对话。未收到时，可用「按原内容重试」沿用原渠道和请求标识，或点「返回编辑」保留文字和图片，换渠道、改稿后再发。返回编辑会先注销未送达的请求，迟到的同一请求无法再次启动。如果服务在此期间已收到消息，页面会恢复该轮对话。
 
 ## 操作工作室
 
@@ -57,8 +58,9 @@ AI 不能更改自身设置或权限，读取或修改 API 令牌，改写主配
 | `GET /tools` | 可发现的操作、权限与不可授权原因 |
 | `GET /conversations`、`POST /conversations` | 对话目录、新建对话 |
 | `GET/PATCH/DELETE /conversations/{id}` | 读取、重命名、删除 |
-| `POST /conversations/{id}/messages` | 发送消息，必须提供 `idempotency_key` |
-| `GET /conversations/{id}/requests/{key}` | 查询幂等请求回执；未找到时可用原 key 安全重试 |
+| `POST /conversations/{id}/messages` | 发送消息，必须提供 `idempotency_key`。带上设置中所选渠道的 `expected_channel_id` 和 `expected_channel_revision`（取渠道的 `id` 和 `revision`），渠道已变化时返回 409 |
+| `GET /conversations/{id}/requests/{key}` | 查询幂等请求回执。仅在 `status` 为 `not_found` 时可沿用原 key 重试 |
+| `POST /conversations/{id}/requests/{key}/withdraw` | 注销未收到的 key，回执为 `withdrawn`。已收到则返回原回执并继续处理 |
 | `POST /conversations/{id}/stop` | 停止后续处理 |
 | `POST /conversations/{id}/approval` | 允许或拒绝待确认的工具调用 |
 | `POST /attachments`、`GET /attachments/{id}` | 图片上传与读取 |

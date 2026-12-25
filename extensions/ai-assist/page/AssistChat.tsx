@@ -70,6 +70,8 @@ function readDraft(id: string | null): ComposerDraft {
               payload: {
                 content: pending.payload?.content ?? text.trim(),
                 attachment_ids: pending.payload?.attachment_ids ?? attachments.map((a) => a.id),
+                expected_channel_id: pending.payload?.expected_channel_id,
+                expected_channel_revision: pending.payload?.expected_channel_revision,
               },
             }
           : null,
@@ -80,9 +82,12 @@ function readDraft(id: string | null): ComposerDraft {
 }
 function saveDraft(id: string | null, value: ComposerDraft) {
   try {
-    sessionStorage.setItem(draftKey(id), JSON.stringify(value));
+    if (!value.text && !value.attachments.length && value.pending === undefined)
+      sessionStorage.removeItem(draftKey(id));
+    else sessionStorage.setItem(draftKey(id), JSON.stringify(value));
+    return true;
   } catch {
-    /* Storage may be full or disabled. */
+    return false;
   }
 }
 function readSavedConversation(): string | null {
@@ -201,12 +206,17 @@ export function AssistChat({
   const [search, setSearch] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [rename, setRename] = useState('');
-  const [draft, setDraft] = useState(() => readDraft(selected).text);
-  const [attachments, setAttachments] = useState<AssistAttachment[]>(
-    () => readDraft(selected).attachments,
-  );
+  const [initial] = useState(() => readDraft(selected));
+  const [draft, setDraft] = useState(initial.text);
+  const [attachments, setAttachments] = useState(initial.attachments);
+  const drafts = useRef(new Map<string | null, ComposerDraft>());
+  const [storageFailed, setStorageFailed] = useState(false);
+  const remember = useCallback((id: string | null, value: ComposerDraft) => {
+    drafts.current.set(id, value);
+    setStorageFailed(!saveDraft(id, value));
+  }, []);
   const [uploading, setUploading] = useState(false);
-  const [unknown, setUnknown] = useState(!!readDraft(selected).pending);
+  const [unknown, setUnknown] = useState(!!initial.pending);
   const [notReceived, setNotReceived] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [sendError, setSendError] = useState('');
@@ -216,10 +226,27 @@ export function AssistChat({
   const follow = useRef(true);
   const sending = useRef(false);
   const composerEpoch = useRef(0);
-  const pendingSend = useRef<PendingSend | null>(readDraft(selected).pending || null);
+  const pendingSend = useRef<PendingSend | null>(initial.pending || null);
   const current = conversation.data;
   const running = isAssistRunning(current);
   const active = settings.data?.channels.find((c) => c.id === settings.data?.active_channel_id);
+  const channelLabel = (id?: string, revision?: string) => {
+    const channel = settings.data?.channels.find((c) => c.id === id);
+    if (!channel || (revision && revision !== channel.revision))
+      return settings.isPending ? '…' : text('originalGone');
+    return `${channel.name} · ${channel.model}`;
+  };
+  const original = unknown ? pendingSend.current?.payload : undefined;
+  const channelChanged =
+    !!original?.expected_channel_id &&
+    !settings.isPending &&
+    (original.expected_channel_id !== active?.id ||
+      (!!original.expected_channel_revision &&
+        original.expected_channel_revision !== active?.revision));
+  const showNext =
+    active &&
+    (running || unknown) &&
+    (channelChanged || (running && current?.run.channel_id !== active.id));
   const preferences = settings.data?.preferences ?? defaultPreferences;
   const canSend = !(
     action.isPending ||
@@ -237,7 +264,7 @@ export function AssistChat({
       composerEpoch.current++;
       sending.current = false;
       resetAction();
-      const restored = readDraft(id);
+      const restored = drafts.current.get(id) ?? readDraft(id);
       select(id);
       setDraft(restored.text);
       setAttachments(restored.attachments);
@@ -258,8 +285,8 @@ export function AssistChat({
     restoreDraft(id);
   };
   useEffect(() => {
-    saveDraft(selected, { text: draft, attachments, pending: pendingSend.current });
-  }, [selected, draft, attachments, unknown, action.isPending]);
+    remember(selected, { text: draft, attachments, pending: pendingSend.current });
+  }, [selected, draft, attachments, unknown, action.isPending, remember]);
   useEffect(() => {
     if (conversation.error instanceof ApiError && conversation.error.status === 404) {
       restoreDraft(null);
@@ -271,7 +298,7 @@ export function AssistChat({
   const delivered = (pending: PendingSend) => {
     if (pendingSend.current !== pending) return;
     pendingSend.current = null;
-    saveDraft(pending.id, { text: '', attachments: [], pending: null });
+    remember(pending.id, { text: '', attachments: [], pending: null });
     setDraft('');
     setAttachments([]);
     setUnknown(false);
@@ -287,30 +314,57 @@ export function AssistChat({
     delivered(pending);
     input.current?.focus();
   };
-  const recover = async (retry = false) => {
+  const sendFailure = (error: unknown) => {
+    if (error instanceof ApiError && error.kind === 'assist_channel_changed') {
+      void settings.refetch();
+      return text('channelChanged');
+    }
+    return (error as Error).message;
+  };
+  const recover = async (mode: 'check' | 'edit' | 'retry' = 'check') => {
     const pending = pendingSend.current;
     if (!pending || sending.current || recovering) return;
+    if (mode !== 'check' && !notReceived) return;
+    if (mode === 'retry' && (channelChanged || !active?.model || settings.isError || running))
+      return;
     const epoch = composerEpoch.current;
     sending.current = true;
     setRecovering(true);
     setSendError('');
     try {
-      const receipt = await request.mutateAsync({ id: pending.id, key: pending.key });
+      const receipt = await request.mutateAsync({
+        id: pending.id,
+        key: pending.key,
+        withdraw: mode === 'edit',
+      });
       if (composerEpoch.current !== epoch) return;
+      if (receipt.conversation?.id !== pending.id || typeof receipt.found !== 'boolean')
+        throw new Error(text('requestUnknown'));
       if (receipt.found) {
-        if (receipt.conversation?.id !== pending.id) throw new Error(text('requestUnknown'));
         delivered(pending);
+      } else if (receipt.status === 'withdrawn') {
+        pendingSend.current = null;
+        remember(pending.id, { text: draft, attachments, pending: null });
+        setUnknown(false);
+        setNotReceived(false);
+        input.current?.focus();
       } else {
+        if (receipt.status !== 'not_found' || mode === 'edit')
+          throw new Error(text('requestUnknown'));
         setNotReceived(true);
-        if (retry) {
+        if (mode === 'retry' && active) {
+          // Bind older drafts to the destination shown at explicit retry time.
+          pending.payload.expected_channel_id ??= active.id;
+          pending.payload.expected_channel_revision ??= active.revision;
+          remember(pending.id, { text: draft, attachments, pending });
           setNotReceived(false);
           await submitPending(pending);
         }
       }
     } catch (error) {
       if (composerEpoch.current !== epoch) return;
-      setNotReceived(false);
-      setSendError((error as Error).message);
+      setNotReceived(mode === 'retry' && error instanceof ApiError && error.status < 500);
+      setSendError(sendFailure(error));
     } finally {
       if (composerEpoch.current === epoch) {
         sending.current = false;
@@ -319,11 +373,16 @@ export function AssistChat({
     }
   };
   const send = async () => {
-    if (sending.current || !canSend) return;
+    if (sending.current || !canSend || !active) return;
     sending.current = true;
     const epoch = composerEpoch.current;
     setSendError('');
-    const payload = { content: draft.trim(), attachment_ids: attachments.map((a) => a.id) };
+    const payload = {
+      content: draft.trim(),
+      attachment_ids: attachments.map((a) => a.id),
+      expected_channel_id: active.id,
+      expected_channel_revision: active.revision,
+    };
     try {
       let id = selected;
       if (!id) {
@@ -332,23 +391,22 @@ export function AssistChat({
         id = created.id;
         select(id);
         writeSavedConversation(id);
-        try {
-          sessionStorage.removeItem(draftKey(null));
-        } catch {
-          /* Storage may be disabled. */
-        }
+        remember(null, { text: '', attachments: [] });
       }
       const key = crypto.randomUUID();
       const pending = { id, key, payload };
       pendingSend.current = pending;
-      saveDraft(id, { text: draft, attachments, pending: pendingSend.current });
+      remember(id, { text: draft, attachments, pending });
       await submitPending(pending);
     } catch (error) {
       if (composerEpoch.current !== epoch) return;
       if (pendingSend.current && (!(error instanceof ApiError) || error.status >= 500)) {
         setUnknown(true);
-      } else pendingSend.current = null;
-      setSendError((error as Error).message);
+      } else if (pendingSend.current) {
+        remember(pendingSend.current.id, { text: draft, attachments, pending: null });
+        pendingSend.current = null;
+      }
+      setSendError(sendFailure(error));
     } finally {
       if (composerEpoch.current === epoch) sending.current = false;
     }
@@ -525,6 +583,8 @@ export function AssistChat({
                             { path: `/conversations/${c.id}`, method: 'DELETE' },
                             {
                               onSuccess: () => {
+                                drafts.current.delete(c.id);
+                                saveDraft(c.id, { text: '', attachments: [] });
                                 if (selected === c.id) choose(null);
                               },
                               onError: toastError,
@@ -592,6 +652,12 @@ export function AssistChat({
                   .map((call) => (
                     <div className="assist-approval" key={call.id}>
                       <strong>{text('toolRequest')}</strong>
+                      {current.run.channel_id ? (
+                        <div className="assist-channel-line">
+                          <span>{text('runChannel')}</span>
+                          <b>{channelLabel(current.run.channel_id)}</b>
+                        </div>
+                      ) : null}
                       <p>{call.summary || call.name}</p>
                       <details>
                         <summary>{text('toolDetails')}</summary>
@@ -635,6 +701,7 @@ export function AssistChat({
             {current?.run.status === 'running' ? (
               <p className="assist-working" role="status">
                 {text('running')}
+                {current.run.channel_id ? ' · ' + channelLabel(current.run.channel_id) : null}
               </p>
             ) : null}
             {current?.run.status === 'interrupted' ? (
@@ -649,7 +716,9 @@ export function AssistChat({
             ) : null}
             {current?.run.error ? (
               <p className="notice error" role="alert">
-                {current.run.error}
+                {current.run.error_kind === 'assist_channel_changed'
+                  ? text('runChannelChanged')
+                  : current.run.error}
               </p>
             ) : null}
           </div>
@@ -663,31 +732,67 @@ export function AssistChat({
               </div>
             ) : null}
             {unknown ? (
-              <div className="notice warn" role="alert">
-                {notReceived ? text('requestNotReceived') : text('requestUnknown')}
-                <button
-                  className="btn sm"
-                  disabled={recovering}
-                  onClick={async () => {
-                    await recover();
-                  }}
-                >
-                  {recovering ? text('running') : text('checkRequest')}
-                </button>
-                {notReceived ? (
-                  <button
-                    className="btn sm"
-                    disabled={recovering}
-                    onClick={() => void recover(true)}
-                  >
-                    {text('retrySameRequest')}
-                  </button>
+              <div className="assist-recovery" role="alert">
+                <strong>{notReceived ? text('requestNotReceived') : text('requestUnknown')}</strong>
+                {original?.expected_channel_id || (notReceived && active) ? (
+                  <div className="assist-channel-line">
+                    <span>
+                      {text(original?.expected_channel_id ? 'originalChannel' : 'retryChannel')}
+                    </span>
+                    <b>
+                      {channelLabel(
+                        original?.expected_channel_id ?? active?.id,
+                        original?.expected_channel_revision,
+                      )}
+                    </b>
+                  </div>
                 ) : null}
-                {sendError ? <p>{sendError}</p> : null}
+                {notReceived ? (
+                  <p>{text(channelChanged ? 'editToChange' : 'editRequestHint')}</p>
+                ) : null}
+                {sendError ? <p className="notice error">{sendError}</p> : null}
+                <div className="assist-recovery-actions">
+                  <button
+                    className={`btn sm ${notReceived ? 'ghost' : 'primary'}`}
+                    disabled={recovering}
+                    onClick={() => void recover()}
+                  >
+                    {recovering
+                      ? text('running')
+                      : text(notReceived ? 'checkAgain' : 'checkRequest')}
+                  </button>
+                  {notReceived ? (
+                    <button
+                      className={`btn sm ${channelChanged ? 'primary' : ''}`}
+                      disabled={recovering}
+                      onClick={() => void recover('edit')}
+                    >
+                      {text('editRequest')}
+                    </button>
+                  ) : null}
+                  {notReceived &&
+                  !channelChanged &&
+                  active?.model &&
+                  !settings.isError &&
+                  !running ? (
+                    <button
+                      className="btn sm primary"
+                      disabled={recovering}
+                      onClick={() => void recover('retry')}
+                    >
+                      {text('retrySameRequest')}
+                    </button>
+                  ) : null}
+                </div>
               </div>
             ) : sendError ? (
               <p className="notice error" role="alert">
                 {sendError}
+              </p>
+            ) : null}
+            {storageFailed && (draft || attachments.length || unknown) ? (
+              <p className="notice" role="status">
+                {text('storageWarning')}
               </p>
             ) : null}
             <form
@@ -776,17 +881,17 @@ export function AssistChat({
                 >
                   <ImagePlus size={18} />
                 </button>
-                {settings.data?.channels.length ? (
+                {unknown || running ? (
+                  showNext ? (
+                    <span className="assist-next-channel">
+                      {text('nextChannel')} · {channelLabel(active.id)}
+                    </span>
+                  ) : null
+                ) : settings.data?.channels.length ? (
                   <Select
                     aria-label={text('chooseChannel')}
                     value={settings.data.active_channel_id}
-                    disabled={
-                      running ||
-                      action.isPending ||
-                      configAction.isPending ||
-                      settings.isError ||
-                      unknown
-                    }
+                    disabled={action.isPending || configAction.isPending || settings.isError}
                     options={settings.data.channels.map((c) => ({
                       value: c.id,
                       label: `${c.name} · ${c.model}`,
@@ -839,17 +944,19 @@ export function AssistChat({
                 )}
               </div>
             </form>
-            <small className="assist-compose-hint">
-              {uploading || configAction.isPending
-                ? text('running')
-                : text(
-                    preferences.send_shortcut === 'button'
-                      ? 'buttonDraftHint'
-                      : preferences.send_shortcut === 'ctrl_enter'
-                        ? 'ctrlDraftHint'
-                        : 'draftHint',
-                  )}
-            </small>
+            {!unknown && !running ? (
+              <small className="assist-compose-hint">
+                {uploading || configAction.isPending
+                  ? text('running')
+                  : text(
+                      preferences.send_shortcut === 'button'
+                        ? 'buttonDraftHint'
+                        : preferences.send_shortcut === 'ctrl_enter'
+                          ? 'ctrlDraftHint'
+                          : 'draftHint',
+                    )}
+              </small>
+            ) : null}
           </div>
         </div>
       </div>

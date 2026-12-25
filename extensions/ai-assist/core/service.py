@@ -13,6 +13,7 @@ from PIL import Image
 
 from . import providers
 from .attachments import attachment_url, valid_attachment_url
+from .models import CHANNEL_BINDING_FIELDS
 from .operations import TOOLS, OperationBridge, sanitize
 from .storage import ConversationStore, uid, write_json
 
@@ -27,6 +28,10 @@ SYSTEM = (
 
 class ChannelChanged(JobConflict):
     kind = "assist_channel_changed"
+
+
+class RequestWithdrawn(JobConflict):
+    kind = "assist_request_withdrawn"
 
 
 class AIAssist:
@@ -65,14 +70,17 @@ class AIAssist:
         secrets += [config.llm.api_key] + [c.api_key for c in config.image_channels]
         return sanitize(value, secrets)
 
-    def channel(self, expected_id=None):
+    def channel(self, expected_id=None, expected_revision=None):
         settings = self.store.settings()
-        if expected_id is not None and expected_id != settings.active_channel_id:
-            raise ChannelChanged("AI 辅助渠道已切换，请确认当前渠道后重新发送。")
         selected = next((c for c in settings.channels if c.id == settings.active_channel_id), None)
+        if (expected_id is not None and expected_id != settings.active_channel_id) or (
+            expected_revision is not None
+            and (not selected or expected_revision != selected.revision)
+        ):
+            raise ChannelChanged("AI 辅助渠道已切换，请确认当前渠道后重新发送。")
         if selected is None or not selected.model.strip():
             raise ValueError("请在 AI 辅助设置中选择渠道与模型")
-        return selected.model_dump()
+        return selected.model_dump(exclude={"revision"})
 
     def _settings_saved(self, settings):
         # The store holds the same lock as send/approve. Invalidate even an idle
@@ -87,10 +95,7 @@ class AIAssist:
             return None
         channels = (settings or self.store.settings()).channels
         current = next((c for c in channels if c.id == pinned["id"]), None)
-        if current and all(
-            pinned[key] == getattr(current, key)
-            for key in ("provider", "base_url", "model", "api_key")
-        ):
+        if current and all(pinned[key] == getattr(current, key) for key in CHANNEL_BINDING_FIELDS):
             return pinned.copy()
         self._run_channels.pop(cid)
         if stop := self.stops.get(cid):
@@ -120,7 +125,7 @@ class AIAssist:
             ):
                 raise ValueError("地址已改变，请重新填写此渠道的密钥")
             channel.api_key = old.api_key
-        return {"items": providers.discover_models(channel.model_dump())}
+        return {"items": providers.discover_models(channel.model_dump(exclude={"revision"}))}
 
     def create(self, title):
         self.require_enabled()
@@ -138,13 +143,22 @@ class AIAssist:
     def get(self, conversation_id):
         return self.public(self.store.get(conversation_id))
 
-    def request_receipt(self, conversation_id, request_key):
+    def request_receipt(self, conversation_id, request_key, *, withdraw=False):
         with self.lock:
+            if withdraw:
+                self.require_enabled()
             data = self.store.get(conversation_id)
-            run_id = data["requests"].get(request_key)
+            requests = data["requests"]
+            # Reserve an unaccepted key under the same lock as send(). A late packet
+            # cannot start work after the user has already returned to editing.
+            if withdraw and request_key not in requests:
+                requests[request_key] = None
+                self.store.put(data)
+            run_id = requests.get(request_key)
             current = data["run"]
-            status = "not_found"
-            if run_id is not None:
+            if run_id is None:
+                status = "withdrawn" if request_key in requests else "not_found"
+            else:
                 status = current["status"] if current.get("id") == run_id else "accepted"
             return {
                 "found": run_id is not None,
@@ -223,10 +237,12 @@ class AIAssist:
             self.require_enabled()
             data = self.store.get(conversation_id)
             if body.idempotency_key in data["requests"]:
+                if data["requests"][body.idempotency_key] is None:
+                    raise RequestWithdrawn("这条消息已撤回，请返回编辑后重新发送。")
                 return self.public(data)
             if conversation_id in self.workers or data["run"]["status"] == "waiting_approval":
                 raise JobConflict("当前对话尚未结束，请先处理待确认操作或停止")
-            channel = self.channel(body.expected_channel_id)
+            channel = self.channel(body.expected_channel_id, body.expected_channel_revision)
             if not body.content.strip() and not body.attachment_ids:
                 raise ValueError("请输入消息或添加图片")
             for attachment_id in body.attachment_ids:

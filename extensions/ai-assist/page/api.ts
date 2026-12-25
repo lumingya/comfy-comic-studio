@@ -3,6 +3,7 @@ import { raw, notifyHost } from './runtime';
 
 export interface AssistChannel {
   id: string;
+  revision?: string;
   name: string;
   provider: 'openai' | 'deepseek' | 'gemini';
   base_url: string;
@@ -82,6 +83,8 @@ export interface AssistConversation {
     status:
       'idle' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'stopped' | 'interrupted';
     error?: string;
+    error_kind?: string;
+    channel_id?: string;
     pending_calls?: AssistCall[];
     request_key?: string;
   };
@@ -89,6 +92,8 @@ export interface AssistConversation {
 export interface AssistSendPayload {
   content: string;
   attachment_ids: string[];
+  expected_channel_id?: string;
+  expected_channel_revision?: string;
 }
 export interface AssistRequestReceipt {
   found: boolean;
@@ -172,9 +177,10 @@ export function useAssistAction<T = AssistConversation>() {
 export function useAssistRequest() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, key }: { id: string; key: string }) =>
+    mutationFn: ({ id, key, withdraw }: { id: string; key: string; withdraw?: boolean }) =>
       json<AssistRequestReceipt>(
-        `/conversations/${encodeURIComponent(id)}/requests/${encodeURIComponent(key)}`,
+        `/conversations/${encodeURIComponent(id)}/requests/${encodeURIComponent(key)}${withdraw ? '/withdraw' : ''}`,
+        withdraw ? 'POST' : 'GET',
       ),
     onSuccess: (receipt, { id }) => {
       if (receipt.found && receipt.conversation?.id === id)

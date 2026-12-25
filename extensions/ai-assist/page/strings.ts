@@ -128,6 +128,33 @@ const messages = {
   ],
   requestNotReceived: ['服务端未收到这条消息。', 'The server did not receive this message.'],
   checkRequest: ['查询原请求', 'Check request'],
+  checkAgain: ['再次查询', 'Check again'],
+  editRequest: ['返回编辑', 'Return to draft'],
+  editRequestHint: [
+    '返回编辑会取消尚未送达的原请求，保留文字和图片。',
+    'Returning to the draft cancels an undelivered request and keeps your text and images.',
+  ],
+  originalChannel: ['原请求渠道', 'Original channel'],
+  runChannel: ['本轮使用', 'This turn'],
+  nextChannel: ['下轮使用', 'Next turn'],
+  retryChannel: ['重试将使用', 'Retry with'],
+  originalGone: ['原渠道已修改或删除', 'Original channel changed or removed'],
+  channelChanged: [
+    '渠道已变更。请确认当前渠道后重新发送。',
+    'The channel changed. Check the selected channel before sending again.',
+  ],
+  runChannelChanged: [
+    '本轮渠道已修改或删除，处理已停止。请检查操作记录，确认渠道后再发送。',
+    'This channel changed or was removed. Processing stopped. Check the action history and channel before sending again.',
+  ],
+  editToChange: [
+    '渠道已变更。请返回编辑，确认渠道后再发送。',
+    'The channel changed. Return to the draft to confirm the destination before sending.',
+  ],
+  storageWarning: [
+    '浏览器未能保存草稿。在本页内切换对话可保留草稿，关闭或刷新前请复制。',
+    'The browser could not save your draft. You can switch chats here, but copy it before closing or reloading.',
+  ],
   retrySameRequest: ['按原内容重试', 'Retry same request'],
   invalidChannel: ['请填写渠道名称、API 地址和模型。', 'Enter a name, API address and model.'],
   noneHistory: ['还没有对话', 'No conversations yet'],
