@@ -5,7 +5,7 @@ from email.parser import BytesParser
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from mio_server.extensions.http import read_body
 from mio_server.extensions.public import SCOPES
 
@@ -16,6 +16,7 @@ from .models import (
     MessageRequest,
     NewConversation,
 )
+from .service import ChannelChanged
 
 
 def get_service(request: Request):
@@ -98,7 +99,10 @@ def ai_assist_send_message(
     service: Service, request: Request, conversation_id: str, body: MessageRequest
 ) -> dict:
     token = getattr(request.state, "api_token", None)
-    return service.send(conversation_id, body, _scopes(request), token.id if token else "")
+    try:
+        return service.send(conversation_id, body, _scopes(request), token.id if token else "")
+    except ChannelChanged as exc:
+        return JSONResponse({"kind": exc.kind, "detail": str(exc)}, status_code=409)
 
 
 @router.post("/conversations/{conversation_id}/stop")

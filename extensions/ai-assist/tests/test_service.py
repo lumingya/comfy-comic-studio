@@ -196,6 +196,159 @@ class AssistTests(ApiCase):
         )
         self.assertEqual(len(self.ctx.store.list_series()), 1)
 
+    def switch_channel(self):
+        route = "/api/ext/ai-assist/settings"
+        config = self.ok(self.client.get(route))
+        config.pop("storage_path")
+        config["active_channel_id"] = "second"
+        config["channels"].append(
+            {"id": "second", "model": "another", "base_url": "http://second/v1"}
+        )
+        self.ok(self.client.put(route, json=config))
+
+    def test_delayed_dispatch_and_approval_stay_on_the_accepted_channel(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        original = self.conversation()
+        other = self.conversation()
+        ready, release = threading.Event(), threading.Event()
+        calls = []
+        messages = service._messages
+
+        def delay(data):
+            if data["id"] == original and data["run"]["rounds"] == 1:
+                ready.set()
+                release.wait(5)
+            return messages(data)
+
+        def chat(channel, history, *args, **kwargs):
+            calls.append((channel["id"], history[-1]["role"]))
+            if calls[-1] == ("fake", "user"):
+                return self.call()
+            return {"content": "收到"}
+
+        service.chat = chat
+        with patch.object(service, "_messages", delay):
+            try:
+                self.send(original)
+                self.assertTrue(ready.wait(3))
+                self.switch_channel()
+                self.send(other)
+                self.assertEqual(self.settled(other)["run"]["status"], "completed")
+            finally:
+                release.set()
+            waiting = self.settled(original)["run"]
+        self.assertEqual((waiting["status"], waiting["channel_id"]), ("waiting_approval", "fake"))
+        self.ok(
+            self.client.post(
+                f"/api/ext/ai-assist/conversations/{original}/approval",
+                json={"call_id": waiting["pending_calls"][0]["id"], "approved": True},
+            ),
+            202,
+        )
+        self.assertEqual(self.settled(original)["run"]["status"], "completed")
+        self.assertEqual(calls, [("second", "user"), ("fake", "user"), ("fake", "tool")])
+        self.assertEqual(len(self.ctx.store.list_series()), 1)
+        self.assertEqual(service._run_channels, {})
+        for record in (waiting, service.get(original), service.store.get(original)):
+            self.assertNotIn("test-secret", json.dumps(record))
+            self.assertNotIn("http://fake/v1", json.dumps(record))
+
+    def test_expected_channel_rejects_stale_send_but_keeps_old_receipts(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        calls = []
+
+        def chat(channel, *args, **kwargs):
+            calls.append(channel["id"])
+            return {"content": "收到"}
+
+        service.chat = chat
+        cid = self.conversation()
+        endpoint = f"/api/ext/ai-assist/conversations/{cid}/messages"
+        request = {"content": "初稿", "idempotency_key": "old", "expected_channel_id": "fake"}
+        accepted = self.ok(self.client.post(endpoint, json=request), 202)
+        original = self.settled(cid)
+        self.switch_channel()
+        duplicate = self.ok(self.client.post(endpoint, json=request), 202)
+        self.assertEqual(duplicate["run"]["id"], accepted["run"]["id"])
+        request["idempotency_key"] = "new"
+        conflict = self.ok(self.client.post(endpoint, json=request), 409)
+        self.assertEqual(conflict["kind"], "assist_channel_changed")
+        self.assertIn("渠道已切换", conflict["detail"])
+        self.assertEqual(service.get(cid), original)
+        self.assertFalse(service.request_receipt(cid, "new")["found"])
+        request["expected_channel_id"] = "second"
+        self.ok(self.client.post(endpoint, json=request), 202)
+        self.assertEqual(self.settled(cid)["run"]["status"], "completed")
+        self.assertEqual(calls, ["fake", "second"])
+
+    def test_changed_or_removed_channel_invalidates_waiting_tool_before_approval(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        service.chat = lambda *a, **kw: self.call()
+        for field, value in (
+            ("model", "different"),
+            ("provider", "deepseek"),
+            ("api_key", "changed"),
+            ("base_url", "http://second/v1"),
+            ("channels", []),
+        ):
+            with self.subTest(field=field):
+                self.config()
+                cid = self.conversation()
+                self.send(cid)
+                call = self.settled(cid)["run"]["pending_calls"][0]
+                config = service.store.settings()
+                if field == "channels":
+                    config.active_channel_id = ""
+                    config.channels = []
+                else:
+                    setattr(config.channels[0], field, value)
+                service.store.save_settings(config)
+                self.config()  # A replacement with identical fields cannot revive the old run.
+                stopped = service.get(cid)["run"]
+                self.assertEqual(stopped["status"], "failed")
+                self.assertEqual(stopped["error_kind"], "assist_channel_changed")
+                self.assertNotIn(cid, service._run_channels)
+                self.ok(
+                    self.client.post(
+                        f"/api/ext/ai-assist/conversations/{cid}/approval",
+                        json={"call_id": call["id"], "approved": True},
+                    ),
+                    409,
+                )
+                self.assertEqual(self.ctx.store.list_series(), [])
+
+    def test_changed_channel_discards_late_response_without_running_tools(self):
+        self.enable()
+        service = self.ctx.extension_services["ai-assist"]
+        entered, release = threading.Event(), threading.Event()
+        canceled = []
+
+        def chat(channel, *args, cancel, **kwargs):
+            entered.set()
+            release.wait(5)
+            canceled.append(cancel())
+            return self.call()
+
+        service.chat = chat
+        cid = self.conversation()
+        self.send(cid)
+        try:
+            self.assertTrue(entered.wait(3))
+            config = service.store.settings()
+            config.channels[0].model = "changed"
+            service.store.save_settings(config)
+        finally:
+            release.set()
+        stopped = self.settled(cid)
+        self.assertEqual(canceled, [True])
+        self.assertEqual(stopped["run"]["error_kind"], "assist_channel_changed")
+        self.assertEqual(stopped["run"]["pending_calls"], [])
+        self.assertEqual([m["role"] for m in stopped["messages"]], ["user"])
+        self.assertEqual(self.ctx.store.list_series(), [])
+
     def test_deny_and_http_request_validation(self):
         self.enable()
         self.config(confirm=False)

@@ -57,6 +57,7 @@ class MessageRequest(StrictModel):
     content: str = Field(default="", max_length=100000)
     attachment_ids: list[str] = Field(default_factory=list, max_length=4)
     idempotency_key: str = Field(min_length=1, max_length=128)
+    expected_channel_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class ApprovalRequest(StrictModel):

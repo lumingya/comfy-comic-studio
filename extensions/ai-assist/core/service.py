@@ -25,16 +25,23 @@ SYSTEM = (
 )
 
 
+class ChannelChanged(JobConflict):
+    kind = "assist_channel_changed"
+
+
 class AIAssist:
     def __init__(self, mio, *, chat=None):
         self.mio = mio
         self.ctx = mio.internal
-        self.store = ConversationStore(mio.data_dir)
+        self.store = ConversationStore(mio.data_dir, on_settings_saved=self._settings_saved)
         self.bridge = OperationBridge(self)
         self.chat = chat or providers.chat
         self.lock = self.store.lock
         self.workers = {}
         self.stops = {}
+        # Only one live run per conversation, including the gap between approval and
+        # continuation. The channel snapshot never goes into a receipt or transcript.
+        self._run_channels = {}
         self.closed = False
 
     @property
@@ -58,12 +65,45 @@ class AIAssist:
         secrets += [config.llm.api_key] + [c.api_key for c in config.image_channels]
         return sanitize(value, secrets)
 
-    def channel(self):
+    def channel(self, expected_id=None):
         settings = self.store.settings()
+        if expected_id is not None and expected_id != settings.active_channel_id:
+            raise ChannelChanged("AI 辅助渠道已切换，请确认当前渠道后重新发送。")
         selected = next((c for c in settings.channels if c.id == settings.active_channel_id), None)
         if selected is None or not selected.model.strip():
             raise ValueError("请在 AI 辅助设置中选择渠道与模型")
         return selected.model_dump()
+
+    def _settings_saved(self, settings):
+        # The store holds the same lock as send/approve. Invalidate even an idle
+        # approval immediately, including deletion followed by reuse of the same ID.
+        for cid in list(self._run_channels):
+            self._run_channel(cid, settings)
+
+    def _run_channel(self, cid, settings=None):
+        """Called under the store lock. Selection and display changes are harmless."""
+        pinned = self._run_channels.get(cid)
+        if pinned is None:
+            return None
+        channels = (settings or self.store.settings()).channels
+        current = next((c for c in channels if c.id == pinned["id"]), None)
+        if current and all(
+            pinned[key] == getattr(current, key)
+            for key in ("provider", "base_url", "model", "api_key")
+        ):
+            return pinned.copy()
+        self._run_channels.pop(cid)
+        if stop := self.stops.get(cid):
+            stop.set()
+        data = self.store.get(cid)
+        if data["run"]["status"] in {"running", "waiting_approval"}:
+            data["run"].update(
+                status="failed",
+                error_kind=ChannelChanged.kind,
+                error="本轮使用的 AI 渠道已修改或删除，已停止。请检查操作记录，确认渠道后再发送。",
+            )
+            self.store.put(data)
+        return None
 
     def llm_client(self):
         self.require_enabled()
@@ -124,6 +164,7 @@ class AIAssist:
             if conversation_id in self.workers:
                 raise JobConflict("请先停止当前对话并等待请求结束")
             self.store.path(conversation_id).unlink()
+            self._run_channels.pop(conversation_id, None)
 
     def attachment(self, attachment_id):
         if not re.fullmatch(r"img_[a-f0-9]{32}", attachment_id):
@@ -185,7 +226,7 @@ class AIAssist:
                 return self.public(data)
             if conversation_id in self.workers or data["run"]["status"] == "waiting_approval":
                 raise JobConflict("当前对话尚未结束，请先处理待确认操作或停止")
-            self.channel()
+            channel = self.channel(body.expected_channel_id)
             if not body.content.strip() and not body.attachment_ids:
                 raise ValueError("请输入消息或添加图片")
             for attachment_id in body.attachment_ids:
@@ -207,6 +248,7 @@ class AIAssist:
             data["run"] = {
                 "id": run_id,
                 "request_key": body.idempotency_key,
+                "channel_id": channel["id"],
                 "status": "running",
                 "error": "",
                 "scopes": list(scopes),
@@ -215,6 +257,7 @@ class AIAssist:
                 "token_id": token_id,
             }
             self.store.put(data)
+            self._run_channels[conversation_id] = channel
             self._start(conversation_id)
             return self.public(data)
 
@@ -236,6 +279,7 @@ class AIAssist:
             event = self.stops.get(conversation_id)
             if event:
                 event.set()
+            self._run_channels.pop(conversation_id, None)
             if data["run"]["status"] in {"running", "waiting_approval"}:
                 data["run"].update(status="stopped", error="已停止；已提交的操作请查看记录")
                 self.store.put(data)
@@ -265,6 +309,8 @@ class AIAssist:
                 return self.public(data)
             if data["run"]["status"] != "waiting_approval" or conversation_id in self.workers:
                 raise JobConflict("此操作当前无法确认")
+            if self._run_channel(conversation_id) is None:
+                return self.get(conversation_id)
             data["run"]["scopes"] = list(set(data["run"]["scopes"]) & set(scopes))
             call["status"] = "approved" if body.approved else "denied"
             data["run"]["status"] = "running"
@@ -333,6 +379,16 @@ class AIAssist:
             with self.lock:
                 self.workers.pop(conversation_id, None)
                 self.stops.pop(conversation_id, None)
+                if self.store.get(conversation_id)["run"]["status"] != "waiting_approval":
+                    self._run_channels.pop(conversation_id, None)
+
+    def _chat(self, cid, messages, stop):
+        # The executor may have waited in a thread queue after preparing images.
+        # Resolve the pinned channel at dispatch without locking other chats during IO.
+        with self.lock:
+            if stop.is_set() or not (channel := self._run_channel(cid)):
+                return None
+        return self.chat(channel, messages, TOOLS, cancel=stop.is_set)
 
     async def _run(self, conversation_id, stop):
         while not stop.is_set():
@@ -356,20 +412,18 @@ class AIAssist:
                 continue
             with self.lock:
                 data = self.store.get(conversation_id)
+                if stop.is_set() or data["run"]["status"] != "running":
+                    return
                 if data["run"]["rounds"] >= 12:
                     raise ValueError("本轮已达到 12 次调用，请检查结果后继续")
                 data["run"]["rounds"] += 1
                 self.store.put(data)
             result = await asyncio.to_thread(
-                self.chat,
-                self.channel(),
-                self._messages(data),
-                TOOLS,
-                cancel=stop.is_set,
+                self._chat, conversation_id, self._messages(data), stop
             )
-            if stop.is_set() or not self.enabled:
-                return
             with self.lock:
+                if stop.is_set() or not self.enabled or not self._run_channel(conversation_id):
+                    return
                 data = self.store.get(conversation_id)
                 calls = result.get("tool_calls") or []
                 if len(calls) > 12:
@@ -432,6 +486,8 @@ class AIAssist:
                 )
                 if needs_approval and call["status"] == "pending":
                     with self.lock:
+                        if stop.is_set() or not self._run_channel(conversation_id):
+                            return False
                         data = self.store.get(conversation_id)
                         current = next(
                             c for c in data["run"]["pending_calls"] if c["id"] == call["id"]
@@ -449,6 +505,8 @@ class AIAssist:
                 result = {"error": "用户拒绝此操作，不要重试"}
             else:
                 with self.lock:
+                    if stop.is_set() or not self._run_channel(conversation_id):
+                        return False
                     data = self.store.get(conversation_id)
                     current = next(c for c in data["run"]["pending_calls"] if c["id"] == call["id"])
                     current["status"] = "executing"

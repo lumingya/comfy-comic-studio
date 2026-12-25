@@ -30,8 +30,9 @@ def write_json(path: Path, value):
 
 
 class ConversationStore:
-    def __init__(self, root):
+    def __init__(self, root, *, on_settings_saved=None):
         self.root = Path(root)
+        self.on_settings_saved = on_settings_saved
         self.directory = self.root / "conversations"
         self.directory.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -123,6 +124,8 @@ class ConversationStore:
                         raise ValueError("地址已改变，请重新填写此渠道的密钥")
                     channel.api_key = old[channel.id].api_key
             write_json(self.root / "config.json", settings.model_dump())
+            if self.on_settings_saved:
+                self.on_settings_saved(settings)
             return self.public_settings()
 
     def public_settings(self):
