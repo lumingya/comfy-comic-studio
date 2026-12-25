@@ -274,18 +274,24 @@ class ProductionQueue:
 
     @operation_serialized
     def render_missing(
-        self, series_id: str, episode_id: str, panel_ids: list[str], idempotency_key: str
+        self,
+        series_id: str,
+        episode_id: str,
+        panel_ids: list[str],
+        idempotency_key: str,
+        *,
+        candidates: int | None = 1,
     ) -> dict | None:
         """Submit an explicit chapter selection without taking over a lane or a running job."""
         with self.lock:
             live = self.store._rows(
                 """SELECT 1 FROM episodes e JOIN series s ON e.series_id = s.id
                    WHERE e.id = ? AND s.id = ? AND e.deleted_at IS NULL AND s.deleted_at IS NULL
-                     AND json_extract(s.payload_json, '$.kind') = 'album'""",
+                     AND json_extract(s.payload_json, '$.kind') IN ('album', 'workshop')""",
                 (episode_id, series_id),
             )
             if not live:
-                raise NotFound("找不到这本画册中的指定章节，请刷新书架")
+                raise NotFound("找不到这部作品中的指定章节，请刷新后重试")
             # Keep the original selection in the frozen intent. The planner filters locks
             # and delivered images again, and validates the intent on a lost-response retry.
             key = f"missing:{idempotency_key}"
@@ -300,7 +306,7 @@ class ProductionQueue:
             return self.render.render(
                 episode_id,
                 panel_ids,
-                candidates=1,
+                candidates=candidates,
                 adopt_first=True,
                 only_missing=True,
                 idempotency_key=key,

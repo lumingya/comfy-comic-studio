@@ -667,6 +667,13 @@ class MioClient(_Base):
         """
         return self._request("GET", "/workshop/production", params={"series_ids": series_ids})
 
+    def render_status(self, episode_id: str) -> Any:
+        """GET /episodes/{episode_id}/render-status — Render Status.
+
+        Base panel requests in progress or needing attention, without workflow or image data.
+        """
+        return self._request("GET", f"/episodes/{_q(episode_id)}/render-status")
+
     def render_episode(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/render — Render."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/render", json=body)

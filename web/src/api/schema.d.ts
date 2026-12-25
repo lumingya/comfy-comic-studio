@@ -573,6 +573,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/render-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Render Status
+         * @description Base panel requests in progress or needing attention, without workflow or image data.
+         */
+        get: operations["render_status_api_episodes__episode_id__render_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/render": {
         parameters: {
             query?: never;
@@ -6150,6 +6170,12 @@ export interface components {
             panel_ids: string[];
             /** Idempotency Key */
             idempotency_key: string;
+            /**
+             * Candidates
+             * @description Set null to use the saved candidate count per panel.
+             * @default 1
+             */
+            candidates?: number | null;
         };
         /** ModelCatalog */
         ModelCatalog: {
@@ -11615,6 +11641,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionEpisode"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_status_api_episodes__episode_id__render_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionJob"][];
                 };
             };
             /** @description Validation Error */

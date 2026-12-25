@@ -8303,6 +8303,21 @@
    "MissingRenderRequest": {
     "additionalProperties": false,
     "properties": {
+     "candidates": {
+      "anyOf": [
+       {
+        "maximum": 16.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 1,
+      "description": "Set null to use the saved candidate count per panel.",
+      "title": "Candidates"
+     },
      "idempotency_key": {
       "maxLength": 256,
       "minLength": 1,
@@ -21240,6 +21255,63 @@
      "body"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/render-missing"
+   }
+  },
+  "/episodes/{episode_id}/render-status": {
+   "get": {
+    "description": "Base panel requests in progress or needing attention, without workflow or image data.",
+    "operationId": "render_status",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ProductionJob"
+         },
+         "title": "Response Render Status",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Render Status",
+    "tags": [
+     "production"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id"
+    ],
+    "x-mio-operation": "GET /episodes/{episode_id}/render-status"
    }
   },
   "/episodes/{episode_id}/restore": {

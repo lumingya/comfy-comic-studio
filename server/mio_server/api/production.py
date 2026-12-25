@@ -52,6 +52,9 @@ class MissingRenderRequest(BaseModel, extra="forbid"):
     series_id: str = Field(min_length=1)
     panel_ids: list[str] = Field(min_length=1, max_length=512)
     idempotency_key: str = Field(min_length=1, max_length=256, pattern=r"\S")
+    candidates: int | None = Field(
+        default=1, ge=1, le=16, description="Set null to use the saved candidate count per panel."
+    )
 
     @field_validator("panel_ids")
     @classmethod
@@ -341,6 +344,13 @@ def workshop_production(
 
 
 # ------------------------------------------------------------------ render
+@router.get("/episodes/{episode_id}/render-status")
+def render_status(ctx: Ctx, episode_id: str) -> list[ProductionJob]:
+    """Base panel requests in progress or needing attention, without workflow or image data."""
+    jobs, _ = _production_jobs(ctx, [episode_id])
+    return [job for job in jobs.get(episode_id, []) if job.items]
+
+
 @router.post("/episodes/{episode_id}/render")
 def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
     return ctx.render.render(
@@ -362,7 +372,9 @@ def render_missing_panels(
     ctx: Ctx, episode_id: str, body: MissingRenderRequest
 ) -> MissingRenderReceipt:
     """Fill selected empty base panels once, returning only the panels actually queued."""
-    job = ctx.queue.render_missing(body.series_id, episode_id, body.panel_ids, body.idempotency_key)
+    job = ctx.queue.render_missing(
+        body.series_id, episode_id, body.panel_ids, body.idempotency_key, candidates=body.candidates
+    )
     if job is None:
         return MissingRenderReceipt(job_id=None, panel_ids=[])
     # A cloud draft and its local refinement describe the same panel.

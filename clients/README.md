@@ -119,8 +119,11 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 | 专业处理 | `/episodes/{id}/edit`、`qa`、`finalize`、`assistant/*`、动态漫接口 |
 
 补图前可用 `GET /api/v2/workshop/production?series_ids=...` 查看全册分幕状态。
-`POST /api/v2/episodes/{id}/render-missing` 需要 `render` 权限，传入画册 `series_id`、
-本话明确选中的 `panel_ids` 与本次 `idempotency_key`。每幕只生成一张并自动采用，跳过锁定、已采用
+只查一话可用 `GET /api/v2/episodes/{id}/render-status`。它返回基础分幕里还在处理或需要留意的任务，
+包含待保存的 `save_pending` 和发出后取消的 `canceled_after_send`。以任务 `id` 和条目 `idx` 定位原请求。
+`POST /api/v2/episodes/{id}/render-missing` 需要 `render` 权限，传入画册或工坊的 `series_id`、
+本话明确选中的 `panel_ids` 与本次 `idempotency_key`。每幕默认生成一张，显式传 `candidates: null`
+会沿用该幕原有的候选张数，也可以指定 1 到 16 张。自动采用首张，跳过锁定、已采用
 或仍有候选的分幕。画册正在顺序队列里等待，或目标分幕正在生成、结果待核对时返回 409。
 响应中的 `panel_ids` 是实际入队的分幕。全部跳过时 `job_id` 为 null，未创建任务。
 若提交后的响应丢失，用相同内容和键重试可取回已创建的任务。需要主动重绘时使用原有 `/render`。
