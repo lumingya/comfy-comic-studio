@@ -24,20 +24,6 @@ export async function createStoryboard(create: CreateEpisode, t: T): Promise<Epi
   return create.mutateAsync({ title, panels: [firstFrame(t('ws.story.frameN', { n: 1 }))] });
 }
 
-/** Legacy workshop-rename (textModal): returns the new title, or null when unchanged / cancelled. */
-export async function askAssetTitle(current: string, t: T): Promise<string | null> {
-  const title = await promptText({
-    title: t('ws.rename'),
-    label: t('ws.assetName'),
-    value: current,
-    confirmLabel: t('common.confirm'),
-    required: true,
-  });
-  if (title === null) return null;
-  const next = title.trim();
-  return next && next !== current ? next : null;
-}
-
 /** Validate all files first. The server commits the group in the same transaction. */
 export async function importStoryboards(
   qc: QueryClient,

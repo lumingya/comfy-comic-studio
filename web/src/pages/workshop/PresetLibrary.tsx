@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localId, type Preset } from '../../api/workshop';
 import { Icon } from '../../app/icons';
@@ -19,8 +19,7 @@ export function PresetHeader({
   onPreview: () => void;
 }) {
   const { t } = useTranslation();
-  const { current, presets, draft, choose, commit, update } = library;
-  const [renaming, setRenaming] = useState(false);
+  const { current, presets, draft, choose, commit, renaming, beginRename, finishRename } = library;
   const cancelRename = useRef(false);
   const focusInputOnClose = useRef(false);
   const renameButton = useRef<HTMLButtonElement>(null);
@@ -40,17 +39,11 @@ export function PresetHeader({
             onFocus={() => {
               cancelRename.current = false;
             }}
-            defaultValue={current.title}
+            defaultValue={renaming.title}
             aria-label={t('ws.presets.name')}
             onBlur={(e) => {
-              if (cancelRename.current) {
-                cancelRename.current = false;
-                setRenaming(false);
-                return;
-              }
-              const title = e.target.value.trim();
-              if (title && title !== current.title) update((p) => ({ ...p, title }), true);
-              setRenaming(false);
+              finishRename(cancelRename.current ? undefined : e.target.value);
+              cancelRename.current = false;
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -119,7 +112,7 @@ export function PresetHeader({
             if (focusInputOnClose.current) {
               e.preventDefault();
               focusInputOnClose.current = false;
-              setRenaming(true);
+              beginRename();
             }
           }}
           actions={[

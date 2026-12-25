@@ -107,6 +107,34 @@ export function usePresetLibrary(workshop: Series) {
   const update = (fn: (p: Preset) => Preset, now = false) =>
     commit((previous) => previous.map((p) => (p.id === current?.id ? fn(p) : p)), now);
 
+  // Keep the name and identity that the author saw when opening the inline editor.
+  const [renaming, setRenaming] = useState<Pick<Preset, 'id' | 'title'> | null>(null);
+  const beginRename = () => {
+    if (current) setRenaming({ id: current.id, title: current.title });
+  };
+  useEffect(() => {
+    if (renaming && renaming.id !== current?.id) {
+      setRenaming(null);
+      toast(t('ws.presets.renameTargetChanged'));
+    }
+  }, [current?.id, renaming, t]);
+  const finishRename = (value?: string) => {
+    setRenaming(null);
+    const title = value?.trim();
+    if (!renaming || !title || title === renaming.title) return;
+    const latest = draft.read().find((p) => p.id === renaming.id);
+    if (!latest || current?.id !== renaming.id) {
+      toast(t('ws.presets.renameTargetChanged'));
+      return;
+    }
+    if (latest.title === title) return;
+    if (latest.title !== renaming.title) {
+      toast(t('ws.presets.renameChanged', { title: latest.title, draft: title }));
+      return;
+    }
+    update((p) => ({ ...p, title }), true);
+  };
+
   // Legacy workshop-new: the name is asked first (blank names are refused).
   const addPreset = async () => {
     const title = await promptText({
@@ -176,6 +204,9 @@ export function usePresetLibrary(workshop: Series) {
     choose,
     commit,
     update,
+    renaming,
+    beginRename,
+    finishRename,
     addPreset,
     removePreset,
     importPresets,

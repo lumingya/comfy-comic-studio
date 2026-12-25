@@ -247,6 +247,9 @@ export const wsEn: Widen<typeof wsZh> = {
     removeConfirm: 'Delete preset “{{title}}”?',
     removeHelp: 'Tasks already assembled are not affected.',
     removeChanged: 'The preset library changed. Deletion canceled. Review the current preset.',
+    renameTargetChanged: 'The current preset changed. Rename canceled.',
+    renameChanged:
+      'The preset was renamed to “{{title}}” elsewhere. Your name “{{draft}}” was not saved.',
     variables: 'Variables',
     addVar: 'Add variable',
     newGroup: 'New group',

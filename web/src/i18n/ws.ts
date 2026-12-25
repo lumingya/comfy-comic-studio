@@ -238,6 +238,8 @@ export const wsZh = {
     removeConfirm: '删除预设「{{title}}」？',
     removeHelp: '已创建的生成任务不受影响。',
     removeChanged: '预设库已更新，已取消删除。请核对当前预设。',
+    renameTargetChanged: '当前预设已切换，已取消重命名。',
+    renameChanged: '其他窗口已改名为「{{title}}」。你输入的「{{draft}}」未保存。',
     variables: '变量',
     addVar: '新增变量',
     newGroup: '新建分组',

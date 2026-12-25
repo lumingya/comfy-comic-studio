@@ -133,6 +133,37 @@ function mount(path = '/workshop/presets?kit=kit') {
   return { router, qc };
 }
 
+it.each(['renamed', 'replaced', 'unrelated'])(
+  'uses the inline editor from the preset context menu and checks the target after a %s refresh',
+  async (change) => {
+    const calls = mockFetch(routes());
+    const { qc } = mount();
+    await screen.findByLabelText('Hero prompt');
+    fireEvent.contextMenu(document.querySelector('.assembly-workshop')!);
+    fireEvent.click(await screen.findByText('重命名…'));
+    const input = await screen.findByLabelText('预设名称');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'Local title' } });
+    const refreshed = structuredClone(kit);
+    refreshed.presets[0].entries[0].value = 'Fresh value';
+    if (change === 'renamed') refreshed.presets[0].title = 'Remote title';
+    if (change === 'replaced') refreshed.presets = [preset('replacement', 'Fresh value')];
+    act(() => {
+      qc.setQueryData(keys.series('kit'), refreshed);
+    });
+    await screen.findByDisplayValue('Fresh value');
+    if (change !== 'replaced') fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.queryByLabelText('预设名称')).not.toBeInTheDocument());
+    if (change === 'unrelated') {
+      await waitFor(() => expect(kit.presets[0].title).toBe('Local title'));
+      expect(kit.presets[0].entries[0].value).toBe('Fresh value');
+    } else {
+      expect(screen.getByRole('option', { name: refreshed.presets[0].title })).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    }
+  },
+);
+
 describe('preset bindings during library refresh', () => {
   const original = { ...blankBinding(), node_id: '12', value: 'original' };
   const added = { ...blankBinding(), node_id: '24', value: 'other' };

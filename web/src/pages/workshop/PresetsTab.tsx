@@ -11,7 +11,6 @@ import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { Loading } from '../../components/ui';
 import { ContextMenu, type ContextGroup } from '../../components/ContextMenu';
-import { askAssetTitle } from './storyActions';
 import { downloadJson, presetToFile } from './files';
 import { BindingDialog, BindingsSection } from './PresetBindings';
 import { bindingIndex, type BindingSelection } from './bindingRules';
@@ -272,10 +271,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
           {
             label: t('ws.presets.menu.renameDots'),
             icon: <Icon name="edit" sm />,
-            onSelect: go(async () => {
-              const title = await askAssetTitle(p.title, t);
-              if (title) update((x) => ({ ...x, title }), true);
-            }),
+            onSelect: library.beginRename,
           },
           {
             label: t('ws.presets.menu.newDots'),
