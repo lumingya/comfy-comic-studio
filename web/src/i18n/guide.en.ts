@@ -45,7 +45,7 @@ export const guideEn: Widen<typeof guideZh> = {
     },
     production: {
       title: 'Assembly & queue',
-      text: 'Assembly combines a storyboard, presets, an image service and a workflow into a task. Tasks wait on standby until you press Start.',
+      text: 'Choose “New generation task”, pick a storyboard and image source, and add any presets you need. For a first run, set “Images per scene” to 1. Review the prompts, then choose “Start generation” to submit now or “Generate later” to save a standby task. When ready, choose “Start” on the task card.',
     },
     workflow: {
       title: 'Workflows & APIs',
@@ -81,9 +81,9 @@ export const guideEn: Widen<typeof guideZh> = {
     分幕: 'One picture in a storyboard, with its prompt, lines and picture settings.',
     预设: 'A set of variable values, such as a character look or a scene. In Workshop → Presets.',
     变量: 'A {name} in a prompt or line, replaced by the preset value when rendering.',
-    装配: 'Choosing a storyboard, presets, image service and workflow to make a task.',
+    装配: 'Combining a storyboard, optional presets and image settings into a generation task.',
     生成任务:
-      'An assembled album waiting to render; Start renders it scene by scene. In Workshop → Assembly & queue.',
+      'A task that renders a storyboard scene by scene. In Workshop → Assembly & queue, check progress or choose “Start” on a standby task.',
     图像服务: 'What draws the pictures: ComfyUI, NovelAI or an OpenAI-compatible API.',
     工作流: 'A ComfyUI node graph (API JSON) that decides the model and pipeline.',
     参数映射: 'Which node input receives the prompt, the seed and so on.',
@@ -203,7 +203,7 @@ export const guideEn: Widen<typeof guideZh> = {
       openService: 'Choose a service',
       workflowTitle: 'Choose an image source',
       workflowIntro:
-        'Use a saved workflow or cloud channel; create a task, then start generation explicitly.',
+        'Choose a workflow or cloud channel. “Start generation” submits the task. “Generate later” saves it without rendering.',
       testImage: 'Create a generation task',
       readerTitle: 'Open a sample album',
       readerIntro: 'Try reading and exporting in the reading room.',

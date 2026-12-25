@@ -440,7 +440,7 @@ describe('every route mounts with API data', () => {
     expect(calls.filter((call) => call.url.endsWith('/health'))).toEqual([]);
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
     fireEvent.click(screen.getByRole('button', { name: '开箱检查' }));
-    const help = await screen.findByRole('dialog', { name: '装配与队列' });
+    const help = await screen.findByRole('dialog', { name: '生成任务' });
     expect(within(help).getByText(/此处检查已保存的工作流、云端渠道/)).toBeInTheDocument();
     await within(help.querySelector<HTMLElement>('[data-check="service"]')!).findByText(
       /主力图像服务.*尚未验证真实服务可用性/,
@@ -618,8 +618,10 @@ describe('every route mounts with API data', () => {
     mount('/workshop/assembly');
     // The queue opens the workshop checklist only on demand.
     fireEvent.click(await screen.findByRole('button', { name: '开箱检查' }));
-    const drawer = await screen.findByRole('dialog', { name: '装配与队列' });
-    expect(within(drawer).getByText(/任务加入后处于待命状态/)).toBeInTheDocument();
+    const drawer = await screen.findByRole('dialog', { name: '生成任务' });
+    expect(within(drawer).getByText(/「开始生成」立即提交/)).toHaveTextContent(
+      /「稍后生成」保存为待命任务.*在任务卡上点「开始生成」/,
+    );
     expect(within(drawer).getByText('开箱检查')).toBeInTheDocument();
     expect(
       await within(drawer).findByText(
@@ -650,7 +652,8 @@ describe('every route mounts with API data', () => {
       ),
     ).toEqual(['service', 'workflow', 'reader', 'create']);
     expect(within(quick).getByText('进阶')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: '装配与队列' })).toBeNull();
+    expect(within(quick).getByText(/「稍后生成」只保存任务，暂不出图/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '生成任务' })).toBeNull();
   });
 
   it('设置 keeps five tabs while extensions has its own first-level entry', async () => {
