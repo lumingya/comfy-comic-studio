@@ -34,7 +34,6 @@ body{margin:0;padding:0 0 96px;background:var(--desk);color:var(--ink)}
 [data-mio-zoom]{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;
   background:transparent;cursor:zoom-in;appearance:none}
 [data-mio-zoom]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.cc-lightbox figcaption{white-space:pre-line;overflow-wrap:anywhere}
 @media print{
   @page{margin:0}
   body{background:none;padding:0}

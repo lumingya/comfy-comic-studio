@@ -278,15 +278,19 @@ body[data-mio-direction] [data-mio-enter][data-mio-turn="right"] {
   margin: 0;
   text-align: center;
 }
+.cc-lightbox figure:has(figcaption:not(:empty)) {
+  /* Keep three caption lines in view on short landscape screens. */
+  --cc-art-height: min(78vh, 100vh - 4.5em - 24px);
+}
 .cc-lightbox-viewport {
-  max-height: 78vh;
+  max-height: var(--cc-art-height, 78vh);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 8px;
 }
 .cc-lightbox-viewport img {
   max-width: 100%;
-  max-height: 78vh;
+  max-height: var(--cc-art-height, 78vh);
   width: auto;
   height: auto;
   object-fit: contain;
@@ -310,8 +314,10 @@ body[data-mio-direction] [data-mio-enter][data-mio-turn="right"] {
 }
 .cc-lightbox figcaption {
   margin-top: 8px;
-  max-height: 12vh;
+  max-height: max(4.5em, 12vh);
   overflow: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 480px) {
   .mio-controls {

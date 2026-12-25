@@ -332,6 +332,26 @@ describe('album reader boundary matrix', () => {
     expect(doc.body.style.overflow).toBe('');
   });
 
+  it('keeps caption sections readable when browsing artwork from hidden pages', () => {
+    const { doc, get } = mount('cinema', { mobile: true });
+    const [first, next] = doc.querySelectorAll<HTMLElement>('[data-cc-caption]');
+    first.innerHTML =
+      '<span>No. 03</span><h2>第 3 格</h2><p></p><p>MARGIN NOTE · 1000 × 750</p>' +
+      '<pre data-cc-prompt></pre><small class="image-note"></small>';
+    next.innerHTML =
+      '<div><h2>风<em>停</em>了</h2><span>600 × 800</span></div>' +
+      '<p>我在这里。<br>等你。</p><span aria-hidden="true">×</span>' +
+      '<pre data-cc-prompt>rain\n\nsun</pre><small class="image-note">水彩</small>';
+    get<HTMLImageElement>('[data-cc-frame] img').click();
+    const caption = get('.cc-lightbox figcaption');
+    expect(caption.textContent).toBe('No. 03\n第 3 格\nMARGIN NOTE · 1000 × 750');
+    caption.scrollTop = 40;
+    get('.cc-lightbox-next').click();
+    expect(caption.textContent).toBe('风停了\n600 × 800\n我在这里。\n等你。\nrain\n\nsun\n水彩');
+    expect(caption.scrollTop).toBe(0);
+    expect(next.querySelector('em')).toHaveTextContent('停');
+  });
+
   it('hides captions in immersive lightbox while preserving artwork alt text', () => {
     const { get } = mount('cinema');
     get<HTMLButtonElement>('.mio-controls [aria-pressed=false]').click();

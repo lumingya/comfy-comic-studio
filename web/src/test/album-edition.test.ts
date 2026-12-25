@@ -55,6 +55,13 @@ it('opens the tapped artwork on mobile while navigation counts printed pages', (
   expect(get('.mio-progress')).toHaveTextContent('1 / 2');
 });
 
+it('keeps hand-written line breaks from a hidden edition caption', () => {
+  const { get } = mount();
+  get('[data-cc-caption]').textContent = '  听见了吗？\n\n是海风。  ';
+  get('[data-mio-zoom]').click();
+  expect(get('.cc-lightbox figcaption').textContent).toBe('听见了吗？\n\n是海风。');
+});
+
 it('moves keyboard focus between printed pages while preserving the selected art on the same page', () => {
   const { get, doc } = mount();
   const triggers = doc.querySelectorAll<HTMLButtonElement>('[data-mio-zoom]');

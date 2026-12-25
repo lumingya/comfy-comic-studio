@@ -17,6 +17,35 @@ function imageSource(image) {
 function clamp(index, count) {
   return Math.max(0, Math.min(count - 1, index));
 }
+function captionText(root) {
+  // Neighbouring pages can be hidden, so innerText cannot supply line breaks.
+  if (!root) return "";
+  const lines = [];
+  let line = "";
+  function flush() {
+    if (line.trim()) lines.push(line.trim());
+    line = "";
+  }
+  function collect(node) {
+    if (node.nodeType === 3) {
+      line += node.textContent;
+      return;
+    }
+    if (
+      node.nodeType !== 1 ||
+      node.matches('[aria-hidden="true"],style,script')
+    )
+      return;
+    if (node.matches("br")) line += "\n";
+    const block = node.matches("div,h1,h2,h3,h4,h5,h6,p,pre,.image-note");
+    if (block) flush();
+    node.childNodes.forEach(collect);
+    if (block) flush();
+  }
+  root.childNodes.forEach(collect);
+  flush();
+  return lines.join("\n");
+}
 function mountAlbumLightbox(
   body,
   frames,
@@ -76,7 +105,8 @@ function mountAlbumLightbox(
     preview.alt = image.alt || name(frames.indexOf(pictures[selected]));
     caption.textContent = body.hasAttribute("data-mio-immersive")
       ? ""
-      : panel.querySelector("[data-cc-caption]")?.textContent.trim() || "";
+      : captionText(panel.querySelector("[data-cc-caption]"));
+    caption.scrollTop = 0;
     previous.disabled = !browse || selected === 0;
     next.disabled = !browse || selected === pictures.length - 1;
     const rtl = body.dataset.mioDirection === "rtl";
