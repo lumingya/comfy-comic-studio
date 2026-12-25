@@ -17,7 +17,7 @@ from .node_overrides import node_overrides
 from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
-from .render_history import CanceledAfterSend, canceled_drafts
+from .render_history import CanceledAfterSend, cancellation_sources
 
 
 class DraftPlanningMixin:
@@ -162,17 +162,16 @@ class DraftPlanningMixin:
         if not panels:
             raise RenderError("没有要出图的格")
         variants = self._variants(series, variant_ids)
-        if not confirm_uncertain or only_missing:
-            canceled = canceled_drafts(self.engine, episode_id)
-            if canceled:
-                positions = {p.id: n for n, p in enumerate(ordered, 1)}
-                affected = [
-                    positions[panel.id]
-                    for panel in panels
-                    if any((panel.id, v.id if v else None) in canceled for v in variants)
-                ]
-                if affected:
-                    raise CanceledAfterSend(affected)
+        canceled = cancellation_sources(self.engine, episode_id)
+        if canceled and (not confirm_uncertain or only_missing):
+            positions = {p.id: n for n, p in enumerate(ordered, 1)}
+            affected = [
+                positions[panel.id]
+                for panel in panels
+                if any((panel.id, v.id if v else None) in canceled for v in variants)
+            ]
+            if affected:
+                raise CanceledAfterSend(affected)
         selected = [
             (
                 variant,
@@ -222,6 +221,7 @@ class DraftPlanningMixin:
                 references=references,
                 dependencies=dependencies,
                 required=required,
+                approved=canceled,
             )
         specs = []
         for variant, panel, prof in selected:
@@ -237,7 +237,7 @@ class DraftPlanningMixin:
                 adopt_replace=adopt_replace,
                 references=references[(variant.id if variant else None, panel.id)],
             )
-        alternatives = PR.connect_items(specs, dependencies, episode)
+        alternatives = PR.connect_items(specs, dependencies, episode, approved=canceled)
         title = f"{series.title} · {episode.title} · {len(panels)} 格草稿"
         return self.engine.submit(
             "comfy.render",

@@ -23,7 +23,7 @@ from ..jobs import JobConflict, JobError, JobNotFound
 from ..log_privacy import install as install_log_privacy
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
-from ..pipeline.render_history import CanceledAfterSend
+from ..pipeline.render_history import CanceledAfterSend, DraftRetryConflict
 from ..registry import RegistryError
 from ..storage import Conflict, NotFound
 from ..update import UpdateError, UpdateRateLimitError
@@ -74,6 +74,7 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (RegistryError, 404, "not_found"),
     (Conflict, 409, "conflict"),
     (CanceledAfterSend, 409, "canceled_after_send"),
+    (DraftRetryConflict, 409, "draft_retry_conflict"),
     (JobConflict, 409, "conflict"),
     (L.LLMError, 502, "upstream"),
     (RenderError, 400, "invalid"),
@@ -184,6 +185,8 @@ def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
         content = {"detail": str(exc), "kind": kind}
         if isinstance(exc, CanceledAfterSend):
             content["frame_numbers"] = exc.frame_numbers
+        if isinstance(exc, DraftRetryConflict):
+            content["review"] = exc.review
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code
         return JSONResponse(status_code=code, content=content, headers=headers)

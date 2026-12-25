@@ -35,6 +35,11 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 装配成功后保存最近值，预览不写入。任务冻结方案、工作流与云端模型参数；重跑和克隆使用该快照。
 云端地址与凭据在运行时读取当前连接，不写入快照；列表只返回轻量摘要，单个作品接口返回完整快照。
 
+同一分幕有多个任务时，先查 `GET /jobs/{id}`。若另一任务仍在排队、执行、等待核对或发出后取消，
+`POST /jobs/{id}/retry` 会返回 HTTP 409 和 `kind: "draft_retry_conflict"`，这次重试选中的条目都不会入队。
+按响应的 `review.job_id`、`review.index` 核对相关任务及条目。`review.retry_index` 是原请求中发生冲突的条目，两处索引都从 0 开始。
+确认重发只作用于本次指定的原任务。暂停中的任务重试后仍暂停，需要另行调用 `POST /jobs/{id}/resume`。
+
 `POST /api/v2/workflows/{workflow_id}/trial` 需要 `render` 权限，接受 `prompt`、可选 `negative_prompt`、
 `instance_id`、宽高、`values`、`overrides` 与 `idempotency_key`，实际生成一张并返回 `series`、`episode`、`job`。
 通过普通任务事件、详情和取消接口跟踪执行；`/compile` 仍只预览提交数据，不出图。

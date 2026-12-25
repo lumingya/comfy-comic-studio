@@ -85,6 +85,8 @@ class JobEngine(
         self.retry_backoff = max(0.0, float(retry_backoff))
         # Domain checks run on workers before an executor can send a request.
         self.before_execute: Callable[[ItemContext], dict | None] | None = None
+        # Inspect the pre-retry state while holding the engine lock, before resetting any item.
+        self.before_retry: Callable[[dict, list[int]], None] | None = None
         self.lock = threading.RLock()
         self._schedule_cursor: tuple | None = None
         self._dependency_cache = ReferenceCache()
@@ -581,6 +583,8 @@ class JobEngine(
             reset = [r["idx"] for r in chosen if r["state"] in allowed]
             if not reset:
                 return self.get(job_id)
+            if self.before_retry is not None:
+                self.before_retry(job, reset)
             for idx in reset:
                 self.db.execute(
                     "UPDATE job_items SET state = 'pending', error_json = NULL, sent = 0, upstream = NULL, "

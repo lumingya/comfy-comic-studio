@@ -79,9 +79,11 @@ class RenderService(
 ):
     def __init__(self, store, assets, engine):
         from .panel_refs import check_before_dispatch
+        from .render_history import check_draft_retry
 
         self.store, self.assets, self.engine = store, assets, engine
         engine.before_execute = lambda ctx: check_before_dispatch(store, ctx)
+        engine.before_retry = lambda job, indexes: check_draft_retry(engine, job, indexes)
         self.hooks = HookBus()  # replaced by the registry's bus in AppContext
         self.cloud_backend = lambda channel_id: None  # wired by CloudExecutor
         self.binding_rules = lambda: ()  # wired to the live registry by AppContext

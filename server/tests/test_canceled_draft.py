@@ -156,3 +156,106 @@ class CanceledDraftTests(ApiCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["kind"], "canceled_after_send")
         self.assertEqual(len(self.engine.list(owner=self.eid)), 1)
+
+    def failed_draft(self):
+        first = self.ok(self.client.post("/api" + self.path, json={"candidates": 1}))
+        self.engine.retry_backoff = 0
+        with patch.object(
+            self.engine.executors[first["kind"]],
+            "execute",
+            side_effect=ExecError("declined", sent=False, kind="content_filter"),
+        ):
+            failed = drain(self.engine, first["id"])
+        self.assertEqual([i["state"] for i in failed["items"]], ["failed", "failed"])
+        return failed
+
+    def test_retry_cannot_replace_another_jobs_sent_cancellation_on_either_api(self):
+        first = self.failed_draft()
+        other = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
+        token = self.client.post("/api/tokens", json={"name": "test", "scopes": ["render"]}).json()[
+            "token"
+        ]
+        for api, headers, selection in (
+            ("/api", {}, {"indexes": [0, 1]}),
+            (
+                "/api/v2",
+                {"Authorization": f"Bearer {token}"},
+                {"from_index": 0, "confirm_uncertain": True},
+            ),
+        ):
+            response = self.client.post(
+                f"{api}/jobs/{first['id']}/retry", json=selection, headers=headers
+            )
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["kind"], "draft_retry_conflict")
+            self.assertEqual(
+                response.json()["review"],
+                {
+                    "job_id": other["id"],
+                    "index": 0,
+                    "state": "canceled",
+                    "retry_index": 1,
+                },
+            )
+            self.assertEqual(self.engine.get(first["id"])["items"], first["items"])
+            self.assertEqual(self.engine.tick(), 0)
+            self.assertEqual(FakeClient.graphs, [])
+        self.engine.retry(first["id"], indexes=[0])
+        self.assertEqual(drain(self.engine, first["id"])["items"][0]["state"], "complete")
+        self.assertEqual(len(FakeClient.graphs), 1)
+
+    def test_active_and_uncertain_conflicts_only_apply_to_the_same_variant(self):
+        first = self.failed_draft()
+        path = f"/api/jobs/{first['id']}/retry"
+        other = self.ok(
+            self.client.post("/api" + self.path, json={"panel_ids": ["p1"], "candidates": 1})
+        )
+        self.engine.pause(other["id"])
+        waiting = self.client.post(path, json={"indexes": [1]})
+        self.assertEqual(waiting.status_code, 409)
+        self.assertEqual(waiting.json()["review"]["state"], "pending")
+        self.engine.resume(other["id"])
+        with patch.object(FakeClient, "mode", "timeout"):
+            self.assertEqual(drain(self.engine, other["id"])["state"], "blocked")
+        unknown = self.client.post(path, json={"indexes": [1]})
+        self.assertEqual(unknown.status_code, 409)
+        self.assertEqual(unknown.json()["review"]["state"], "uncertain")
+        self.engine.resolve(other["id"], 0, "failed")
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1", "variant_id": "winter"}}))
+        self.ok(self.client.post(path, json={"indexes": [1]}))
+        result = drain(self.engine, first["id"])
+        self.assertEqual(result["items"][1]["state"], "complete")
+        self.assertEqual(len(FakeClient.graphs), 2)
+
+    def test_paused_request_cannot_hide_a_later_sent_cancellation_when_resumed(self):
+        body = {"panel_ids": ["p1"], "candidates": 1}
+        held = self.ok(self.client.post("/api" + self.path, json=body))
+        self.engine.pause(held["id"])
+        other = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
+        self.engine.resume(held["id"])
+        item = self.drain(held)["items"][0]
+        self.assertEqual((item["state"], item["sent"]), ("skipped", False))
+        self.assertEqual(item["error"]["review_job_id"], other["id"])
+        self.assertEqual(FakeClient.graphs, [])
+        view = self.ok(
+            self.client.get("/api/workshop/production", params={"series_ids": [self.book]})
+        )
+        self.assertEqual(view[0]["jobs"][0]["id"], other["id"])
+        self.assertEqual(view[0]["jobs"][0]["items"][0]["error"]["kind"], "canceled_after_send")
+        approved = self.ok(
+            self.client.post("/api" + self.path, json={**body, "confirm_uncertain": True})
+        )
+        self.engine.cancel(approved["id"])
+        self.assertEqual(self.client.post("/api" + self.path, json=body).status_code, 409)
+        self.assertEqual(FakeClient.graphs, [])
+
+    def test_consent_for_one_cancellation_does_not_cover_a_subsequent_one(self):
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
+        body = {"panel_ids": ["p1"], "candidates": 1, "confirm_uncertain": True}
+        held = self.ok(self.client.post("/api" + self.path, json=body))
+        self.engine.pause(held["id"])
+        next_cancel = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
+        self.engine.resume(held["id"])
+        item = self.drain(held)["items"][0]
+        self.assertEqual(item["error"]["review_job_id"], next_cancel["id"])
+        self.assertEqual(FakeClient.graphs, [])

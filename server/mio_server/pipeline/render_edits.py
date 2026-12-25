@@ -285,6 +285,7 @@ class EditsMixin:
         references=None,
         dependencies=None,
         required=None,
+        approved=None,
     ) -> dict:
         from .story import apply_variant, to_story
 
@@ -437,7 +438,7 @@ class EditsMixin:
                         )
         if not specs:
             raise RenderError("没有要出图的格")
-        alternatives = PR.connect_items(specs, dependencies, episode)
+        alternatives = PR.connect_items(specs, dependencies, episode, approved=approved)
         return self.engine.submit(
             "cloud.render",
             specs,

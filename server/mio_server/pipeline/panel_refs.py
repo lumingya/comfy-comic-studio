@@ -11,6 +11,7 @@ from ..models import Episode
 from ..storage import NotFound
 from . import variables as V
 from .refs import RefChoice, select_references
+from .render_history import cancellation_identity, cancellation_sources
 from .story import apply_variant
 
 PREFIX = "__panel_ref:"
@@ -133,7 +134,7 @@ def rewrite_prompt(text, episode, refs):
     return DIRECTIVE.sub(replace, text)
 
 
-def connect_items(specs, dependencies, episode):
+def connect_items(specs, dependencies, episode, *, approved=None):
     """Freeze existing takes and group alternative final outputs for one reference."""
     existing = {}
     for take in episode.takes:
@@ -148,6 +149,8 @@ def connect_items(specs, dependencies, episode):
             "existing": existing.get(key, []),
             "locked": key[1] in locked,
         }
+        if approved and (source := approved.get((key[1], key[0]))):
+            spec.input["_draft_guard"]["approved_cancellation"] = cancellation_identity(source)
         if not spec.input.get("refinement_item"):
             outputs.setdefault(key, []).append(idx)
     alternatives = {}
@@ -180,6 +183,22 @@ def check_before_dispatch(store, ctx):
         and not request.get("only_missing")
     )
     with ctx.engine.lock:
+        # A queued item can outlive another request sent and canceled after planning.
+        # Its newly updated 'running' timestamp must not hide the canceled request.
+        source = cancellation_sources(ctx.engine, episode_id, panel_id=panel_id).get(
+            (panel_id, variant_id)
+        )
+        if (
+            source
+            and source["id"] != ctx.job_id
+            and guard.get("approved_cancellation") != cancellation_identity(source)
+        ):
+            return {
+                "kind": "panel_occupied",
+                "message": "此幕有请求发出后被取消，已跳过。请先核对上游记录。",
+                "review_job_id": source["id"],
+                "review_index": source["idx"],
+            }
         # A later request can already own this panel before it has delivered a take.
         occupied = ctx.engine.db.execute(
             """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id

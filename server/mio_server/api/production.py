@@ -14,6 +14,7 @@ from ..pipeline import assistant as A
 from ..pipeline import episode_strip as ES
 from ..pipeline import export as X
 from ..pipeline import strip as SP
+from ..pipeline.render_history import latest_cancellations
 from ..storage import NotFound
 from .deps import Ctx
 from .library import ASSET_RESPONSES, EXPORT_RESPONSES, binary_responses
@@ -149,7 +150,7 @@ def _production_jobs(
     """Read render ownership as one snapshot, without loading any workflow or image data."""
     with ctx.engine.lock:
         rows = ctx.engine.db.execute(
-            """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error,
+            """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error, NULL AS variant,
                       i.idx, i.state, i.sent, i.depends_on,
                       json_extract(i.input_json, '$.meta.panel_id') AS panel_id,
                       json_extract(i.error_json, '$.kind') AS kind,
@@ -166,7 +167,9 @@ def _production_jobs(
             (json.dumps(owners),),
         ).fetchall()
     result: dict[str, list[ProductionJob]] = {}
-    latest: dict[tuple[str, str], str] = {}
+    latest = {
+        (owner, panel): row["id"] for (owner, panel, _), row in latest_cancellations(rows).items()
+    }
     jobs: dict[str, ProductionJob] = {}
     dependencies = {}
     for row in rows:
