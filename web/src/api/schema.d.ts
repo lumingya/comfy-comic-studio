@@ -8074,6 +8074,8 @@ export interface components {
             action: "reconcile" | "failed" | "resubmit";
             /** Result */
             result?: Record<string, unknown> | null;
+            /** Expected Epoch */
+            expected_epoch?: number | null;
         };
         /** RestoreApply */
         RestoreApply: {
@@ -8183,6 +8185,12 @@ export interface components {
              * @default false
              */
             include_complete?: boolean;
+            /** Expected Epochs */
+            expected_epochs?: {
+                [key: string]: number;
+            } | null;
+            /** Expected State */
+            expected_state?: ("failed" | "canceled" | "uncertain" | "skipped" | "complete") | null;
         };
         /** Series */
         Series: {

@@ -13006,6 +13006,17 @@
       "title": "Action",
       "type": "string"
      },
+     "expected_epoch": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Epoch"
+     },
      "result": {
       "anyOf": [
        {
@@ -13275,6 +13286,38 @@
       "default": false,
       "title": "Confirm Uncertain",
       "type": "boolean"
+     },
+     "expected_epochs": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "integer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Epochs"
+     },
+     "expected_state": {
+      "anyOf": [
+       {
+        "enum": [
+         "failed",
+         "canceled",
+         "uncertain",
+         "skipped",
+         "complete"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected State"
      },
      "from_index": {
       "anyOf": [

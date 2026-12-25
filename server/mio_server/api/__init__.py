@@ -20,6 +20,7 @@ from ..comfy.bindings import BindingError
 from ..context import AppContext
 from ..extensions.manager import ExtensionCatalogBusy
 from ..jobs import JobConflict, JobError, JobNotFound
+from ..jobs.types import JobItemChanged
 from ..log_privacy import install as install_log_privacy
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
@@ -75,6 +76,7 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (Conflict, 409, "conflict"),
     (CanceledAfterSend, 409, "canceled_after_send"),
     (DraftRetryConflict, 409, "draft_retry_conflict"),
+    (JobItemChanged, 409, "job_item_changed"),
     (JobConflict, 409, "conflict"),
     (L.LLMError, 502, "upstream"),
     (RenderError, 400, "invalid"),

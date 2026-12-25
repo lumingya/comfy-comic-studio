@@ -25,11 +25,14 @@ class RetryRequest(BaseModel):
     from_index: int | None = None
     confirm_uncertain: bool = False
     include_complete: bool = False
+    expected_epochs: dict[int, int] | None = None
+    expected_state: Literal["failed", "canceled", "uncertain", "skipped", "complete"] | None = None
 
 
 class ResolveRequest(BaseModel):
     action: Literal["reconcile", "failed", "resubmit"]
     result: dict[str, Any] | None = None
+    expected_epoch: int | None = None
 
 
 class RestoreStateRequest(BaseModel):
@@ -110,7 +113,13 @@ def cancel(ctx: Ctx, job_id: str) -> dict:
 def retry(ctx: Ctx, job_id: str, body: RetryRequest) -> dict:
     """Per-panel (``indexes``) or suffix (``from_index``) rerun; never implicit."""
     return ctx.engine.retry(
-        job_id, body.indexes, body.from_index, body.confirm_uncertain, body.include_complete
+        job_id,
+        body.indexes,
+        body.from_index,
+        body.confirm_uncertain,
+        body.include_complete,
+        expected_epochs=body.expected_epochs,
+        expected_state=body.expected_state,
     )
 
 
@@ -118,7 +127,9 @@ def retry(ctx: Ctx, job_id: str, body: RetryRequest) -> dict:
 def resolve(ctx: Ctx, job_id: str, idx: int, body: ResolveRequest, request: Request) -> dict:
     """Settle an ``uncertain`` item: reconcile from upstream records, mark failed, or resubmit."""
     source = "api_v2" if getattr(request.state, "api_token", None) is not None else "local_api"
-    return ctx.engine.resolve(job_id, idx, body.action, body.result, source=source)
+    return ctx.engine.resolve(
+        job_id, idx, body.action, body.result, source=source, expected_epoch=body.expected_epoch
+    )
 
 
 @router.delete("/jobs/{job_id}", status_code=204)

@@ -58,6 +58,7 @@ from .types import (  # noqa: F401  (re-exported)
     ItemSpec,
     JobConflict,
     JobError,
+    JobItemChanged,
     JobNotFound,
     canonical,
 )
@@ -557,28 +558,59 @@ class JobEngine(
         from_index: int | None = None,
         confirm_uncertain: bool = False,
         include_complete: bool = False,
+        *,
+        expected_epochs: dict[int, int] | None = None,
+        expected_state: str | None = None,
     ) -> dict:
         """Explicit re-run: single items (``indexes``) or a suffix (``from_index``)."""
         with self._job_guard(job_id, command=True):
             return self._retry_guarded(
-                job_id, indexes, from_index, confirm_uncertain, include_complete
+                job_id,
+                indexes,
+                from_index,
+                confirm_uncertain,
+                include_complete,
+                expected_epochs,
+                expected_state,
             )
 
-    def _retry_guarded(self, job_id, indexes, from_index, confirm_uncertain, include_complete):
+    def _retry_guarded(
+        self,
+        job_id,
+        indexes,
+        from_index,
+        confirm_uncertain,
+        include_complete,
+        expected_epochs,
+        expected_state,
+    ):
         now = time.time()
         with self.lock, self.db:
             job = self._require(job_id)
-            if self.state_leases.list(job_id):
-                raise JobConflict("restore the endpoint state before retrying this job")
             rows = self.db.execute(
-                "SELECT idx, state, sent FROM job_items WHERE job_id = ? ORDER BY idx", (job_id,)
+                "SELECT idx, state, sent, epoch FROM job_items WHERE job_id = ? ORDER BY idx",
+                (job_id,),
             ).fetchall()
+            selected = set(indexes) if indexes is not None else None
             chosen = [
                 r
                 for r in rows
-                if (indexes is None or r["idx"] in indexes)
+                if (selected is None or r["idx"] in selected)
                 and (from_index is None or r["idx"] >= from_index)
             ]
+            # Validate the entire selection before any item is requeued. A failure
+            # decision can change state without changing the attempt's epoch.
+            if expected_epochs is not None or expected_state is not None:
+                if not chosen or (selected and selected.difference(r["idx"] for r in rows)):
+                    raise JobItemChanged()
+                if expected_epochs is not None and expected_epochs != {
+                    r["idx"]: r["epoch"] for r in chosen
+                }:
+                    raise JobItemChanged()
+                if expected_state is not None and any(r["state"] != expected_state for r in chosen):
+                    raise JobItemChanged()
+            if self.state_leases.list(job_id):
+                raise JobConflict("restore the endpoint state before retrying this job")
             if not chosen:
                 raise JobError("no items selected")
             allowed = {"failed", "canceled", "uncertain", "skipped"} | (
@@ -632,9 +664,74 @@ class JobEngine(
         result: dict | None = None,
         *,
         source: str = "internal",
+        expected_epoch: int | None = None,
     ) -> dict:
         """Resolve uncertain work; ``resubmit`` explicitly confirms retrying this item only."""
+        if action == "resubmit":
+            # Do not hold a job guard while waiting for the operation lock. Retry
+            # rechecks the same attempt and state under both locks in its transaction.
+            row = self._review_item(job_id, idx, expected_epoch)
+            return self.retry(
+                job_id,
+                indexes=[idx],
+                confirm_uncertain=True,
+                expected_epochs={idx: row["epoch"]},
+                expected_state="uncertain",
+            )
+
+        with self._job_guard(job_id, command=True):
+            row = self._prepare_resolution(job_id, idx, action, expected_epoch)
+            if row is None:
+                return self.get(job_id)
+            if action == "failed":
+                # Preserve the original provider error separately from the caller's decision.
+                error = json.loads(row["error_json"]) if row["error_json"] else {}
+                error["kind"] = error.get("kind") or "resolved_failed"
+                error["message"] = error.get("message") or "结果已确认为失败，未记录原始错误。"
+                error["resolution"] = {
+                    "action": "failed",
+                    "source": source if source in ("api_v2", "local_api") else "internal",
+                }
+                self._finish_guarded(job_id, idx, row["epoch"], "failed", None, error, False)
+                return self.get(job_id)
+            if action == "complete":
+                self._finish_guarded(
+                    job_id, idx, row["epoch"], "complete", result or {}, None, True
+                )
+                return self.get(job_id)
+            if action != "reconcile":
+                raise JobError(f"unknown action: {action}")
+            job = self.get(job_id, items=False)
+            binding = self.job_executor(job_id, required=True)
+            if not binding or not binding.has_method("reconcile"):
+                raise JobError("this job kind cannot reconcile automatically")
+            ctx = self._context(job, row, self.pool.instance(row["instance_id"]))
+
+        # Keep cancellation and unrelated work available during the provider lookup.
+        with self._callback_scope():
+            result = binding.invoke("reconcile", ctx)
+        with self._job_guard(job_id, command=True):
+            if expected_epoch is not None:
+                self._review_item(job_id, idx, expected_epoch)
+            if result is None:
+                self._event(job_id, idx, "reconcile_miss", {"upstream": row["upstream"]})
+            else:
+                self._finish_guarded(job_id, idx, row["epoch"], "complete", result, None, True)
+            return self.get(job_id)
+
+    def _review_item(self, job_id, idx, expected_epoch):
+        row = self._item_row(job_id, idx)
+        if row["state"] != "uncertain" or (
+            expected_epoch is not None and row["epoch"] != expected_epoch
+        ):
+            raise JobItemChanged()
+        return row
+
+    def _prepare_resolution(self, job_id, idx, action, expected_epoch):
+        """Return the uncertain item, or None if local recovery handled the request."""
         with self.lock:
+            if expected_epoch is not None:
+                self._review_item(job_id, idx, expected_epoch)
             if (job_id, idx) in self.running:
                 raise JobConflict("the original worker is still running")
             pending = self._pending_delivery(job_id, idx)
@@ -642,9 +739,10 @@ class JobEngine(
             if action == "reconcile":
                 if self.state_leases.get(job_id, idx):
                     self.restore_state(job_id, idx)
-                    return self.get(job_id)
+                    return None
                 if self._restore_publication(job_id, idx):
-                    return self.replay_result(job_id, idx)
+                    self.replay_result(job_id, idx)
+                    return None
                 if (
                     self._publication(pending)["terminal"]
                     and not self.job_executor(job_id, required=True).replay_safe
@@ -661,40 +759,11 @@ class JobEngine(
             if action != "reconcile":
                 raise JobConflict("restore the endpoint state before resolving this item")
             self.restore_state(job_id, idx)
-            return self.get(job_id)
+            return None
         row = self._item_row(job_id, idx)
         if row["state"] != "uncertain":
             raise JobConflict(f"item {idx} is {row['state']}, not uncertain")
-        if action == "resubmit":
-            return self.retry(job_id, indexes=[idx], confirm_uncertain=True)
-        if action == "reconcile":
-            job = self.get(job_id, items=False)
-            binding = self.job_executor(job_id, required=True)
-            if not binding or not binding.has_method("reconcile"):
-                raise JobError("this job kind cannot reconcile automatically")
-            ctx = self._context(job, row, self.pool.instance(row["instance_id"]))
-            with self._callback_scope():
-                result = binding.invoke("reconcile", ctx)
-            if result is None:
-                self._event(job_id, idx, "reconcile_miss", {"upstream": row["upstream"]})
-                return self.get(job_id)
-            action = "complete"
-        if action == "complete":
-            self._finish(job_id, idx, row["epoch"], "complete", result=result or {}, apply=True)
-        elif action == "failed":
-            # The caller settling an unknown result need not be the original submitter.
-            # Keep the failure itself intact for the workshop and job history.
-            error = json.loads(row["error_json"]) if row["error_json"] else {}
-            error["kind"] = error.get("kind") or "resolved_failed"
-            error["message"] = error.get("message") or "结果已确认为失败，未记录原始错误。"
-            error["resolution"] = {
-                "action": "failed",
-                "source": source if source in ("api_v2", "local_api") else "internal",
-            }
-            self._finish(job_id, idx, row["epoch"], "failed", error=error)
-        else:
-            raise JobError(f"unknown action: {action}")
-        return self.get(job_id)
+        return row
 
     def restore_state(
         self, job_id: str, idx: int, confirm_stopped: bool = False, *, discard_result: bool = False

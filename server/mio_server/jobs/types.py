@@ -60,6 +60,11 @@ class JobConflict(JobError):
     pass
 
 
+class JobItemChanged(JobConflict):
+    def __init__(self):
+        super().__init__("所选任务条目已变化，请刷新任务后重新核对。")
+
+
 class JobNotFound(JobError):
     pass
 
