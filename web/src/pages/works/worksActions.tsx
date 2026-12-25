@@ -6,7 +6,7 @@ import { Icon } from '../../app/icons';
 import type { ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError, useToasts } from '../../components/toast';
 import type { useBulkActions } from './BulkBar';
-import { missingOf, useResumeSeries } from './shelf';
+import { missingOf, useResumeSeries, type ResumeReport } from './shelf';
 
 type WorksActions = {
   books: SeriesCard[];
@@ -17,6 +17,7 @@ type WorksActions = {
   setCoverFor: (id: string) => void;
   setBulkMode: (on: boolean) => void;
   onExport: (id: string) => void;
+  onReview: (report: ResumeReport) => void;
 };
 
 /** Album actions share the same target selection and explicit task submission. */
@@ -29,6 +30,7 @@ export function useWorksActions({
   setCoverFor,
   setBulkMode,
   onExport,
+  onReview,
 }: WorksActions) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -46,7 +48,12 @@ export function useWorksActions({
     ids.forEach((id) => inFlight.current.add(id));
     setResuming((r) => [...r, ...ids]);
     try {
-      const { queued, failures, pickChapter } = await resumeSeries(todo);
+      const report = await resumeSeries(todo);
+      if (report.reviews.length) {
+        onReview(report);
+        return;
+      }
+      const { queued, failures, pickChapter } = report;
       if (pickChapter && !queued && !failures.length) {
         toast(t('classic.shelf.resumePick'), {
           action: {

@@ -28,6 +28,7 @@ import {
   reorderShelfMany,
   shelfState,
   SHELF_FILTERS,
+  type ResumeReport,
   type ShelfFilter,
   type ShelfQuery,
 } from './shelf';
@@ -43,6 +44,7 @@ import {
   type Counts,
 } from './WorksShelfParts';
 import { useWorksActions } from './worksActions';
+import { MissingFrameReport } from './MissingFrameReport';
 import './works-copy.css';
 
 /** Legacy key: the one-line multi-select hint stays hidden once used or dismissed. */
@@ -133,6 +135,7 @@ export default function WorksPage() {
   const [coverFor, setCoverFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<SeriesCard[] | null>(null);
   const [exporting, setExporting] = useState<SeriesCard[] | null>(null);
+  const [reports, setReports] = useState<ResumeReport[]>([]);
   const [collectionDialog, setCollectionDialog] = useState(false);
   const [albumImportOpen, setAlbumImportOpen] = useState(false);
   const targetsRoot = useRef<HTMLElement>(null);
@@ -144,7 +147,9 @@ export default function WorksPage() {
   const showGrid = view === 'grid' || bulk;
   const bulkActions = useBulkActions(() => selection.clear());
   const menu = useContextMenu<ShelfContext>();
-  const dialogOpen = !!coverFor || !!renaming || !!exporting || collectionDialog || albumImportOpen;
+  const otherDialog =
+    !!coverFor || !!renaming || !!exporting || collectionDialog || albumImportOpen;
+  const dialogOpen = otherDialog || reports.length > 0;
   const setBulkMode = (on: boolean) => {
     setBulk(on);
     selection.clear();
@@ -255,6 +260,7 @@ export default function WorksPage() {
     setCoverFor,
     setBulkMode,
     onExport: (id) => navigate(`/gallery/${id}/export${gallerySearch(params)}`),
+    onReview: (report) => setReports((list) => [...list, report]),
   });
   /** ⋯ opens the right-click menu under the button (legacy book-menu on the shelf). */
   const openMenu = (series: SeriesCard, e: MouseEvent<HTMLButtonElement>) => {
@@ -477,6 +483,12 @@ export default function WorksPage() {
             onClose={menu.close}
           />
         ) : null}
+        {reports.length > 0 && !readerOpen && !otherDialog && !menu.state && (
+          <MissingFrameReport
+            report={reports[0]}
+            onClose={() => setReports((list) => list.slice(1))}
+          />
+        )}
         {coverSeries ? (
           <CoverPicker
             series={coverSeries}

@@ -265,6 +265,124 @@ describe('WorksPage', () => {
       ]);
     });
 
+    it('opens retained results on archived albums at the exact job item without a new request', async () => {
+      const calls = openShelf({
+        'GET /api/series': [{ ...items[1], status: 'archived', panel_count: 1, adopted_count: 0 }],
+        'GET /api/workshop/production': [
+          {
+            ...chapter('雨后'),
+            title: '第一话 · 雨后',
+            jobs: [
+              {
+                id: 'a&b',
+                owner: '雨后',
+                state: 'failed',
+                items: [{ idx: 0, panel_id: 'blank', state: 'failed', save_pending: true }],
+              },
+            ],
+          },
+        ],
+      });
+      await fill();
+      const dialog = within(await screen.findByRole('dialog', { name: '补图结果' }));
+      expect(dialog.getByText('1 幕待保存')).toBeVisible();
+      expect(dialog.getByRole('link')).toHaveTextContent('晴天修理铺 · 第一话 · 雨后');
+      expect(dialog.getByText(/原结果已保留/)).toBeVisible();
+      expect(dialog.queryByText(/加入生成队列/)).toBeNull();
+      fireEvent.click(dialog.getByRole('link', { name: /第 1 幕.*晴天修理铺.*雨后.*查看并保存/ }));
+      expect(await screen.findByText('/jobs?job=a%26b&item=0')).toBeVisible();
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    });
+
+    it('queues only the blank panel and links each retained or unresolved frame in reading order', async () => {
+      const calls = openShelf({
+        'GET /api/workshop/production': [
+          {
+            ...chapter('night'),
+            title: '夜航',
+            panels: [
+              { id: 'last', order: 4 },
+              { id: 'first', order: 2 },
+              { id: 'blank', order: 3 },
+            ],
+            jobs: [
+              {
+                id: 'j',
+                owner: 'night',
+                state: 'failed',
+                items: [
+                  { idx: 3, panel_id: 'last', state: 'failed', save_pending: true },
+                  { idx: 7, panel_id: 'first', state: 'failed', save_pending: true },
+                ],
+              },
+            ],
+          },
+          {
+            ...chapter('晨曦'),
+            jobs: [
+              {
+                id: 'j2',
+                owner: '晨曦',
+                state: 'canceled',
+                items: [
+                  {
+                    idx: 2,
+                    panel_id: 'blank',
+                    state: 'canceled',
+                    error: { kind: 'canceled_after_send' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        'POST /api/episodes/night/render-missing': { job_id: 'z', panel_ids: ['blank'] },
+      });
+      await fill();
+      const dialog = within(await screen.findByRole('dialog', { name: '补图结果' }));
+      expect(dialog.getByText(/已将 1 幕加入生成队列.*2 幕待保存.*1 幕待核对/)).toBeVisible();
+      const links = dialog.getAllByRole('link');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/jobs?job=j&item=7',
+        '/jobs?job=j&item=3',
+        '/jobs?job=j2&item=2',
+      ]);
+      expect(links[0]).toHaveTextContent(/第 1 幕.*第 1 话.*夜航/);
+      expect(links[1]).toHaveTextContent(/第 3 幕.*第 1 话.*夜航/);
+      expect(links[2]).toHaveTextContent(/发出后已取消.*第 2 话.*晨曦/);
+      expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+        expect.objectContaining({ panel_ids: ['blank'] }),
+      ]);
+    });
+
+    it('preserves the original item from a late delivery conflict alongside earlier receipts and errors', async () => {
+      const calls = openShelf({
+        'GET /api/workshop/production': [chapter('ok'), chapter('lost'), chapter('late')],
+        'POST /api/episodes/ok/render-missing': { job_id: 'accepted', panel_ids: ['blank'] },
+        'POST /api/episodes/lost/render-missing': () => {
+          throw new Error('连接中断');
+        },
+        'POST /api/episodes/late/render-missing': () =>
+          Response.json(
+            {
+              kind: 'draft_delivery_conflict',
+              detail: '冲突',
+              review: { frame_number: 4, job_id: 'original', index: 8, state: 'failed' },
+            },
+            { status: 409 },
+          ),
+      });
+      await fill();
+      const dialog = within(await screen.findByRole('dialog', { name: '补图结果' }));
+      expect(dialog.getByText(/已确认入队 1 幕.*1 项未能确认.*连接中断/)).toBeVisible();
+      expect(dialog.getByText(/这一批没有入队/)).toBeVisible();
+      expect(dialog.getByRole('link', { name: /第 4 幕.*late.*查看并保存/ })).toHaveAttribute(
+        'href',
+        '/jobs?job=original&item=8',
+      );
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(3);
+    });
+
     it('keeps partial receipts and reuses the lost request key only on explicit retry', async () => {
       let first = true;
       const calls = openShelf({

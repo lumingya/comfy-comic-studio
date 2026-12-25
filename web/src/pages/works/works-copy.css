@@ -5,6 +5,54 @@
 #collection-home .shelf-collections {
   margin-bottom: 8px;
 }
+.shelf-fill-report {
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.shelf-fill-report ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shelf-fill-report li + li {
+  border-top: 1px solid var(--line);
+}
+.shelf-fill-report [role='alert'].warn-text {
+  padding-top: 10px;
+}
+.shelf-fill-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 4px;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+}
+.shelf-fill-row:is(:hover, :focus-visible) {
+  background: var(--surface-panel);
+  text-decoration: none;
+}
+.shelf-fill-row > svg {
+  color: var(--amber);
+}
+.shelf-fill-row > span:first-of-type {
+  display: grid;
+  gap: 3px;
+  color: var(--text);
+}
+.shelf-fill-row > span:last-of-type {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.shelf-fill-row strong {
+  font-weight: 600;
+}
+.shelf-fill-row :is(strong, .small) {
+  line-height: 1.5;
+}
 .shelf-collection-tab > span:first-child {
   max-width: min(20ch, 42vw);
   overflow: hidden;

@@ -1422,6 +1422,11 @@ const en: Widen<Dict> = {
       resumed: 'Queued {{count}} scenes',
       resumeReview: 'View generation tasks',
       resumePick: 'Every unfilled frame already has candidates. Pick the images you want to keep.',
+      resumeResults: 'Missing frames',
+      resumeSaveCount: '{{count}} awaiting save',
+      resumeCheckCount: '{{count}} to review',
+      resumeInterrupted:
+        'The frame changed before submission. This batch was not queued. Check the original job before filling the remaining blank frames.',
       resumeFailed:
         'Confirmed {{queued}} scenes queued. Could not confirm {{count}} requests. {{title}} · {{reason}}. Check Generation tasks before trying again.',
       resumeBusy: 'Already generating — fill the rest once it finishes',

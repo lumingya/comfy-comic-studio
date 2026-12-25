@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { api, data } from '../../api/client';
+import { api, ApiError, data } from '../../api/client';
 import { keys } from '../../api/keys';
 import type { SeriesCard } from '../../api/types';
 import type { ShelfSort } from '../../app/ui-store';
 import { AssemblyIntents } from '../workshop/assemblyIntent';
-import { pageProgress, type ProductionEpisode } from '../workshop/taskProgress';
+import { pageProgress, pendingSaves, type ProductionEpisode } from '../workshop/taskProgress';
 
 export { SHELF_SORTS, type ShelfSort } from '../../app/ui-store';
 
@@ -165,9 +165,27 @@ export function shelfDay(iso: string | undefined, language: string): string {
 
 const MISSING_BATCH_SIZE = 512;
 
+interface FrameReview {
+  title: string;
+  chapter: string;
+  chapterNumber: number;
+  frame: number;
+  state: 'savePending' | 'uncertain' | 'canceledSent';
+  jobId: string;
+  idx: number;
+  interrupted?: boolean;
+}
+
+export interface ResumeReport {
+  queued: number;
+  failures: { book: SeriesCard; title: string; reason: string }[];
+  reviews: FrameReview[];
+  pickChapter?: string;
+}
+
 /** A shelf gap includes unpicked candidates. Only idle, empty base panels may be submitted. */
-function blankPanels(episode: ProductionEpisode, pages: ReturnType<typeof pageProgress>) {
-  return episode.panels
+function blankPanels(panels: ProductionEpisode['panels'], pages: ReturnType<typeof pageProgress>) {
+  return panels
     .filter(
       (panel) =>
         !panel.locked &&
@@ -175,15 +193,15 @@ function blankPanels(episode: ProductionEpisode, pages: ReturnType<typeof pagePr
         !panel.has_candidate &&
         pages.get(panel.id)?.state === 'standby',
     )
-    .sort((a, b) => a.order - b.order)
     .map((panel) => panel.id);
 }
 
 export function useResumeSeries() {
   const qc = useQueryClient();
   const intents = useRef(new AssemblyIntents());
-  return async (books: SeriesCard[]) => {
-    const failures: { book: SeriesCard; title: string; reason: string }[] = [];
+  return async (books: SeriesCard[]): Promise<ResumeReport> => {
+    const failures: ResumeReport['failures'] = [];
+    const reviews: FrameReview[] = [];
     const failed = (book: SeriesCard, error: unknown, chapter?: string) =>
       failures.push({
         book,
@@ -207,16 +225,33 @@ export function useResumeSeries() {
         failed(book, error);
         continue;
       }
-      for (const episode of episodes) {
-        if (episode.series_id !== series_id) continue;
+      const chapters = episodes.filter((episode) => episode.series_id === series_id);
+      for (const [position, episode] of chapters.entries()) {
+        const location = { title: book.title, chapter: episode.title, chapterNumber: position + 1 };
         const pages = pageProgress(episode);
-        for (const panel of episode.panels) {
+        const panels = [...episode.panels].sort((a, b) => a.order - b.order);
+        for (const save of pendingSaves(panels, pages))
+          reviews.push({ ...location, ...save, state: 'savePending' });
+        for (const [index, panel] of panels.entries()) {
           if (panel.asset_id) continue;
-          if (panel.has_candidate && !panel.locked && pages.get(panel.id)?.state === 'standby')
+          const page = pages.get(panel.id);
+          if (
+            (page?.state === 'uncertain' || page?.state === 'canceledSent') &&
+            page.jobId &&
+            page.idx != null
+          )
+            reviews.push({
+              ...location,
+              frame: index + 1,
+              state: page.state,
+              jobId: page.jobId,
+              idx: page.idx,
+            });
+          if (panel.has_candidate && !panel.locked && page?.state === 'standby')
             pickChapter ??= episode.id;
           else onlyCandidates = false;
         }
-        const missing = blankPanels(episode, pages);
+        const missing = blankPanels(panels, pages);
         for (let offset = 0; offset < missing.length; offset += MISSING_BATCH_SIZE) {
           const body = { series_id, panel_ids: missing.slice(offset, offset + MISSING_BATCH_SIZE) };
           const intent = `${episode.id}:${offset}`;
@@ -230,6 +265,20 @@ export function useResumeSeries() {
             queued += receipt.panel_ids.length;
             intents.current.clear(intent);
           } catch (error) {
+            const review = error instanceof ApiError ? error.review : undefined;
+            if (review && 'frame_number' in review) {
+              // The server rejected this batch before submission. Never post a revised selection
+              // after the user has already approved a different set of frames.
+              reviews.push({
+                ...location,
+                frame: review.frame_number,
+                state: review.state === 'failed' ? 'savePending' : 'uncertain',
+                jobId: review.job_id,
+                idx: review.index,
+                interrupted: true,
+              });
+              break;
+            }
             // A lost receipt may still have created a job. Reuse the key on an explicit retry.
             failed(book, error, episode.title);
             break;
@@ -239,6 +288,6 @@ export function useResumeSeries() {
     }
     void qc.invalidateQueries({ queryKey: ['jobs'] });
     void qc.invalidateQueries({ queryKey: keys.seriesList() });
-    return { queued, failures, pickChapter: onlyCandidates ? pickChapter : undefined };
+    return { queued, failures, reviews, pickChapter: onlyCandidates ? pickChapter : undefined };
   };
 }

@@ -1337,6 +1337,10 @@ const zh = {
       resumed: '已将 {{count}} 幕加入生成队列',
       resumeReview: '查看生成任务',
       resumePick: '未采用的分幕都已有候选图，可以直接挑选。',
+      resumeResults: '补图结果',
+      resumeSaveCount: '{{count}} 幕待保存',
+      resumeCheckCount: '{{count}} 幕待核对',
+      resumeInterrupted: '提交前状态有变化，这一批没有入队。请先处理原任务，再补齐其余空白分幕。',
       resumeFailed:
         '已确认入队 {{queued}} 幕，{{count}} 项未能确认。{{title}} · {{reason}}。请先到生成任务核对。',
       resumeBusy: '正在生成中，完成后再补齐',
