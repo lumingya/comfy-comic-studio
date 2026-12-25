@@ -9,6 +9,8 @@ import { useUI } from '../../app/ui-store';
 import { ConfirmHost } from '../../components/confirm';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
+import { useStripHistory } from '../canvas/useStripHistory';
+import { useEpisodeContext } from '../episode/EpisodePage';
 import ReaderPage from './ReaderPage';
 import { readLook, saveLook } from './edition';
 
@@ -34,6 +36,22 @@ function LocationProbe() {
     <span hidden data-testid="location">
       {location.pathname + location.search}
     </span>
+  );
+}
+
+function LayoutProbe() {
+  const { episode } = useEpisodeContext();
+  const history = useStripHistory(episode.strip, episode.revision);
+  return (
+    <div aria-label="Layout editor" role="region">
+      <input
+        aria-label="Strip width"
+        type="number"
+        value={history.strip.width}
+        onChange={(e) => history.change({ ...history.strip, width: e.target.valueAsNumber })}
+      />
+      <button onClick={history.undo}>Undo</button>
+    </div>
   );
 }
 
@@ -81,7 +99,7 @@ function mount(
         <Routes>
           <Route path="/gallery/:seriesId" element={<ReaderPage />}>
             <Route path="export" element={null} />
-            <Route path="layout" element={<div aria-label="Layout editor" role="region" />} />
+            <Route path="layout" element={<LayoutProbe />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -686,6 +704,87 @@ describe('saved reading composition', () => {
     expect(editor.closest('.room-layout')).not.toBeNull();
     expect(document.querySelector('.room-footer')).toBeNull();
     expect(screen.getByRole('button', { name: '条漫排版' }).closest('.room-layout')).toBeNull();
+  });
+
+  it.each([
+    ['episode', '/api/episodes/ep_1', keys.episode('ep_1'), savedEpisode],
+    ['directory', '/api/series/ser_1/episodes', keys.episodesOf('ser_1'), { items: [episode] }],
+    ['album', '/api/series/ser_1', keys.series('ser_1'), series],
+  ] as const)(
+    'preserves the layout draft and undo stack across a failed %s refresh',
+    async (_, path, queryKey, data) => {
+      let attempts = 0;
+      const { client } = mount('single', 'webtoon', '/layout?ep=ep_1', undefined, {
+        ['GET ' + path]: () =>
+          ++attempts === 2 ? Response.json({ detail: 'temporary failure' }, { status: 500 }) : data,
+      });
+      const width = await screen.findByLabelText('Strip width');
+      fireEvent.change(width, { target: { value: '900' } });
+      await act(() => client.invalidateQueries({ queryKey }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('temporary failure');
+      expect(width).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '模板与导出' })).toBeDisabled();
+      fireEvent.change(width, { target: { value: '1000' } });
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(screen.getByLabelText('Strip width')).toHaveValue(1000);
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(width).toHaveValue(900);
+      expect(attempts).toBe(3);
+    },
+  );
+
+  it.each([
+    ['deleted', () => Response.json({ detail: 'missing' }, { status: 404 })],
+    ['moved', () => ({ ...savedEpisode, series_id: 'other' })],
+  ] as const)(
+    'stops editing a cached chapter when a refresh shows it was %s',
+    async (_, changed) => {
+      let loaded = false;
+      const { client } = mount('single', 'webtoon', '/layout?ep=ep_1', undefined, {
+        'GET /api/episodes/ep_1': () => (loaded ? changed() : savedEpisode),
+      });
+      await screen.findByLabelText('Strip width');
+      loaded = true;
+      await act(() => client.invalidateQueries({ queryKey: keys.episode('ep_1') }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('不属于这本画册');
+      expect(screen.queryByLabelText('Strip width')).toBeNull();
+      expect(screen.getByRole('button', { name: '条漫排版' })).toBeDisabled();
+    },
+  );
+
+  it('does not reuse another chapter’s draft while the selected chapter fails to load', async () => {
+    let fail = true;
+    mount('single', 'webtoon', '/layout?ep=ep_1', undefined, {
+      'GET /api/series/ser_1/episodes': {
+        items: [episode, { id: 'ep_2', title: '第二话' }],
+      },
+      'GET /api/episodes/ep_2': () =>
+        fail
+          ? Response.json({ detail: 'second chapter unavailable' }, { status: 500 })
+          : { ...savedEpisode, id: 'ep_2', strip: { ...episode.strip, width: 700 } },
+    });
+    const width = await screen.findByLabelText('Strip width');
+    fireEvent.change(width, { target: { value: '900' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '章节' }), { target: { value: 'ep_2' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('second chapter unavailable');
+    expect(screen.queryByLabelText('Strip width')).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    expect(await screen.findByLabelText('Strip width')).toHaveValue(700);
+  });
+
+  it('lets the layout editor open after an unrelated reader preview failure', async () => {
+    mount('single', 'webtoon', '', undefined, {
+      'GET /api/episodes/ep_1/reading': Response.json(
+        { detail: 'preview failed' },
+        { status: 500 },
+      ),
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('preview failed');
+    fireEvent.click(screen.getByRole('button', { name: '条漫排版' }));
+    expect(await screen.findByLabelText('Strip width')).toHaveValue(800);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('reads unsaved art continuously with separate captions instead of an auto-lettered strip', async () => {

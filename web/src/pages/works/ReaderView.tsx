@@ -97,7 +97,13 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     if (inner.left < outer.left || inner.right > outer.right)
       strip.scrollLeft += (inner.left + inner.right - outer.left - outer.right) / 2;
   }, [current, filmOpen, pages.length]);
-  const failed = [series, episodes, episode, reading].find((query) => query.error);
+  const failed =
+    [series, episodes, episode].find((query) => query.error) ??
+    (panel !== 'layout' && reading.error ? reading : undefined);
+  const errorNotice = failed && (
+    <QueryError error={failed.error} onRetry={() => failed.refetch()} />
+  );
+  const layoutContext = panel === 'layout' ? context : null;
   const missingAlbum = series.error instanceof ApiError && series.error.status === 404;
   const loading =
     series.isLoading ||
@@ -197,12 +203,12 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
               {t('common.backToWorks')}
             </button>
           </div>
-        ) : failed ? (
-          <QueryError error={failed.error} onRetry={() => failed.refetch()} />
-        ) : panel === 'layout' && context ? (
+        ) : layoutContext ? (
           <div className="room-canvas room-layout workspace-body">
-            <Outlet key={context.episode.id} context={context} />
+            <Outlet key={layoutContext.episode.id} context={layoutContext} />
           </div>
+        ) : errorNotice ? (
+          errorNotice
         ) : drawerStage === 'platform' && chapter ? (
           <SlicePreview episodeId={chapter.id} preset={draft.preset} revision={chapter.revision} />
         ) : !native && epId && chapter ? (
@@ -320,6 +326,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
           </aside>
         ) : null}
       </section>
+      {layoutContext && errorNotice}
       <div
         ref={filmstrip}
         className="room-filmstrip"

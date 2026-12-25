@@ -357,9 +357,25 @@ export function useReaderController() {
   // and layout render elsewhere, where those controls would silently do nothing.
   const nativeStage = !missingChapter && native && !drawerStage && panel !== 'layout';
   const templateStage = !native && !drawerStage && panel !== 'layout';
+  // A background refresh can fail while the editor owns an unsaved strip. Keep its
+  // outlet mounted only for matching cached documents, never for preview or export.
+  const keepLayout =
+    panel === 'layout' &&
+    epId &&
+    series.data?.id === seriesId &&
+    episode.data?.id === epId &&
+    episode.data.series_id === seriesId &&
+    [series, episodes, episode].every(
+      (query) =>
+        query.isSuccess ||
+        (query.isRefetchError &&
+          (!(query.error instanceof ApiError) ||
+            query.error.status >= 500 ||
+            [408, 429].includes(query.error.status))),
+    );
   const context =
-    chapter && series.data
-      ? ({ episode: chapter, series: series.data } satisfies EpisodeContext)
+    (chapter || keepLayout) && episode.data && series.data
+      ? ({ episode: episode.data, series: series.data } satisfies EpisodeContext)
       : null;
 
   return {
