@@ -110,6 +110,7 @@ export interface JobItem {
     detail?: { provider_code?: string } | null;
     review_job_id?: string;
     review_index?: number;
+    depends_on?: number[];
     resolution?: { action: 'failed'; source: 'api_v2' | 'local_api' | 'internal' };
   } | null;
   result: { images?: { asset_id: string }[] } | null;
@@ -130,9 +131,12 @@ export interface Job {
   error: string | null;
   created: number;
   updated: number;
-  /** List responses carry counts instead of items (done = complete + skipped). */
+  /** Only successful items count as done. sent_canceled is a subset of canceled_count. */
   total?: number;
   done?: number;
+  skipped?: number;
+  canceled_count?: number;
+  sent_canceled?: number;
   failed?: number;
   uncertain?: number;
   items?: JobItem[];

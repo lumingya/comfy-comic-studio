@@ -2,14 +2,15 @@ import { QueryError } from '../../app/errors';
 import { Ban, CircleAlert, Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { assetUrl, downloadFile } from '../../api/client';
 import { useJob, useJobControl, useLive, useResolveItem, useRetryJob } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { toastError } from '../../components/toast';
 import { ActionMenu, Loading, Modal, Progress } from '../../components/ui';
-import { confirmCancel, jobControls, reviewPath, useRetryError } from './jobControls';
+import { confirmCancel, jobControls, jobStatus, reviewPath, useRetryError } from './jobControls';
 import { ResendReview } from './ResendReview';
+import { JobItemFilter } from './JobItemFilter';
 
 function ItemRow({
   jobId,
@@ -17,6 +18,7 @@ function ItemRow({
   holdState,
   busy,
   highlight,
+  parent,
   onRetry,
   onResolve,
 }: {
@@ -25,6 +27,7 @@ function ItemRow({
   holdState?: 'paused' | 'blocked';
   busy: boolean;
   highlight: boolean;
+  parent?: number;
   onRetry?: (i: JobItem) => void;
   onResolve: (i: JobItem) => void;
 }) {
@@ -68,7 +71,7 @@ function ItemRow({
           </div>
         ) : null}
         {item.error && !(sent && item.error.kind === 'canceled_after_send') ? (
-          <div className={waiting ? 'small muted' : 'small danger'}>
+          <div className={waiting || item.state === 'skipped' ? 'small muted' : 'small danger'}>
             {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
             {typeof providerCode === 'string' && <code> {providerCode}</code>}
             {item.error.resolution?.action === 'failed' ? (
@@ -79,6 +82,11 @@ function ItemRow({
         {related && typeof relatedIndex === 'number' && (
           <Link className="small" to={reviewPath(related, relatedIndex)}>
             {t('jobs.openRelated')}
+          </Link>
+        )}
+        {parent !== undefined && (
+          <Link className="small" to={reviewPath(jobId, parent)}>
+            {t('jobs.openParent', { n: parent + 1 })}
           </Link>
         )}
         {item.auto_retries && item.max_retries && item.state !== 'canceled' ? (
@@ -139,6 +147,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const resolve = useResolveItem();
   const retryError = useRetryError();
   const [params] = useSearchParams();
+  const location = useLocation();
   const focusItem = params.get('job') === id ? params.get('item') : null;
   const [resolvingIdx, setResolvingIdx] = useState<number | null>(null);
   const [miss, setMiss] = useState(false);
@@ -147,7 +156,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   if (job.isLoading || !job.data) return <Loading />;
   const j = job.data;
   const items = j.items ?? [];
-  const done = items.filter((i) => ['complete', 'skipped'].includes(i.state)).length;
+  const done = items.filter((i) => i.state === 'complete').length;
+  const status = jobStatus(j);
   const failed = items.filter((i) => i.state === 'failed');
   const unsent = items.filter((i) => i.state === 'canceled' && !i.sent);
   const sent = items.filter((i) => i.state === 'canceled' && i.sent);
@@ -221,10 +231,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
         <div className="job-detail-title">
           <h2>{j.title}</h2>
           <div className="job-detail-meta small muted">
-            <span className={`chip state-${j.state}`}>{t(`jobs.states.${j.state}`)}</span>
-            <span>
-              {done}/{items.length}
-            </span>
+            <span className={`chip state-${status}`}>{t(`jobs.states.${status}`)}</span>
+            <span>{t('jobs.doneCount', { count: done, total: items.length })}</span>
             <span>{j.kind}</span>
             <code>{j.id}</code>
             {j.owner ? (
@@ -327,29 +335,21 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
       ) : j.state === 'blocked' ? (
         <div className="notice warn">{t('jobs.blockedHint')}</div>
       ) : null}
-      <table className="table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>{t('jobs.item')}</th>
-            <th>{t('jobs.state')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it) => (
-            <ItemRow
-              key={it.idx}
-              jobId={id}
-              item={it}
-              holdState={holdState}
-              busy={pending}
-              highlight={focusItem === String(it.idx)}
-              onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
-              onResolve={openReview}
-            />
-          ))}
-        </tbody>
-      </table>
+      <JobItemFilter key={location.key} items={items}>
+        {(it, parent) => (
+          <ItemRow
+            key={it.idx}
+            jobId={id}
+            item={it}
+            parent={parent}
+            holdState={holdState}
+            busy={pending}
+            highlight={focusItem === String(it.idx)}
+            onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
+            onResolve={openReview}
+          />
+        )}
+      </JobItemFilter>
       {reviewSent && sent.length > 0 && (
         <ResendReview
           items={sent}

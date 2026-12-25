@@ -7,6 +7,95 @@ import JobsPage from './JobsPage';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('separates skipped and canceled work from results in the list and the detail', async () => {
+  const complete = { ...job.items![0], state: 'complete', label: '海面' };
+  const skipped = {
+    ...complete,
+    idx: 1,
+    label: '楼顶',
+    state: 'skipped',
+    sent: false,
+    error: { kind: 'panel_locked', message: '此幕已锁定，已跳过。' },
+  };
+  const partial = {
+    ...job,
+    items: undefined,
+    state: 'completed',
+    done: 1,
+    total: 3,
+    skipped: 1,
+    sent_canceled: 1,
+    canceled_count: 1,
+  };
+  const skippedOnly = {
+    ...job,
+    items: undefined,
+    id: 'job_2',
+    title: '夜航',
+    state: 'completed',
+    done: 0,
+    total: 1,
+    skipped: 1,
+  };
+  const calls = mockFetch({
+    'GET /api/jobs': [partial, skippedOnly],
+    'GET /api/jobs/job_1': {
+      ...partial,
+      items: [complete, skipped, { ...complete, idx: 2, label: '小船', state: 'canceled' }],
+    },
+    'GET /api/jobs/job_2': { ...skippedOnly, items: [skipped] },
+  });
+  renderWithProviders(<JobsPage />, '/jobs');
+  const rail = within(await screen.findByRole('navigation'));
+  const recent = rail.getByRole('button', { name: /第一话/ });
+  expect(recent).toHaveTextContent('部分完成');
+  expect(recent).toHaveTextContent('1 项发出后已取消');
+  expect(recent).toHaveTextContent('1 项已跳过');
+  expect(rail.getByRole('button', { name: /夜航/ })).toHaveTextContent('全部跳过');
+  expect(await screen.findByText('成功 1/3')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '已跳过 1' }));
+  expect(screen.getByText('楼顶')).toBeVisible();
+  expect(screen.queryByText('海面')).not.toBeInTheDocument();
+  expect(screen.queryByText('小船')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '发出后取消 1' }));
+  expect(screen.getByText('小船')).toBeVisible();
+  fireEvent.click(rail.getByRole('button', { name: /夜航/ }));
+  expect(await screen.findByText('成功 0/1')).toBeVisible();
+  expect(screen.queryByRole('group', { name: '按条目状态筛选' })).toBeNull();
+  expect(screen.getByText('楼顶')).toBeVisible();
+  expect(calls.some((c) => c.method !== 'GET')).toBe(false);
+});
+
+it('locates the unfinished prerequisite even from a filtered or previously linked row', async () => {
+  const blocked = {
+    ...job,
+    state: 'failed',
+    failed: 1,
+    skipped: 1,
+    done: 1,
+    total: 3,
+    items: [
+      { ...job.items![0], idx: 0, label: '山顶', state: 'complete' },
+      { ...job.items![0], idx: 1, label: '海滩', state: 'failed' },
+      {
+        ...job.items![0],
+        idx: 2,
+        label: '灯塔',
+        state: 'skipped',
+        sent: false,
+        error: { kind: 'dependency_blocked', depends_on: [0, 1], message: '前置项失败' },
+      },
+    ],
+  };
+  mockFetch({ 'GET /api/jobs': [blocked], 'GET /api/jobs/job_1': blocked });
+  renderWithProviders(<JobsPage />, '/jobs?job=job_1&item=1');
+  fireEvent.click(await screen.findByRole('button', { name: '已跳过 1' }));
+  expect(screen.queryByText('海滩')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: '查看前置项 2' }));
+  expect((await screen.findByText('海滩')).closest('tr')).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByRole('button', { name: '全部 3' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('links a rejected single retry to the exact sent request without submitting a second time', async () => {
   const failed = {
     ...job,

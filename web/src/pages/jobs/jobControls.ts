@@ -10,6 +10,15 @@ export function reviewPath(id: string, index: number) {
   return '/jobs?' + new URLSearchParams({ job: id, item: String(index) });
 }
 
+/** Terminal queue state and successful output are two different questions. */
+export function jobStatus(job: Job) {
+  if (job.state !== 'completed') return job.state;
+  const skipped = job.items?.filter((item) => item.state === 'skipped').length ?? job.skipped;
+  if (skipped && skipped === (job.items?.length ?? job.total)) return 'allSkipped';
+  const canceled = job.items?.some((item) => item.state === 'canceled') ?? job.canceled_count;
+  return skipped || canceled ? 'partial' : job.state;
+}
+
 export function useRetryError() {
   const { t } = useTranslation();
   const navigate = useNavigate();

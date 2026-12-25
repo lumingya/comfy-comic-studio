@@ -13,7 +13,7 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
-import { confirmCancel, jobControls, useRetryError } from './jobControls';
+import { confirmCancel, jobControls, jobStatus, useRetryError } from './jobControls';
 import { QueueSettings } from '../workshop/QueueSettings';
 import './jobs.css';
 
@@ -205,25 +205,42 @@ export default function JobsPage() {
                 aria-current={j.id === selected ? 'true' : undefined}
                 aria-selected={selection.has(j.id) || undefined}
               >
-                <span className={`dot state-${j.state}`} aria-hidden="true" />
+                <span className={`dot state-${jobStatus(j)}`} aria-hidden="true" />
                 <span className="job-item-info">
                   <span className="ellipsis">{j.title}</span>
                   <span className="job-item-meta small muted">
-                    <span>{t(`jobs.states.${j.state}`)}</span>
+                    <span>{t(`jobs.states.${jobStatus(j)}`)}</span>
                     <span>{shortDateTime(j.updated, i18n.language)}</span>
                   </span>
-                  {j.uncertain || j.failed ? (
-                    <span className="job-item-counts small">
-                      {j.uncertain ? (
-                        <span className="warn-text">
-                          {t('jobs.needsReview', { count: j.uncertain })}
-                        </span>
-                      ) : null}
-                      {j.failed ? (
-                        <span className="danger">{t('jobs.failedCount', { count: j.failed })}</span>
-                      ) : null}
-                    </span>
-                  ) : null}
+                  <span className="job-item-counts small">
+                    {j.uncertain ? (
+                      <span className="warn-text">
+                        {t('jobs.needsReview', { count: j.uncertain })}
+                      </span>
+                    ) : null}
+                    {j.failed ? (
+                      <span className="danger">{t('jobs.failedCount', { count: j.failed })}</span>
+                    ) : null}
+                    {j.sent_canceled ? (
+                      <span className="warn-text">
+                        {t('jobs.sentCount', { count: j.sent_canceled })}
+                      </span>
+                    ) : null}
+                    {j.skipped && j.skipped !== j.total ? (
+                      <span className="warn-text">
+                        {t('jobs.skippedCount', { count: j.skipped })}
+                      </span>
+                    ) : null}
+                    {j.canceled_count &&
+                    (j.canceled_count !== j.total || j.sent_canceled) &&
+                    j.canceled_count > (j.sent_canceled ?? 0) ? (
+                      <span className="muted">
+                        {t('jobs.unsentCount', {
+                          count: j.canceled_count - (j.sent_canceled ?? 0),
+                        })}
+                      </span>
+                    ) : null}
+                  </span>
                   {j.total ? (
                     <span
                       className="job-progress"
