@@ -17,6 +17,7 @@ from . import llm as L
 from .api_urls import normalize_base
 from .models import GenerationDefaults, StrictModel, now_iso
 from .pipeline import providers as PV
+from .retry_policy import RetryPolicy
 
 ImageChannel = PV.ImageChannel
 
@@ -68,8 +69,9 @@ class AppSettings(StrictModel):
         ge=0,
         le=10,
         strict=True,
-        description="Default extra attempts per render item, unless overridden by its channel.",
+        description="Extra attempts for local rendering and cloud jobs without a retry policy.",
     )
+    image_retry_policy: RetryPolicy | None = None
     locale: str = "zh-CN"
     collection_title: str = Field(
         default=DEFAULT_COLLECTION, max_length=80, description="Name of the works shelf (画册集)"

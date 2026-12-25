@@ -26,7 +26,6 @@ from typing import Any
 import httpx
 from pydantic import Field, field_validator
 
-from .. import cloud_errors as CE
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..cloud_options import json_value, validate_options
@@ -195,7 +194,8 @@ def _raise_for(resp: httpx.Response, what: str, secrets=()) -> None:
         resp.status_code,
         retryable,
         reference_unsupported=L.reference_rejection(detail[:300]),
-        detail=CE.provider_detail(resp.status_code, detail, resp.headers),
+        provider_body=detail,
+        provider_headers=resp.headers,
     )
 
 
@@ -324,9 +324,11 @@ class OpenAIImages(HttpChannel):
                 raise TypeError
         except (ValueError, KeyError, IndexError, TypeError):
             body = L.redact_error(resp.text, self._secrets()).strip()
-            detail = CE.provider_detail(200, body) if body else {"code": "empty_response"}
             raise L.LLMError(
-                f"{self.what}返回格式无法识别：{body[:200]}", 200, detail=detail
+                f"{self.what}返回格式无法识别：{body[:200]}",
+                200,
+                detail=None if body else {"code": "empty_response"},
+                provider_body=body,
             ) from None
         if item.get("b64_json"):
             try:

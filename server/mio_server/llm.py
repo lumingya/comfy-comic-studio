@@ -102,13 +102,21 @@ class LLMError(RuntimeError):
         sent: bool | None = None,
         reference_unsupported: bool = False,
         detail: dict | None = None,
+        provider_body: str = "",
+        provider_headers=None,
     ):
         super().__init__(message)
         self.status = status
         self.retryable = retryable
         self.sent = sent  # None = unknown; False only when the request provably was not sent
         self.reference_unsupported = reference_unsupported
-        self.detail = detail or CE.provider_detail(status)
+        # Only detail is passed to job storage. Keep any upstream text on this exception.
+        if detail is None:
+            self.detail, self.provider_message = CE.provider_error(
+                status, provider_body, provider_headers
+            )
+        else:
+            self.detail, self.provider_message = detail, provider_body[:65536]
         if status is not None:
             self.detail["status"] = status
 
@@ -380,7 +388,8 @@ class Client:
                 exc.code in RETRYABLE_STATUS,
                 sent=True if body_failed or exc.code >= 500 else None,
                 reference_unsupported=reference_rejection(body[:300]),
-                detail=CE.provider_detail(exc.code, body, exc.headers),
+                provider_body=body,
+                provider_headers=exc.headers,
             ) from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
@@ -434,9 +443,7 @@ class Client:
                             else str(error)
                         )
                         detail = redact_error(detail, self._secrets()).strip()
-                        raise LLMError(
-                            detail[:300], 200, True, detail=CE.provider_detail(200, detail)
-                        )
+                        raise LLMError(detail[:300], 200, True, provider_body=detail)
                     if need_image and data.get("choices") == []:
                         raise LLMError(
                             "渠道未返回候选", 200, True, detail={"code": "empty_response"}
@@ -457,7 +464,16 @@ class Client:
                             if code == "content_filter"
                             else "渠道没有返回图片"
                         )
-                        raise LLMError(hint, 200, code != "content_filter", detail={"code": code})
+                        refusal = message.get("refusal")
+                        raise LLMError(
+                            hint,
+                            200,
+                            code != "content_filter",
+                            detail={"code": code},
+                            provider_body=redact_error(
+                                refusal if isinstance(refusal, str) else reply.text, self._secrets()
+                            ),
+                        )
                     if not need_image and not reply.text.strip():
                         raise LLMError("空回复", None, True)
                     if need_image:

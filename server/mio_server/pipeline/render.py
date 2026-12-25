@@ -160,7 +160,9 @@ class RenderService(
         for spec in specs:
             request = spec.input.get("request")
             if request:
-                spec.retry_policy = policies.get(request["channel_id"])
+                spec.retry_policy = (
+                    policies.get(request["channel_id"]) or settings.image_retry_policy
+                )
         return settings.retry_count
 
     def render(

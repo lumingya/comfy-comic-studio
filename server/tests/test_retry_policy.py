@@ -4,13 +4,18 @@ import threading
 import unittest
 from unittest import mock
 
+import httpx
 from pydantic import ValidationError
 
 from mio_server import settings as SET
 from mio_server.jobs import ExecError, ItemSpec, JobConflict, JobEngine
+from mio_server.models import Episode, Panel, Series
+from mio_server.pipeline.providers import OpenAIImages
 from mio_server.retry_policy import RetryPolicy
 
-from .test_jobs import Recorder
+from .api_harness import ApiCase
+from .test_jobs import Recorder, drain
+from .test_providers import Recorder as HttpRecorder
 from .test_render_qa import Harness
 
 
@@ -20,9 +25,16 @@ class PolicyTests(unittest.TestCase):
             {"mode": "always"},
             {"mode": "custom"},
             {"mode": "custom", "codes": []},
+            {"mode": "custom", "stop_keywords": ["quota"]},
             {"codes": ["code with spaces"]},
             {"codes": ["a" * 65]},
             {"codes": [str(i) for i in range(33)]},
+            {"retry_keywords": ["   "]},
+            {"retry_keywords": ["a" * 65]},
+            {"stop_keywords": [str(i) for i in range(33)]},
+            {"backoff_multiplier": 0.5},
+            {"backoff_multiplier": 10.1},
+            {"backoff_multiplier": True},
             {"max_retries": 0},
             {"max_retries": 11},
             {"max_retries": 1.5},
@@ -38,9 +50,9 @@ class PolicyTests(unittest.TestCase):
         self.assertIsNone(SET.ImageChannel(id="demo").retry_policy)
         self.assertEqual(RetryPolicy(codes=["Busy", "busy", "503"]).codes, ["busy", "503"])
 
-    def test_custom_codes_match_status_category_or_provider_but_never_override_guards(self):
+    def test_custom_codes_match_status_category_or_provider_but_never_repeat_downloads(self):
         policy = RetryPolicy(
-            mode="custom", codes=["503", "Model.Busy-1", "timeout"], retry_uncertain=True
+            mode="custom", codes=["403", "503", "Model.Busy-1", "timeout"], retry_uncertain=True
         )
         for detail, allowed in (
             ({"code": "server_error", "status": 503}, True),
@@ -48,13 +60,60 @@ class PolicyTests(unittest.TestCase):
             ({"code": "timeout"}, True),
             ({"code": "network_error"}, False),
             ({"code": "download_error", "status": 503}, False),
-            ({"code": "content_filter", "status": 503}, False),
-            ({"code": "auth_error", "status": 503}, False),
+            ({"code": "content_filter", "status": 403}, True),
+            ({"code": "auth_error", "status": 403}, True),
+            ({"code": "auth_error", "status": 401}, False),
         ):
             error = {"kind": "cloud_error", "detail": detail}
             with self.subTest(detail=detail):
                 delay = policy.delay(error, uncertain=True, retries=0)
                 self.assertEqual(delay is not None, allowed)
+
+    def test_all_still_requires_opt_in_for_unknown_delivery_and_excludes_local_failures(self):
+        default = RetryPolicy(retry_uncertain=True)
+        all_errors = RetryPolicy(mode="all", stop_keywords=["quota"])
+        for status, code in (
+            (400, "rate_limited"),
+            (403, "auth_error"),
+            (422, "invalid_request"),
+            (500, "server_error"),
+            (200, "content_filter"),
+        ):
+            kind = "content_filter" if code == "content_filter" else "cloud_error"
+            error = {"kind": kind, "detail": {"status": status, "code": code}}
+            with self.subTest(status=status):
+                self.assertIsNone(default.delay(error, uncertain=True, retries=0))
+                self.assertIsNotNone(all_errors.delay(error, uncertain=False, retries=0))
+                self.assertIsNone(all_errors.delay(error, uncertain=True, retries=0))
+                self.assertIsNone(RetryPolicy(mode="off").delay(error, uncertain=False, retries=0))
+        all_errors.retry_uncertain = True
+        for error in (
+            {"kind": "cloud_error", "detail": {"code": "download_error", "status": 500}},
+            {"kind": "bad_input"},
+            {"kind": "guard"},
+            {"kind": "executor_crash"},
+            {"kind": "canceled"},
+            {"kind": "cloud_image_invalid"},
+        ):
+            self.assertIsNone(all_errors.delay(error, uncertain=True, retries=0))
+
+    def test_custom_keywords_alone_and_fractional_backoff(self):
+        policy = RetryPolicy(
+            mode="custom",
+            retry_keywords=["  Try Again  ", "try again", "繁忙"],
+            stop_keywords=["Quota", " quota "],
+            backoff_multiplier=1.5,
+            max_retries=3,
+            jitter=0,
+        )
+        self.assertEqual(policy.retry_keywords, ["Try Again", "繁忙"])
+        self.assertEqual(policy.stop_keywords, ["Quota"])
+        self.assertIsNone(policy.keyword_match("an unrelated error"))
+        self.assertIs(policy.keyword_match("繁忙 · please TRY AGAIN"), True)
+        self.assertIs(policy.keyword_match("please TRY AGAIN once you have QUOTA"), False)
+        error = {"kind": "cloud_error", "detail": {"keyword_retry": True}}
+        delays = [policy.delay(error, uncertain=False, retries=i) for i in range(4)]
+        self.assertEqual(delays, [1, 1.5, 2.25, None])
 
     def test_transient_backoff_is_capped_but_respects_a_longer_server_cooldown(self):
         policy = RetryPolicy(initial_delay_ms=500, max_delay_ms=1100, jitter=0.2, max_retries=4)
@@ -144,6 +203,22 @@ class CloudRetryTests(unittest.TestCase):
 
 
 class PlannedPolicyTests(Harness):
+    def test_channel_overrides_shared_rules_and_local_refinement_keeps_its_own_budget(self):
+        settings = SET.AppSettings(
+            retry_count=3,
+            image_retry_policy=RetryPolicy(mode="all", max_retries=4),
+            image_channels=[
+                SET.ImageChannel(id="named"),
+                SET.ImageChannel(id="quiet", retry_policy=RetryPolicy(mode="off")),
+            ],
+        )
+        self.store.put_doc(settings)
+        specs = [ItemSpec({"request": {"channel_id": name}}) for name in ("", "named", "quiet")]
+        specs.append(ItemSpec({"mode": "refine"}))
+        self.assertEqual(self.render.freeze_cloud_retries(specs), 3)
+        self.assertEqual([s.retry_policy.limit for s in specs[:3]], [4, 4, 0])
+        self.assertIsNone(specs[-1].retry_policy)
+
     def test_default_channel_and_edit_both_freeze_policy_without_credentials(self):
         channel = SET.ImageChannel(
             id="named", kind="chat_image", api_key="private-value", retry_policy={"max_retries": 4}
@@ -173,3 +248,67 @@ class PlannedPolicyTests(Harness):
         )
         self.assertEqual(edited["items"][0]["input"]["retry_policy"]["mode"], "off")
         self.assertEqual(edited["items"][0]["max_retries"], 0)
+
+
+class RetrySettingsApiTests(ApiCase):
+    def test_external_render_uses_frozen_keywords_with_one_post_per_attempt(self):
+        series = self.ctx.store.create_series(Series(title="Cloud retry test"))
+        episode = self.ctx.store.create_episode(
+            Episode(
+                series_id=series.id,
+                title="Rain",
+                order=0,
+                panels=[Panel(order=0, description="A quiet shower")],
+            )
+        )
+        profile = self.ctx.render.profile(None).model_copy(
+            update={"id": "cloud-retry", "cloud_shape": True, "cloud_refine": False}
+        )
+        self.ctx.store.put_doc(profile)
+        token = self.ok(
+            self.client.post("/api/tokens", json={"name": "offline", "scopes": ["render"]}),
+            201,
+        )["token"]
+        policy = RetryPolicy(
+            mode="custom",
+            codes=["429"],
+            retry_keywords=["请稍后"],
+            stop_keywords=["余额不足"],
+            initial_delay_ms=100,
+            jitter=0,
+        )
+        patch = {
+            "image_retry_policy": policy.model_dump(),
+            "expected": {"image_retry_policy": None},
+            "image_channels": [{"id": "provider"}],
+            "image_channel": "provider",
+            "retry_count": 0,
+        }
+        self.ok(self.client.patch("/api/settings", json=patch))
+        self.assertEqual(self.client.patch("/api/settings", json=patch).status_code, 409)
+        saved = self.ok(self.client.get("/api/settings"))
+        self.assertEqual(saved["image_retry_policy"], policy.model_dump())
+        rec = HttpRecorder(
+            httpx.Response(400, json={"error": {"message": "private" * 80 + "请稍后"}}),
+            httpx.Response(429, json={"error": {"message": "余额不足，请稍后"}}),
+        )
+        client = OpenAIImages(SET.ImageChannel(id="provider"), rec.transport())
+        self.ctx.engine.executors["cloud.render"].backend = lambda channel_id: client
+        job = self.ok(
+            self.client.post(
+                f"/api/v2/episodes/{episode.id}/render",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"candidates": 1, "profile_id": profile.id},
+            )
+        )
+        self.assertEqual(job["max_retries"], 0)
+        self.assertEqual(job["items"][0]["input"]["retry_policy"], policy.model_dump())
+        self.ok(self.client.patch("/api/settings", json={"image_retry_policy": None}))
+        done = drain(self.ctx.engine, job["id"])
+        item = done["items"][0]
+        self.assertEqual([req.method for req in rec.requests], ["POST", "POST"])
+        self.assertEqual((item["state"], item["attempts"], item["auto_retries"]), ("failed", 2, 1))
+        self.assertIs(item["error"]["detail"]["keyword_retry"], False)
+        self.assertEqual(item["error"]["detail"]["status"], 429)
+        self.assertNotIn("private", str(done))
+        self.assertNotIn("private", str(self.ctx.engine.events(job["id"])))

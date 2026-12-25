@@ -16,6 +16,7 @@ from .. import cloud_errors as CE
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..jobs import ExecError, ItemContext
+from ..retry_policy import RetryPolicy
 from . import cloud_request as CR
 from .cloud import CloudRenderer
 
@@ -75,7 +76,7 @@ class CloudExecutor:
             ctx.raise_if_cancelled()
             error = L.image_timeout(exc)
             raise ExecError(
-                CE.job_message(error.detail, str(error)),
+                CE.job_message(error.detail),
                 kind="cloud_error",
                 sent=True,
                 detail=error.detail,
@@ -147,9 +148,13 @@ class CloudExecutor:
             ) or (exc.status == 200 and code in {"content_filter", "quota_exhausted", "auth_error"})
             sent = exc.sent if exc.sent is not None else not definitive
             kind = code if code in {"rate_limited", "content_filter"} else "cloud_error"
-            raise ExecError(
-                CE.job_message(exc.detail, str(exc)), kind=kind, sent=sent, detail=exc.detail
-            ) from None
+            detail = dict(exc.detail)
+            if inp.get("retry_policy") and exc.provider_message:
+                policy = RetryPolicy.model_validate(inp["retry_policy"])
+                match = policy.keyword_match(exc.provider_message)
+                if match is not None:
+                    detail["keyword_retry"] = match
+            raise ExecError(CE.job_message(detail), kind=kind, sent=sent, detail=detail) from None
         _validate_image_output(data)
         asset = self.assets.describe(data, source=f"cloud:{meta.get('model')}")
         actual = meta.get("request")

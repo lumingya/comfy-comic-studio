@@ -18,20 +18,22 @@ from .test_providers import Recorder, channel, png
 
 
 class CloudErrorTests(unittest.TestCase):
-    def execute(self, client):
+    def execute(self, client, policy=None):
         assets = mock.Mock()
         assets.read.return_value = png()
         executor = CloudExecutor(assets, lambda: client, mock.Mock())
         ctx = mock.Mock()
         ctx.cancelled.return_value = False
         ctx.input = {"mode": "edit", "image": "one", "instruction": "blue sky"}
+        if policy:
+            ctx.input["retry_policy"] = policy
         with self.assertRaises(ExecError) as caught:
             executor.execute(ctx)
         ctx.mark_sent.assert_called_once()
         ctx.publish_result.assert_not_called()
         return caught.exception
 
-    def chat(self, body, *, status=200, headers=None):
+    def chat(self, body, *, status=200, headers=None, policy=None):
         client = L.Client(pace=0, api_key="synthetic-secret")
         if isinstance(body, Exception):
             client._opener.open = mock.Mock(side_effect=body)
@@ -42,9 +44,26 @@ class CloudErrorTests(unittest.TestCase):
             else:
                 error = urllib.error.HTTPError("http://fixture", status, "", headers, stream)
                 client._opener.open = mock.Mock(side_effect=error)
-        error = self.execute(client)
+        error = self.execute(client, policy)
         client._opener.open.assert_called_once()
         return error
+
+    def test_keyword_matching_uses_only_the_message_and_never_stores_upstream_text(self):
+        policy = {"mode": "custom", "retry_keywords": ["忙碌"], "stop_keywords": ["欠费"]}
+        for status, body, matched in (
+            (400, {"error": {"message": "忙碌，private", "prompt": "欠费"}}, True),
+            (400, {"error": {"message": "private", "prompt": "忙碌"}}, None),
+            (400, {"error": {"message": "忙碌，但欠费 private"}}, False),
+            (400, {"detail": "忙碌 private"}, True),
+            (200, {"error": {"message": "忙碌 private"}}, True),
+            (200, {"choices": [{"message": {"content": "忙碌 private"}}]}, True),
+            (200, {"choices": [{"message": {"refusal": "忙碌 private"}}]}, True),
+        ):
+            with self.subTest(status=status, body=body):
+                error = self.chat(body, status=status, policy=policy)
+                self.assertIs(error.detail.get("keyword_retry"), matched)
+                self.assertNotIn("private", str(error))
+                self.assertNotIn("private", str(error.detail))
 
     def test_chat_empty_invalid_truncated_and_refused_replies_are_distinguishable(self):
         for body, expected in (

@@ -24,9 +24,9 @@ _MESSAGES = {
 }
 
 
-def job_message(detail: dict, fallback: str) -> str:
+def job_message(detail: dict) -> str:
     """Keep arbitrary provider bodies, prompts and signed image URLs out of job events."""
-    message = _MESSAGES.get(detail["code"], fallback[:160])
+    message = _MESSAGES.get(detail["code"], "图像渠道返回了未识别的错误，请检查渠道状态。")
     status = detail.get("status")
     return f"HTTP {status} · {message}" if status and status >= 400 else message
 
@@ -85,8 +85,8 @@ def _category(status: int | None, provider_code: str, message: str) -> str:
     return "invalid_response" if status == 200 else "unknown"
 
 
-def provider_detail(status: int | None, body: str = "", headers=None) -> dict:
-    """Read codes from a redacted error object only, never from a free-form message."""
+def provider_error(status: int | None, body: str = "", headers=None) -> tuple[dict, str]:
+    """Separate a persistable classification from the in-memory message used by retry rules."""
     provider_code = ""
     if body.startswith("{") and len(body) <= 65536:
         try:
@@ -94,6 +94,7 @@ def provider_detail(status: int | None, body: str = "", headers=None) -> dict:
         except (ValueError, RecursionError):
             payload = {}
         error = payload.get("error", payload.get("detail", payload))
+        body = ""
         if isinstance(error, dict):
             value = error.get("code")
             if value is None:
@@ -101,9 +102,12 @@ def provider_detail(status: int | None, body: str = "", headers=None) -> dict:
             if isinstance(value, (str, int)) and not isinstance(value, bool):
                 if re.fullmatch(ERROR_CODE_PATTERN, str(value)):
                     provider_code = str(value)
-            body = str(error.get("message", ""))
+            body = error.get("message") if isinstance(error.get("message"), str) else ""
         elif isinstance(error, str):
             body = error
+    elif body.startswith(("{", "[")):
+        # Don't match arbitrary echoed request fields in an oversized or unstructured payload.
+        body = ""
     detail: dict = {"code": _category(status, provider_code, body[:512])}
     if provider_code:
         detail["provider_code"] = provider_code
@@ -111,4 +115,4 @@ def provider_detail(status: int | None, body: str = "", headers=None) -> dict:
         delay = headers.get("Retry-After", "").strip()
         if re.fullmatch(r"[0-9]{1,5}", delay) and 0 < int(delay) <= 86400:
             detail["retry_after_seconds"] = int(delay)
-    return detail
+    return detail, body[:65536]
