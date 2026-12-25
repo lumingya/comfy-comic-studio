@@ -764,6 +764,8 @@ const en: Widen<Dict> = {
     insert: 'Insert',
     zoomOut: 'Zoom out',
     zoomIn: 'Zoom in',
+    autoZoom: 'Restore automatic zoom',
+    resetZoom: 'Zoom {{percent}}%, restore automatic zoom',
     saveBeforeLayout: 'Save your changes to use auto layout',
     letterSelection: 'Select text and bubbles',
     selectLetter: 'Select text {{n}}: {{text}}',

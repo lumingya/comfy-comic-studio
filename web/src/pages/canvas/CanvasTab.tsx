@@ -11,7 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLayoutStrip, useSaveStrip } from '../../api/production';
 import type { LetteringLayer } from '../../api/types';
@@ -37,6 +37,7 @@ import {
 import { LetterTools } from './LetterTools';
 import { useAvoidLettering } from './canvasAssist';
 import { StripStage, type Selection } from './StripStage';
+import { useCanvasZoom } from './useCanvasZoom';
 import { useStripHistory } from './useStripHistory';
 
 type Box = [number, number, number, number];
@@ -52,10 +53,7 @@ export default function CanvasTab() {
   const saving = useRef(false);
   const layingOut = useRef(false);
   const [selection, setSelection] = useState<Selection>(null);
-  const [scale, setScale] = useState(0.6);
-  const scroll = useRef<HTMLDivElement>(null);
-  const zoomAnchor = useRef<number | null>(null);
-  const fitted = useRef(false);
+  const { setViewport, scale, zoom, resetZoom, minScale } = useCanvasZoom(strip.width);
   const [pacing, setPacing] = useState(false);
   const avoid = useAvoidLettering(episode.id);
   const revision = useRef(episode.revision);
@@ -63,27 +61,6 @@ export default function CanvasTab() {
   useUnsavedGuard(dirty || save.isPending, true);
 
   const hasBoxes = Object.keys(strip.panel_boxes).length > 0;
-  useLayoutEffect(() => {
-    const node = scroll.current;
-    if (!node || fitted.current) return;
-    fitted.current = true;
-    const { paddingLeft, paddingRight } = getComputedStyle(node);
-    const available = node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
-    if (available > 0) setScale(Math.max(0.2, Math.min(0.6, available / strip.width)));
-  }, [hasBoxes, strip.width]);
-  useLayoutEffect(() => {
-    const node = scroll.current;
-    if (!node || zoomAnchor.current === null) return;
-    node.scrollTop = Math.max(0, zoomAnchor.current * scale - node.clientHeight / 2);
-    zoomAnchor.current = null;
-  }, [scale]);
-  const zoom = (step: number) => {
-    const next = Math.max(0.2, Math.min(1.5, Math.round((scale + step) * 100) / 100));
-    if (next === scale) return;
-    if (scroll.current && scroll.current.scrollTop > 0)
-      zoomAnchor.current = (scroll.current.scrollTop + scroll.current.clientHeight / 2) / scale;
-    setScale(next);
-  };
 
   // A new server copy (auto layout, pacing) replaces the canvas — but never unsaved edits.
   useEffect(() => {
@@ -288,12 +265,20 @@ export default function CanvasTab() {
               className="btn ghost icon"
               aria-label={t('canvas.zoomOut')}
               title={t('canvas.zoomOut')}
-              disabled={scale <= 0.2}
+              disabled={scale <= minScale}
               onClick={() => zoom(-0.1)}
             >
               <ZoomOut size={15} />
             </button>
-            <span className="small soft">{Math.round(scale * 100)}%</span>
+            <button
+              type="button"
+              className="btn ghost sm strip-zoom-reset"
+              title={t('canvas.autoZoom')}
+              aria-label={t('canvas.resetZoom', { percent: Math.round(scale * 100) })}
+              onClick={resetZoom}
+            >
+              {Math.round(scale * 100)}%
+            </button>
             <button
               className="btn ghost icon"
               aria-label={t('canvas.zoomIn')}
@@ -322,7 +307,7 @@ export default function CanvasTab() {
         </div>
       </div>
       <div className="canvas-body">
-        <div ref={scroll} className="canvas-scroll">
+        <div ref={setViewport} className="canvas-scroll">
           <StripStage
             strip={strip}
             panels={panels}

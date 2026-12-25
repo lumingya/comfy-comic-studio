@@ -222,9 +222,9 @@
   margin-inline: 6px;
 }
 
-.strip-zoom span {
-  min-width: 4ch;
-  text-align: center;
+.strip-zoom .strip-zoom-reset {
+  min-width: 5ch;
+  padding-inline: 3px;
   font-variant-numeric: tabular-nums;
 }
 

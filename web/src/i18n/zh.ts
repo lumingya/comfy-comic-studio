@@ -716,6 +716,8 @@ const zh = {
     insert: '插入',
     zoomOut: '缩小画布',
     zoomIn: '放大画布',
+    autoZoom: '恢复自动缩放',
+    resetZoom: '当前 {{percent}}%，恢复自动缩放',
     saveBeforeLayout: '保存修改后即可自动排版',
     letterSelection: '多选文字与气泡',
     selectLetter: '选择第 {{n}} 个文字：{{text}}',

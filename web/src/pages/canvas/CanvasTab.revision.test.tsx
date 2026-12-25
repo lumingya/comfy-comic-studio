@@ -63,6 +63,68 @@ const width = () => screen.getByLabelText(i18n.t('canvas.width'));
 const save = () => screen.getByRole('button', { name: i18n.t('common.save') });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
 
+describe('canvas zoom', () => {
+  it('fits the padded viewport, respects a manual zoom and restores automatic sizing', () => {
+    let resize!: () => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    mount();
+    const viewport = screen.getByTestId('strip').parentElement!;
+    viewport.style.padding = '24px';
+    let available = 800;
+    Object.defineProperties(viewport, {
+      clientWidth: { get: () => available + 48 },
+      clientHeight: { value: 200 },
+    });
+    act(() => resize());
+    expect(screen.getByText('60%')).toBeInTheDocument();
+    viewport.scrollTop = 200;
+    fireEvent.scroll(viewport);
+    available = 320;
+    act(() => resize());
+    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(viewport.scrollTop).toBeCloseTo(100);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.zoomIn') }));
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(viewport.scrollTop).toBeCloseTo(150);
+    available = 240;
+    act(() => resize());
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('canvas.resetZoom', { percent: 50 }) }),
+    );
+    expect(screen.getByText('30%')).toBeInTheDocument();
+    expect(viewport.scrollTop).toBeCloseTo(50);
+    expect(save()).toBeDisabled();
+    expect(strip()).toEqual(episode.strip);
+    fireEvent.change(width(), { target: { value: '2400' } });
+    expect(screen.getByText('10%')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('canvas.zoomOut') })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.undo') }));
+    expect(screen.getByText('30%')).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it('refits on window resize when a resize observer is unavailable', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    mount();
+    const viewport = screen.getByTestId('strip').parentElement!;
+    Object.defineProperty(viewport, 'clientWidth', { value: 320 });
+    fireEvent.resize(window);
+    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(viewport.scrollTop).toBe(0);
+  });
+});
+
 describe('canvas revision ownership', () => {
   it('keeps a dirty draft on its original revision after a newer episode arrives', async () => {
     const { calls, receive, initial } = mount({
