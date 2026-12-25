@@ -822,6 +822,96 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.state())["panels"][0]["status"], "completed")
         self.assertEqual(self.client.render_count, 1)
 
+    async def test_saved_result_is_synced_without_replacing_an_edited_sibling(self):
+        original = self.client.request
+        pending = True
+
+        async def request(method, path, body=None, params=None):
+            result = await original(method, path, body, params)
+            if path == "/jobs/job_1":
+                result["state"] = "failed"
+                first, other = result["items"]
+                if pending:
+                    first.update(state="failed", idx=0, error={"message": "private text"})
+                    result["items"].append({**first, "idx": 1, "save_status": "ready"})
+                other.update(state="failed", error={"message": "invalid input"})
+            return result
+
+        self.client.request = request
+        await self.record()
+        await self.record("车站")
+        await self.service.generate(self.event)
+        await self.finish_task()
+        panel = (await self.state())["panels"][0]
+        self.assertEqual(panel["status"], "save_pending")
+        self.assertIsNone(panel["asset_id"])
+        self.assertIn("/jobs?job=job_1&item=1", panel["error"])
+        self.assertNotIn("private text", panel["error"])
+        self.assertIn("重新保存", await self.service.generate(self.event, ai=True))
+        self.assertIn(
+            "重新保存", await self.service.edit(self.event, 1, prompt="新画面", retry=True)
+        )
+        await self.service.edit(self.event, 2, prompt="新车站")
+        pending = False
+        self.client.calls.clear()
+        progress = json.loads(await self.service.status(self.event))
+        first, other = progress["panels"]
+        self.assertEqual(first["status"], "completed")
+        self.assertTrue(first["asset_id"])
+        self.assertEqual(other["status"], "draft")
+        self.assertEqual(self.client.render_count, 1)
+        self.assertTrue(all(m == "GET" for m, *_ in self.client.calls))
+
+    async def test_realtime_reviews_survive_new_jobs_restart_and_transient_errors(self):
+        self.service.config["capture"]["generation_mode"] = "realtime"
+        original = self.client.request
+        step = "pending"
+
+        async def request(method, path, body=None, params=None):
+            result = await original(method, path, body, params)
+            if path == "/jobs/job_1" and step == "pending":
+                result["state"] = "failed"
+                result["items"][0].update(idx=0, state="failed", save_status="unavailable")
+            if path == "/jobs/job_2" and step == "pending":
+                result["state"] = "canceled"
+                result["items"][0].update(idx=0, state="canceled", sent=True)
+            if path == "/episodes/episode_test" and step == "offline":
+                raise ClientError("lost read")
+            if path == "/episodes/episode_test" and step == "no_pick":
+                result["takes"] = []
+            return result
+
+        self.client.request = request
+        for prompt in ("雨天", "车站", "车灯"):
+            await self.record(prompt)
+            await self.finish_task()
+        await self.reload_service(2)
+        await self.service.initialize()
+        first, second, third = (await self.state())["panels"]
+        self.assertIn("恢复原执行器", first["error"])
+        self.assertIn("发出后取消", second["error"])
+        self.assertIn("/jobs?job=job_2&item=0", second["error"])
+        self.assertEqual(third["status"], "completed")
+        self.assertIn("核对", await self.service.edit(self.event, 2, retry=True))
+        self.client.calls.clear()
+        step = "offline"
+        status = json.loads(await self.service.status(self.event))
+        self.assertEqual(
+            [p["status"] for p in status["panels"]], ["save_pending", "uncertain", "completed"]
+        )
+        step = "no_pick"
+        status = json.loads(await self.service.status(self.event))
+        self.assertEqual(status["panels"][0]["status"], "awaiting_adoption")
+        self.assertIn("采用画面", await self.service.edit(self.event, 1, retry=True))
+        step = "saved"
+        status = json.loads(await self.service.status(self.event))
+        self.assertTrue(all(p["status"] == "completed" and p["asset_id"] for p in status["panels"]))
+        self.assertTrue(all(m == "GET" and p != "/jobs/job_3" for m, p, _ in self.client.calls))
+        await self.service.generate(self.event)
+        await self.finish_task()
+        self.assertEqual(self.client.render_count, 3)
+        self.service.delivery.send_frames.assert_awaited_once()
+
     async def test_daily_quota_preserves_drafts(self):
         self.service.config["permissions"]["daily_image_quota"] = 0
         await self.record()

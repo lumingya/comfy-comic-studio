@@ -11,6 +11,7 @@ import re
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlencode
 
 from .client import Client, ClientError
 from .config import configuration
@@ -22,6 +23,60 @@ from .store import Store
 log = logging.getLogger(__name__)
 REF = re.compile(r"refer_image\s*\(\s*([0-9]+)\s*\)")
 ACTIVE = {"queued", "running"}
+REVIEW = {"uncertain", "save_pending", "awaiting_adoption"}
+
+
+def _review_reason(state: dict) -> str:
+    for panel in state["panels"]:
+        if panel["status"] in REVIEW:
+            if panel["status"] == "uncertain":
+                return "存在不确定任务，请先在 Mio 任务详情核对，再用 /漫记 状态 同步"
+            return f"第 {panel['number']} 幕{panel['error']}"
+    return ""
+
+
+def _panel_result(job_id: str, job_state: str, items: list[dict]) -> tuple[str, str]:
+    """One pending receipt protects the whole panel, including its other candidates."""
+
+    def link(item):
+        params = {"job": job_id}
+        if "idx" in item:
+            params["item"] = item["idx"]
+        return "/jobs?" + urlencode(params)
+
+    for item in items:
+        if item.get("save_status"):
+            action = (
+                "请点「重新保存」" if item["save_status"] == "ready" else "请先恢复原执行器和依赖"
+            )
+            return (
+                "save_pending",
+                f"已有结果待保存。{action}，再用 /漫记 状态 同步。Mio 任务详情 {link(item)}",
+            )
+    for item in items:
+        sent = item["state"] == "canceled" and item.get("sent")
+        if sent or item["state"] == "uncertain":
+            reason = "发出后取消" if sent else "结果未确认"
+            return (
+                "uncertain",
+                f"{reason}，请到 Mio 任务详情核对，再用 /漫记 状态 同步。{link(item)}",
+            )
+    for item in items:
+        error = item.get("error") or {}
+        if item["state"] in {"failed", "canceled"} or (
+            item["state"] == "skipped" and error.get("kind") != "dependency_blocked"
+        ):
+            return "failed", strip_blocks(str(error.get("message", "Mio 任务未完成"))[:500])
+    states = {item["state"] for item in items}
+    if "skipped" in states:
+        return "dependency_blocked", "前置幕未完成，请先处理来源幕。"
+    if states == {"complete"}:
+        return "completed", ""
+    if job_state in {"blocked", "paused"}:
+        return "uncertain", "原任务已暂停或受阻，请在 Mio 任务详情处理后用 /漫记 状态 同步。"
+    if job_state in {"failed", "completed", "canceled"}:
+        return "uncertain", "未找到本幕完整结果，请在 Mio 任务详情核对。"
+    return ("running" if "running" in states else "queued"), ""
 
 
 class DiaryService:
@@ -385,6 +440,8 @@ class DiaryService:
         return "已记录"
 
     def _finalize(self, state: dict, mode: str | None = None) -> None:
+        if reason := _review_reason(state):
+            raise ValueError(reason)
         capture = self.config["capture"]
         if len(state["panels"]) < capture["min_generate_panels"]:
             raise ValueError("尚未达到最少生成幕数")
@@ -443,10 +500,10 @@ class DiaryService:
                     return "交付结果不确定，需用户核对平台后明确执行 /漫记 生成"
                 state["phase"] = "exporting"
                 self._feedback(state, "用户明确要求恢复交付；请留意平台上可能已有部分成品。")
-            elif state["phase"] == "uncertain" or any(
-                p["status"] == "uncertain" for p in state["panels"]
-            ):
+            elif state["phase"] == "uncertain":
                 return "存在不确定任务，请先在 Mio 核对；未重新提交算力请求"
+            if reason := _review_reason(state):
+                return reason
             if self._restore_dependency_drafts(state):
                 await self.store.save(key, state)
             if any(p["status"] == "failed" for p in state["panels"]):
@@ -468,27 +525,35 @@ class DiaryService:
             state = await self.store.load(key)
             if not self._allowed(state):
                 return "当前会话未获授权"
-            if state.get("job", {}).get("id"):
+            # Real-time captures can finish other jobs while an earlier item needs review.
+            # Refresh only those panels, leaving edited siblings and the active job intact.
+            active = state.get("job", {}).get("id")
+            last = state.get("last_job", {})
+            reviews = {}
+            for panel in state["panels"]:
+                if panel["status"] not in REVIEW:
+                    continue
+                previous = panel.get("review_job_id")
+                if not previous and panel["number"] in last.get("numbers", []):
+                    previous = last.get("id")
+                if previous and previous != active:
+                    reviews.setdefault(previous, []).append(panel)
+            for job_id, panels in reviews.items():
+                try:
+                    await self._sync_panels(state, job_id, panels, reviewing=True)
+                except ClientError:
+                    self._feedback(
+                        state, "暂时无法核对原任务，已保留上次进度。请稍后再查 /漫记 状态。"
+                    )
+            if reviews:
+                await self.store.save(key, state)
+            if active:
                 try:
                     waiting = await self._poll(key, state)
                 except Exception:
                     await self.store.save(key, state)
                 else:
                     if waiting or state["finalize"]:
-                        self._start(key)
-            elif (
-                not state.get("job")
-                and state.get("last_job")
-                and any(p["status"] == "uncertain" for p in state["panels"])
-            ):
-                state["job"] = state["last_job"]
-                try:
-                    waiting = await self._poll(key, state)
-                except Exception:
-                    state.pop("job", None)
-                    await self.store.save(key, state)
-                else:
-                    if waiting:
                         self._start(key)
             seconds, turns = self._cooldown(state)
             fields = ("number", "title", "status", "refs", "error", "asset_id")
@@ -534,6 +599,8 @@ class DiaryService:
             panel = next((p for p in state["panels"] if p["number"] == number), None)
             if panel is None:
                 return "幕号不存在"
+            if panel["status"] in {"save_pending", "awaiting_adoption"}:
+                return panel["error"]
             if panel["status"] in ACTIVE | {"uncertain"} or state["finalize"]:
                 return "本幕正在执行、不确定或正在收尾，请先在 Mio 核对"
             if any(
@@ -823,84 +890,59 @@ class DiaryService:
             )
             job["id"] = result["id"]
             await self.store.save(key, state)
-        result = await self.client.request("GET", "/jobs/" + job["id"])
-        items = result.get("items", [])
-        for panel in state["panels"]:
-            if panel["number"] not in job["numbers"]:
-                continue
-            associated = [
-                item
-                for item in items
-                if item.get("input", {}).get("meta", {}).get("panel_id") == panel["id"]
-            ]
-            states = {item["state"] for item in associated}
-            if "uncertain" in states:
-                status = "uncertain"
-            elif states & {"failed", "canceled"} or any(
-                i["state"] == "skipped"
-                and (i.get("error") or {}).get("kind") != "dependency_blocked"
-                for i in associated
-            ):
-                status = "failed"
-            elif "skipped" in states:
-                status = "dependency_blocked"
-            elif states and states == {"complete"}:
-                status = "completed"
-            elif "running" in states:
-                status = "running"
-            else:
-                status = "queued"
-            if status in {"failed", "uncertain", "dependency_blocked"}:
-                error = next((i.get("error") for i in associated if i.get("error")), {})
-                message = strip_blocks(
-                    str(error.get("message", "Mio 任务未完成"))[:500]
-                    if isinstance(error, dict)
-                    else "Mio 任务未完成"
-                )
-                if panel["status"] != status or panel.get("error") != message:
-                    self._feedback(
-                        state,
-                        f"第 {panel['number']} 幕 {status}：{message}。请检查进度后修稿；不确定结果须先对账。",
-                    )
-                panel["error"] = message
-            panel["status"] = status
-        terminal = result["state"] in {"completed", "failed", "canceled", "blocked", "paused"}
-        if terminal or any(p["status"] == "completed" for p in state["panels"]):
-            episode = await self.client.request("GET", "/episodes/" + state["episode_id"])
-            adopted = {
-                take["panel_id"]: take
-                for take in episode.get("takes", [])
-                if take.get("status") == "adopted" and not take.get("variant_id")
-            }
-            for panel in state["panels"]:
-                if panel["number"] in job["numbers"] and panel["id"] in adopted:
-                    panel["asset_id"] = adopted[panel["id"]]["asset_id"]
-                    if panel["status"] == "completed":
-                        panel["error"] = ""
+        panels = [p for p in state["panels"] if p["number"] in job["numbers"]]
+        terminal = await self._sync_panels(state, job["id"], panels)
         if terminal:
-            for panel in state["panels"]:
-                if panel["number"] in job["numbers"] and panel["status"] in ACTIVE:
-                    panel["status"] = (
-                        "uncertain" if result["state"] in {"blocked", "paused"} else "failed"
-                    )
-                    panel["error"] = "Mio 任务被阻塞、暂停或取消，请在 Mio 核对后修稿"
-                    self._feedback(state, f"第 {panel['number']} 幕：{panel['error']}")
-                if (
-                    panel["number"] in job["numbers"]
-                    and panel["status"] == "completed"
-                    and not panel["asset_id"]
-                ):
-                    panel["status"] = "failed"
-                    panel["error"] = "生成结束但没有采纳图片，请在 Mio 检查"
             state["last_job"] = state.pop("job")
             if any(
-                p["status"] in {"failed", "uncertain", "dependency_blocked"}
-                for p in state["panels"]
+                p["status"] in REVIEW | {"failed", "dependency_blocked"} for p in state["panels"]
             ):
                 state["finalize"] = False
             state["phase"] = "idle"
         await self.store.save(key, state)
         return not terminal
+
+    async def _sync_panels(self, state, job_id, panels, *, reviewing=False) -> bool:
+        """Read an existing job without ever taking ownership of its dispatch."""
+        result = await self.client.request("GET", "/jobs/" + job_id)
+        terminal = result["state"] in {"completed", "failed", "canceled", "blocked", "paused"}
+        by_panel = {}
+        for item in result.get("items", []):
+            panel_id = item.get("input", {}).get("meta", {}).get("panel_id")
+            by_panel.setdefault(panel_id, []).append(item)
+        outcomes = [
+            _panel_result(job_id, result["state"], by_panel.get(panel["id"], []))
+            for panel in panels
+        ]
+        # Fetch adopted images before updating anything. A lost GET must not clear a
+        # review marker or let an old adopted image stand in for an unfinished result.
+        adopted = {}
+        if any(status == "completed" for status, _ in outcomes):
+            episode = await self.client.request("GET", "/episodes/" + state["episode_id"])
+            adopted = {
+                take["panel_id"]: take["asset_id"]
+                for take in episode.get("takes", [])
+                if take.get("status") == "adopted" and not take.get("variant_id")
+            }
+        for panel, (status, message) in zip(panels, outcomes):
+            asset = adopted.get(panel["id"]) if status == "completed" else None
+            if (terminal or reviewing) and status == "completed" and not asset:
+                status = "awaiting_adoption"
+                message = "已出图，请在 Mio 采用画面，再用 /漫记 状态 同步。"
+            if reviewing and status in ACTIVE:
+                status = "uncertain"
+                message = "原任务正在处理，请稍后再查 /漫记 状态。"
+            if status in REVIEW:
+                panel["review_job_id"] = job_id
+            else:
+                panel.pop("review_job_id", None)
+            if panel["status"] != status or panel.get("error") != message:
+                if message:
+                    self._feedback(state, f"第 {panel['number']} 幕 {status}：{message}")
+                elif reviewing and asset:
+                    self._feedback(state, f"第 {panel['number']} 幕已同步采用的画面。")
+            panel.update(status=status, error=message, asset_id=asset)
+        return terminal
 
     async def _finish(self, key: str, state: dict) -> bool:
         if not state.get("template_done"):

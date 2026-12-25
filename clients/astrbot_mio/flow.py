@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 try:  # inside the AstrBot plugin package
     from .mio_client import MioClient, MioError
 except ImportError:  # tests / plain scripts
@@ -67,6 +69,43 @@ def adopt_missing(mio: MioClient, episode: dict) -> dict:
     return episode
 
 
+def _check_result(job: dict, details: str) -> None:
+    """Avoid exporting a partial strip or prompting another paid request."""
+    items = job.get("items", [])
+    for status, action in (
+        ("ready", "请在任务详情点「重新保存」，无需重新出图。"),
+        ("unavailable", "请先检查原执行器和依赖，再回到任务详情恢复保存。"),
+    ):
+        for item in items:
+            if item.get("save_status") == status:
+                index = item["idx"]
+                raise MioError(
+                    409,
+                    "job_pending_save",
+                    f"第 {index + 1} 项已收到结果，尚未保存。{action}\n{details}&item={index}",
+                )
+    for item in items:
+        if item["state"] == "uncertain":
+            reason = "结果未确认"
+        elif item["state"] == "canceled" and item.get("sent"):
+            reason = "发出后已取消"
+        else:
+            continue
+        index = item["idx"]
+        raise MioError(
+            409,
+            "job_review",
+            f"第 {index + 1} 项{reason}，请先在任务详情核对原请求，避免重复出图。\n{details}&item={index}",
+        )
+    if job["state"] != "completed":
+        reason = {"failed": "失败", "canceled": "已取消"}.get(job["state"], "未完成")
+        raise MioError(
+            409,
+            "job_" + job["state"],
+            f"出图任务{reason}。请在创作工坊的生成任务中核对已发出的请求，再决定是否补图。\n{details}",
+        )
+
+
 def draw(
     mio: MioClient,
     sentence: str,
@@ -82,15 +121,18 @@ def draw(
     series = find_or_create_series(mio, series_title)
     episode = mio.generate_episode(series["id"], {"sentence": sentence})
     say(f"剧本完成：《{episode['title']}》，共 {len(episode['panels'])} 格，开始出图…")
-    job = mio.render_episode(episode["id"], {"candidates": candidates})
-    job = mio.wait_job(job["id"], timeout=timeout)
-    if job["state"] != "completed":
-        reason = {"failed": "失败", "canceled": "已取消"}.get(job["state"], "未完成")
+    job_id = mio.render_episode(episode["id"], {"candidates": candidates})["id"]
+    details = "/jobs?" + urlencode({"job": job_id})
+    try:
+        job = mio.wait_job(job_id, timeout=timeout)
+    except OSError as exc:
+        reason = "等待结果超时" if isinstance(exc, TimeoutError) else "查询进度时连接中断"
         raise MioError(
-            409,
-            "job_" + job["state"],
-            f"出图任务{reason}。请在创作工坊的生成任务中核对已发出的请求，再决定是否补图。",
-        )
+            504 if isinstance(exc, TimeoutError) else 502,
+            "job_wait_interrupted",
+            f"出图已提交，{reason}。请先到 Mio 任务详情核对进度，避免重复提交。\n{details}",
+        ) from None
+    _check_result(job, details)
     episode = adopt_missing(mio, mio.get_episode(episode["id"]))
     return episode, mio.strip_png(episode["id"], width=width)
 
@@ -105,8 +147,10 @@ def job_summary(mio: MioClient) -> str:
         state = states.get(j["state"], j["state"])
         line = f"· {j.get('title') or j['kind']} · {state} · 完成 {j['done']}/{j['total']}"
         sent = j.get("sent_canceled", 0)
+        pending_saves = j.get("pending_saves", 0)
         for count, label in (
-            (j.get("failed", 0), "失败"),
+            (j.get("failed", 0) - pending_saves, "失败"),
+            (pending_saves, "待保存"),
             (j.get("skipped", 0), "跳过"),
             (j.get("uncertain", 0), "待核对"),
             (sent, "发出后取消，需核对"),

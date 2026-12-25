@@ -11,7 +11,7 @@ from .protocol import normalize_payload
 
 _DESCRIPTIONS = {
     "diary_check_progress": "查询当前会话真实分幕状态、失败原因、已完成 asset_id。",
-    "diary_edit_panel": "修正当前会话指定分幕。uncertain 必须先对账，不允许盲目重发。",
+    "diary_edit_panel": "修正当前会话指定分幕。待保存、待采用、结果未确认或发出后取消的幕须先在 Mio 处理，再查询进度同步。",
     "diary_list_history": "查询当前会话近期作品、可引用历史短 ID 与群友昵称 QQ 映射。",
     "diary_trigger_generate": "将当前会话已入库草稿生成并交付成片，受权限、幕数、冷却和配额保护。",
 }
