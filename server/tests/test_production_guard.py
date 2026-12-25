@@ -5,6 +5,7 @@ from unittest import mock
 from mio_server.jobs import ExecError
 from mio_server.models import Take, TakeStatus
 from mio_server.pipeline import cloud_jobs
+from mio_server.settings import AppSettings
 
 from .test_compile_executor import FakeClient, png
 from .test_jobs import drain
@@ -117,6 +118,7 @@ class ProductionGuardTests(Harness):
         self.assertEqual(len(FakeClient.graphs), 2)
 
     def test_retry_of_explicit_request_does_not_bypass_a_lock(self):
+        self.store.put_doc(AppSettings(retry_count=0))
         self.store.update_episode(
             self.episode.id, lambda ep: setattr(ep.panel("p01"), "locked", True)
         )
@@ -126,6 +128,19 @@ class ProductionGuardTests(Harness):
         self.engine.retry(job["id"], indexes=[0])
         item = drain(self.engine, job["id"])["items"][0]
         self.assertEqual(item["error"]["kind"], "panel_locked")
+        self.assertFalse(item["sent"])
+        self.assertEqual(FakeClient.graphs, [])
+
+    def test_automatic_retry_of_explicit_request_also_checks_the_lock(self):
+        self.store.put_doc(AppSettings(retry_count=1))
+        self.engine.retry_backoff = 0
+        self.store.update_episode(
+            self.episode.id, lambda ep: setattr(ep.panel("p01"), "locked", True)
+        )
+        job = self.render.render(self.episode.id, ["p01"], candidates=1)
+        item = self.fail_first(job)["items"][0]
+        self.assertEqual((item["attempts"], item["auto_retries"]), (2, 1))
+        self.assertEqual((item["state"], item["error"]["kind"]), ("skipped", "panel_locked"))
         self.assertFalse(item["sent"])
         self.assertEqual(FakeClient.graphs, [])
 
