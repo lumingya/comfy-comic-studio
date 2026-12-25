@@ -201,17 +201,27 @@ def check_before_dispatch(store, ctx):
             }
         # A later request can already own this panel before it has delivered a take.
         occupied = ctx.engine.db.execute(
-            """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id
+            """SELECT j.id, i.idx, i.state FROM jobs j JOIN job_items i ON i.job_id = j.id
                WHERE j.owner = ? AND j.id != ? AND j.kind IN ('comfy.render', 'cloud.render')
                  AND (i.state = 'uncertain' OR (NOT ? AND i.state IN ('pending', 'running') AND
                       j.created > (SELECT created FROM jobs WHERE id = ?)))
                  AND json_extract(i.input_json, '$.meta.panel_id') = ?
                  AND json_extract(i.input_json, '$.meta.variant_id') IS ?
-                 AND json_extract(i.input_json, '$.meta.edit') IS NULL LIMIT 1""",
+                 AND json_extract(i.input_json, '$.meta.edit') IS NULL
+               ORDER BY i.state = 'uncertain' DESC, j.created DESC, i.idx LIMIT 1""",
             (episode_id, ctx.job_id, explicit, ctx.job_id, panel_id, variant_id),
         ).fetchone()
     if occupied:
-        return {"kind": "panel_occupied", "message": "此幕已有新任务或待核对的结果，已跳过。"}
+        return {
+            "kind": "panel_occupied",
+            "message": (
+                "此幕有待核对的结果，已跳过。"
+                if occupied["state"] == "uncertain"
+                else "此幕已在另一任务中排队或生成，已跳过。"
+            ),
+            "review_job_id": occupied["id"],
+            "review_index": occupied["idx"],
+        }
     try:
         episode = store.get_episode(episode_id)
     except NotFound:

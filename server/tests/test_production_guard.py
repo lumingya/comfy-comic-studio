@@ -44,6 +44,9 @@ class ProductionGuardTests(Harness):
 
     def assert_skipped(self, job_id, kind, *, calls=1):
         done = drain(self.engine, job_id)
+        summary = next(j for j in self.engine.list() if j["id"] == job_id)
+        for job in (done, summary):
+            self.assertEqual((job["done"], job["skipped"], job["total"]), (1, 1, 2))
         self.assertEqual(done["items"][0]["state"], "complete")
         dependent = done["items"][1]
         self.assertEqual(dependent["state"], "skipped")
@@ -100,6 +103,8 @@ class ProductionGuardTests(Harness):
         self.engine.pause(new["id"])
         self.engine.retry(job_id, indexes=[0])
         self.assert_skipped(job_id, "panel_occupied")
+        reason = self.engine.get(job_id)["items"][1]["error"]
+        self.assertEqual((reason["review_job_id"], reason["review_index"]), (new["id"], 0))
         self.engine.resume(new["id"])
         self.assertIsNotNone(self.run_job(new).adopted("p02"))
 
@@ -184,6 +189,9 @@ class ProductionGuardTests(Harness):
         item = drain(self.engine, duplicate["id"])["items"][0]
         self.assertEqual(item["state"], "skipped")
         self.assertEqual(item["error"]["kind"], "panel_occupied")
+        self.assertEqual(item["error"]["review_job_id"], job["id"])
+        self.assertEqual(item["error"]["review_index"], 0)
+        self.assertIn("待核对", item["error"]["message"])
         self.assertFalse(item["sent"])
         self.assertEqual(len(FakeClient.graphs), 3)
         self.engine.resolve(job["id"], 0, "failed")

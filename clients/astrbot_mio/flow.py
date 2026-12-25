@@ -10,6 +10,31 @@ except ImportError:  # tests / plain scripts
 __all__ = ["MioClient", "MioError", "draw", "job_summary", "series_list"]
 
 
+def _adopted(episode: dict) -> set[str]:
+    # strip_png uses the default variant. Other variants have independent adoptions.
+    return {
+        take["panel_id"]
+        for take in episode["takes"]
+        if take["status"] == "adopted" and take.get("variant_id") is None
+    }
+
+
+def _require_images(episode: dict, available: set[str]) -> None:
+    panels = sorted(episode["panels"], key=lambda panel: panel["order"])
+    if not panels:
+        raise MioError(409, "empty_episode", "本话没有分镜，请在创作工坊检查剧本。")
+    missing = [str(i) for i, panel in enumerate(panels, 1) if panel["id"] not in available]
+    if missing:
+        numbers = "、".join(missing[:8])
+        if len(missing) > 8:
+            numbers += f" 等 {len(missing)}"
+        raise MioError(
+            409,
+            "missing_panel_images",
+            f"第 {numbers} 格缺图，未导出条漫。请在创作工坊的生成任务中核对结果，补齐缺图后再导出。",
+        )
+
+
 def find_or_create_series(mio: MioClient, title: str) -> dict:
     for item in mio.list_series():
         if item.get("title") == title:
@@ -19,16 +44,26 @@ def find_or_create_series(mio: MioClient, title: str) -> dict:
 
 def adopt_missing(mio: MioClient, episode: dict) -> dict:
     """Adopt the best-scoring candidate for every panel that has no adopted take yet."""
-    adopted = {t["panel_id"] for t in episode["takes"] if t["status"] == "adopted"}
+    adopted = _adopted(episode)
+    missing = {panel["id"] for panel in episode["panels"]} - adopted
     best: dict[str, dict] = {}
     for take in episode["takes"]:
-        if take["status"] != "candidate" or take["panel_id"] in adopted:
+        if (
+            take["status"] != "candidate"
+            or take.get("variant_id") is not None
+            or take["panel_id"] not in missing
+        ):
             continue
         current = best.get(take["panel_id"])
         if current is None or (take.get("score") or 0) > (current.get("score") or 0):
             best[take["panel_id"]] = take
-    for take in best.values():
-        episode = mio.adopt_take(episode["id"], take["id"])
+    # A completed job may have skipped or canceled panels. Check before changing any picks.
+    _require_images(episode, adopted | best.keys())
+    for panel_id, take in best.items():
+        if panel_id not in adopted:
+            episode = mio.adopt_take(episode["id"], take["id"])
+            adopted = _adopted(episode)
+    _require_images(episode, adopted)
     return episode
 
 
@@ -50,7 +85,12 @@ def draw(
     job = mio.render_episode(episode["id"], {"candidates": candidates})
     job = mio.wait_job(job["id"], timeout=timeout)
     if job["state"] != "completed":
-        raise MioError(500, "job_" + job["state"], f"出图任务{job['state']}")
+        reason = {"failed": "失败", "canceled": "已取消"}.get(job["state"], "未完成")
+        raise MioError(
+            409,
+            "job_" + job["state"],
+            f"出图任务{reason}。请在创作工坊的生成任务中核对已发出的请求，再决定是否补图。",
+        )
     episode = adopt_missing(mio, mio.get_episode(episode["id"]))
     return episode, mio.strip_png(episode["id"], width=width)
 
@@ -59,13 +99,23 @@ def job_summary(mio: MioClient) -> str:
     active = mio.list_jobs(active=True)
     if not active:
         return "当前没有进行中的任务。"
+    states = {"queued": "排队中", "running": "进行中", "blocked": "受阻", "paused": "已暂停"}
     lines = []
     for j in active[:10]:
-        counts = j.get("counts") or {}
-        done = counts.get("complete", 0)
-        total = sum(counts.values()) or len(j.get("items") or [])
-        lines.append(f"· {j.get('title') or j['kind']}：{j['state']} {done}/{total}")
-    return "进行中的任务：\n" + "\n".join(lines)
+        state = states.get(j["state"], j["state"])
+        line = f"· {j.get('title') or j['kind']} · {state} · 完成 {j['done']}/{j['total']}"
+        sent = j.get("sent_canceled", 0)
+        for count, label in (
+            (j.get("failed", 0), "失败"),
+            (j.get("skipped", 0), "跳过"),
+            (j.get("uncertain", 0), "待核对"),
+            (sent, "发出后取消，需核对"),
+            (j.get("canceled_count", 0) - sent, "发出前取消"),
+        ):
+            if count > 0:
+                line += f" · {count} 项{label}"
+        lines.append(line)
+    return "进行中的任务\n" + "\n".join(lines)
 
 
 def series_list(mio: MioClient) -> str:

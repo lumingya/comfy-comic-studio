@@ -35,6 +35,9 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 装配成功后保存最近值，预览不写入。任务冻结方案、工作流与云端模型参数；重跑和克隆使用该快照。
 云端地址与凭据在运行时读取当前连接，不写入快照；列表只返回轻量摘要，单个作品接口返回完整快照。
 
+`GET /jobs` 和 `GET /jobs/{id}` 均返回条目进度。用 `done / total` 展示成功数，另列失败 `failed`、待核对 `uncertain`、跳过 `skipped` 和取消 `canceled_count`。
+`sent_canceled` 是取消中已经发出的数量。任务进入 `completed` 时仍可能有跳过或取消的条目，交付画册前请检查分幕是否已有采用图。
+
 同一分幕有多个任务时，先查 `GET /jobs/{id}`。若另一任务仍在排队、执行、等待核对或发出后取消，
 `POST /jobs/{id}/retry` 会返回 HTTP 409 和 `kind: "draft_retry_conflict"`，这次重试选中的条目都不会入队。
 按响应的 `review.job_id`、`review.index` 核对相关任务及条目。`review.retry_index` 是原请求中发生冲突的条目，两处索引都从 0 开始。

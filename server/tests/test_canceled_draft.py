@@ -237,6 +237,17 @@ class CanceledDraftTests(ApiCase):
         self.assertEqual((item["state"], item["sent"]), ("skipped", False))
         self.assertEqual(item["error"]["review_job_id"], other["id"])
         self.assertEqual(FakeClient.graphs, [])
+        listed = self.ok(self.client.get("/api/jobs", params={"owner": self.eid}))
+        for original, counts in ((held, (0, 1, 0, 0)), (other, (0, 0, 1, 1))):
+            summary = next(j for j in listed if j["id"] == original["id"])
+            detail = self.ok(self.client.get(f"/api/jobs/{original['id']}"))
+            for job in (summary, detail):
+                self.assertEqual(job["total"], 1)
+                self.assertEqual(
+                    (job["done"], job["skipped"], job["canceled_count"], job["sent_canceled"]),
+                    counts,
+                )
+                self.assertIsInstance(job["canceled"], bool)
         view = self.ok(
             self.client.get("/api/workshop/production", params={"series_ids": [self.book]})
         )

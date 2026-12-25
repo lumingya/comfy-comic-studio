@@ -30,6 +30,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
@@ -62,6 +63,19 @@ from .types import (  # noqa: F401  (re-exported)
 )
 
 log = logging.getLogger("mio.jobs")
+
+
+def _item_counts(by_state: dict[str, int], sent_canceled: int) -> dict[str, int]:
+    """A finished queue can have skipped or canceled work that produced no result."""
+    return {
+        "total": sum(by_state.values()),
+        "done": by_state.get("complete", 0),
+        "skipped": by_state.get("skipped", 0),
+        "canceled_count": by_state.get("canceled", 0),
+        "sent_canceled": sent_canceled,
+        "failed": by_state.get("failed", 0),
+        "uncertain": by_state.get("uncertain", 0),
+    }
 
 
 class JobEngine(
@@ -367,6 +381,9 @@ class JobEngine(
                     "SELECT * FROM job_items WHERE job_id = ? ORDER BY idx", (job_id,)
                 ).fetchall()
                 job["items"] = [self._item_dict(r, job) for r in rows]
+                counts = Counter(r["state"] for r in rows)
+                sent_canceled = sum(1 for r in rows if r["state"] == "canceled" and r["sent"])
+                job.update(_item_counts(counts, sent_canceled))
             return job
 
     def find_submission(self, idempotency_key: str) -> dict | None:
@@ -407,19 +424,18 @@ class JobEngine(
             # Item counts so a list can show progress without loading every item.
             marks = ",".join("?" * len(jobs))
             rows = self.db.execute(
-                "SELECT job_id, state, COUNT(*) AS n FROM job_items "
+                "SELECT job_id, state, COUNT(*) AS n, SUM(sent) AS sent FROM job_items "
                 f"WHERE job_id IN ({marks}) GROUP BY job_id, state",
                 [j["id"] for j in jobs],
             ).fetchall()
         counts: dict[str, dict[str, int]] = {}
+        sent_canceled = {}
         for r in rows:
             counts.setdefault(r["job_id"], {})[r["state"]] = r["n"]
+            if r["state"] == "canceled":
+                sent_canceled[r["job_id"]] = r["sent"]
         for job in jobs:
-            by_state = counts.get(job["id"], {})
-            job["total"] = sum(by_state.values())
-            job["done"] = by_state.get("complete", 0) + by_state.get("skipped", 0)
-            job["failed"] = by_state.get("failed", 0)
-            job["uncertain"] = by_state.get("uncertain", 0)
+            job.update(_item_counts(counts.get(job["id"], {}), sent_canceled.get(job["id"], 0)))
         return jobs
 
     def events(self, job_id: str, after: int = 0, limit: int = 200) -> list[dict]:
