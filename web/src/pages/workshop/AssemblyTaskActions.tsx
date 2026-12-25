@@ -12,7 +12,7 @@ import './AssemblyTaskActions.css';
 
 export interface AssemblyTaskActionsProps {
   task: Task;
-  hasSentCancellation?: boolean;
+  partialStart?: boolean;
   starting: boolean;
   globalConcurrency: number;
   removing: boolean;
@@ -26,7 +26,7 @@ export interface AssemblyTaskActionsProps {
 
 export function AssemblyTaskActions({
   task,
-  hasSentCancellation,
+  partialStart,
   starting,
   globalConcurrency,
   removing,
@@ -129,7 +129,7 @@ export function AssemblyTaskActions({
           <Icon name="book" />
           {t('ws.queue.read')}
         </button>
-      ) : hasSentCancellation && !a.missingCount ? null : (
+      ) : partialStart && !a.missingCount ? null : (
         <button
           key="start"
           type="button"
@@ -138,7 +138,7 @@ export function AssemblyTaskActions({
           onClick={() => onStart()}
         >
           <Icon name="play" />
-          {hasSentCancellation
+          {partialStart
             ? t('ws.queue.startRemaining', { count: a.missingCount })
             : t('ws.queue.start')}
         </button>

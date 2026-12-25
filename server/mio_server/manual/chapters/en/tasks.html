@@ -233,26 +233,30 @@
               and resolve any missing assets before restoring. If the draft has
               changed since the preview, review a fresh preview before confirming.
             </p>
-            <h2 id="saved-results">Check received results after restart</h2>
+            <h2 id="saved-results">Recover an image that failed to save</h2>
             <p>
-              Results already recorded in the local delivery ledger are checked
-              against their original jobs at startup and can be applied to the
-              work without calling the model again. A saved receipt makes
-              repeated recovery idempotent: it does not add another candidate or
-              reverse adoption changes made manually before recovery. Missing
-              reliable records, incomplete output or an uncertain upstream
-              submission still require reconciliation, not repeated retries.
+              “Awaiting save” means the result has arrived. Retrying failed items skips these
+              results. Keep the original job if you want to save them. Canceling discards unsaved
+              results and keeps images already saved in the episode.
+            </p>
+            <ol>
+              <li>In the workshop queue, choose “Open job to save” on the album to locate the frame.</li>
+              <li>Read the error. For example, free up disk space if the workspace is full.</li>
+              <li>Choose “Save again” on the item and check for success. If saving is unavailable,
+                check the original executor, its dependencies and the endpoint state.</li>
+            </ol>
+            <p>
+              Saving again applies the original result locally without resending the request.
+              Planned jobs that depend on it may then proceed. At startup, Mio also tries to
+              restore eligible results. A receipt prevents duplicate candidates and preserves
+              your later adoption choices.
             </p>
             <p>
-              External programs can inspect
-              <code>GET /api/v2/jobs/{id}/deliveries</code>, then explicitly
-              call
-              <code>POST /api/v2/jobs/{id}/items/{idx}/replay-result</code> to
-              apply an already received result. This is a local write, not
-              generation. It is rejected while the original worker is running,
-              endpoint state remains unrestored or the job is canceled.
-              Canceling later work does not roll back images already saved to
-              the episode.
+              External programs can inspect <code>GET /api/v2/jobs/{id}/deliveries</code>.
+              If the job item has <code>save_status</code> set to <code>ready</code>,
+              pass its <code>epoch</code> as the <code>expected_epoch</code> query parameter to
+              <code>POST /api/v2/jobs/{id}/items/{idx}/replay-result</code>. Check that the
+              returned item reached <code>complete</code>. Reload job details if the version changed.
             </p>
             <p>
               Before publishing result images, the server records their owning

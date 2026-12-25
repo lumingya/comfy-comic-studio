@@ -13,6 +13,7 @@ import {
   failureSummary,
   isPaused,
   pageProgress,
+  pendingSaves,
   type PageProgress,
 } from './taskProgress';
 import type { OverridePart } from './queueView';
@@ -107,7 +108,7 @@ export function AssemblyTaskCard({
   /** Reruns add candidates; only frames without an adopted image adopt the first result. */
   const rerun = (ids: string[]) => {
     if (starting || retrying || render.isPending || !ids.length) return;
-    render.mutate({ panel_ids: ids, adopt_first: true }, { onError: toastError });
+    render.mutate({ panel_ids: ids, adopt_first: true }, { onError: (error) => retryError(error) });
   };
   const retryFailed = async () => {
     if (
@@ -136,11 +137,14 @@ export function AssemblyTaskCard({
   const sent = panels.flatMap((panel, index) =>
     pages.get(panel.id)?.state === 'canceledSent' ? [index + 1] : [],
   );
+  const saves = pendingSaves(panels, pages);
   const badge = unresolved
     ? 'uncertain'
-    : sent.length && state === 'standby'
-      ? 'canceledSent'
-      : state;
+    : saves.length
+      ? 'savePending'
+      : sent.length && state === 'standby'
+        ? 'canceledSent'
+        : state;
   const rejected = panels.find((panel) => {
     const page = pages.get(panel.id);
     return page?.error?.kind === 'content_filter' && page.state === 'failed' && !panel.locked;
@@ -293,11 +297,29 @@ export function AssemblyTaskCard({
             <p>{t('ws.queue.sentHint')}</p>
           </div>
         </div>
-      ) : task.stopped && !failure && !unresolved ? (
+      ) : task.stopped && !failure && !unresolved && !saves.length ? (
         <p className="production-notice" role="status">
           {t('ws.queue.stopped')}
         </p>
       ) : null}
+      {saves.length > 0 && (
+        <div className="production-sent-warning production-save-notice" role="status">
+          <Icon name="disk" />
+          <div>
+            <strong>
+              {t('ws.queue.saveWarning', { frames: sentFrames(saves.map((s) => s.frame)) })}
+            </strong>
+            <p>{t('ws.queue.saveHint')}</p>
+          </div>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => navigate(reviewPath(saves[0].jobId, saves[0].idx))}
+          >
+            {t('ws.queue.openSave')}
+          </button>
+        </div>
+      )}
       {blocked ? (
         <div className="production-error-panel" role="alert">
           <p className="production-error">{blocked.error || t('longform.blocked')}</p>
@@ -346,7 +368,7 @@ export function AssemblyTaskCard({
       )}
       <AssemblyTaskActions
         task={task}
-        hasSentCancellation={!!sent.length}
+        partialStart={!!sent.length || !!saves.length}
         starting={starting || checking || !!unresolved || retrying || render.isPending}
         globalConcurrency={globalConcurrency}
         removing={removing}
@@ -424,7 +446,12 @@ export function AssemblyTaskCard({
         panels={panels}
         pages={pages}
         openOnFailure={
-          !!failure || !!unresolved || !!sent.length || [...pages.values()].some((p) => p.resumable)
+          !!failure ||
+          !!unresolved ||
+          !!blocked ||
+          !!sent.length ||
+          !!saves.length ||
+          [...pages.values()].some((p) => p.resumable)
         }
         rerunning={starting || render.isPending || retrying || checking}
         onRerun={rerun}

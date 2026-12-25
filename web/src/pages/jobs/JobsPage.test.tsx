@@ -221,18 +221,52 @@ it('keeps batch commands in a single menu with the selected failure count', asyn
   expect(calls.some((call) => call.method !== 'GET')).toBe(false);
 });
 
+it('separates unsaved results from failures in the rail, detail and item filters', async () => {
+  const unsaved = {
+    ...job,
+    state: 'failed',
+    failed: 1,
+    pending_saves: 1,
+    done: 1,
+    total: 2,
+    items: [
+      { ...job.items![0], state: 'complete', label: '小巷' },
+      { ...job.items![0], idx: 1, epoch: 3, state: 'failed', save_status: 'ready', label: '海边' },
+    ],
+  };
+  mockFetch({ 'GET /api/jobs': [unsaved], 'GET /api/jobs/job_1': unsaved });
+  renderWithProviders(<JobsPage />, '/jobs?job=job_1&item=1');
+  const rail = within(await screen.findByRole('navigation'));
+  expect(rail.getByText('待保存')).toBeVisible();
+  expect(rail.getByText('1 项待保存')).toBeVisible();
+  expect(rail.queryByText(/项失败/)).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: '待保存 1' }));
+  expect(screen.queryByText('小巷')).toBeNull();
+  expect(screen.getByText('海边').closest('tr')).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByRole('button', { name: '重新保存第 2 项' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /重跑失败项|重试第/ })).toBeNull();
+});
+
 it('checks each job again and only retries confirmed failures by index', async () => {
-  const first = { ...job, state: 'blocked', blocked: true, failed: 1, uncertain: 1 };
+  const first = {
+    ...job,
+    state: 'blocked',
+    blocked: true,
+    failed: 2,
+    pending_saves: 1,
+    uncertain: 1,
+  };
   const second = { ...job, id: 'job_2', title: '第二话', state: 'failed', failed: 2 };
   const calls = mockFetch({
     'GET /api/jobs': [first, second],
     'GET /api/jobs/job_1': {
       ...first,
-      items: ['skipped', 'uncertain', 'canceled', 'failed'].map((state, idx) => ({
+      items: ['skipped', 'uncertain', 'canceled', 'failed', 'failed'].map((state, idx) => ({
         ...job.items![0],
         state,
         idx,
         epoch: idx + 1,
+        save_status: idx === 4 ? 'ready' : undefined,
       })),
     },
     'GET /api/jobs/job_2': { ...second, items: [{ ...job.items![0], state: 'complete' }] },
@@ -241,6 +275,7 @@ it('checks each job again and only retries confirmed failures by index', async (
   renderWithProviders(<JobsPage />, '/jobs');
   const rail = within(await screen.findByRole('navigation'));
   expect(rail.getByText('1 项待核对')).toBeVisible();
+  expect(rail.getByText('1 项待保存')).toBeVisible();
   expect(rail.getByText('1 项失败')).toBeVisible();
   for (const row of rail.getAllByRole('button')) fireEvent.click(row, { ctrlKey: true });
   fireEvent.keyDown(rail.getByRole('button', { name: '更多' }), { key: 'Enter' });

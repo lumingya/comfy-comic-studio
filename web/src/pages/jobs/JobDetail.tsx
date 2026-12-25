@@ -1,5 +1,5 @@
 import { QueryError } from '../../app/errors';
-import { Ban, CircleAlert, Pause, Play, RotateCcw } from 'lucide-react';
+import { Ban, CircleAlert, Pause, Play, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -11,11 +11,19 @@ import {
   useLive,
   useResolveItem,
   useRetryJob,
+  useSaveJobResult,
 } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
-import { toastError } from '../../components/toast';
+import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Loading, Progress } from '../../components/ui';
-import { confirmCancel, jobControls, jobStatus, reviewPath, useRetryError } from './jobControls';
+import {
+  canRetryItem,
+  confirmCancel,
+  jobControls,
+  jobStatus,
+  reviewPath,
+  useRetryError,
+} from './jobControls';
 import { attemptKey, retrySelection } from './jobAttempts';
 import { ResendReview } from './ResendReview';
 import { JobItemFilter } from './JobItemFilter';
@@ -30,6 +38,8 @@ function ItemRow({
   parent,
   onRetry,
   onResolve,
+  onSave,
+  saving,
 }: {
   jobId: string;
   item: JobItem;
@@ -39,6 +49,8 @@ function ItemRow({
   parent?: number;
   onRetry?: (i: JobItem) => void;
   onResolve: (i: JobItem) => void;
+  onSave: (i: JobItem) => void;
+  saving: boolean;
 }) {
   const { t } = useTranslation();
   const row = useRef<HTMLTableRowElement>(null);
@@ -53,7 +65,12 @@ function ItemRow({
       ? new Date(item.retry_after * 1000)
       : null;
   const providerCode = item.error?.detail?.provider_code;
-  const state = item.state === 'pending' && holdState ? holdState : item.state;
+  const state = item.save_status
+    ? 'savePending'
+    : item.state === 'pending' && holdState
+      ? holdState
+      : item.state;
+  const canSave = item.save_status === 'ready' && item.epoch != null;
   const sent = item.state === 'canceled' && item.sent;
   const related = item.error?.review_job_id;
   const relatedIndex = item.error?.review_index;
@@ -88,6 +105,9 @@ function ItemRow({
             ) : null}
           </div>
         ) : null}
+        {item.save_status && !canSave && (
+          <div className="small muted">{t('jobs.saveUnavailable')}</div>
+        )}
         {related && typeof relatedIndex === 'number' && (
           <Link className="small" to={reviewPath(related, relatedIndex)}>
             {t('jobs.openRelated')}
@@ -122,7 +142,20 @@ function ItemRow({
                 ? t('jobs.waitingRetry')
                 : t(`jobs.states.${state}`)}
           </span>
-          {onRetry && item.state === 'failed' && (
+          {canSave && (
+            <button
+              type="button"
+              className="btn primary sm"
+              aria-label={t('jobs.saveOne', { n: item.idx + 1 })}
+              aria-busy={saving}
+              disabled={busy}
+              onClick={() => onSave(item)}
+            >
+              <Save size={14} aria-hidden />
+              {t(saving ? 'common.saving' : 'jobs.saveAgain')}
+            </button>
+          )}
+          {onRetry && canRetryItem(item) && (
             <button
               className="btn sm"
               aria-label={t(holdState === 'paused' ? 'jobs.queueOne' : 'jobs.retryOne', {
@@ -153,6 +186,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const job = useJob(id);
   const control = useJobControl();
   const retry = useRetryJob();
+  const save = useSaveJobResult();
   const resolve = useResolveItem();
   const retryError = useRetryError();
   const [params] = useSearchParams();
@@ -177,7 +211,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const items = j.items ?? [];
   const done = items.filter((i) => i.state === 'complete').length;
   const status = jobStatus(j);
-  const failed = items.filter((i) => i.state === 'failed');
+  const failed = items.filter(canRetryItem);
+  const saves = items.filter((i) => i.save_status);
   const unsent = items.filter((i) => i.state === 'canceled' && !i.sent);
   const sent = items.filter((i) => i.state === 'canceled' && i.sent);
   const uncertain = items.filter((i) => i.state === 'uncertain');
@@ -189,7 +224,25 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
       ? 'held'
       : undefined;
   const pausedItems = controls.resume ? items.filter((item) => item.state === 'pending').length : 0;
-  const pending = busy || retry.isPending || control.isPending || resolve.isPending;
+  const pending =
+    busy || retry.isPending || control.isPending || resolve.isPending || save.isPending;
+  const saveResult = ({ idx, epoch, save_status }: JobItem) => {
+    if (pending || save_status !== 'ready' || epoch == null) return;
+    save.mutate(
+      { id, idx, epoch },
+      {
+        onSuccess: (updated) => {
+          const item = updated.items?.find((i) => i.idx === idx && i.epoch === epoch);
+          if (!item) return toastError(t('jobs.requestChanged'));
+          if (item.state === 'complete') return toast(t('jobs.saveDone', { n: idx + 1 }));
+          toastError(
+            t(item.state === 'uncertain' ? 'jobs.saveReview' : 'jobs.saveFailed', { n: idx + 1 }),
+          );
+        },
+        onError: (error) => void retryError(error),
+      },
+    );
+  };
   const retryItems = (targets: JobItem[], confirmed = false) => {
     if (pending || !targets.length) return;
     if (!confirmed && targets.some((item) => item.state === 'canceled' && item.sent)) return;
@@ -308,6 +361,19 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
         </div>
       </header>
       <Progress value={items.length ? done / items.length : 0} />
+      {saves.length > 0 && (
+        <div className="notice warn job-review job-sent-review">
+          <Save size={17} aria-hidden />
+          <span>
+            <strong>{t('jobs.saveCount', { count: saves.length })}</strong>
+            {t(
+              saves.some((i) => i.save_status === 'ready' && i.epoch != null)
+                ? 'jobs.saveHint'
+                : 'jobs.saveHeld',
+            )}
+          </span>
+        </div>
+      )}
       {sent.length > 0 && (
         <div className="notice warn job-review job-sent-review">
           <CircleAlert size={17} aria-hidden />
@@ -365,6 +431,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             highlight={focusItem === String(it.idx)}
             onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
             onResolve={openReview}
+            onSave={saveResult}
+            saving={save.isPending && save.variables.idx === it.idx}
           />
         )}
       </JobItemFilter>

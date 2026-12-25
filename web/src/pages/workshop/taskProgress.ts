@@ -7,7 +7,16 @@ export type ProductionJob = components['schemas']['ProductionJob'];
 export type ProductionItem = components['schemas']['ProductionItem'];
 
 export type PageState =
-  'done' | 'running' | 'queued' | 'paused' | 'failed' | 'uncertain' | 'canceledSent' | 'standby';
+  | 'done'
+  | 'running'
+  | 'queued'
+  | 'paused'
+  | 'held'
+  | 'failed'
+  | 'savePending'
+  | 'uncertain'
+  | 'canceledSent'
+  | 'standby';
 
 export interface PageProgress {
   state: PageState;
@@ -42,6 +51,7 @@ function terminalPriority(item: ProductionItem) {
 }
 
 function priority(job: ProductionJob, item: ProductionItem): number {
+  if (item.save_pending) return 4;
   if (item.state === 'uncertain') return 3;
   if (item.state === 'running') return 2;
   if (item.state === 'pending' && ACTIVE_JOB.includes(job.state)) return 1;
@@ -83,12 +93,19 @@ export function pageProgress(
     }
     const { job, item } = hit;
     const ref = { jobId: job.id, idx: item.idx };
-    if (item.state === 'running') out.set(id, { ...base, ...ref, state: 'running' });
+    if (item.save_pending)
+      out.set(id, {
+        ...base,
+        ...ref,
+        state: 'savePending',
+        ...(item.error?.message ? { error: item.error } : {}),
+      });
+    else if (item.state === 'running') out.set(id, { ...base, ...ref, state: 'running' });
     else if (item.state === 'pending' && ACTIVE_JOB.includes(job.state))
       out.set(id, {
         ...base,
         ...ref,
-        state: isPaused(job) || job.state === 'blocked' ? 'paused' : 'queued',
+        state: job.state === 'blocked' ? 'held' : isPaused(job) ? 'paused' : 'queued',
         ...(item.error?.message ? { retryMessage: item.error.message } : {}),
       });
     else if (canceledAfterSend(item))
@@ -117,6 +134,17 @@ export function pageProgress(
   return out;
 }
 
+export function pendingSaves(
+  panels: ProductionEpisode['panels'],
+  pages: Map<string, PageProgress>,
+) {
+  return panels.flatMap((panel, index) => {
+    const page = pages.get(panel.id);
+    if (page?.state !== 'savePending' || !page.jobId || page.idx == null) return [];
+    return [{ frame: index + 1, jobId: page.jobId, idx: page.idx }];
+  });
+}
+
 /** Never retry a sibling candidate of an unresolved attempt, or a locked panel. */
 export function failureSummary(
   pages: Map<string, PageProgress>,
@@ -128,7 +156,7 @@ export function failureSummary(
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
     const failedItems = job.items.filter((item) => {
-      if (item.state !== 'failed') return false;
+      if (item.state !== 'failed' || item.save_pending) return false;
       const page = pages.get(item.panel_id);
       return page?.jobId === job.id && page.state === 'failed' && !page.locked;
     });

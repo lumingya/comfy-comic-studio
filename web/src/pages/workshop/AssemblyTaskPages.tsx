@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
 import { Icon } from '../../app/icons';
 import { Modal } from '../../components/ui';
+import { reviewPath } from '../jobs/jobControls';
 import type { PageProgress, ProductionEpisode } from './taskProgress';
 import type { Task } from './assemblyTasks';
 
@@ -28,7 +29,7 @@ export function AssemblyTaskPages({
   const [preview, setPreview] = useState<{ asset: string; n: number } | null>(null);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
   const isBusy = (id: string) =>
-    ['running', 'queued', 'paused', 'uncertain'].includes(pageOf(id).state);
+    ['running', 'queued', 'paused', 'held', 'uncertain', 'savePending'].includes(pageOf(id).state);
   return (
     <>
       <details className="production-pages" open={openOnFailure ? true : undefined}>
@@ -37,6 +38,10 @@ export function AssemblyTaskPages({
           {panels.map((p, i) => {
             const page = pageOf(p.id!);
             const st = page.state;
+            const saveLink =
+              st === 'savePending' && page.jobId && page.idx != null
+                ? reviewPath(page.jobId, page.idx)
+                : null;
             // Legacy canRerun: a scene the engine still owns (running, queued or held) is not rerun.
             const busy = isBusy(p.id!);
             const tries = p.tries;
@@ -81,7 +86,9 @@ export function AssemblyTaskPages({
                               : t(`ws.queue.state.${st}`)}
                       </strong>
                       {p.locked ? <small>{t('longform.locked')}</small> : null}
-                      <small>{t('ws.queue.tries', { count: tries })}</small>
+                      {st !== 'savePending' && (
+                        <small>{t('ws.queue.tries', { count: tries })}</small>
+                      )}
                     </span>
                     <span className="production-page-excerpt">
                       <b title={p.description || undefined}>
@@ -109,30 +116,44 @@ export function AssemblyTaskPages({
                   )}
                 </div>
                 <div>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={rerunning || busy || p.locked}
-                    title={again ? t('ws.queue.rerunHint') : undefined}
-                    onClick={() => onRerun([p.id!])}
-                  >
-                    <Icon name={again ? 'refresh' : 'play'} sm />
-                    {st === 'canceledSent'
-                      ? t('ws.queue.resendOne')
-                      : again
-                        ? t('ws.queue.rerunOne')
-                        : t('ws.queue.runOne')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn sm ghost"
-                    disabled={rerunning || tailBusy || p.locked || !tail.length}
-                    title={tailAgain ? t('ws.queue.rerunHint') : undefined}
-                    onClick={() => onRerun(tail.map((x) => x.id!))}
-                  >
-                    <Icon name="list" sm />
-                    {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
-                  </button>
+                  {saveLink ? (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => navigate(saveLink)}
+                      aria-label={`${t('ws.story.frameN', { n: i + 1 })} · ${t('ws.queue.saveFrame')}`}
+                    >
+                      <Icon name="disk" sm />
+                      {t('ws.queue.saveFrame')}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        disabled={rerunning || busy || p.locked}
+                        title={again ? t('ws.queue.rerunHint') : undefined}
+                        onClick={() => onRerun([p.id!])}
+                      >
+                        <Icon name={again ? 'refresh' : 'play'} sm />
+                        {st === 'canceledSent'
+                          ? t('ws.queue.resendOne')
+                          : again
+                            ? t('ws.queue.rerunOne')
+                            : t('ws.queue.runOne')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        disabled={rerunning || tailBusy || p.locked || !tail.length}
+                        title={tailAgain ? t('ws.queue.rerunHint') : undefined}
+                        onClick={() => onRerun(tail.map((x) => x.id!))}
+                      >
+                        <Icon name="list" sm />
+                        {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             );

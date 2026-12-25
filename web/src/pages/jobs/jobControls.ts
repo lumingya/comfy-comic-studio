@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { isJobItemChanged } from '../../api/jobs';
-import type { Job } from '../../api/types';
+import type { Job, JobItem } from '../../api/types';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 
@@ -11,8 +11,17 @@ export function reviewPath(id: string, index: number) {
   return '/jobs?' + new URLSearchParams({ job: id, item: String(index) });
 }
 
+export function canRetryItem(item: JobItem) {
+  return item.state === 'failed' && !item.save_status;
+}
+
+export function retryCount(job?: Job) {
+  return Math.max(0, (job?.failed ?? 0) - (job?.pending_saves ?? 0));
+}
+
 /** Terminal queue state and successful output are two different questions. */
 export function jobStatus(job: Job) {
+  if (job.state === 'failed' && job.pending_saves && !retryCount(job)) return 'savePending';
   if (job.state !== 'completed') return job.state;
   const skipped = job.items?.filter((item) => item.state === 'skipped').length ?? job.skipped;
   if (skipped && skipped === (job.items?.length ?? job.total)) return 'allSkipped';
@@ -31,9 +40,12 @@ export function useRetryError() {
       toastError(error);
       return;
     }
-    const { job_id, index, state, retry_index } = error.review;
+    const { job_id, index, state } = error.review;
     const open = await confirm({
-      title: t('jobs.conflictTitle', { n: retry_index + 1 }),
+      title:
+        'frame_number' in error.review
+          ? t('jobs.saveConflictTitle', { n: error.review.frame_number })
+          : t('jobs.conflictTitle', { n: error.review.retry_index + 1 }),
       description: partial + t(`jobs.conflict.${state}`, { n: index + 1 }),
       confirmLabel: t('jobs.openRelated'),
     });

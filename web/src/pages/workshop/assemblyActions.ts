@@ -9,6 +9,7 @@ import type { QueueStatus } from '../../api/types';
 import type { Selection } from '../../app/selection';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
+import { useRetryError } from '../jobs/jobControls';
 import { cloneRestriction } from './taskChapter';
 import {
   access,
@@ -33,6 +34,7 @@ export function useAssemblyActions(
   const act = useQueueAction();
   const control = useJobControl();
   const renderEpisode = useRenderEpisode();
+  const retryError = useRetryError();
   const clone = useCloneTask();
   const trash = useTrashSeries();
   const [starting, setStarting] = useState<Set<string>>(() => new Set());
@@ -54,7 +56,7 @@ export function useAssemblyActions(
         adopt_first: true,
       });
     } catch (e) {
-      toastError(e);
+      await retryError(e);
     } finally {
       setStarting((s) => {
         const next = new Set(s);

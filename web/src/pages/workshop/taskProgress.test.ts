@@ -56,6 +56,27 @@ describe('pageProgress', () => {
     });
   });
 
+  it('keeps a returned result visible ahead of failed candidates in the same or a newer job', () => {
+    const old = job('old', 'failed', [
+      item(1, 'a', 'failed', 'HTTP 503'),
+      { ...item(4, 'a', 'failed', '磁盘已满'), save_pending: true },
+      item(5, 'b', 'failed', 'HTTP 400'),
+    ]);
+    const fresh = job('new', 'failed', [item(0, 'a', 'failed', 'HTTP 500')]);
+    const pages = pageProgress(episode(['a']), [fresh, old]);
+    expect(pages.get('a')).toMatchObject({
+      state: 'savePending',
+      asset: 'asset-a',
+      jobId: 'old',
+      idx: 4,
+      error: { message: '磁盘已满' },
+    });
+    expect(failureSummary(pages, [fresh, old])).toMatchObject({
+      count: 1,
+      retries: [{ id: 'old', indexes: [5] }],
+    });
+  });
+
   it('lets the newest job that holds a scene decide', () => {
     const old = job('old', 'failed', [item(0, 'a', 'failed', 'old')]);
     const fresh = job('new', 'running', [item(0, 'a', 'running')]);

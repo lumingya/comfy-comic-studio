@@ -101,6 +101,25 @@ export function useResolveItem() {
   });
 }
 
+export function useSaveJobResult() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, idx, epoch }: { id: string; idx: number; epoch: number }) =>
+      data(
+        await api.POST('/api/jobs/{job_id}/items/{idx}/replay-result', {
+          params: { path: { job_id: id, idx }, query: { expected_epoch: epoch } },
+        }),
+      ) as unknown as Job,
+    retry: false,
+    // A lost response may still mean a take was saved and adopted.
+    onSettled: (_data, _error, { id }) =>
+      qc.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          SYNC_KEYS.has(String(queryKey[0])) && (queryKey[0] !== 'job' || queryKey[1] === id),
+      }),
+  });
+}
+
 // ---------------------------------------------------------- live events (WS)
 interface LiveState {
   /** null until the first connection attempt settles. */

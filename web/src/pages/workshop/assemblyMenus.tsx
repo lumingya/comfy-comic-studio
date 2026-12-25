@@ -5,7 +5,9 @@ import { Icon } from '../../app/icons';
 import type { Selection } from '../../app/selection';
 import type { DesktopContext } from '../../app/useDesktopSelection';
 import type { ContextGroup, ContextItem } from '../../components/ContextMenu';
+import { reviewPath } from '../jobs/jobControls';
 import { shiftId } from './queueView';
+import { pageProgress, pendingSaves } from './taskProgress';
 import { access, assemblyQueueState, type Task } from './assemblyTasks';
 import type { AssemblyActions } from './assemblyActions';
 import { cloneRestriction, taskReaderPath } from './taskChapter';
@@ -101,6 +103,14 @@ export function useAssemblyMenus(
     const a = access(task);
     const reader = taskReaderPath(task);
     const reason = cloneRestriction([task]);
+    const save =
+      task.state === 'savePending' && task.episode
+        ? pendingSaves(
+            [...task.episode.panels].sort((a, b) => a.order - b.order),
+            pageProgress(task.episode, task.recent),
+          )[0]
+        : undefined;
+    const showPrimary = a.canPause || a.canResume || a.queued || (!a.busy && (!save || a.canStart));
     const id = task.album.id!;
     const index = taskIds.indexOf(id);
     const last = taskIds.length - 1;
@@ -129,7 +139,9 @@ export function useAssemblyMenus(
               onSelect: () => dequeue(task),
             }
           : {
-              label: t('ws.queue.start'),
+              label: save
+                ? t('ws.queue.startRemaining', { count: a.missingCount })
+                : t('ws.queue.start'),
               icon: <Icon name="play" sm />,
               primary: true,
               disabled: !a.canStart,
@@ -139,7 +151,17 @@ export function useAssemblyMenus(
     return [
       {
         items: [
-          ...(!a.busy || a.canPause || a.canResume
+          ...(save
+            ? [
+                {
+                  label: t('ws.queue.openSave'),
+                  icon: <Icon name="disk" sm />,
+                  primary: !showPrimary,
+                  onSelect: () => navigate(reviewPath(save.jobId, save.idx)),
+                },
+              ]
+            : []),
+          ...(showPrimary
             ? [{ ...primary, disabled: primary.disabled || controllingAll || bulkBusy }]
             : []),
           ...(a.canStop

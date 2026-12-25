@@ -941,16 +941,28 @@ const en: Widen<Dict> = {
     cancelOne: 'Cancel “{{name}}”?',
     confirmCancel: 'Confirm cancellation',
     cancelHint:
-      'Saved results are kept. Remaining items are canceled and late results discarded. Requests already sent may still incur charges. To continue later, pause dispatch instead.',
+      'Saved results are kept. Canceling discards late results and results that failed to save. Requests already sent may still incur charges. To continue later, pause dispatch.',
     upstream: 'Provider job ID',
     needsReview: '{{count}} to review',
     failedCount: '{{count}} failed',
+    saveCount: '{{count}} awaiting save',
+    saveAgain: 'Save again',
+    saveOne: 'Save item {{n}} again',
+    saveHint:
+      'Fix the save error, then choose “Save again” on the affected item. This saves the original result without resending the request.',
+    saveHeld: 'The original results are available. Check each item for details before saving.',
+    saveUnavailable:
+      'Check the original executor, its dependencies and the endpoint state before saving.',
+    saveDone: 'Item {{n}} saved.',
+    saveReview: 'Check the existing result for item {{n}} before continuing.',
+    saveFailed: 'Item {{n}} is still unsaved. Check its error message.',
     skippedCount: '{{count}} skipped',
     unsentCount: '{{count}} unsent',
     doneCount: '{{count}}/{{total}} succeeded',
     filterItems: 'Filter items by status',
     categories: {
       all: 'All',
+      savePending: 'Awaiting save',
       active: 'In progress',
       complete: 'Succeeded',
       uncertain: 'To review',
@@ -993,10 +1005,13 @@ const en: Widen<Dict> = {
     confirmRequeue: 'Confirm requeue',
     resolvePaused: 'The job will stay paused. Choose Resume dispatch to send the request again.',
     conflictTitle: 'Item {{n}} overlaps another job. Retry stopped.',
+    saveConflictTitle: 'Frame {{n}} already has a result. No new request was sent.',
     requestChanged:
       'The request changed. This action stopped. Review the latest result before trying again.',
     openRelated: 'View related job',
     conflict: {
+      failed:
+        'Item {{n}} in another job has a result that failed to save. Open its details to save it again.',
       canceled:
         'Item {{n}} in another job was canceled after dispatch for the same frame. Check the provider history to avoid duplicate charges.',
       uncertain:
@@ -1050,6 +1065,7 @@ const en: Widen<Dict> = {
     uncertainHint: '{{count}} item(s) are unconfirmed and will not be retried automatically.',
     states: {
       queued: 'Queued',
+      savePending: 'Awaiting save',
       running: 'Running',
       paused: 'Paused',
       completed: 'Completed',

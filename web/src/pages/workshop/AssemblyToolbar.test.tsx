@@ -166,6 +166,21 @@ describe('AssemblyToolbar', () => {
     expect(screen.queryByRole('button', { name: /全部暂停|全部继续/ })).toBeNull();
   });
 
+  it('counts a pending save in another chapter and excludes the album from clear finished', async () => {
+    const current = serialTask(0);
+    current.chapters![1].state = 'savePending';
+    renderWithProviders(
+      <AssemblyToolbar tasks={[current]} queue={undefined} actions={queueActions()} />,
+    );
+    expect(screen.getByText('有结果等待保存')).toBeVisible();
+    expect(screen.getByText('1 本待保存')).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多队列操作' }), { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: '清空已完成' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
   it('clears completed tasks from the overflow without deleting their albums', async () => {
     const calls = mockFetch({ 'PATCH /api/series/ser_1': { ...series, status: 'active' } });
     const notify = vi.spyOn(messages, 'toast');
@@ -278,6 +293,19 @@ describe('AssemblyTaskActions', () => {
     expect(screen.getByRole('menuitem', { name: /克隆.*只能克隆第一话/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('menuitem', { name: '查看画册' }));
     expect(screen.getByText('/gallery/ser_1?ep=ep_7')).toBeVisible();
+  });
+
+  it('opens a returned image from the context menu without suggesting a duplicate render', () => {
+    const current = task('savePending');
+    current.recent = [
+      renderJob('saved', 'failed', [{ ...renderItem(3, 'p0', 'failed'), save_pending: true }]),
+    ];
+    current.episode = productionEpisode(current.recent, false);
+    current.episode.panels[1].locked = true;
+    renderWithProviders(<TaskMenu tasks={[current]} />);
+    expect(screen.queryByRole('menuitem', { name: /开始生成|生成其余/ })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: '到任务详情保存' }));
+    expect(screen.getByText('/jobs?job=saved&item=3')).toBeVisible();
   });
 
   it('refuses the whole clone batch if one selection would copy the wrong episode', async () => {

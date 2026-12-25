@@ -54,6 +54,103 @@ it('requeues only failed requests and reflects the paused queue without a socket
   ]);
 });
 
+const pendingSave = {
+  ...runningJob,
+  state: 'failed',
+  failed: 1,
+  pending_saves: 1,
+  items: [
+    { idx: 0, state: 'complete', label: '远景', attempts: 1, epoch: 0 },
+    {
+      idx: 1,
+      state: 'failed',
+      label: '近景',
+      attempts: 1,
+      epoch: 0,
+      save_status: 'ready',
+      error: { kind: 'apply_failed', message: '空间不足' },
+    },
+  ],
+};
+
+it('saves the returned result for the exact attempt and refreshes without a socket', async () => {
+  let saved = false;
+  const complete = {
+    ...pendingSave,
+    state: 'completed',
+    failed: 0,
+    pending_saves: 0,
+    items: pendingSave.items.map((item) => ({
+      ...item,
+      state: 'complete',
+      error: null,
+      save_status: undefined,
+    })),
+  };
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': () => (saved ? complete : pendingSave),
+    'POST /api/jobs/job_1/items/1/replay-result': () => {
+      saved = true;
+      return complete;
+    },
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  fireEvent.click(await screen.findByRole('button', { name: '重新保存第 2 项' }));
+  await screen.findByText('成功 2/2');
+  expect(useToasts.getState().items.at(-1)?.text).toBe('第 2 项已保存。');
+  expect(screen.queryByText('空间不足')).toBeNull();
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([
+    '/api/jobs/job_1/items/1/replay-result?expected_epoch=0',
+  ]);
+});
+
+it('reports a failed local save even after HTTP success, without reissuing generation', async () => {
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': pendingSave,
+    'POST /api/jobs/job_1/items/1/replay-result': pendingSave,
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  const button = await screen.findByRole('button', { name: '重新保存第 2 项' });
+  fireEvent.click(button);
+  await waitFor(() => expect(useToasts.getState().items.at(-1)?.text).toMatch(/第 2 项仍未保存/));
+  expect(button).toBeEnabled();
+  expect(screen.getByText('空间不足')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /重跑失败项/ })).toBeNull();
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+});
+
+it('refreshes an outdated save and leaves unavailable results out of individual and batch retries', async () => {
+  let changed = false;
+  const latest = {
+    ...pendingSave,
+    failed: 3,
+    items: [
+      { ...pendingSave.items[1], epoch: 1, save_status: 'unavailable' },
+      ...[2, 3].map((idx) => ({ idx, label: '灯塔', epoch: 3, attempts: 1, state: 'failed' })),
+    ],
+  };
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': () => (changed ? latest : pendingSave),
+    'POST /api/jobs/job_1/items/1/replay-result': () => {
+      changed = true;
+      return Response.json({ detail: 'stale', kind: 'job_item_changed' }, { status: 409 });
+    },
+    'POST /api/jobs/job_1/retry': latest,
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  fireEvent.click(await screen.findByRole('button', { name: '重新保存第 2 项' }));
+  expect(await screen.findByText(/请检查原执行器/)).toBeVisible();
+  expect(useToasts.getState().items.at(-1)?.text).toBe(i18n.t('jobs.requestChanged'));
+  expect(screen.queryByRole('button', { name: /重新保存第|重试第 2 项/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重跑失败项（2）' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      undefined,
+      { indexes: [2, 3], expected_epochs: { 2: 3, 3: 3 }, expected_state: 'failed' },
+    ]),
+  );
+});
+
 it('separates the failure decision from the upstream reason, including historical items', async () => {
   mockFetch({
     'GET /api/jobs/job_failed': {

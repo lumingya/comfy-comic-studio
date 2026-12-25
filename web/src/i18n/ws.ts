@@ -349,6 +349,12 @@ export const wsZh = {
     },
   },
   queue: {
+    saveTitle: '有结果等待保存',
+    saveCount: '{{count}} 本待保存',
+    saveWarning: '{{frames}}已出图，等待保存',
+    saveHint: '原结果已保留，重新保存无需再次出图。',
+    openSave: '到任务详情保存',
+    saveFrame: '查看并保存',
     clone: '克隆',
     cloneHint: '复制第一话的分镜、预设与工作流，得到一个新的待命任务（不复制图片）',
     cloneFirstOnly: '只能克隆第一话，请先切换到第一话。',
@@ -459,12 +465,12 @@ export const wsZh = {
     cancelOneConfirm: '取消「{{title}}」的本轮生成？',
     cancelManyConfirm: '取消 {{count}} 本画册当前话的生成？',
     cancelHelp:
-      '仅取消当前话。已保存的图片会保留，未返回的结果将被丢弃，已发出的请求仍可能计费。取消后需要重新生成缺图的分幕。',
+      '仅取消当前话。已保存的图片会保留，尚未保存的结果将被丢弃，包括已返回但保存失败的图片。已发出的请求仍可能计费。',
     cancelAllHelp:
-      '清空顺次队列并取消所有话的生成。已保存的图片会保留，未返回的结果将被丢弃，已发出的请求仍可能计费。',
+      '清空顺次队列并取消所有话的生成。已保存的图片会保留，正在取消的任务会丢弃所有未保存结果，包括保存失败的图片。已发出的请求仍可能计费。',
     confirmCancel: '确认取消生成',
     removeActiveHelp:
-      '这会取消整本画册所有话的生成，并将画册移到回收站。未返回的结果将被丢弃，已发出的请求仍可能计费。',
+      '这会取消整本画册所有话的生成，并将画册移到回收站。尚未保存的结果将被丢弃，包括已返回但保存失败的图片。已发出的请求仍可能计费。',
     blockedCount: '{{count}} 本待核对',
     reviewTitle: '有结果需要核对',
     clear: '清空已完成',
@@ -486,6 +492,8 @@ export const wsZh = {
       queued: '排队中',
       uncertain: '结果未确认',
       canceledSent: '发出后已取消',
+      savePending: '待保存',
+      held: '暂缓派发',
     },
     rename: '重命名任务',
     renameOf: '重命名「{{title}}」',

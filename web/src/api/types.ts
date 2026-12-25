@@ -96,6 +96,7 @@ export interface JobItem {
   idx: number;
   epoch?: number;
   recovery?: 'history' | 'local' | 'manual' | 'unavailable';
+  save_status?: 'ready' | 'unavailable';
   state: ItemState;
   label: string;
   attempts: number;
@@ -142,6 +143,8 @@ export interface Job {
   canceled_count?: number;
   sent_canceled?: number;
   failed?: number;
+  /** Subset of failed items with an original result awaiting local delivery. */
+  pending_saves?: number;
   uncertain?: number;
   items?: JobItem[];
 }

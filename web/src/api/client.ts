@@ -3,12 +3,11 @@ import i18n from '../i18n';
 import type { paths } from './schema';
 import { fetchWithExtensionLifecycle } from './extensionLifecycle';
 
-interface DraftReview {
+type DraftReview = {
   job_id: string;
   index: number;
-  state: 'running' | 'pending' | 'uncertain' | 'canceled';
-  retry_index: number;
-}
+  state: 'running' | 'pending' | 'uncertain' | 'canceled' | 'failed';
+} & ({ retry_index: number } | { frame_number: number });
 
 /** Error thrown for every non-2xx response; `kind` mirrors the server's error envelope. */
 export class ApiError extends Error {
@@ -45,11 +44,18 @@ async function toError(response: Response): Promise<ApiError> {
       frames = body.frame_numbers.filter((n: number) => Number.isSafeInteger(n) && n > 0);
     const source = body?.review;
     if (
-      kind === 'draft_retry_conflict' &&
       typeof source?.job_id === 'string' &&
       source.job_id &&
-      ['running', 'pending', 'uncertain', 'canceled'].includes(source.state) &&
-      [source.index, source.retry_index].every((n) => Number.isSafeInteger(n) && n >= 0)
+      Number.isSafeInteger(source.index) &&
+      source.index >= 0 &&
+      ((kind === 'draft_retry_conflict' &&
+        ['running', 'pending', 'uncertain', 'canceled', 'failed'].includes(source.state) &&
+        Number.isSafeInteger(source.retry_index) &&
+        source.retry_index >= 0) ||
+        (kind === 'draft_delivery_conflict' &&
+          ['failed', 'uncertain'].includes(source.state) &&
+          Number.isSafeInteger(source.frame_number) &&
+          source.frame_number > 0))
     )
       review = source;
   } catch {

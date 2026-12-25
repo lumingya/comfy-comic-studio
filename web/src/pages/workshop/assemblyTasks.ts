@@ -14,7 +14,7 @@ import { orderByQueue } from './queueView';
 
 export { isPaused };
 
-type TaskState = 'standby' | 'running' | 'paused' | 'done' | 'failed';
+type TaskState = 'standby' | 'running' | 'paused' | 'done' | 'failed' | 'savePending';
 
 interface Chapter {
   episode: ProductionEpisode;
@@ -92,19 +92,17 @@ function chapterStatus(episode: ProductionEpisode): Chapter {
   const pages = [...pageProgress(episode).values()];
   const adopted = new Set(episode.panels.filter((panel) => panel.asset_id).map((p) => p.id));
   const uncertain = pages.some((page) => page.state === 'uncertain');
+  const savePending = pages.some((page) => page.state === 'savePending');
   const failed = pages.some(
     (page) => page.state === 'failed' || (page.state === 'paused' && !!page.error),
   );
-  const state = jobs.some((job) => !isPaused(job))
-    ? 'running'
-    : jobs.length
-      ? 'paused'
-      : pages.length > 0 && adopted.size === pages.length
-        ? 'done'
-        : failed
-          ? 'failed'
-          : 'standby';
+  let state: TaskState = 'standby';
+  if (savePending) state = 'savePending';
+  else if (jobs.length) state = jobs.every(isPaused) ? 'paused' : 'running';
+  else if (pages.length && adopted.size === pages.length) state = 'done';
+  else if (failed) state = 'failed';
   const needsAttention =
+    savePending ||
     failed ||
     pages.some((page) => page.resumable || (page.state === 'canceledSent' && !page.asset));
   return { episode, jobs, adopted, state, uncertain, needsAttention };
@@ -165,6 +163,7 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
     const current =
       chapters.find(({ episode }) => episode.id === selection[album.id]) ??
       chapters.find(({ uncertain }) => uncertain) ??
+      chapters.find(({ state }) => state === 'savePending') ??
       live ??
       attention ??
       [...chapters].reverse().find(({ state }) => state !== 'done') ??
@@ -216,6 +215,11 @@ export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined
     globalConcurrency,
     running,
     blocked,
+    awaitingSave: tasks.filter(
+      (task) =>
+        task.state === 'savePending' ||
+        task.chapters?.some((chapter) => chapter.state === 'savePending'),
+    ),
     held,
     queued,
     lanePaused,

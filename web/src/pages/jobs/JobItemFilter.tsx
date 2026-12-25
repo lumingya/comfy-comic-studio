@@ -4,6 +4,7 @@ import type { JobItem } from '../../api/types';
 
 const groups = [
   'all',
+  'savePending',
   'failed',
   'uncertain',
   'sent',
@@ -15,6 +16,7 @@ const groups = [
 type Group = (typeof groups)[number];
 
 function groupOf(item: JobItem): Group {
+  if (item.save_status) return 'savePending';
   if (item.state === 'running' || item.state === 'pending') return 'active';
   if (item.state === 'canceled' && item.sent) return 'sent';
   return item.state;

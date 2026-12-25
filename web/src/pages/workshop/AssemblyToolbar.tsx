@@ -31,6 +31,7 @@ export function AssemblyToolbar({
     globalConcurrency,
     running,
     blocked,
+    awaitingSave,
     held,
     queued,
     lanePaused,
@@ -53,6 +54,7 @@ export function AssemblyToolbar({
       ? t('ws.queue.detail.running', { count: running.length - held.length })
       : '',
     blocked.length ? t('ws.queue.blockedCount', { count: blocked.length }) : '',
+    awaitingSave.length ? t('ws.queue.saveCount', { count: awaitingSave.length }) : '',
     queued.length ? t('ws.queue.detail.queued', { count: queued.length }) : '',
     held.length ? t('ws.queue.detail.held', { count: held.length }) : '',
     lanePaused && queued.length && !(running.length - held.length)
@@ -107,7 +109,9 @@ export function AssemblyToolbar({
           <strong>
             {title === 'idle' && blocked.length
               ? t('ws.queue.reviewTitle')
-              : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
+              : title === 'idle' && awaitingSave.length
+                ? t('ws.queue.saveTitle')
+                : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
           </strong>
           <SetupRemaining />
         </div>

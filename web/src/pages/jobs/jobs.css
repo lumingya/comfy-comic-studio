@@ -2,12 +2,12 @@
   flex: none;
 }
 
-.jobs-split .dot:is(.state-partial, .state-allSkipped) {
+.jobs-split .dot:is(.state-partial, .state-allSkipped, .state-savePending) {
   background: var(--amber);
 }
 
-.job-detail .chip:is(.state-skipped, .state-partial, .state-allSkipped),
-.job-item-filter :is(.count-skipped, .count-sent, .count-uncertain) {
+.job-detail .chip:is(.state-skipped, .state-partial, .state-allSkipped, .state-savePending),
+.job-item-filter :is(.count-skipped, .count-sent, .count-uncertain, .count-savePending) {
   color: var(--amber);
 }
 
@@ -298,6 +298,10 @@
 .job-line-state {
   display: grid;
   gap: var(--space-control);
+}
+
+.job-line-state .chip {
+  justify-self: start;
 }
 
 .job-detail .table :is(th, td):not(:nth-child(2)) {

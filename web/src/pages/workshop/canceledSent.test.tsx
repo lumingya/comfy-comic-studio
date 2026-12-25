@@ -147,6 +147,26 @@ it('other conflicts never offer to override an active render', async () => {
   expect(calls).toHaveLength(1);
 });
 
+it('takes a stale single-frame render to the retained result without a resend option', async () => {
+  const calls = mockFetch({
+    [`POST /api/episodes/${episode.id}/render`]: Response.json(
+      {
+        kind: 'draft_delivery_conflict',
+        review: { job_id: 'job_19', index: 3, state: 'failed', frame_number: 2 },
+      },
+      { status: 409 },
+    ),
+  });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '单幕生成' }));
+  const dialog = await screen.findByRole('dialog', { name: '第 2 幕已有结果，本次没有重新出图' });
+  expect(dialog).toHaveTextContent('第 4 项已返回结果');
+  expect(screen.queryByRole('button', { name: '确认重发' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '查看关联任务' }));
+  expect(await screen.findByText('/jobs?job=job_19&item=3')).toBeVisible();
+  expect(calls).toHaveLength(1);
+});
+
 it('a stale batch selection stops without opening a resend prompt', async () => {
   const calls = guardedRender();
   function Fill() {

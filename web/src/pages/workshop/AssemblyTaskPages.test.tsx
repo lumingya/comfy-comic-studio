@@ -52,7 +52,7 @@ function mount(pages: Map<string, PageProgress> = new Map()) {
 }
 
 describe('AssemblyTaskPages', () => {
-  it.each(['running', 'queued', 'paused', 'uncertain'] as const)(
+  it.each(['running', 'queued', 'paused', 'held', 'uncertain'] as const)(
     'does not submit a tail containing a %s panel',
     (state) => {
       const onRerun = mount(new Map([['p1', { state }]]));

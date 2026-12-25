@@ -361,6 +361,12 @@ export const wsEn: Widen<typeof wsZh> = {
     },
   },
   queue: {
+    saveTitle: 'Results awaiting save',
+    saveCount: '{{count}} awaiting save',
+    saveWarning: '{{frames}} · Generated, awaiting save',
+    saveHint: 'The result is retained. Saving it again does not repeat the image request.',
+    openSave: 'Open job to save',
+    saveFrame: 'Review and save',
     clone: 'Clone',
     cloneHint:
       'Copy the first episode’s frames, presets and workflow into a new standby task without images.',
@@ -474,12 +480,12 @@ export const wsEn: Widen<typeof wsZh> = {
     cancelOneConfirm: 'Cancel the current run for “{{title}}”?',
     cancelManyConfirm: 'Cancel the selected chapter in each of {{count}} albums?',
     cancelHelp:
-      'Only the selected chapter is affected. Saved images stay. Pending results will be discarded and submitted requests may still incur charges. Missing frames will need to be generated again.',
+      'Only the selected chapter is affected. Saved images stay. All unsaved results, including images that failed to save, will be discarded. Submitted requests may still incur charges.',
     cancelAllHelp:
-      'Clear the sequential queue and cancel generation across all chapters. Saved images stay. Pending results will be discarded and submitted requests may still incur charges.',
+      'Clear the sequential queue and cancel generation across all chapters. Saved images stay. Canceled jobs discard unsaved results, including images that failed to save. Submitted requests may still incur charges.',
     confirmCancel: 'Cancel generation',
     removeActiveHelp:
-      'All runs across the album’s chapters will be canceled and the album moved to trash. Pending results will be discarded and submitted requests may still incur charges.',
+      'Cancel generation across all chapters and move the album to trash. Unsaved results, including images that failed to save, will be discarded. Submitted requests may still incur charges.',
     blockedCount: '{{count}} awaiting review',
     reviewTitle: 'Check unresolved results',
     clear: 'Clear finished',
@@ -501,6 +507,8 @@ export const wsEn: Widen<typeof wsZh> = {
       queued: 'Queued',
       uncertain: 'Result unconfirmed',
       canceledSent: 'Canceled after dispatch',
+      savePending: 'Save pending',
+      held: 'On hold',
     },
     rename: 'Rename task',
     renameOf: 'Rename “{{title}}”',

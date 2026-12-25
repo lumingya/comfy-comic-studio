@@ -250,10 +250,68 @@ it('links an unavailable executor to its job details instead of reporting active
     recent: [blocked],
   });
   expect(screen.getByText('派发受阻')).toBeVisible();
+  expect(screen.getByText('暂缓派发')).toBeVisible();
+  expect(screen.queryByText('已暂停')).toBeNull();
   expect(screen.queryByText('生成中')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '技术详情' }));
   expect(screen.getByText('/jobs?job=blocked')).toBeVisible();
 });
+
+it('opens retained results at the exact item while protecting both single and tail reruns', () => {
+  const saved = renderJob('staged', 'failed', [
+    { ...renderItem(4, 'p1', 'failed', '磁盘已满'), save_pending: true },
+    { ...renderItem(9, 'p2', 'failed', '写入中断'), save_pending: true },
+  ]);
+  const ep = productionEpisode([saved], false);
+  ep.panels.push({ ...ep.panels[0], id: 'p2', order: 2, asset_id: 'old-picture' });
+  const current: Task = {
+    ...task,
+    episode: ep,
+    adopted: new Set(['p2']),
+    recent: ep.jobs,
+    state: 'savePending',
+  };
+  const calls = mockFetch({});
+  mountCard(current);
+  expect(missingPanels(current)).toEqual(['p0']);
+  expect(screen.getByRole('button', { name: '生成其余 1 幕' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '查看第 3 幕图片' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '单幕生成' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '从此幕往后重跑' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /单幕重跑|重试失败分幕/ })).toBeNull();
+  expect(screen.getByText(/第 2、3 幕已出图/)).toBeVisible();
+  expect(screen.getByText('磁盘已满')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '到任务详情保存' }));
+  expect(screen.getByText('/jobs?job=staged&item=4')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /第 3 幕 · 查看并保存/ }));
+  expect(screen.getByText('/jobs?job=staged&item=9')).toBeVisible();
+  expect(calls).toHaveLength(0);
+});
+
+it.each(['active', 'draft'])(
+  'keeps a save pending chapter visible on a %s album even when every panel has a previous image',
+  async (status) => {
+    const pending = renderJob(
+      'late',
+      'failed',
+      [{ ...renderItem(2, 'p0', 'failed'), save_pending: true }],
+      { owner: 'ep_2' },
+    );
+    const ep = { ...productionEpisode([pending]), id: 'ep_2', order: 1 };
+    ep.panels[1].asset_id = 'asset_1';
+    mockFetch({
+      'GET /api/series': [{ ...task.album, status, episode_count: 2 }],
+      'GET /api/workshop/production': [episode, ep],
+    });
+    renderWithProviders(<Overview />);
+    expect(await screen.findByText('1 tasks, 0 ready')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: '话 / 分镜' })).toHaveValue('ep_2');
+    expect(screen.getByRole('option', { name: /待保存/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查看画册' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '开始生成' })).toBeNull();
+    expect(screen.getByRole('button', { name: '到任务详情保存' })).toBeEnabled();
+  },
+);
 
 it('retries both original jobs once and keeps the button busy for the entire batch', async () => {
   const first = renderJob('job_1', 'failed', [renderItem(0, 'p0', 'failed')]);

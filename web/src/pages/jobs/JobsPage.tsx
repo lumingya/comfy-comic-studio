@@ -13,7 +13,14 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
-import { confirmCancel, jobControls, jobStatus, useRetryError } from './jobControls';
+import {
+  canRetryItem,
+  confirmCancel,
+  jobControls,
+  jobStatus,
+  retryCount,
+  useRetryError,
+} from './jobControls';
 import { retrySelection } from './jobAttempts';
 import { QueueSettings } from '../workshop/QueueSettings';
 import './jobs.css';
@@ -65,7 +72,7 @@ export default function JobsPage() {
   };
   const retryMany = async (list: string[]) => {
     if (batchBusy) return;
-    const targets = list.map(jobOf).filter((j): j is Job => !!j && (j.failed ?? 0) > 0);
+    const targets = list.map(jobOf).filter((j): j is Job => !!j && retryCount(j) > 0);
     setBatchBusy(true);
     let count = 0;
     try {
@@ -79,7 +86,7 @@ export default function JobsPage() {
           toastError(t('jobs.requestChanged'));
           return;
         }
-        const failed = detail.items?.filter((i) => i.state === 'failed');
+        const failed = detail.items?.filter(canRetryItem);
         if (failed?.length) requests.push({ id, ...retrySelection(failed) });
       }
       for (const request of requests) {
@@ -117,11 +124,11 @@ export default function JobsPage() {
         },
         {
           label: t(list.some(can('resume')) ? 'jobs.requeueFailed' : 'jobs.retryFailed', {
-            count: list.reduce((sum, id) => sum + (jobOf(id)?.failed ?? 0), 0),
+            count: list.reduce((sum, id) => sum + retryCount(jobOf(id)), 0),
           }),
           icon: <RotateCcw size={14} />,
           onSelect: () => void retryMany(list),
-          disabled: batchBusy || !list.some((id) => (jobOf(id)?.failed ?? 0) > 0),
+          disabled: batchBusy || !list.some((id) => retryCount(jobOf(id)) > 0),
         },
       ],
     },
@@ -227,8 +234,15 @@ export default function JobsPage() {
                         {t('jobs.needsReview', { count: j.uncertain })}
                       </span>
                     ) : null}
-                    {j.failed ? (
-                      <span className="danger">{t('jobs.failedCount', { count: j.failed })}</span>
+                    {j.pending_saves ? (
+                      <span className="warn-text">
+                        {t('jobs.saveCount', { count: j.pending_saves })}
+                      </span>
+                    ) : null}
+                    {retryCount(j) ? (
+                      <span className="danger">
+                        {t('jobs.failedCount', { count: retryCount(j) })}
+                      </span>
                     ) : null}
                     {j.sent_canceled ? (
                       <span className="warn-text">
@@ -262,7 +276,7 @@ export default function JobsPage() {
                   ) : null}
                 </span>
                 {j.total ? (
-                  <span className={`small mono ${j.failed ? 'danger' : 'muted'}`}>
+                  <span className={`small mono ${retryCount(j) ? 'danger' : 'muted'}`}>
                     {j.done ?? 0}/{j.total}
                   </span>
                 ) : null}

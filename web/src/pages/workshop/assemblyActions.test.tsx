@@ -1,6 +1,7 @@
 import { fireEvent, renderHook, screen, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { QueueStatus } from '../../api/types';
 import { useSelection } from '../../app/selection';
@@ -178,11 +179,51 @@ function globalControls(queue: Partial<QueueStatus>, tasks = [current]) {
     },
     {
       wrapper: ({ children }: { children: ReactNode }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </QueryClientProvider>
       ),
     },
   ).result;
 }
+
+it('submits just the independent missing panel when another has a result to save', async () => {
+  const task = currentTask('album');
+  const save = renderJob('retained', 'failed', [
+    { ...renderItem(1, 'p0', 'failed'), save_pending: true },
+  ]);
+  task.episode!.jobs = task.recent = [save];
+  task.state = 'savePending';
+  const calls = mockFetch({ 'POST /api/episodes/ep_1/render': {} });
+  const controls = globalControls({}, [task]);
+  await act(async () => controls.current.startTask(task));
+  expect(calls).toHaveLength(1);
+  expect(calls[0].body).toMatchObject({ panel_ids: ['p1'], adopt_first: true });
+});
+
+it('stops a stale start request at a save conflict even if the user opens the other job', async () => {
+  const task = currentTask('album');
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render': Response.json(
+      {
+        kind: 'draft_delivery_conflict',
+        review: { job_id: 'job_19', index: 3, state: 'failed', frame_number: 1 },
+      },
+      { status: 409 },
+    ),
+  });
+  const confirm = vi.spyOn(confirmations, 'confirm').mockResolvedValue(true);
+  const controls = globalControls({}, [task]);
+  await act(async () => controls.current.startTask(task));
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      title: '第 1 幕已有结果，本次没有重新出图',
+      confirmLabel: '查看关联任务',
+    }),
+  );
+  expect(calls).toHaveLength(1);
+  expect(controls.current.starting.size).toBe(0);
+});
 
 it.each(['pause', 'cancel'] as const)(
   'waits for the lane before %s and includes an unpolled active job once',
