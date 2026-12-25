@@ -224,10 +224,50 @@ class JobDagTests(unittest.TestCase):
             engine.submit("demo", chain_and_branches(), failure_limit=2)["id"], timeout=5
         )
         self.assertEqual(job["state"], "paused")
-        engine.retry(job["id"], indexes=[0])
+        requeued = engine.retry(job["id"], indexes=[0])
+        self.assertEqual(requeued["state"], "paused")
+        self.assertEqual(requeued["error"], job["error"])
+        self.assertEqual(requeued["items"][0]["state"], "pending")
+        self.assertEqual(engine.tick(), 0)
+        self.assertEqual(recorder.calls, [0, 3])
+        engine.resume(job["id"])
         finished = engine.wait(job["id"], timeout=5)
         self.assertEqual(finished["state"], "failed")
         self.assertEqual(recorder.calls, [0, 3, 0, 4])
+
+    def test_retry_does_not_resume_manual_pause_even_on_stale_selection(self):
+        engine = self.make(autostart=False)
+        recorder = Recorder()
+        engine.register("demo", recorder)
+        job_id = engine.submit("demo", chain_and_branches())["id"]
+        engine.pause(job_id)
+        same = engine.retry(job_id, indexes=[0])
+        self.assertEqual(same["state"], "paused")
+        self.assertNotIn("retried", [event["type"] for event in engine.events(job_id)])
+        self.assertEqual(engine.tick(), 0)
+        self.assertEqual(recorder.calls, [])
+        engine.cancel(job_id)
+        retried = engine.retry(job_id, indexes=[0])
+        self.assertFalse(retried["paused"])
+        self.assertEqual(retried["items"][0]["state"], "pending")
+
+    def test_explicit_resubmission_does_not_release_other_items_on_pause(self):
+        engine = self.make(autostart=False, max_workers=1)
+
+        def lose(ctx):
+            raise ExecError("lost response", sent=True)
+
+        recorder = Recorder(lose)
+        engine.register("demo", recorder)
+        job_id = engine.submit("demo", chain_and_branches())["id"]
+        self.assertEqual(engine.tick(), 1)
+        engine.workers.submit(lambda: None).result(timeout=3)
+        engine.pause(job_id)
+        result = engine.resolve(job_id, 0, "resubmit")
+        self.assertEqual(result["state"], "paused")
+        self.assertEqual(result["items"][0]["state"], "pending")
+        self.assertEqual(engine.tick(), 0)
+        self.assertEqual(recorder.calls, [0])
 
     def test_failure_streak_survives_restart_with_pending_independent_work(self):
         def run(ctx):

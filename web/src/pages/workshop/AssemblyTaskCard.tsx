@@ -1,13 +1,19 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useJobControl, useRetryJob } from '../../api/jobs';
+import { useRetryJob } from '../../api/jobs';
 import { sentFrames, useRender } from '../../api/production';
 import { usePatchSeries } from '../../api/series';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
-import { errorCategory, failureSummary, pageProgress, type PageProgress } from './taskProgress';
+import {
+  errorCategory,
+  failureSummary,
+  isPaused,
+  pageProgress,
+  type PageProgress,
+} from './taskProgress';
 import type { OverridePart } from './queueView';
 import { access, type Task } from './assemblyTasks';
 import { AssemblyTaskActions, type AssemblyTaskActionsProps } from './AssemblyTaskActions';
@@ -68,7 +74,6 @@ export function AssemblyTaskCard({
   const a = access(task);
   const render = useRender(episode?.id ?? '');
   const patch = usePatchSeries(album.id!);
-  const control = useJobControl();
   const retry = useRetryJob();
   const [retrying, setRetrying] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -85,25 +90,33 @@ export function AssemblyTaskCard({
   );
   const blocked = !unresolved && task.jobs.find((job) => job.state === 'blocked');
   const failure = state === 'done' ? null : failureSummary(pages, task.recent);
+  const paused = task.jobs.filter((job) => isPaused(job) && job.state !== 'blocked');
+  const pausedItems = paused.reduce(
+    (sum, job) => sum + job.items.filter((item) => item.state === 'pending').length,
+    0,
+  );
+  const pauseReason = paused.find((job) => job.error)?.error;
+  const queueOnly = failure?.retries.every((group) => paused.some((job) => job.id === group.id));
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
   /** Reruns add candidates; only frames without an adopted image adopt the first result. */
   const rerun = (ids: string[]) => {
-    if (render.isPending || !ids.length) return;
+    if (starting || retrying || render.isPending || !ids.length) return;
     render.mutate({ panel_ids: ids, adopt_first: true }, { onError: toastError });
   };
   const retryFailed = async () => {
-    if (!failure || checking || retrying || starting || render.isPending || !episode) return;
+    if (
+      !failure?.retries.length ||
+      checking ||
+      retrying ||
+      starting ||
+      render.isPending ||
+      !episode
+    )
+      return;
     setRetrying(true);
     try {
       for (const group of failure.retries) {
         await retry.mutateAsync(group).catch(toastError);
-      }
-      if (
-        !unresolved &&
-        failure.held &&
-        !failure.retries.some((group) => group.id === failure.jobId)
-      ) {
-        await control.mutateAsync({ id: failure.jobId, action: 'resume' }).catch(toastError);
       }
     } finally {
       setRetrying(false);
@@ -303,6 +316,41 @@ export function AssemblyTaskCard({
           </div>
         </div>
       ) : null}
+      {pausedItems > 0 && (
+        <div className="production-pause-note" role="status">
+          <Icon name="pause" sm />
+          <div>
+            {pauseReason && pauseReason !== failure?.message && <span>{pauseReason}</span>}
+            <strong>
+              {t(a.canResume ? 'ws.queue.pausedItems' : 'ws.queue.pausedPart', {
+                count: pausedItems,
+              })}
+            </strong>
+            {!a.canResume && (
+              <button
+                className="btn ghost sm"
+                type="button"
+                onClick={() => navigate(`/jobs?job=${paused[0].id}`)}
+              >
+                {t('ws.queue.fail.details')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <AssemblyTaskActions
+        task={task}
+        hasSentCancellation={!!sent.length}
+        starting={starting || checking || !!unresolved || retrying || render.isPending}
+        globalConcurrency={globalConcurrency}
+        removing={removing}
+        onStart={onStart}
+        onPause={onPause}
+        onResume={onResume}
+        onStop={onStop}
+        onDequeue={onDequeue}
+        onRemove={onRemove}
+      />
       {failure && (!unresolved || failure.retries.length > 0) ? (
         <div className="production-error-panel" role="alert" data-error-kind={category}>
           <p className="production-error-head">
@@ -310,10 +358,8 @@ export function AssemblyTaskCard({
             {failure.count ? (
               <span>{t('ws.queue.fail.count', { count: failure.count })}</span>
             ) : null}
-            {failure.held ? <span>{t('ws.queue.fail.held')}</span> : null}
           </p>
           {failure.message ? <p className="production-error">{failure.message}</p> : null}
-          {failure.note ? <p className="production-error-tail">{failure.note}</p> : null}
           <div className="production-error-actions">
             {rejected && episode ? (
               <button
@@ -327,23 +373,24 @@ export function AssemblyTaskCard({
                 {t('ws.queue.pageEdit')}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="btn small"
-              title={t('ws.queue.fail.retryHint')}
-              disabled={
-                checking ||
-                starting ||
-                render.isPending ||
-                retrying ||
-                (!failure.retries.length && !failure.held) ||
-                !episode
-              }
-              onClick={retryFailed}
-            >
-              <Icon name="refresh" sm />
-              {t(rejected ? 'ws.queue.fail.retryOriginal' : 'ws.queue.fail.retry')}
-            </button>
+            {failure.retries.length > 0 && (
+              <button
+                type="button"
+                className="btn small"
+                title={t('ws.queue.fail.retryHint')}
+                disabled={checking || starting || render.isPending || retrying || !episode}
+                onClick={retryFailed}
+              >
+                <Icon name="refresh" sm />
+                {t(
+                  queueOnly
+                    ? 'ws.queue.fail.requeue'
+                    : rejected
+                      ? 'ws.queue.fail.retryOriginal'
+                      : 'ws.queue.fail.retry',
+                )}
+              </button>
+            )}
             <button
               type="button"
               className="btn small ghost"
@@ -365,19 +412,6 @@ export function AssemblyTaskCard({
           </div>
         </div>
       ) : null}
-      <AssemblyTaskActions
-        task={task}
-        hasSentCancellation={!!sent.length}
-        starting={starting || checking || !!unresolved || retrying || render.isPending}
-        globalConcurrency={globalConcurrency}
-        removing={removing}
-        onStart={onStart}
-        onPause={onPause}
-        onResume={onResume}
-        onStop={onStop}
-        onDequeue={onDequeue}
-        onRemove={onRemove}
-      />
       <AssemblyTaskPages
         key={episode?.id}
         task={task}
@@ -386,7 +420,7 @@ export function AssemblyTaskCard({
         openOnFailure={
           !!failure || !!unresolved || !!sent.length || [...pages.values()].some((p) => p.resumable)
         }
-        rerunning={render.isPending || retrying || checking}
+        rerunning={starting || render.isPending || retrying || checking}
         onRerun={rerun}
       />
     </article>

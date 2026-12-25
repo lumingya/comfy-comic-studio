@@ -8,6 +8,43 @@ import { JobDetail } from './JobDetail';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('requeues only failed requests and reflects the paused queue without a socket', async () => {
+  const paused = {
+    ...runningJob,
+    state: 'paused',
+    paused: true,
+    blocked: false,
+    error: '连续失败 1 项，已暂停。',
+    items: [
+      {
+        idx: 0,
+        state: 'failed',
+        label: '远景',
+        error: { kind: 'cloud_error', message: 'HTTP 503' },
+      },
+      { idx: 1, state: 'pending', label: '近景' },
+    ],
+  };
+  let latest = paused;
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': () => latest,
+    'POST /api/jobs/job_1/retry': () =>
+      (latest = {
+        ...paused,
+        items: paused.items.map(({ idx, label }) => ({ idx, label, state: 'pending' })),
+      }),
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('队列里的 1 项'));
+  expect(screen.getByText('近景').closest('tr')).toHaveTextContent('已暂停');
+  fireEvent.click(screen.getByRole('button', { name: '失败项重新排队（1）' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('队列里的 2 项'));
+  expect(screen.getByRole('button', { name: '继续派发' })).toBeEnabled();
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [0] } },
+  ]);
+});
+
 it('separates the failure decision from the upstream reason, including historical items', async () => {
   mockFetch({
     'GET /api/jobs/job_failed': {

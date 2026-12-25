@@ -13,13 +13,13 @@ import { confirmCancel, jobControls } from './jobControls';
 function ItemRow({
   jobId,
   item,
-  held,
+  holdState,
   busy,
   onResolve,
 }: {
   jobId: string;
   item: JobItem;
-  held: boolean;
+  holdState?: 'paused' | 'blocked';
   busy: boolean;
   onResolve: (i: JobItem) => void;
 }) {
@@ -28,10 +28,11 @@ function ItemRow({
   const images = item.result?.images ?? [];
   const waiting = item.state === 'pending' && !!item.auto_retries;
   const scheduled =
-    waiting && !held && item.retry_after && item.retry_after * 1000 > Date.now()
+    waiting && !holdState && item.retry_after && item.retry_after * 1000 > Date.now()
       ? new Date(item.retry_after * 1000)
       : null;
   const providerCode = item.error?.detail?.provider_code;
+  const state = item.state === 'pending' && holdState ? holdState : item.state;
   return (
     <tr className={`item-${item.state}`}>
       <td className="mono muted">{item.idx + 1}</td>
@@ -80,10 +81,8 @@ function ItemRow({
       </td>
       <td>
         <div className="job-line-state">
-          <span className={`chip state-${item.state}`}>
-            {waiting
-              ? t(held ? 'jobs.states.paused' : 'jobs.waitingRetry')
-              : t(`jobs.states.${item.state}`)}
+          <span className={`chip state-${state}`}>
+            {waiting && !holdState ? t('jobs.waitingRetry') : t(`jobs.states.${state}`)}
           </span>
           {item.state === 'running' && progress !== undefined ? (
             <Progress value={progress} />
@@ -118,6 +117,12 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const uncertain = items.filter((i) => i.state === 'uncertain');
   const resolving = uncertain.find((item) => item.idx === resolvingIdx);
   const controls = jobControls(j);
+  const holdState = controls.resume
+    ? 'paused'
+    : j.blocked || j.state === 'blocked'
+      ? 'blocked'
+      : undefined;
+  const pausedItems = controls.resume ? items.filter((item) => item.state === 'pending').length : 0;
   const pending = busy || retry.isPending || control.isPending || resolve.isPending;
   const retryItems = (targets: JobItem[], confirmed = false) => {
     if (pending || !targets.length) return;
@@ -161,6 +166,12 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
       },
     );
 
+  const retryButton = failed.length ? (
+    <button className="btn" disabled={pending} onClick={() => retryItems(failed)}>
+      <RotateCcw size={14} />{' '}
+      {t(controls.resume ? 'jobs.requeueFailed' : 'jobs.retryFailed', { count: failed.length })}
+    </button>
+  ) : null;
   return (
     <div className="col job-detail">
       <header className="job-detail-head">
@@ -204,11 +215,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
               <Play size={14} /> {t('jobs.resume')}
             </button>
           ) : null}
-          {failed.length ? (
-            <button className="btn" disabled={pending} onClick={() => retryItems(failed)}>
-              <RotateCcw size={14} /> {t('jobs.retryFailed', { count: failed.length })}
-            </button>
-          ) : null}
+          {!controls.resume && retryButton}
           {canceled.length ? (
             <button className="btn" disabled={pending} onClick={() => retryItems(canceled)}>
               <RotateCcw size={14} /> {t('jobs.retryCanceled', { count: canceled.length })}
@@ -231,7 +238,18 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
         </div>
       </header>
       <Progress value={items.length ? done / items.length : 0} />
-      {j.error ? <div className="notice error">{j.error}</div> : null}
+      {controls.resume && (pausedItems || retryButton) ? (
+        <div className="notice warn job-review">
+          <Pause size={15} aria-hidden />
+          <span role="status">
+            {j.error && <span className="job-pause-reason">{j.error} </span>}
+            <span className="job-pause-count">{t('jobs.pausedItems', { count: pausedItems })}</span>
+          </span>
+          {retryButton}
+        </div>
+      ) : j.error ? (
+        <div className="notice error">{j.error}</div>
+      ) : null}
       {uncertain.length ? (
         <div className="notice warn job-review">
           <CircleAlert size={17} aria-hidden />
@@ -262,7 +280,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
               key={it.idx}
               jobId={id}
               item={it}
-              held={j.paused || j.blocked}
+              holdState={holdState}
               busy={pending}
               onResolve={openReview}
             />

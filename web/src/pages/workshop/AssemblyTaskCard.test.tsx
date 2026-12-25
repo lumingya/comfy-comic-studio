@@ -75,6 +75,51 @@ function mountCard(current: Task) {
   return onStart;
 }
 
+it('requeues failures while paused and shows the new dispatch count without resuming', async () => {
+  const paused = renderJob(
+    'job_wait',
+    'paused',
+    [renderItem(0, 'p0', 'failed', 'HTTP 503'), renderItem(1, 'p1', 'pending')],
+    { error: '连续失败 1 项，已暂停。' },
+  );
+  let current = productionEpisode([paused], false);
+  const calls = mockFetch({
+    'GET /api/series': [task.album],
+    'GET /api/workshop/production': () => [current],
+    'POST /api/jobs/job_wait/retry': () => {
+      current = productionEpisode(
+        [{ ...paused, items: [renderItem(0, 'p0', 'pending'), paused.items[1]] }],
+        false,
+      );
+      return current.jobs[0];
+    },
+  });
+  renderWithProviders(<Overview />);
+  expect(await screen.findByText(/队列里的 1 项/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '失败分幕重新排队' }));
+  expect(await screen.findByText(/队列里的 2 项/)).toBeVisible();
+  expect(screen.getByRole('button', { name: '继续生成' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: /重新排队|重试失败/ })).toBeNull();
+  expect(calls.filter((c) => c.method === 'POST')).toEqual([
+    { method: 'POST', url: '/api/jobs/job_wait/retry', body: { indexes: [0] } },
+  ]);
+});
+
+it('does not offer a retry that would resume an unrelated paused request for a locked frame', () => {
+  const paused = renderJob(
+    'job_wait',
+    'paused',
+    [renderItem(0, 'p0', 'failed', 'HTTP 503'), renderItem(1, 'p1', 'pending')],
+    { error: '连续失败 1 项，已暂停。' },
+  );
+  const current = productionEpisode([paused], false);
+  current.panels[0].locked = true;
+  mountCard({ ...task, state: 'paused', episode: current, jobs: [paused], recent: [paused] });
+  expect(screen.getByRole('button', { name: '继续生成' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /重新排队|重试失败/ })).toBeNull();
+});
+
 it('explains queued retries and opens the original job instead of submitting the panel again', () => {
   const queued = renderJob('job_wait', 'queued', [renderItem(0, 'p0', 'pending', 'HTTP 429')]);
   const onStart = mountCard({

@@ -139,8 +139,16 @@ describe('failureSummary', () => {
       message: 'refused',
       jobId: 'j',
       retries: [{ id: 'j', indexes: [0, 1] }],
-      held: true,
-      note: '连续失败 3 项，已暂停。',
+    });
+  });
+
+  it('keeps the original failure separate from a different paused job', () => {
+    const paused = job('held', 'paused', [item(0, 'b', 'pending')], { error: '暂停原因' });
+    expect(failureSummary(pageProgress(episode(), [paused]), [paused])).toBeNull();
+    const jobs = [paused, job('original', 'failed', [item(1, 'a', 'failed', 'HTTP 400')])];
+    expect(failureSummary(pageProgress(episode(), jobs), jobs)).toMatchObject({
+      jobId: 'original',
+      message: 'HTTP 400',
     });
   });
 

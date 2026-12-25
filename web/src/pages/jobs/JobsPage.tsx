@@ -67,15 +67,22 @@ export default function JobsPage() {
     setBatchBusy(true);
     try {
       let count = 0;
+      let paused = 0;
       for (const { id } of targets) {
         // Omitting indexes also selects skipped, canceled and unconfirmed requests.
         const detail = await fetchJob(id);
         const indexes = detail.items?.filter((i) => i.state === 'failed').map((i) => i.idx);
         if (!indexes?.length) continue;
-        await retry.mutateAsync({ id, indexes });
+        const updated = await retry.mutateAsync({ id, indexes });
+        if (updated.state === 'paused' || (updated.paused && updated.state === 'running')) paused++;
         count++;
       }
-      toast(t(count ? 'jobs.batch.retry' : 'jobs.batch.noFailed', { count }));
+      toast(
+        t(paused ? 'jobs.batch.requeued' : count ? 'jobs.batch.retry' : 'jobs.batch.noFailed', {
+          count,
+          paused,
+        }),
+      );
     } catch (error) {
       toastError(error);
     } finally {
@@ -99,7 +106,7 @@ export default function JobsPage() {
           disabled: batchBusy || !list.some(can('resume')),
         },
         {
-          label: t('jobs.retryFailed', {
+          label: t(list.some(can('resume')) ? 'jobs.requeueFailed' : 'jobs.retryFailed', {
             count: list.reduce((sum, id) => sum + (jobOf(id)?.failed ?? 0), 0),
           }),
           icon: <RotateCcw size={14} />,

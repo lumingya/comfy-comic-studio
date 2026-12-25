@@ -98,7 +98,7 @@ export function AssemblyTaskActions({
           type="button"
           className="btn"
           title={t('ws.queue.resumeHint')}
-          disabled={removing}
+          disabled={starting || removing}
           onClick={onResume}
         >
           <Icon name="play" />

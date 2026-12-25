@@ -549,7 +549,7 @@ class JobEngine(
     def _retry_guarded(self, job_id, indexes, from_index, confirm_uncertain, include_complete):
         now = time.time()
         with self.lock, self.db:
-            self._require(job_id)
+            job = self._require(job_id)
             if self.state_leases.list(job_id):
                 raise JobConflict("restore the endpoint state before retrying this job")
             rows = self.db.execute(
@@ -579,6 +579,8 @@ class JobEngine(
                         f"item {r['idx']} is uncertain: reconcile it or confirm the resubmit"
                     )
             reset = [r["idx"] for r in chosen if r["state"] in allowed]
+            if not reset:
+                return self.get(job_id)
             for idx in reset:
                 self.db.execute(
                     "UPDATE job_items SET state = 'pending', error_json = NULL, sent = 0, upstream = NULL, "
@@ -586,10 +588,15 @@ class JobEngine(
                     "WHERE job_id = ? AND idx = ?",
                     (now, job_id, idx),
                 )
-            self.db.execute(
-                "UPDATE jobs SET canceled = 0, paused = 0, error = NULL, updated = ? WHERE id = ?",
-                (now, job_id),
-            )
+            # Requeueing selected items must not resume unrelated work. A canceled or
+            # finished job, on the other hand, may retain a historical pause flag.
+            if job["paused"] and job["state"] in ("paused", "running", "blocked"):
+                self.db.execute("UPDATE jobs SET updated = ? WHERE id = ?", (now, job_id))
+            else:
+                self.db.execute(
+                    "UPDATE jobs SET canceled = 0, paused = 0, error = NULL, updated = ? WHERE id = ?",
+                    (now, job_id),
+                )
             self._event(
                 job_id, None, "retried", {"items": reset, "confirmed_uncertain": confirm_uncertain}
             )

@@ -68,8 +68,18 @@
   gap: 8px;
 }
 
-.job-review span {
+.job-review > span {
   flex: 1 1 15rem;
+}
+
+.job-pause-count,
+.job-pause-reason {
+  display: inline-block;
+}
+
+.job-pause-reason {
+  color: var(--amber);
+  margin-inline-end: 0.5em;
 }
 
 .job-review .btn {

@@ -181,6 +181,7 @@
 
 .production-error,
 .production-page-main .production-error-tail {
+  color: var(--muted);
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.7;
@@ -218,11 +219,28 @@
 .production-error-panel .production-error {
   color: var(--text);
 }
-.production-error-tail {
-  margin: 0;
-  font-size: 0.75rem;
+.production-pause-note {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 7%, transparent);
+  border-radius: 0 8px 8px 0;
+  font-size: 0.8125rem;
   line-height: 1.6;
-  color: var(--muted);
+  color: var(--amber);
+  overflow-wrap: anywhere;
+}
+.production-pause-note > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.production-pause-note strong {
+  display: inline-block;
+  color: var(--text);
+  font-weight: 500;
 }
 .production-error-actions {
   display: flex;

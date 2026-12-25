@@ -27,8 +27,6 @@ export interface FailureSummary {
   jobId: string;
   /** Each item index is local to its original job. */
   retries: { id: string; indexes: number[] }[];
-  held: boolean;
-  note: string | null;
 }
 
 export const ACTIVE_JOB = ['queued', 'running', 'paused', 'blocked'];
@@ -124,10 +122,8 @@ export function failureSummary(
   jobs: ProductionJob[],
 ): FailureSummary | null {
   const failed = [...pages.values()].filter((p) => p.state === 'failed');
-  const held = jobs.find((j) => ACTIVE_JOB.includes(j.state) && isPaused(j) && j.error);
-  if (!failed.length && !held) return null;
+  if (!failed.length) return null;
   const first = failed.find((p) => p.error?.message) ?? failed[0];
-  const jobId = held?.id ?? first?.jobId ?? jobs[0]?.id ?? '';
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
     const indexes: number[] = [];
@@ -141,11 +137,9 @@ export function failureSummary(
   return {
     count: failed.length,
     kind: first?.error?.kind ?? 'other',
-    message: first?.error?.message || held?.error || '',
-    jobId,
+    message: first?.error?.message ?? '',
+    jobId: first?.jobId ?? '',
     retries,
-    held: !!held,
-    note: held?.error && held.error !== first?.error?.message ? held.error : null,
   };
 }
 

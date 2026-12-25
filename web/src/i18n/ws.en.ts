@@ -403,7 +403,8 @@ export const wsEn: Widen<typeof wsZh> = {
     stopHint: 'Keep saved images and discard pending results',
     pauseHint:
       'Pause new frames in this chapter. In-flight results will still be saved. Resume at any time.',
-    resumeHint: 'Resume pending frames in this chapter',
+    resumeHint:
+      'Dispatch all queued requests in this chapter. Requeue any failed items you want to include first.',
     stopped: 'Run canceled. Saved images remain. Generate missing frames again when ready.',
     sentOne: 'Frame {{numbers}}',
     sentFrames: 'Frames {{numbers}}',
@@ -510,6 +511,8 @@ export const wsEn: Widen<typeof wsZh> = {
     start: 'Start',
     pause: 'Pause dispatch',
     resume: 'Resume generation',
+    pausedItems: 'Resume generation will dispatch all {{count}} queued requests.',
+    pausedPart: '{{count}} requests are paused. Resume individual jobs in their details.',
     candidates: 'Pick images',
     candidatesHint: 'See each frame’s candidates and adopt another one',
     read: 'View album',
@@ -535,7 +538,7 @@ export const wsEn: Widen<typeof wsZh> = {
       rate: 'Rate limited by the service',
       other: 'Generation failed',
       count: '{{count}} frames failed',
-      held: 'Paused automatically; the other frames are waiting',
+      requeue: 'Requeue failed frames',
       retry: 'Retry failed frames',
       retryOriginal: 'Retry original requests',
       review: 'Review results in job details',

@@ -125,8 +125,10 @@
                 Set it to 0 to disable automatic pauses. Unconfirmed requests may
                 still need review. Each candidate counts in the order results arrive.
                 Waiting retries and panels skipped for missing references do not count.
-                Review the errors, then choose Resume generation to continue
-                pending work. Retry failed panels separately. Other jobs can keep running.
+                To include failed requests, choose Requeue failed frames while paused.
+                For example, if two requests failed and eight are waiting, the queue
+                now shows ten and stays paused. Choose Resume generation to dispatch
+                all ten. If you skip requeuing, only the original eight will run.
               </li>
               <li>
                 <strong>Want a different image?</strong> Choose Rerun frame for
