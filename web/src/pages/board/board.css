@@ -25,6 +25,24 @@
   overflow-wrap: anywhere;
 }
 
+.board-row {
+  scroll-margin-block-start: 8rem;
+}
+.board-row[aria-current] .panel-no {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.board .board-attention {
+  color: var(--amber);
+}
+.board .board-attention[aria-pressed='true'] {
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.board .panel-requests + .take-strip {
+  margin-top: 8px;
+}
+
 .board .take-strip {
   padding: 4px;
 }
@@ -90,7 +108,7 @@
     justify-content: flex-end;
   }
 
-  .board-row-head .grow {
+  .board-row-head:has(.btn + .btn) .grow {
     flex-basis: calc(100% - 4rem);
   }
 }

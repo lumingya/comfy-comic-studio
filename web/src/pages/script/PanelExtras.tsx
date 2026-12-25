@@ -1,12 +1,7 @@
-import { History, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { assetUrl } from '../../api/client';
-import { useActiveRenders } from '../../api/jobs';
 import { useProfiles } from '../../api/system';
-import type { Episode, Panel } from '../../api/types';
-import { relativeTime } from '../../app/format';
+import type { Panel } from '../../api/types';
 import { Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { SAMPLERS } from './options';
 
@@ -196,57 +191,3 @@ function VarRow(props: {
     </>
   );
 }
-
-/** Latest images of this panel (newest first) plus a "rendering…" chip, without leaving the script. */
-export function RecentTakes(props: {
-  episode: Episode;
-  panelId: string;
-  onRender: () => void;
-  busy?: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-  const active = useActiveRenders(props.episode.id!).byPanel[props.panelId] ?? [];
-  const takes = props.episode.takes
-    .filter(
-      (take) => take.panel_id === props.panelId && !take.variant_id && take.status !== 'rejected',
-    )
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-    .slice(0, 8);
-  return (
-    <div className="col" style={{ gap: 8 }}>
-      <div className="row small muted">
-        <span className="grow">{t('script.recentTakes')}</span>
-        {active.length ? (
-          <span className="chip warn">{t('script.rendering', { count: active.length })}</span>
-        ) : null}
-        <button className="btn ghost sm" onClick={props.onRender} disabled={props.busy}>
-          <Play size={13} /> {t('script.renderOne')}
-        </button>
-        <Link className="btn ghost sm" to={`../board?panel=${props.panelId}`}>
-          {t('episode.board')}
-        </Link>
-      </div>
-      {takes.length ? (
-        <div className="take-strip">
-          {takes.map((take) => (
-            <figure
-              key={take.id}
-              className={take.status === 'adopted' ? 'adopted' : ''}
-              title={`${take.seed ?? ''} · ${relativeTime(take.created_at, i18n.language)}`}
-            >
-              <Link to={`../board?panel=${props.panelId}`}>
-                <img src={assetUrl(take.asset_id, 192)} alt="" loading="lazy" />
-              </Link>
-            </figure>
-          ))}
-        </div>
-      ) : (
-        <p className="small muted" style={{ margin: 0 }}>
-          {t('script.noTakes')}
-        </p>
-      )}
-    </div>
-  );
-}
-
-export const HistoryIcon = History;

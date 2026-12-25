@@ -35,6 +35,7 @@ const base = () =>
     'GET /api/series/ws/episodes': { items: [{ id: 'sb', title: '测试分镜', panel_count: 2 }] },
     'GET /api/episodes/sb': storyboard,
     'GET /api/jobs': [],
+    'GET /api/episodes/ep_1/render-status': [],
   });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -111,6 +112,51 @@ describe('render routes', () => {
     fireEvent.click(screen.getByRole('button', { name: /生成.*3/ }));
     expect(generate).toHaveBeenCalledWith(3);
     expect(calls.some((call) => call.url.endsWith('/health'))).toBe(false);
+  });
+
+  it('gives a returned image and an unconfirmed request separate links instead of live placeholders', async () => {
+    mockFetch({
+      ...base(),
+      'GET /api/episodes/ep_1/render-status': [
+        {
+          id: 'original',
+          owner: 'ep_1',
+          state: 'failed',
+          items: [{ idx: 5, panel_id: 'p0', state: 'failed', save_pending: true }],
+        },
+        {
+          id: 'second',
+          owner: 'ep_1',
+          state: 'blocked',
+          items: [
+            {
+              idx: 3,
+              panel_id: 'p0',
+              state: 'uncertain',
+              error: { kind: 'cloud', message: 'HTTP 502' },
+            },
+          ],
+        },
+      ],
+    });
+    renderWithProviders(
+      <GenerateStage
+        episode={{ ...episode, takes: [] }}
+        panelId="p0"
+        profileId={cloud.id}
+        onGenerate={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole('link', { name: /到任务详情保存/ })).toHaveAttribute(
+      'href',
+      '/jobs?job=original&item=5',
+    );
+    expect(screen.getByRole('link', { name: /HTTP 502.*到任务详情核对/ })).toHaveAttribute(
+      'href',
+      '/jobs?job=second&item=3',
+    );
+    expect(screen.queryByRole('button', { name: /生成|再来/ })).toBeNull();
+    expect(document.querySelector('.stage-card.live, .stage-empty')).toBeNull();
   });
 
   it('checks all eligible instances and accepts a later reachable one, excluding other instances', async () => {

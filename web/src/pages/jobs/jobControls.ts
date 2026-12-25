@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client';
@@ -32,25 +33,28 @@ export function jobStatus(job: Job) {
 export function useRetryError() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  return async (error: unknown, submitted = 0) => {
-    const partial = submitted ? t('jobs.batch.retryPartial', { count: submitted }) : '';
-    if (isJobItemChanged(error)) return toastError(partial + t('jobs.requestChanged'));
-    if (!(error instanceof ApiError) || !error.review) {
-      if (partial) toast(partial);
-      toastError(error);
-      return;
-    }
-    const { job_id, index, state } = error.review;
-    const open = await confirm({
-      title:
-        'frame_number' in error.review
-          ? t('jobs.saveConflictTitle', { n: error.review.frame_number })
-          : t('jobs.conflictTitle', { n: error.review.retry_index + 1 }),
-      description: partial + t(`jobs.conflict.${state}`, { n: index + 1 }),
-      confirmLabel: t('jobs.openRelated'),
-    });
-    if (open) navigate(reviewPath(job_id, index));
-  };
+  return useCallback(
+    async (error: unknown, submitted = 0) => {
+      const partial = submitted ? t('jobs.batch.retryPartial', { count: submitted }) : '';
+      if (isJobItemChanged(error)) return toastError(partial + t('jobs.requestChanged'));
+      if (!(error instanceof ApiError) || !error.review) {
+        if (partial) toast(partial);
+        toastError(error);
+        return;
+      }
+      const { job_id, index, state } = error.review;
+      const open = await confirm({
+        title:
+          'frame_number' in error.review
+            ? t('jobs.saveConflictTitle', { n: error.review.frame_number })
+            : t('jobs.conflictTitle', { n: error.review.retry_index + 1 }),
+        description: partial + t(`jobs.conflict.${state}`, { n: index + 1 }),
+        confirmLabel: t('jobs.openRelated'),
+      });
+      if (open) navigate(reviewPath(job_id, index));
+    },
+    [t, navigate],
+  );
 }
 
 export function jobControls(job?: Job) {

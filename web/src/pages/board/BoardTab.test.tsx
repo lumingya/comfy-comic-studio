@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assetUrl } from '../../api/client';
-import type { ActiveItem } from '../../api/jobs';
+import type { PanelRequest } from '../../api/jobs';
 import type { Episode } from '../../api/types';
 import { useUI } from '../../app/ui-store';
 import { episode, series, take } from '../../test/fixtures';
@@ -13,9 +13,13 @@ const actions = vi.hoisted(() => ({
   mutate: vi.fn(),
   mutateAsync: vi.fn(),
   render: vi.fn(),
+  fill: vi.fn(),
 }));
 let ep: Episode;
-let pending: Record<string, ActiveItem[]>;
+let pending: Record<string, PanelRequest[]>;
+vi.mock('./useFillPanels', () => ({
+  useFillPanels: () => ({ mutate: actions.fill, isPending: false }),
+}));
 let checking: boolean;
 vi.mock('../episode/EpisodePage', () => ({ useEpisodeContext: () => ({ episode: ep, series }) }));
 vi.mock('../../api/production', () => ({
@@ -27,7 +31,7 @@ vi.mock('../../api/series', () => ({
 vi.mock('../../api/jobs', async (original) => ({
   ...(await original<typeof import('../../api/jobs')>()),
   // Like the real hook, reconstruct active records on every render.
-  useActiveRenders: () => ({ byPanel: structuredClone(pending), checking }),
+  usePanelRequests: () => ({ byPanel: structuredClone(pending), checking }),
 }));
 vi.mock('../../api/client', async (original) => {
   const client = await original<typeof import('../../api/client')>();
@@ -95,19 +99,23 @@ describe('candidate board updates', () => {
     'fills only idle gaps while a base panel is %s',
     (state) => {
       ep.takes = [];
-      const active = { jobId: 'job', idx: 0, state, label: 'Rendering', variantId: null };
-      pending = { p1: [active], p2: [{ ...active, variantId: 'v' }] };
+      const active = { jobId: 'job', idx: 0, state };
+      pending = { p1: [active] };
       const view = renderWithProviders(<BoardTab />);
       const singles = () => screen.getAllByRole('button', { name: '出图' });
       expect(singles()[0]).toBeEnabled();
-      expect(singles()[1]).toBeDisabled();
-      expect(singles()[2]).toBeEnabled();
+      if (state === 'uncertain') {
+        expect(singles()).toHaveLength(2);
+        expect(singles()[1]).toBeEnabled();
+        expect(screen.getByRole('link', { name: /到任务详情核对/ })).toBeVisible();
+      } else {
+        expect(singles()[1]).toBeDisabled();
+        expect(singles()[2]).toBeEnabled();
+      }
       expect(screen.getByRole('button', { name: '全部生成' })).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: '补齐缺图的格（2）' }));
-      expect(actions.render).toHaveBeenCalledExactlyOnceWith(
-        { panel_ids: ['p0', 'p2'], variant_ids: [null], adopt_first: true },
-        expect.anything(),
-      );
+      expect(actions.fill).toHaveBeenCalledExactlyOnceWith(['p0', 'p2']);
+      expect(actions.render).not.toHaveBeenCalled();
       pending = {};
       view.rerender(<BoardTab />);
       expect(singles()[1]).toBeEnabled();
@@ -118,7 +126,7 @@ describe('candidate board updates', () => {
   it('includes locked panels in the safety check for an all-panel request', () => {
     ep.takes = [];
     ep.panels[1].locked = true;
-    pending.p1 = [{ jobId: 'old', idx: 0, state: 'uncertain', label: '', variantId: null }];
+    pending.p1 = [{ jobId: 'old', idx: 0, state: 'uncertain' }];
     renderWithProviders(<BoardTab />);
     const all = screen.getByRole('button', { name: '全部生成' });
     expect(all).toBeDisabled();
@@ -131,7 +139,9 @@ describe('candidate board updates', () => {
     checking = true;
     ep.takes = [];
     renderWithProviders(<BoardTab />);
-    for (const button of screen.getAllByRole('button', { name: /^(出图|全部生成|补齐缺图)/ })) {
+    for (const button of screen.getAllByRole('button', {
+      name: /^(出图|全部生成|补图需先确认任务状态)/,
+    })) {
       expect(button).toBeDisabled();
     }
   });
@@ -240,7 +250,7 @@ describe('candidate board updates', () => {
       ],
     };
     pending = {
-      p1: [{ jobId: 'job', idx: 0, state: 'running', label: 'Rendering', variantId: null }],
+      p1: [{ jobId: 'job', idx: 0, state: 'running' }],
     };
     view.rerender(<BoardTab />);
     expect(cards()).toHaveLength(11);
@@ -255,7 +265,11 @@ describe('candidate board updates', () => {
     );
     pending = { p1: [{ ...pending.p1[0], state: 'uncertain' }] };
     view.rerender(<BoardTab />);
-    expect(document.querySelector('.take.pending')).toHaveClass('uncertain');
+    expect(document.querySelector('.take.pending')).toBeNull();
+    expect(screen.getByRole('link', { name: /到任务详情核对/ })).toHaveAttribute(
+      'href',
+      '/jobs?job=job&item=0',
+    );
   });
 
   it('filters unadopted panels with stable numbering, ignoring adopted variants', () => {

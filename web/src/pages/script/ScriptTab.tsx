@@ -31,7 +31,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api, data } from '../../api/client';
-import { useRender } from '../../api/production';
+import { useScriptRender } from './useScriptRender';
 import { useBatchPatchPanels, usePatchEpisode } from '../../api/series';
 import type { PromptPreview } from '../../api/types';
 import { useSelection } from '../../app/selection';
@@ -103,7 +103,7 @@ function ScriptEditor() {
   const episode = useEpisodeDrafts().editable(source);
   const [params, setParams] = useSearchParams();
   const patchMany = useBatchPatchPanels(episode.id!);
-  const render = useRender(episode.id!);
+  const render = useScriptRender(episode);
   const [batch, setBatch] = useState<{ initial: Episode; ids: string[] } | null>(null);
   const [storyImportOpen, setStoryImportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -243,20 +243,6 @@ function ScriptEditor() {
       )
     )
       toast(t(locked ? 'batch.locked' : 'batch.unlocked', { count: list.length }));
-  };
-
-  const renderMany = async (list: string[]) => {
-    if (render.isPending) return;
-    try {
-      await flushEditors();
-    } catch (error) {
-      toastError(error);
-      return;
-    }
-    render.mutate(
-      { panel_ids: list, variant_ids: [null], adopt_first: true },
-      { onSuccess: () => toast(t('script.queued', { count: list.length })), onError: toastError },
-    );
   };
 
   const copyPrompt = async (id: string) => {
@@ -420,7 +406,8 @@ function ScriptEditor() {
           {
             label: n === 1 ? t('script.renderOne') : t('batch.render', { count: n }),
             icon: <Play size={14} />,
-            onSelect: () => renderMany(list),
+            disabled: render.isPending,
+            onSelect: () => void render.submit(list),
           },
           ...(one
             ? [
@@ -577,7 +564,8 @@ function ScriptEditor() {
                 {
                   label: t('batch.render', { count: multi.length }),
                   icon: <Play size={14} />,
-                  onSelect: () => renderMany(multi),
+                  disabled: render.isPending,
+                  onSelect: () => void render.submit(multi),
                 },
                 {
                   label: t('batch.export', { count: multi.length }),
@@ -620,6 +608,7 @@ function ScriptEditor() {
       <section className="script-main" ref={editor}>
         {selected ? (
           <PanelEditor
+            render={render}
             key={selected.id}
             episode={episode}
             series={series}

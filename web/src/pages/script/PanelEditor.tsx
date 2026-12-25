@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useRender } from '../../api/production';
+import type { useScriptRender } from './useScriptRender';
 import { usePatchPanel } from '../../api/series';
 import {
   ANGLES,
@@ -28,7 +28,7 @@ import { useAutosave } from '../../app/autosave';
 import { useUI } from '../../app/ui-store';
 import { insertVariable, scanVariables } from '../../components/PromptField';
 import { SaveState } from '../../components/SaveState';
-import { toast, toastError } from '../../components/toast';
+import { toastError } from '../../components/toast';
 import { ActionMenu, Field, NumberInput, Select, TagInput, TextArea } from '../../components/ui';
 import { CastPicker } from './CastPicker';
 import { CompositionEditor } from './CompositionEditor';
@@ -89,6 +89,7 @@ function Group(props: { title: string; summary?: string; open?: boolean; childre
  * Ctrl+Enter generates.  Deleting is delegated to the parent so it can offer "Undo".
  */
 export function PanelEditor(props: {
+  render: ReturnType<typeof useScriptRender>;
   episode: Episode;
   series: Series;
   panel: Panel;
@@ -101,7 +102,7 @@ export function PanelEditor(props: {
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
   const patch = usePatchPanel(episode.id!);
-  const render = useRender(episode.id!);
+  const { render } = props;
   const [history, setHistory] = useState(false);
   const [draft, setDraft] = useState<Panel>(props.panel);
   const drafts = useEpisodeDrafts();
@@ -206,20 +207,8 @@ export function PanelEditor(props: {
     !!draft.overrides.height ||
     !!draft.overrides.profile_id;
 
-  // Save first, then queue `count` candidates of this panel on the job engine.
-  const generating = useRef(false);
-  const generate = async () => {
-    if (generating.current || render.isPending || nodeOverrides === null) return;
-    generating.current = true;
-    try {
-      await flushEditors();
-      await render.mutateAsync({ panel_ids: [draft.id!], variant_ids: [null], adopt_first: true });
-      toast(t('board.queued'));
-    } catch (error) {
-      toastError(error);
-    } finally {
-      generating.current = false;
-    }
+  const generate = () => {
+    if (nodeOverrides !== null) return render.submit([draft.id!]);
   };
 
   const cameraSummary = [

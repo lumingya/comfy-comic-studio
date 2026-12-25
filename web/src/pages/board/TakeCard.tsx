@@ -2,7 +2,7 @@ import { Check, Maximize2, RotateCcw, X } from 'lucide-react';
 import { memo, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
-import type { ActiveItem } from '../../api/jobs';
+import type { PanelRequest } from '../../api/jobs';
 import { useLive } from '../../api/jobs';
 import type { Take } from '../../api/types';
 import type { TakeAction } from '../../api/series';
@@ -83,7 +83,7 @@ export const TakeCard = memo(function TakeCard(props: {
 });
 
 /** Placeholder for a queued / running item: live sampler preview + progress when available. */
-export function PendingCard({ item }: { item: ActiveItem }) {
+export function PendingCard({ item }: { item: PanelRequest }) {
   const { t } = useTranslation();
   const key = `${item.jobId}:${item.idx}`;
   const progress = useLive((s) => s.progress[key]);
@@ -95,7 +95,7 @@ export function PendingCard({ item }: { item: ActiveItem }) {
       </div>
       <figcaption className="take-actions small muted">
         <span className="ellipsis grow">
-          {item.state === 'uncertain' ? t('board.uncertain') : item.label}
+          {t(item.state === 'pending' ? 'jobs.states.queued' : 'jobs.states.running')}
         </span>
         {progress !== undefined ? (
           <span className="mono">{Math.round(progress * 100)}%</span>

@@ -1,9 +1,9 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
 import { Check, Image, Maximize2, Play, RotateCcw, X } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { useActiveRenders } from '../../api/jobs';
+import { Link, useSearchParams } from 'react-router-dom';
+import { isGenerating, usePanelRequests } from '../../api/jobs';
 import { useRender } from '../../api/production';
 import { useTakeAction, type TakeAction } from '../../api/series';
 import type { Take } from '../../api/types';
@@ -14,9 +14,11 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { Empty, Progress, Switch } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
+import { useRetryError } from '../jobs/jobControls';
 import { rememberEditor } from '../script/editorPosition';
 import { BoardRow } from './BoardRow';
 import { BoardReview } from './BoardReview';
+import { useFillPanels } from './useFillPanels';
 import './board.css';
 
 export default function BoardTab() {
@@ -24,11 +26,17 @@ export default function BoardTab() {
   const { episode } = useEpisodeContext();
   const showRejected = useUI((state) => state.showRejected);
   const setShowRejected = useUI((state) => state.setShowRejected);
-  const { mutate: render, isPending: rendering } = useRender(episode.id);
+  const { mutate: render, isPending } = useRender(episode.id);
+  const fill = useFillPanels(episode.series_id, episode.id);
+  const rendering = isPending || fill.isPending;
+  const reportError = useRetryError();
   const { mutate: takeAction, mutateAsync: takeActionAsync } = useTakeAction(episode.id);
-  const { byPanel, checking, unavailable } = useActiveRenders(episode.id);
+  const { byPanel, checking, unavailable } = usePanelRequests(episode.id);
+  const [params] = useSearchParams();
+  const focus = params.get('panel');
   const [zoomId, setZoomId] = useState<string | null>(null);
   const [unadoptedOnly, setUnadoptedOnly] = useState(false);
+  const [attentionOnly, setAttentionOnly] = useState(false);
 
   const panels = useMemo(
     () => [...episode.panels].sort((a, b) => a.order - b.order),
@@ -56,7 +64,18 @@ export default function BoardTab() {
       group.sort((a, b) => b.created_at.localeCompare(a.created_at));
     return { byId, byPanel, adopted, adoptedPanels: adopted.size, populated };
   }, [episode.takes, panels]);
-  const rows = useMemo(
+  const attention = useMemo(
+    () =>
+      new Set(
+        panels.filter((p) => byPanel[p.id]?.some((item) => !isGenerating(item))).map((p) => p.id),
+      ),
+    [byPanel, panels],
+  );
+  const reviewing = attentionOnly && attention.size > 0;
+  useLayoutEffect(() => {
+    if (!attention.size) setAttentionOnly(false);
+  }, [attention.size]);
+  const allRows = useMemo(
     () =>
       panels
         .map((panel, index) => {
@@ -69,6 +88,10 @@ export default function BoardTab() {
         })
         .filter(({ panel }) => !unadoptedOnly || !takeIndex.adopted.has(panel.id)),
     [panels, takeIndex, showRejected, unadoptedOnly],
+  );
+  const rows = useMemo(
+    () => (reviewing ? allRows.filter(({ panel }) => attention.has(panel.id)) : allRows),
+    [reviewing, allRows, attention],
   );
   const { adoptedPanels } = takeIndex;
   // Zoom works on ids so the dialog follows live data (adopting shows at once).
@@ -101,9 +124,24 @@ export default function BoardTab() {
     const next = visible[(base + delta + visible.length) % visible.length];
     setZoomId(next.id);
   };
-  const occupied = (id: string) => byPanel[id]?.some((item) => !item.variantId);
+  const boardRef = desktop.ref;
+  const jumpTo = useCallback(
+    (id: string) => {
+      const row = Array.from(
+        boardRef.current?.querySelectorAll<HTMLElement>('[data-board-panel]') ?? [],
+      ).find((el) => el.dataset.boardPanel === id);
+      row?.scrollIntoView?.({ block: 'start' });
+      row?.focus({ preventScroll: true });
+    },
+    [boardRef],
+  );
+  useLayoutEffect(() => {
+    if (focus) jumpTo(focus);
+  }, [focus, jumpTo]);
+  const occupied = (id: string) =>
+    byPanel[id]?.some((item) => item.state !== 'failed' && item.state !== 'skipped');
   const missing = panels.filter(
-    (p) => !p.locked && !takeIndex.populated.has(p.id) && !occupied(p.id),
+    (p) => !p.locked && !takeIndex.populated.has(p.id) && !byPanel[p.id]?.length,
   );
 
   const run = useCallback(
@@ -115,10 +153,10 @@ export default function BoardTab() {
             if (panelIds?.length === 1) rememberEditor(episode.series_id, episode.id, panelIds[0]);
             toast(t('board.queued'));
           },
-          onError: toastError,
+          onError: (error) => reportError(error),
         },
       ),
-    [render, t, episode.series_id, episode.id],
+    [render, t, episode.series_id, episode.id, reportError],
   );
   const act = useCallback(
     (take: Take, a: TakeAction) =>
@@ -221,9 +259,25 @@ export default function BoardTab() {
           />
           <Switch
             checked={unadoptedOnly}
-            onChange={setUnadoptedOnly}
+            onChange={(value) => {
+              setUnadoptedOnly(value);
+              setAttentionOnly(false);
+            }}
             label={t('board.unadoptedOnly')}
           />
+          {attention.size > 0 && (
+            <button
+              type="button"
+              className="btn sm board-attention"
+              aria-pressed={reviewing}
+              onClick={() => {
+                setAttentionOnly(!reviewing);
+                setUnadoptedOnly(false);
+              }}
+            >
+              {t('board.attention', { count: attention.size })}
+            </button>
+          )}
         </div>
         <span className="board-summary small muted">
           {t('series.adoptedOf', { done: adoptedPanels, total: panels.length })}
@@ -240,11 +294,7 @@ export default function BoardTab() {
             onChange={(event) => {
               const id = event.currentTarget.value;
               if (!id) return;
-              const row = desktop.ref.current?.querySelector<HTMLElement>(
-                `[data-board-panel="${CSS.escape(id)}"]`,
-              );
-              row?.scrollIntoView({ block: 'start' });
-              row?.focus({ preventScroll: true });
+              jumpTo(id);
             }}
           >
             <option value="">{t('board.jump')}</option>
@@ -257,20 +307,33 @@ export default function BoardTab() {
           </select>
         ) : null}
         <div className="board-render-actions">
-          <button
-            className="btn"
-            disabled={!missing.length || rendering || checking}
-            onClick={() => run(missing.map((p) => p.id))}
-          >
-            {t('board.renderMissing', { count: missing.length })}
-          </button>
-          <button
-            className="btn primary"
-            disabled={rendering || checking || panels.some((p) => occupied(p.id))}
-            onClick={() => run(null)}
-          >
-            <Play size={15} /> {t('board.renderAll')}
-          </button>
+          {reviewing ? (
+            <button className="btn" onClick={() => setAttentionOnly(false)}>
+              {t('board.showAll')}
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn"
+                disabled={!missing.length || rendering || checking}
+                onClick={() => fill.mutate(missing.map((p) => p.id))}
+                title={t('board.missingHint')}
+              >
+                {checking
+                  ? t('board.checkRequests')
+                  : t('board.renderMissing', { count: missing.length })}
+              </button>
+              {!unadoptedOnly && (
+                <button
+                  className="btn primary"
+                  disabled={rendering || checking || panels.some((p) => occupied(p.id))}
+                  onClick={() => run(null)}
+                >
+                  <Play size={15} /> {t('board.renderAll')}
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -313,7 +376,8 @@ export default function BoardTab() {
               panel={panel}
               index={index}
               takes={takes}
-              pending={(byPanel[panel.id] ?? []).filter((item) => !item.variantId)}
+              pending={byPanel[panel.id] ?? []}
+              focused={focus === panel.id}
               selected={selection.set}
               contextId={
                 menu.state?.payload.focusId &&
@@ -321,7 +385,7 @@ export default function BoardTab() {
                   ? menu.state.payload.focusId
                   : undefined
               }
-              rendering={rendering || checking || !!occupied(panel.id)}
+              rendering={rendering || checking || !!byPanel[panel.id]?.some(isGenerating)}
               onRender={run}
               onAction={act}
               onZoom={openZoom}

@@ -5,7 +5,15 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
-import { useActiveRenders, useLive, type ActiveItem } from '../../api/jobs';
+import {
+  isGenerating,
+  needsReview,
+  usePanelRequests,
+  useLive,
+  type PanelRequest,
+} from '../../api/jobs';
+import { QueryError } from '../../app/errors';
+import { PanelRequestNotices } from '../jobs/PanelRequestNotices';
 import { useTakeAction, type TakeAction } from '../../api/series';
 import type { Episode, RenderProfile, Take } from '../../api/types';
 import { useRenderRoute } from '../../app/renderRoute';
@@ -14,20 +22,18 @@ import { Modal } from '../../components/ui';
 import { CloudRequestDetails, TakeParameterSummary } from '../../components/CloudRequestDetails';
 
 /** One queued / sampling image: the ComfyUI WebSocket preview streams in as it denoises. */
-function LiveCard({ item }: { item: ActiveItem }) {
+function LiveCard({ item }: { item: PanelRequest }) {
   const { t } = useTranslation();
   const key = `${item.jobId}:${item.idx}`;
   const progress = useLive((s) => s.progress[key]);
   const preview = useLive((s) => s.previews[key]);
   const pct = progress !== undefined ? Math.round(progress * 100) : null;
   const label =
-    item.state === 'uncertain'
-      ? t('board.uncertain')
-      : item.state === 'pending'
-        ? t('classic.stage.queued')
-        : pct !== null
-          ? t('classic.stage.sampling', { pct })
-          : t('classic.stage.starting');
+    item.state === 'pending'
+      ? t('classic.stage.queued')
+      : pct !== null
+        ? t('classic.stage.sampling', { pct })
+        : t('classic.stage.starting');
   return (
     <figure className={`stage-card live ${item.state}`} aria-busy="true">
       <div className="stage-img">
@@ -117,9 +123,10 @@ export function GenerateStage(props: {
   const count = props.candidates ?? route.profile?.candidates ?? 1;
   const action = useTakeAction(props.episode.id!);
   const [zoomId, setZoomId] = useState<string | null>(null);
-  const live = (useActiveRenders(props.episode.id!).byPanel[props.panelId] ?? []).filter(
-    (it) => !it.variantId,
-  );
+  const { byPanel, checking, unavailable } = usePanelRequests(props.episode.id);
+  const requests = byPanel[props.panelId] ?? [];
+  const live = requests.filter(isGenerating);
+  const canceled = requests.some((item) => item.state === 'canceledSent');
   const takes = props.episode.takes
     .filter((tk) => tk.panel_id === props.panelId && !tk.variant_id && tk.status !== 'rejected')
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
@@ -170,18 +177,24 @@ export function GenerateStage(props: {
           <div className="eyebrow">{t('classic.stage.eyebrow')}</div>
           <h3>{t('classic.stage.title')}</h3>
         </div>
-        <button
-          className={`btn primary generate ${live.length ? 'is-live' : ''}`}
-          disabled={props.busy}
-          onClick={() => props.onGenerate(count)}
-          title="Ctrl+Enter"
-        >
-          <Sparkles size={16} />
-          {live.length
-            ? t('classic.stage.generateMore', { count })
-            : t('classic.stage.generate', { count })}
-        </button>
+        {!requests.some(needsReview) && (
+          <button
+            className={`btn primary generate ${live.length ? 'is-live' : ''}`}
+            disabled={props.busy || checking}
+            onClick={() => props.onGenerate(count)}
+            title="Ctrl+Enter"
+          >
+            <Sparkles size={16} />
+            {canceled
+              ? t('ws.queue.resendOne')
+              : live.length
+                ? t('classic.stage.generateMore', { count })
+                : t('classic.stage.generate', { count })}
+          </button>
+        )}
       </header>
+      {unavailable && <QueryError error={unavailable.error} onRetry={unavailable.refetch} />}
+      <PanelRequestNotices items={requests} />
 
       {blocked ? (
         <div className="notice warn stage-notice">
@@ -211,7 +224,7 @@ export function GenerateStage(props: {
             />
           ))}
         </div>
-      ) : (
+      ) : requests.length || checking ? null : (
         <div className="stage-empty">
           <span className="stage-empty-art" aria-hidden>
             <i />

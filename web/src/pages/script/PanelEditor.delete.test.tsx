@@ -11,6 +11,8 @@ import i18n from '../../i18n';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { PanelEditor } from './PanelEditor';
+import { MemoryRouter } from 'react-router-dom';
+import { useScriptRender } from './useScriptRender';
 import { usePanelDeletion } from './usePanelDeletion';
 
 vi.mock('./GenerateStage', () => ({ GenerateStage: () => null }));
@@ -61,6 +63,7 @@ function mount(failSave = false) {
       select,
       clear: () => {},
     });
+    const render = useScriptRender(data);
     const panel = data.panels.find((p) => p.id === selected);
     return (
       <>
@@ -69,6 +72,7 @@ function mount(failSave = false) {
         <button onClick={() => void removeSelected(['p0'])}>delete from list</button>
         {panel ? (
           <PanelEditor
+            render={render}
             key={panel.id}
             episode={data}
             panel={panel}
@@ -83,7 +87,9 @@ function mount(failSave = false) {
   }
   const rendered = render(
     <QueryClientProvider client={client}>
-      <Editor />
+      <MemoryRouter>
+        <Editor />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return { calls, finish, current: () => stored, client, unmount: rendered.unmount };

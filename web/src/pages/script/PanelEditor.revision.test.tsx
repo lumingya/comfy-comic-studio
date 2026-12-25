@@ -8,6 +8,9 @@ import i18n from '../../i18n';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { PanelEditor } from './PanelEditor';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { ConfirmHost } from '../../components/confirm';
+import { useScriptRender } from './useScriptRender';
 
 vi.mock('./GenerateStage', () => ({ GenerateStage: () => null }));
 vi.mock('./parts', () => ({
@@ -32,21 +35,30 @@ function mount(
       queryFn: async () => initial,
       staleTime: Infinity,
     });
+    const location = useLocation();
+    const render = useScriptRender(value);
     return (
-      <PanelEditor
-        episode={value}
-        panel={value.panels[0]}
-        series={series}
-        index={0}
-        onDelete={async () => false}
-        onDuplicate={() => {}}
-      />
+      <>
+        <output>{location.pathname + location.search}</output>
+        <PanelEditor
+          render={render}
+          episode={value}
+          panel={value.panels[0]}
+          series={series}
+          index={0}
+          onDelete={async () => false}
+          onDuplicate={() => {}}
+        />
+      </>
     );
   }
   const calls = mockFetch({ 'PATCH /api/episodes/ep_1/panels/p0': respond, ...extraRoutes });
   render(
     <QueryClientProvider client={client}>
-      <Editor />
+      <MemoryRouter>
+        <Editor />
+        <ConfirmHost />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
   return {
@@ -139,6 +151,26 @@ describe('active authored prompts', () => {
 });
 
 describe('panel draft revision ownership', () => {
+  it('opens the exact retained result on Ctrl+Enter instead of sending another request', async () => {
+    const { calls } = mount(episode, vi.fn(), {
+      'GET /api/episodes/ep_1/render-status': [
+        {
+          id: 'original',
+          owner: 'ep_1',
+          state: 'failed',
+          items: [{ idx: 6, panel_id: 'p0', state: 'failed', save_pending: true }],
+        },
+      ],
+    });
+    fireEvent.keyDown(title(), { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(title(), { key: 'Enter', ctrlKey: true });
+    const dialog = await screen.findByRole('dialog', { name: '第 1 幕有未完成的请求' });
+    expect(dialog).toHaveTextContent('待保存');
+    fireEvent.click(screen.getByRole('button', { name: '查看关联任务' }));
+    await screen.findByText('/jobs?job=original&item=6');
+    expect(calls.map((c) => c.method)).toEqual(['GET']);
+  });
+
   it('waits for the new lettering setting before saving more edits and generating', async () => {
     const initial = { ...structuredClone(episode), revision: 3 };
     let resolve!: (value: Episode) => void;
@@ -148,6 +180,7 @@ describe('panel draft revision ownership', () => {
     const stored = { ...initial, revision: 4, lettering_mode: 'local' as const };
     const { calls } = mount(initial, () => ({ ...stored, revision: 5 }), {
       'PATCH /api/episodes/ep_1': () => mode,
+      'GET /api/episodes/ep_1/render-status': [],
       'POST /api/episodes/ep_1/render': { id: 'job' },
     });
     const whole = screen.getByRole('combobox', { name: '整话排字方式' });
@@ -161,13 +194,14 @@ describe('panel draft revision ownership', () => {
     });
     expect(calls).toHaveLength(1);
     await act(async () => resolve(stored));
-    await waitFor(() => expect(calls).toHaveLength(3));
+    await waitFor(() => expect(calls).toHaveLength(4));
     expect(calls[1].body).toMatchObject({
       revision: 4,
       changes: { description: 'new dialogue scene' },
     });
-    expect(calls[2].body).toMatchObject({ panel_ids: ['p0'], adopt_first: true });
-    expect(calls[2].body).not.toHaveProperty('adopt_replace');
+    expect(calls[2].url).toBe('/api/episodes/ep_1/render-status');
+    expect(calls[3].body).toMatchObject({ panel_ids: ['p0'], adopt_first: true });
+    expect(calls[3].body).not.toHaveProperty('adopt_replace');
   });
 
   it('stops a queued generation if saving episode lettering fails', async () => {

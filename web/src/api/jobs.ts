@@ -1,7 +1,7 @@
 import {
   type QueryFilters,
   useMutation,
-  useQueries,
+  queryOptions,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import { api, ApiError, data } from './client';
 import { keys } from './keys';
 import type { components } from './schema';
-import type { Job, JobEvent, JobItem } from './types';
+import type { Job, JobEvent } from './types';
 
 export function useJobs(owner?: string, active = false, limit = 100) {
   return useQuery({
@@ -353,47 +353,82 @@ export function useJobEvents() {
   }, [qc]);
 }
 
-export interface ActiveItem {
+export interface PanelRequest {
   jobId: string;
   idx: number;
-  state: JobItem['state'];
-  label: string;
-  variantId: string | null;
+  state:
+    | 'pending'
+    | 'running'
+    | 'paused'
+    | 'held'
+    | 'savePending'
+    | 'uncertain'
+    | 'canceledSent'
+    | 'failed'
+    | 'skipped';
+  error?: components['schemas']['ProductionError'] | null;
 }
 
-/** In-flight items of this episode's active jobs, grouped by panel (for live previews). */
-export function useActiveRenders(episodeId: string) {
-  const jobs = useJobs(episodeId, true, 500);
-  const active = jobs.data ?? [];
-  const details = useQueries({
-    queries: active.map((j) => ({
-      queryKey: keys.job(j.id),
-      queryFn: async () =>
-        data(
-          await api.GET('/api/jobs/{job_id}', { params: { path: { job_id: j.id } } }),
-        ) as unknown as Job,
-    })),
+export function isGenerating(item: PanelRequest) {
+  return item.state === 'running' || item.state === 'pending';
+}
+
+export function needsReview(item: PanelRequest) {
+  return ['paused', 'held', 'uncertain', 'savePending'].includes(item.state);
+}
+
+/** One summary for this episode, including terminal jobs with a retained result.
+ * Only base drafts are shown on the board. Variants and edits have separate owners. */
+export function panelRequests(episodeId: string) {
+  return queryOptions({
+    queryKey: [...keys.jobs(episodeId), 'render-status'],
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      const jobs = data(
+        await api.GET('/api/episodes/{episode_id}/render-status', {
+          params: { path: { episode_id: episodeId } },
+          signal,
+        }),
+      );
+      const byPanel: Record<string, PanelRequest[]> = Object.create(null);
+      for (const job of jobs) {
+        if (job.owner !== episodeId) continue;
+        for (const item of job.items) {
+          let state: PanelRequest['state'];
+          if (item.save_pending) state = 'savePending';
+          else if (item.state === 'canceled' && item.error?.kind === 'canceled_after_send')
+            state = 'canceledSent';
+          else if (item.state === 'skipped' && item.error?.kind === 'dependency_blocked')
+            state = 'skipped';
+          else if (item.state === 'pending') {
+            if (job.state === 'blocked') state = 'held';
+            else if (job.paused || job.state === 'paused') state = 'paused';
+            else state = 'pending';
+          } else if (
+            item.state === 'running' ||
+            item.state === 'uncertain' ||
+            item.state === 'failed'
+          )
+            state = item.state;
+          else continue;
+          (byPanel[item.panel_id] ??= []).push({
+            jobId: job.id,
+            idx: item.idx,
+            state,
+            error: item.error,
+          });
+        }
+      }
+      return byPanel;
+    },
   });
-  const byPanel: Record<string, ActiveItem[]> = {};
-  for (const q of details) {
-    for (const item of q.data?.items ?? []) {
-      const meta = item.input?.meta;
-      if (!meta?.panel_id || !['pending', 'running', 'uncertain'].includes(item.state)) continue;
-      (byPanel[meta.panel_id] ??= []).push({
-        jobId: q.data!.id,
-        idx: item.idx,
-        state: item.state,
-        label: item.label,
-        variantId: meta.variant_id ?? null,
-      });
-    }
-  }
-  const unavailable = jobs.isError ? jobs : details.find((q) => q.isError);
-  const checking =
-    jobs.isPending ||
-    !!unavailable ||
-    details.some(
-      (q, i) => q.isPending || (q.isFetching && (q.data?.updated ?? 0) < active[i].updated),
-    );
-  return { jobs: active, byPanel, checking, unavailable };
+}
+
+export function usePanelRequests(episodeId: string) {
+  const query = useQuery(panelRequests(episodeId));
+  return {
+    byPanel: query.data ?? (Object.create(null) as Record<string, PanelRequest[]>),
+    checking: query.isPending || query.isError,
+    unavailable: query.isError ? query : undefined,
+  };
 }

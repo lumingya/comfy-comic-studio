@@ -2,16 +2,18 @@ import { memo } from 'react';
 import { Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import type { ActiveItem } from '../../api/jobs';
+import { isGenerating, needsReview, type PanelRequest } from '../../api/jobs';
 import type { TakeAction } from '../../api/series';
 import type { Panel, Take } from '../../api/types';
 import { PendingCard, TakeCard } from './TakeCard';
+import { PanelRequestNotices } from '../jobs/PanelRequestNotices';
 
 interface Props {
   panel: Panel;
   index: number;
   takes: Take[];
-  pending: ActiveItem[];
+  pending: PanelRequest[];
+  focused: boolean;
   selected: ReadonlySet<string>;
   contextId?: string;
   rendering: boolean;
@@ -24,8 +26,15 @@ interface Props {
 export const BoardRow = memo(function BoardRow(props: Props) {
   const { t } = useTranslation();
   const { panel, index, takes, pending, selected, contextId, onAction, onZoom } = props;
+  const live = pending.filter(isGenerating);
+  const canceled = pending.some((item) => item.state === 'canceledSent');
   return (
-    <section className="board-row" data-board-panel={panel.id} tabIndex={-1}>
+    <section
+      className="board-row"
+      data-board-panel={panel.id}
+      tabIndex={-1}
+      aria-current={props.focused || undefined}
+    >
       <header className="board-row-head">
         <span className="panel-no mono">{String(index + 1).padStart(2, '0')}</span>
         <div className="grow">
@@ -37,32 +46,37 @@ export const BoardRow = memo(function BoardRow(props: Props) {
         <Link className="btn ghost sm" to={`../script?panel=${panel.id}`}>
           {t('common.edit')}
         </Link>
-        <button
-          className="btn sm"
-          disabled={props.rendering}
-          onClick={() => props.onRender([panel.id])}
-        >
-          <Play size={13} /> {t('board.render')}
-        </button>
+        {!pending.some(needsReview) && (
+          <button
+            className="btn sm"
+            disabled={props.rendering}
+            onClick={() => props.onRender([panel.id])}
+          >
+            <Play size={13} /> {t(canceled ? 'ws.queue.resendOne' : 'board.render')}
+          </button>
+        )}
       </header>
-      <div className="take-strip">
-        {pending.map((item) => (
-          <PendingCard key={`${item.jobId}:${item.idx}`} item={item} />
-        ))}
-        {takes.map((take) => (
-          <TakeCard
-            key={take.id}
-            take={take}
-            checked={selected.has(take.id)}
-            context={contextId === take.id}
-            onAction={onAction}
-            onZoom={onZoom}
-          />
-        ))}
-        {!takes.length && !pending.length ? (
-          <div className="take empty small muted">{t('board.noTakes')}</div>
-        ) : null}
-      </div>
+      <PanelRequestNotices items={pending} />
+      {!!(live.length || takes.length || !pending.length) && (
+        <div className="take-strip">
+          {live.map((item) => (
+            <PendingCard key={`${item.jobId}:${item.idx}`} item={item} />
+          ))}
+          {takes.map((take) => (
+            <TakeCard
+              key={take.id}
+              take={take}
+              checked={selected.has(take.id)}
+              context={contextId === take.id}
+              onAction={onAction}
+              onZoom={onZoom}
+            />
+          ))}
+          {!takes.length && !pending.length ? (
+            <div className="take empty small muted">{t('board.noTakes')}</div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }, sameRow);
@@ -71,6 +85,7 @@ function sameRow(previous: Props, next: Props) {
   if (
     previous.panel !== next.panel ||
     previous.index !== next.index ||
+    previous.focused !== next.focused ||
     previous.takes !== next.takes ||
     previous.contextId !== next.contextId ||
     previous.rendering !== next.rendering ||
@@ -94,8 +109,8 @@ function sameRow(previous: Props, next: Props) {
         item.jobId === other.jobId &&
         item.idx === other.idx &&
         item.state === other.state &&
-        item.label === other.label &&
-        item.variantId === other.variantId
+        item.error?.message === other.error?.message &&
+        item.error?.kind === other.error?.kind
       );
     })
   );
