@@ -944,6 +944,12 @@ const en: Widen<Dict> = {
     },
     retryFailed: 'Retry failed ({{count}})',
     waitingRetry: 'Waiting to retry',
+    noOriginalError: 'Failure confirmed. The original error is unavailable.',
+    resolution: {
+      api_v2: 'Failure confirmed via the public API',
+      local_api: 'Failure confirmed via the local API',
+      internal: 'Failure confirmed internally',
+    },
     nextRetry: 'Next automatic retry {{n}}/{{max}}',
     autoRetry: 'Automatic retries {{n}}/{{max}}',
     retryPending: '{{count}} panel(s) waiting to retry',

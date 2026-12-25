@@ -18,6 +18,15 @@ const episode = (adopted: string[] = []) => {
 };
 
 describe('pageProgress', () => {
+  it('does not infer who made a historical decision when no original cause was saved', () => {
+    const old = {
+      ...item(0, 'a', 'failed'),
+      error: { kind: 'resolved_failed', message: '已人工标记为失败' },
+    };
+    const progress = pageProgress(episode(), [job('j', 'failed', [old])]);
+    expect(progress.get('a')?.error?.message).toContain('未记录原始错误');
+  });
+
   it('uses the adopted takes when no job knows better', () => {
     const pages = pageProgress(episode(['a']), []);
     expect(pages.get('a')).toEqual({ state: 'done', asset: 'asset-a' });

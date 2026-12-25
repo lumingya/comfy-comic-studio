@@ -894,6 +894,12 @@ const zh = {
     },
     retryFailed: '重跑失败项（{{count}}）',
     waitingRetry: '等待重试',
+    noOriginalError: '结果已确认为失败，未记录原始错误。',
+    resolution: {
+      api_v2: '由开放 API 确认为失败',
+      local_api: '由本机接口确认为失败',
+      internal: '由内部任务确认为失败',
+    },
     nextRetry: '待自动重试 {{n}}/{{max}}',
     autoRetry: '自动重试 {{n}}/{{max}}',
     retryPending: '{{count}} 幕等待自动重试',

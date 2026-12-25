@@ -50,8 +50,11 @@ function ItemRow({
         </div>
         {item.error ? (
           <div className={waiting ? 'small muted' : 'small danger'}>
-            {item.error.message}
+            {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
             {typeof providerCode === 'string' && <code> {providerCode}</code>}
+            {item.error.resolution?.action === 'failed' ? (
+              <div className="muted">{t(`jobs.resolution.${item.error.resolution.source}`)}</div>
+            ) : null}
           </div>
         ) : null}
         {item.auto_retries && item.max_retries && item.state !== 'canceled' ? (

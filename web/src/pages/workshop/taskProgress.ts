@@ -1,4 +1,5 @@
 import type { components } from '../../api/schema';
+import i18n from '../../i18n';
 
 export type ProductionEpisode = components['schemas']['ProductionEpisode'];
 export type ProductionJob = components['schemas']['ProductionJob'];
@@ -89,10 +90,13 @@ export function pageProgress(
     else if (item.state === 'skipped' && item.error?.kind === 'dependency_blocked')
       out.set(id, { ...base, ...ref, state: 'paused', error: item.error });
     else if (item.state === 'failed' || item.state === 'uncertain') {
-      const error = item.error ?? {
-        kind: item.state,
-        message: item.state === 'uncertain' ? '' : (job.error ?? ''),
-      };
+      const error =
+        item.error?.kind === 'resolved_failed'
+          ? { kind: item.error.kind, message: i18n.t('jobs.noOriginalError') }
+          : (item.error ?? {
+              kind: item.state,
+              message: item.state === 'uncertain' ? '' : (job.error ?? ''),
+            });
       const state = asset && item.state === 'failed' ? 'done' : item.state;
       out.set(id, { ...base, ...ref, error, state });
     } else out.set(id, base);

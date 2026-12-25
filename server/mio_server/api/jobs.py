@@ -7,7 +7,7 @@ import contextlib
 from typing import Any, Literal
 
 import anyio
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..auth import AuthError
@@ -115,9 +115,10 @@ def retry(ctx: Ctx, job_id: str, body: RetryRequest) -> dict:
 
 
 @router.post("/jobs/{job_id}/items/{idx}/resolve")
-def resolve(ctx: Ctx, job_id: str, idx: int, body: ResolveRequest) -> dict:
+def resolve(ctx: Ctx, job_id: str, idx: int, body: ResolveRequest, request: Request) -> dict:
     """Settle an ``uncertain`` item: reconcile from upstream records, mark failed, or resubmit."""
-    return ctx.engine.resolve(job_id, idx, body.action, body.result)
+    source = "api_v2" if getattr(request.state, "api_token", None) is not None else "local_api"
+    return ctx.engine.resolve(job_id, idx, body.action, body.result, source=source)
 
 
 @router.delete("/jobs/{job_id}", status_code=204)

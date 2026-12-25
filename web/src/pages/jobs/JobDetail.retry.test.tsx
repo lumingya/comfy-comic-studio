@@ -6,6 +6,43 @@ import { JobDetail } from './JobDetail';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('separates the failure decision from the upstream reason, including historical items', async () => {
+  mockFetch({
+    'GET /api/jobs/job_failed': {
+      id: 'job_failed',
+      kind: 'cloud.render',
+      title: 'Harbour',
+      state: 'failed',
+      items: [
+        {
+          idx: 0,
+          state: 'failed',
+          attempts: 1,
+          label: 'Harbour',
+          error: { kind: 'resolved_failed', message: '已人工标记为失败' },
+        },
+        {
+          idx: 1,
+          state: 'failed',
+          attempts: 1,
+          label: 'Lighthouse',
+          error: {
+            kind: 'cloud_error',
+            message: 'HTTP 502',
+            detail: { provider_code: 'busy' },
+            resolution: { action: 'failed', source: 'api_v2' },
+          },
+        },
+      ],
+    },
+  });
+  renderWithProviders(<JobDetail id="job_failed" />);
+  expect(await screen.findByText('由开放 API 确认为失败')).toBeVisible();
+  expect(screen.getByText('busy').parentElement).toHaveTextContent('HTTP 502');
+  expect(screen.getByText(/未记录原始错误/)).toBeVisible();
+  expect(screen.queryByText(/已人工/)).toBeNull();
+});
+
 it('shows the upcoming retry, provider code and local time without offering another submission', async () => {
   const retryAfter = Math.floor(Date.now() / 1000) + 60;
   mockFetch({

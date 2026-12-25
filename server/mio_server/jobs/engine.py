@@ -585,7 +585,15 @@ class JobEngine(
         self.wake.set()
         return self.get(job_id)
 
-    def resolve(self, job_id: str, idx: int, action: str, result: dict | None = None) -> dict:
+    def resolve(
+        self,
+        job_id: str,
+        idx: int,
+        action: str,
+        result: dict | None = None,
+        *,
+        source: str = "internal",
+    ) -> dict:
         """Resolve uncertain work; ``resubmit`` explicitly confirms retrying this item only."""
         with self.lock:
             if (job_id, idx) in self.running:
@@ -635,13 +643,16 @@ class JobEngine(
         if action == "complete":
             self._finish(job_id, idx, row["epoch"], "complete", result=result or {}, apply=True)
         elif action == "failed":
-            self._finish(
-                job_id,
-                idx,
-                row["epoch"],
-                "failed",
-                error={"kind": "resolved_failed", "message": "已人工标记为失败"},
-            )
+            # The caller settling an unknown result need not be the original submitter.
+            # Keep the failure itself intact for the workshop and job history.
+            error = json.loads(row["error_json"]) if row["error_json"] else {}
+            error["kind"] = error.get("kind") or "resolved_failed"
+            error["message"] = error.get("message") or "结果已确认为失败，未记录原始错误。"
+            error["resolution"] = {
+                "action": "failed",
+                "source": source if source in ("api_v2", "local_api") else "internal",
+            }
+            self._finish(job_id, idx, row["epoch"], "failed", error=error)
         else:
             raise JobError(f"unknown action: {action}")
         return self.get(job_id)

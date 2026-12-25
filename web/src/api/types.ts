@@ -102,7 +102,12 @@ export interface JobItem {
   retry_after?: number | null;
   sent: boolean;
   instance_id: string | null;
-  error: { kind: string; message: string; detail?: { provider_code?: string } | null } | null;
+  error: {
+    kind: string;
+    message: string;
+    detail?: { provider_code?: string } | null;
+    resolution?: { action: 'failed'; source: 'api_v2' | 'local_api' | 'internal' };
+  } | null;
   result: { images?: { asset_id: string }[] } | null;
   input?: { meta?: { panel_id?: string; variant_id?: string | null; take_id?: string } };
   started: number | null;
