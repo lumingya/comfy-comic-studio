@@ -1234,12 +1234,16 @@ class MioClient(_Base):
         """
         return self._request("GET", f"/jobs/{_q(job_id)}/deliveries")
 
-    def replay_job_result(self, job_id: str, idx: int) -> Any:
+    def replay_job_result(self, job_id: str, idx: int, *, expected_epoch: Any | None = None) -> Any:
         """POST /jobs/{job_id}/items/{idx}/replay-result — Replay Job Result.
 
         Apply a received result without sending another generation request.
         """
-        return self._request("POST", f"/jobs/{_q(job_id)}/items/{_q(idx)}/replay-result")
+        return self._request(
+            "POST",
+            f"/jobs/{_q(job_id)}/items/{_q(idx)}/replay-result",
+            params={"expected_epoch": expected_epoch},
+        )
 
     def get_job_state_recovery(self, job_id: str) -> Any:
         """GET /jobs/{job_id}/state-recovery — Get Job State Recovery.

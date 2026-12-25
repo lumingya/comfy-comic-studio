@@ -111,6 +111,7 @@ class ProductionError(BaseModel):
 class ProductionItem(BaseModel):
     idx: int
     epoch: int = 0
+    save_pending: bool = False
     panel_id: str
     state: Literal["pending", "running", "complete", "failed", "uncertain", "canceled", "skipped"]
     error: ProductionError | None
@@ -153,6 +154,10 @@ def _production_jobs(
         rows = ctx.engine.db.execute(
             """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error, NULL AS variant,
                       i.idx, i.epoch, i.state, i.sent, i.depends_on,
+                      i.state = 'failed' AND j.canceled = 0 AND EXISTS (
+                          SELECT 1 FROM job_deliveries d WHERE d.job_id = j.id
+                            AND d.idx = i.idx AND d.attempt = i.attempts AND d.state = 'pending'
+                      ) AS save_pending,
                       json_extract(i.input_json, '$.meta.panel_id') AS panel_id,
                       json_extract(i.error_json, '$.kind') AS kind,
                       json_extract(i.error_json, '$.message') AS message
@@ -179,7 +184,7 @@ def _production_jobs(
         # Retrying a job does not change its creation time. Compare item updates,
         # so retrying one panel cannot revive old failures on the rest of that job.
         active = row["state"] in ("pending", "running", "uncertain")
-        if not current and not active:
+        if not current and not active and not row["save_pending"]:
             continue
         if row["kind"] == "dependency_blocked":
             dependencies[job_id, row["idx"]] = json.loads(row["depends_on"])
@@ -204,6 +209,7 @@ def _production_jobs(
                 ProductionItem(
                     idx=row["idx"],
                     epoch=row["epoch"],
+                    save_pending=bool(row["save_pending"]),
                     panel_id=panel,
                     state=row["state"],
                     error=ProductionError(
@@ -248,7 +254,7 @@ def _mark_recoverable(
         item.panel_id
         for job in jobs
         for item in job.items
-        if item.state in ("pending", "running", "uncertain")
+        if item.state in ("pending", "running", "uncertain") or item.save_pending
     }
     available = adopted.keys() - occupied
     for job in jobs:

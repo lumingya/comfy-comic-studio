@@ -138,7 +138,9 @@ class PendingDraftDeliveryTests(ApiCase):
         self.assertEqual(self.client.post("/api" + self.path, json={}).status_code, 409)
         self.engine.cancel(job["id"])
         self.assertEqual(self.engine.deliveries(job["id"])[0]["state"], "discarded")
-        self.drain(self.ok(self.client.post("/api" + self.path, json={"panel_ids": ["p1"]})))
+        self.assertEqual(self.client.post("/api" + self.path, json={}).status_code, 409)
+        retry = {"panel_ids": ["p1"], "confirm_uncertain": True}
+        self.drain(self.ok(self.client.post("/api" + self.path, json=retry)))
 
     def test_only_terminal_publications_block_as_existing_results(self):
         def interrupted(ctx):

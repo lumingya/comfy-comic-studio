@@ -14,6 +14,7 @@ from mio_server.backups import Backups
 from mio_server.backups.models import BackupOptions
 from mio_server.jobs import ExecError, JobConflict
 from mio_server.jobs.publication import result_sha
+from mio_server.models import Panel, PanelOverrides
 
 from .test_compile_executor import png
 from .test_result_delivery import DeliveryCase, ProcessLost
@@ -100,12 +101,15 @@ class CanceledPublicationBackupGCTests(DeliveryCase):
         ctx = self.claim(retried)
         executor = self.ctx.engine.executors[job["kind"]]
         with mock.patch.object(
-            executor, "execute", side_effect=ExecError("pre-submit rejected", sent=False)
+            executor,
+            "execute",
+            side_effect=ExecError("pre-submit rejected", sent=False, kind="bad_input"),
         ):
             self.ctx.engine._run(ctx, "comfy", "local")
         item = self.ctx.engine.get(job["id"])["items"][0]
         self.assertEqual((item["state"], item["attempts"]), ("failed", 2))
         self.assertEqual(item["result"], previous)
+        self.assertNotIn("save_status", item)
         self.assertEqual(
             [(row["attempt"], row["state"]) for row in self.ctx.engine.deliveries(job["id"])],
             [(1, "discarded")],
@@ -218,6 +222,9 @@ class CanceledPublicationBackupGCTests(DeliveryCase):
 
     def test_gc_keeps_staging_shared_with_another_tasks_discarded_journal(self):
         first, pairs = self.interrupted_publication(partial=True)
+        # A different frame can receive identical bytes while the first awaits recovery.
+        self.panel = Panel(order=1, overrides=PanelOverrides(raw_prompt="another room"))
+        self.ctx.store.update_episode(self.episode.id, lambda ep: ep.panels.append(self.panel))
         second, _ = self.interrupted_publication(partial=True)
         staging = self.staging(pairs[0][0])
         for job in (first, second):

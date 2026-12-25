@@ -11,12 +11,42 @@ import hashlib
 import logging
 import time
 
-from .types import JobConflict, canonical
+from .types import JobConflict, JobItemChanged, canonical
 
 log = logging.getLogger("mio.jobs")
 
 
 class DeliveryRuntime:
+    def _pending_saves(self, job_ids):
+        """Project unsaved results for the current attempt without reading result blobs."""
+        if not job_ids:
+            return {}
+        pending = {}
+        for row in self.db.execute(
+            """SELECT i.job_id, i.idx, json_extract(s.data_json, '$.phase') AS phase,
+                      s.token IS NOT NULL AS leased
+               FROM job_items i
+               JOIN job_deliveries d ON d.job_id = i.job_id AND d.idx = i.idx
+                    AND d.attempt = i.attempts AND d.state = 'pending'
+               LEFT JOIN state_leases s ON s.job_id = i.job_id AND s.idx = i.idx
+               WHERE i.state = 'failed' AND i.job_id IN (SELECT value FROM json_each(?))""",
+            (canonical(job_ids),),
+        ):
+            pending.setdefault(row["job_id"], {})[row["idx"]] = (
+                not row["leased"] or row["phase"] == "restored"
+            )
+        return pending
+
+    def _describe_saves(self, job):
+        pending = self._pending_saves([job["id"]]).get(job["id"], {})
+        executor = job["executor"]
+        safe = executor["replay_safe"] and not executor["missing_dependencies"]
+        for item in job["items"]:
+            if item["idx"] in pending:
+                ready = safe and pending[item["idx"]] and not job["canceled"]
+                item["save_status"] = "ready" if ready else "unavailable"
+        return len(pending)
+
     def deliveries(self, job_id: str) -> list[dict]:
         with self.lock:
             self._require(job_id)
@@ -81,12 +111,19 @@ class DeliveryRuntime:
             )
         return self._pending_delivery(row["job_id"], row["idx"])
 
-    def replay_result(self, job_id: str, idx: int) -> dict:
+    def replay_result(self, job_id: str, idx: int, *, expected_epoch: int | None = None) -> dict:
         """Apply an already received result; never execute, reconcile or contact a provider."""
         with self._job_guard(job_id, command=True):
             with self.lock:
                 job = self._require(job_id)
                 row = self._item_row(job_id, idx)
+                delivery = self._pending_delivery(job_id, idx)
+                if expected_epoch is not None and (
+                    row["epoch"] != expected_epoch
+                    or delivery is None
+                    or delivery["attempt"] != row["attempts"]
+                ):
+                    raise JobItemChanged()
                 if job["canceled"] or row["state"] == "canceled":
                     raise JobConflict("canceled results cannot be applied")
                 if (job_id, idx) in self.running:
@@ -94,7 +131,6 @@ class DeliveryRuntime:
                 record = self.state_leases.get(job_id, idx)
                 if record and record["data"].get("phase") != "restored":
                     raise JobConflict("restore the endpoint state before replaying this result")
-                delivery = self._pending_delivery(job_id, idx)
                 if delivery is None:
                     raise JobConflict("this item has no result awaiting delivery")
             if not self._restore_publication(job_id, idx):

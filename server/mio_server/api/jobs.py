@@ -74,9 +74,9 @@ def job_result_deliveries(ctx: Ctx, job_id: str) -> list[dict]:
 
 
 @router.post("/jobs/{job_id}/items/{idx}/replay-result")
-def replay_job_result(ctx: Ctx, job_id: str, idx: int) -> dict:
+def replay_job_result(ctx: Ctx, job_id: str, idx: int, expected_epoch: int | None = None) -> dict:
     """Apply a received result without sending another generation request."""
-    return ctx.engine.replay_result(job_id, idx)
+    return ctx.engine.replay_result(job_id, idx, expected_epoch=expected_epoch)
 
 
 @router.get("/jobs/{job_id}/state-recovery")

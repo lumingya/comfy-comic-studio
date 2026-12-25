@@ -7518,6 +7518,11 @@ export interface components {
              * @default 0
              */
             epoch?: number;
+            /**
+             * Save Pending
+             * @default false
+             */
+            save_pending?: boolean;
             /** Panel Id */
             panel_id: string;
             /**
@@ -14117,7 +14122,9 @@ export interface operations {
     };
     replay_job_result_api_jobs__job_id__items__idx__replay_result_post: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_epoch?: number | null;
+            };
             header?: never;
             path: {
                 job_id: string;

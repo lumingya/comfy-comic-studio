@@ -307,7 +307,13 @@ class DeliveryTests(DeliveryCase):
     def test_cancel_discards_pending_delivery_without_undoing_saved_work(self):
         for hook in ("before", "after"):
             with self.subTest(hook=hook):
-                job = self.render_job()
+                job = self.ctx.render.render(
+                    self.episode.id,
+                    [self.panel.id],
+                    candidates=1,
+                    adopt_first=True,
+                    confirm_uncertain=hook == "after",
+                )
                 self.finish(job, hook=hook)
                 expected = self.ctx.store.get_episode(self.episode.id).model_dump()
                 self.ctx.engine.cancel(job["id"])

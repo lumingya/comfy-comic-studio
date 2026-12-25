@@ -351,9 +351,13 @@ print(saved)
 
 ### 已收到结果的恢复
 
-`GET /jobs/{id}/deliveries` 需要 `read`，查询本地结果的待应用 / 已应用 / 丢弃状态。
-`POST /jobs/{id}/items/{idx}/replay-result` 需要 `render`，重放本地结果的保存，不重复原生成请求；
-混合路线可补交已经冻结的后续精修任务。存在待应用结果时，普通生成重试和删除任务会被拒绝。
+`GET /jobs` 和 `GET /jobs/{id}` 的 `pending_saves` 是 `failed` 中已收到结果、等待保存的数量。重跑失败项时排除所有带 `save_status` 的条目。工坊进度中这些条目带有 `save_pending: true`。
+
+若 `save_status` 为 `ready`，排除保存故障后调用 `POST /jobs/{id}/items/{idx}/replay-result?expected_epoch=3`，用实际条目的 `epoch` 替换示例中的 3。接口需要 `render`，只补写已收到的结果，混合路线可补交已配置的后续精修任务。HTTP 200 后还要检查对应条目是否为 `complete`。如果仍为 `failed`，请读取最新错误。`unavailable` 表示原执行器、依赖或端点状态尚不支持重新保存。
+
+新建或补图请求若与待保存的分幕冲突，会返回 HTTP 409 和 `draft_delivery_conflict`。`review.frame_number` 从 1 开始，`review.job_id` 和从 0 开始的 `review.index` 指向待处理项。跨任务重试遇到同一问题时返回 `draft_retry_conflict`，其中 `review.state` 为 `failed`。请先保存或核对原结果，再决定是否生成新图。
+
+`GET /jobs/{id}/deliveries` 需要 `read`，可以核对各次尝试的待应用、已应用和丢弃记录。存在待应用结果时，普通生成重试和删除任务会被拒绝。
 重启后仅对明确支持幂等回放的执行器尝试恢复，第三方执行器需显式声明 `replay_safe=True`。
 
 作品候选与交付回执同事务保存，重放不会再次采用旧图、重复候选或改变后来手工修改的采用状态。

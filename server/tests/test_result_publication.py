@@ -11,6 +11,7 @@ from PIL import Image
 
 from mio_server.api import create_app
 from mio_server.jobs import Canceled, ItemSpec, JobConflict
+from mio_server.models import Panel, PanelOverrides
 from mio_server.pipeline import cloud_jobs
 from mio_server.render_models import RenderStage
 from mio_server.storage import NotFound
@@ -36,9 +37,18 @@ class PublicationTests(DeliveryCase):
             update={"id": "cloud-publish", "cloud_shape": True, "cloud_refine": False}
         )
         self.ctx.store.put_doc(profile)
-        for point in ("intent", "staged", "rename", "register", "pending", "receipt"):
+        points = ("intent", "staged", "rename", "register", "pending", "receipt")
+        # The intent-only case leaves its frame blocked until recovery.
+        self.episode.panels = [
+            Panel(order=i, overrides=PanelOverrides(raw_prompt="a quiet room"))
+            for i in range(len(points))
+        ]
+        self.ctx.store.save_episode(self.episode)
+        for point, panel in zip(points, self.episode.panels, strict=True):
             with self.subTest(point=point):
-                job = self.ctx.render.render(self.episode.id, profile_id=profile.id, candidates=1)
+                job = self.ctx.render.render(
+                    self.episode.id, [panel.id], profile_id=profile.id, candidates=1
+                )
                 ctx = self.claim(job)
                 executor = self.ctx.engine.executors[job["kind"]]
                 target, name = {

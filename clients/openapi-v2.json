@@ -11657,6 +11657,11 @@
       "title": "Panel Id",
       "type": "string"
      },
+     "save_pending": {
+      "default": false,
+      "title": "Save Pending",
+      "type": "boolean"
+     },
      "state": {
       "enum": [
        "pending",
@@ -24662,6 +24667,22 @@
        "title": "Idx",
        "type": "integer"
       }
+     },
+     {
+      "in": "query",
+      "name": "expected_epoch",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expected Epoch"
+      }
      }
     ],
     "responses": {
@@ -24699,7 +24720,8 @@
     "x-mio-arguments": [
      "ctx",
      "job_id",
-     "idx"
+     "idx",
+     "expected_epoch"
     ],
     "x-mio-operation": "POST /jobs/{job_id}/items/{idx}/replay-result"
    }

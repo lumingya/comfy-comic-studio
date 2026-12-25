@@ -385,6 +385,7 @@ class JobEngine(
                 counts = Counter(r["state"] for r in rows)
                 if counts["uncertain"]:
                     self._describe_recovery(job)
+                job["pending_saves"] = self._describe_saves(job) if counts["failed"] else 0
                 sent_canceled = sum(1 for r in rows if r["state"] == "canceled" and r["sent"])
                 job.update(_item_counts(counts, sent_canceled))
             return job
@@ -431,6 +432,7 @@ class JobEngine(
                 f"WHERE job_id IN ({marks}) GROUP BY job_id, state",
                 [j["id"] for j in jobs],
             ).fetchall()
+            saves = self._pending_saves([r["job_id"] for r in rows if r["state"] == "failed"])
         counts: dict[str, dict[str, int]] = {}
         sent_canceled = {}
         for r in rows:
@@ -439,6 +441,7 @@ class JobEngine(
                 sent_canceled[r["job_id"]] = r["sent"]
         for job in jobs:
             job.update(_item_counts(counts.get(job["id"], {}), sent_canceled.get(job["id"], 0)))
+            job["pending_saves"] = len(saves.get(job["id"], {}))
         return jobs
 
     def events(self, job_id: str, after: int = 0, limit: int = 200) -> list[dict]:
@@ -508,6 +511,18 @@ class JobEngine(
             ):
                 return self.get(job_id)
             self.db.execute("UPDATE jobs SET canceled = 1, updated = ? WHERE id = ?", (now, job_id))
+            # Discarding a received result must invalidate the previous failure selection.
+            # A persisted receipt is evidence of execution even without an explicit mark_sent.
+            self.db.execute(
+                """UPDATE job_items SET state = 'canceled', sent = 1, retry_after = NULL,
+                          epoch = epoch + 1, updated = ?
+                   WHERE job_id = ? AND state IN ('failed', 'uncertain')
+                     AND EXISTS (SELECT 1 FROM job_deliveries d
+                                 WHERE d.job_id = job_items.job_id AND d.idx = job_items.idx
+                                   AND d.attempt = job_items.attempts
+                                   AND d.state IN ('pending', 'publishing'))""",
+                (now, job_id),
+            )
             self.db.execute(
                 "UPDATE job_deliveries SET state = 'discarded', updated = ? "
                 "WHERE job_id = ? AND state IN ('pending', 'publishing')",
