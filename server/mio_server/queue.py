@@ -25,7 +25,7 @@ from pathlib import Path
 from .jobs import JobConflict, JobNotFound
 from .jobs.operations import operation_serialized
 from .models import Episode, Series, WorkshopQueue, new_id
-from .pipeline.render_history import canceled_drafts
+from .pipeline.render_history import canceled_drafts, pending_draft_deliveries
 from .storage import NotFound
 
 log = logging.getLogger("mio.queue")
@@ -392,12 +392,20 @@ class ProductionQueue:
         episodes = self.store.list_episodes(album_id)
         if not episodes:
             raise ValueError("这本画册没有分幕")
-        occupied = self._occupied_panels(episodes[0].id)
+        with self.engine.lock:
+            occupied = self._occupied_panels(episodes[0].id)
+            retained = {
+                panel
+                for panel, variant in pending_draft_deliveries(self.engine, episodes[0].id)
+                if variant is None
+            }
         # A worker can finish during inspection. Read the latest candidates and locks last.
         episode = self.store.get_episode(episodes[0].id)
         missing = missing_draft_ids(episode)
-        available = [panel for panel in missing if panel not in occupied]
+        available = [panel for panel in missing if panel not in occupied and panel not in retained]
         if not available:
+            if retained.intersection(p.id for p in episode.panels):
+                raise ValueError("有分幕已出图但保存失败，请到任务详情重新保存")
             if any(occupied.get(p.id) == "uncertain" for p in episode.panels):
                 raise ValueError("有分幕的结果未确认，请先到任务详情核对，避免重复生成")
             if missing:

@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 
 from .. import __version__
 from ..auth import SCOPES, ApiToken, AuthError
-from ..pipeline.render_history import CanceledAfterSend, DraftRetryConflict
+from ..pipeline.render_history import CanceledAfterSend, DraftDeliveryConflict, DraftRetryConflict
 from . import (
     access,
     album,
@@ -210,7 +210,7 @@ def _handler(code: int, kind: str):
         content = {"detail": str(exc), "kind": kind}
         if isinstance(exc, CanceledAfterSend):
             content["frame_numbers"] = exc.frame_numbers
-        if isinstance(exc, DraftRetryConflict):
+        if isinstance(exc, (DraftRetryConflict, DraftDeliveryConflict)):
             content["review"] = exc.review
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code

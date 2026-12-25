@@ -24,7 +24,7 @@ from ..jobs.types import JobItemChanged
 from ..log_privacy import install as install_log_privacy
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
-from ..pipeline.render_history import CanceledAfterSend, DraftRetryConflict
+from ..pipeline.render_history import CanceledAfterSend, DraftDeliveryConflict, DraftRetryConflict
 from ..registry import RegistryError
 from ..storage import Conflict, NotFound
 from ..update import UpdateError, UpdateRateLimitError
@@ -75,6 +75,7 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (RegistryError, 404, "not_found"),
     (Conflict, 409, "conflict"),
     (CanceledAfterSend, 409, "canceled_after_send"),
+    (DraftDeliveryConflict, 409, "draft_delivery_conflict"),
     (DraftRetryConflict, 409, "draft_retry_conflict"),
     (JobItemChanged, 409, "job_item_changed"),
     (JobConflict, 409, "conflict"),
@@ -187,7 +188,7 @@ def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
         content = {"detail": str(exc), "kind": kind}
         if isinstance(exc, CanceledAfterSend):
             content["frame_numbers"] = exc.frame_numbers
-        if isinstance(exc, DraftRetryConflict):
+        if isinstance(exc, (DraftRetryConflict, DraftDeliveryConflict)):
             content["review"] = exc.review
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code

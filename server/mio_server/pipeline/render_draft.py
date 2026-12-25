@@ -17,7 +17,12 @@ from .node_overrides import node_overrides
 from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
-from .render_history import CanceledAfterSend, cancellation_sources
+from .render_history import (
+    CanceledAfterSend,
+    DraftDeliveryConflict,
+    cancellation_sources,
+    pending_draft_deliveries,
+)
 
 
 class DraftPlanningMixin:
@@ -162,9 +167,16 @@ class DraftPlanningMixin:
         if not panels:
             raise RenderError("没有要出图的格")
         variants = self._variants(series, variant_ids)
+        positions = {p.id: n for n, p in enumerate(ordered, 1)}
+        # Consent to resend a canceled request never covers an existing result.
+        retained = pending_draft_deliveries(self.engine, episode_id)
+        if retained:
+            for panel in panels:
+                for variant in variants:
+                    if source := retained.get((panel.id, variant.id if variant else None)):
+                        raise DraftDeliveryConflict(positions[panel.id], source)
         canceled = cancellation_sources(self.engine, episode_id)
         if canceled and (not confirm_uncertain or only_missing):
-            positions = {p.id: n for n, p in enumerate(ordered, 1)}
             affected = [
                 positions[panel.id]
                 for panel in panels

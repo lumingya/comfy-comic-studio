@@ -310,6 +310,37 @@ class QueueTest(ApiCase):
             self.assertEqual(len(self.jobs_of(episode_id)), 1)
             self.assertEqual(len(FakeClient.graphs), attempts)
 
+    def test_pending_save_blocks_explicit_fill_but_lane_can_fill_other_panels(self):
+        album, eid = self.assemble("Book")
+        first, second = self.ctx.store.get_episode(eid).ordered_panels()
+        engine = self.ctx.engine
+        job = self.ctx.render.render(eid, [second.id], candidates=1, adopt_first=True)
+        with mock.patch.object(
+            engine.executors[job["kind"]], "on_complete", side_effect=OSError("no space")
+        ):
+            failed = drain(engine, job["id"])
+        self.assertEqual(failed["items"][0]["error"]["kind"], "apply_failed")
+        path = f"/api/episodes/{eid}/render-missing"
+        body = dict(series_id=album, panel_ids=[first.id, second.id], idempotency_key="other")
+        conflict = self.ok(self.client.post(path, json=body), 409)
+        self.assertEqual(conflict["kind"], "draft_delivery_conflict")
+        self.assertEqual(
+            conflict["review"],
+            {"job_id": job["id"], "index": 0, "state": "failed", "frame_number": 2},
+        )
+        self.assertEqual(len(self.jobs_of(eid)), 1)
+        q = self.ctx.queue.start([album])
+        pending = engine.get(q.active_job)
+        self.assertEqual([i["input"]["meta"]["panel_id"] for i in pending["items"]], [first.id])
+        self.assertEqual(drain(engine, q.active_job)["state"], "completed")
+        self.ctx.queue.advance()
+        held = self.ctx.queue.start([album])
+        self.assertIsNone(held.active_job)
+        self.assertIn("重新保存", held.notices[album])
+        engine.replay_result(job["id"], 0)
+        self.assertEqual(len(self.ctx.store.get_episode(eid).takes), 2)
+        self.assertEqual(len(FakeClient.graphs), 2)
+
     def test_cloud_panel_waits_for_review_while_other_panels_can_start(self):
         album, episode_id = self.assemble("A")
         first, second = self.ctx.store.get_episode(episode_id).ordered_panels()

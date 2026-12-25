@@ -11,7 +11,7 @@ from ..models import Episode
 from ..storage import NotFound
 from . import variables as V
 from .refs import RefChoice, select_references
-from .render_history import cancellation_identity, cancellation_sources
+from .render_history import cancellation_identity, cancellation_sources, pending_draft_deliveries
 from .story import apply_variant
 
 PREFIX = "__panel_ref:"
@@ -183,6 +183,18 @@ def check_before_dispatch(store, ctx):
         and not request.get("only_missing")
     )
     with ctx.engine.lock:
+        # Another job may have failed to save after this one was queued or paused.
+        # Siblings of this request are separate candidates explicitly requested together.
+        retained = pending_draft_deliveries(
+            ctx.engine, episode_id, panel_id=panel_id, exclude_job_id=ctx.job_id
+        ).get((panel_id, variant_id))
+        if retained:
+            return {
+                "kind": "panel_occupied",
+                "message": "此幕已有结果等待保存，已跳过。请先到原任务恢复结果。",
+                "review_job_id": retained["id"],
+                "review_index": retained["idx"],
+            }
         # A queued item can outlive another request sent and canceled after planning.
         # Its newly updated 'running' timestamp must not hide the canceled request.
         source = cancellation_sources(ctx.engine, episode_id, panel_id=panel_id).get(

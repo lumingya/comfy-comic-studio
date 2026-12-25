@@ -1,4 +1,4 @@
-"""Identify current draft submissions whose upstream results were lost to cancellation."""
+"""Identify draft submissions that need review or local recovery before generating again."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ class DraftRetryConflict(JobConflict):
     def __init__(self, index, source):
         reason = {
             "canceled": "请求发出后已取消，上游可能仍在处理",
+            "failed": "已有结果等待保存",
             "uncertain": "结果尚未核对",
             "pending": "已有请求在排队",
             "running": "已有请求在执行",
@@ -27,6 +28,56 @@ class DraftRetryConflict(JobConflict):
             f"第 {index + 1} 项对应的分幕{reason}。本次重试未提交。"
             f"请先查看任务 {source['id']} 的第 {source['idx'] + 1} 项，避免重复计费。"
         )
+
+
+class DraftDeliveryConflict(JobConflict):
+    """A fresh render must not replace a result awaiting local recovery."""
+
+    def __init__(self, frame_number: int, source):
+        self.review = {
+            "job_id": source["id"],
+            "index": source["idx"],
+            "state": source["state"],
+            "frame_number": frame_number,
+        }
+        super().__init__(
+            f"第 {frame_number} 幕已有结果等待保存，本次未提交。"
+            f"请先到任务 {source['id']} 的第 {source['idx'] + 1} 项恢复结果，避免重复计费。"
+        )
+
+
+def pending_draft_deliveries(
+    engine: JobEngine,
+    episode_id: str,
+    *,
+    panel_id: str | None = None,
+    exclude_job_id: str | None = None,
+):
+    """A later sibling or a different job cannot settle a retained result."""
+    with engine.lock:
+        rows = engine.db.execute(
+            """SELECT j.id, i.idx, i.state,
+                      json_extract(i.input_json, '$.meta.panel_id') AS panel,
+                      nullif(json_extract(i.input_json, '$.meta.variant_id'), '') AS variant
+               FROM jobs j JOIN job_items i ON i.job_id = j.id
+               JOIN job_deliveries d ON d.job_id = j.id AND d.idx = i.idx AND d.attempt = i.attempts
+               WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+                 AND j.canceled = 0 AND (? IS NULL OR j.id != ?)
+                 AND i.state IN ('failed', 'uncertain')
+                 AND (d.state = 'pending' OR
+                      (d.state = 'publishing' AND json_extract(d.result_json, '$.terminal') = 1))
+                 AND (? IS NULL OR json_extract(i.input_json, '$.meta.panel_id') = ?)
+                 AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+                 AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft')
+                     IN ('draft', 'shape')
+               ORDER BY i.updated DESC, j.created DESC, j.id, i.idx""",
+            (episode_id, exclude_job_id, exclude_job_id, panel_id, panel_id),
+        ).fetchall()
+    sources = {}
+    for row in rows:
+        if row["panel"]:
+            sources.setdefault((row["panel"], row["variant"]), row)
+    return sources
 
 
 class CanceledAfterSend(JobConflict):
@@ -125,6 +176,7 @@ def check_draft_retry(engine: JobEngine, job: dict, indexes: list[int]) -> None:
         (job["owner"], job["id"]),
     ):
         sources[row["panel"], row["variant"]] = row
+    sources.update(pending_draft_deliveries(engine, job["owner"], exclude_job_id=job["id"]))
     for idx, panel, variant in targets:
         source = sources.get((panel, variant))
         if source and source["id"] != job["id"]:
