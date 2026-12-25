@@ -111,6 +111,6 @@ class CloudRefinementMixin:
             {"episode_id": episode.id, "purpose": "hybrid-refine"},
             title="本地统一画风",
             idempotency_key=f"refine:{take.id}",
-            max_retries=self.auto_retries(),
             owner=episode.id,
+            **self.generation_limits(),
         )

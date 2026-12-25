@@ -294,6 +294,7 @@ export interface AppSettings {
   guard_terms: string[];
   trash_days: number;
   retry_count?: number;
+  generation_failure_limit?: number;
   image_retry_policy?: RetryPolicy | null;
   locale: string;
   theme: string;

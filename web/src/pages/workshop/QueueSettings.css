@@ -104,18 +104,28 @@
 }
 @media (min-width: 680px) {
   .generation-form .generation-section:first-child {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 24px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 20px;
+    align-items: start;
   }
   .generation-form .generation-section:first-child > :is(h3, p) {
     grid-column: 1/-1;
   }
   .generation-section .generation-pair {
-    grid-template-columns: minmax(0, 1fr) 78px;
-    align-items: start;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) 76px;
+    align-items: center;
+    gap: 2px 6px;
     padding: 0;
     border: 0;
+  }
+  .generation-pair > span {
+    display: contents;
+  }
+  .generation-pair .input {
+    grid-area: 1/2;
+  }
+  .generation-pair small {
+    grid-column: 1/-1;
   }
 }
 @media (max-width: 540px) {

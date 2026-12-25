@@ -203,6 +203,33 @@ class CloudRetryTests(unittest.TestCase):
 
 
 class PlannedPolicyTests(Harness):
+    def test_local_pause_limit_counts_failed_candidates_and_stays_frozen(self):
+        settings = SET.AppSettings(retry_count=0, generation_failure_limit=2)
+        self.store.put_doc(settings)
+        panels = ["p02", "p03"]
+        job = self.render.render(self.episode.id, panels, candidates=2)
+        self.assertEqual(job["failure_limit"], 2)
+        self.engine.set_window(job["id"], 1)
+        settings.generation_failure_limit = 0
+        self.store.put_doc(settings)
+        with mock.patch.object(
+            self.engine.executors["comfy.render"],
+            "execute",
+            side_effect=ExecError("rejected", sent=False),
+        ):
+            stopped = drain(self.engine, job["id"])
+            self.assertEqual(stopped["state"], "paused")
+            self.assertEqual(
+                [i["state"] for i in stopped["items"]], ["failed", "failed", "pending", "pending"]
+            )
+            self.engine.cancel(job["id"])
+            next_job = self.render.render(self.episode.id, panels, candidates=2)
+            self.assertEqual(next_job["failure_limit"], 0)
+            self.engine.set_window(next_job["id"], 1)
+            finished = drain(self.engine, next_job["id"])
+            self.assertEqual(finished["state"], "failed")
+            self.assertEqual([i["state"] for i in finished["items"]], ["failed"] * 4)
+
     def test_channel_overrides_shared_rules_and_local_refinement_keeps_its_own_budget(self):
         settings = SET.AppSettings(
             retry_count=3,
@@ -215,7 +242,9 @@ class PlannedPolicyTests(Harness):
         self.store.put_doc(settings)
         specs = [ItemSpec({"request": {"channel_id": name}}) for name in ("", "named", "quiet")]
         specs.append(ItemSpec({"mode": "refine"}))
-        self.assertEqual(self.render.freeze_cloud_retries(specs), 3)
+        self.assertEqual(
+            self.render.generation_limits(specs), {"max_retries": 3, "failure_limit": 3}
+        )
         self.assertEqual([s.retry_policy.limit for s in specs[:3]], [4, 4, 0])
         self.assertIsNone(specs[-1].retry_policy)
 
@@ -251,6 +280,19 @@ class PlannedPolicyTests(Harness):
 
 
 class RetrySettingsApiTests(ApiCase):
+    def test_generation_failure_limit_is_strict_and_compares_the_saved_value(self):
+        key = "generation_failure_limit"
+        self.assertEqual(self.ok(self.client.get("/api/settings"))[key], 3)
+        for value in (-1, 101, 1.5, False, "2", None):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    self.client.patch("/api/settings", json={key: value}).status_code, 400
+                )
+        update = {key: 100, "expected": {key: 3}}
+        self.assertEqual(self.ok(self.client.patch("/api/settings", json=update))[key], 100)
+        self.assertEqual(self.client.patch("/api/settings", json=update).status_code, 409)
+        self.assertEqual(self.ok(self.client.patch("/api/settings", json={key: 0}))[key], 0)
+
     def test_external_render_uses_frozen_keywords_with_one_post_per_attempt(self):
         series = self.ctx.store.create_series(Series(title="Cloud retry test"))
         episode = self.ctx.store.create_episode(
@@ -283,6 +325,7 @@ class RetrySettingsApiTests(ApiCase):
             "image_channels": [{"id": "provider"}],
             "image_channel": "provider",
             "retry_count": 0,
+            "generation_failure_limit": 1,
         }
         self.ok(self.client.patch("/api/settings", json=patch))
         self.assertEqual(self.client.patch("/api/settings", json=patch).status_code, 409)
@@ -302,9 +345,15 @@ class RetrySettingsApiTests(ApiCase):
             )
         )
         self.assertEqual(job["max_retries"], 0)
+        self.assertEqual(job["failure_limit"], 1)
         self.assertEqual(job["items"][0]["input"]["retry_policy"], policy.model_dump())
-        self.ok(self.client.patch("/api/settings", json={"image_retry_policy": None}))
+        self.ok(
+            self.client.patch(
+                "/api/settings", json={"image_retry_policy": None, "generation_failure_limit": 0}
+            )
+        )
         done = drain(self.ctx.engine, job["id"])
+        self.assertEqual(done["failure_limit"], 1)
         item = done["items"][0]
         self.assertEqual([req.method for req in rec.requests], ["POST", "POST"])
         self.assertEqual((item["state"], item["attempts"], item["auto_retries"]), ("failed", 2, 1))

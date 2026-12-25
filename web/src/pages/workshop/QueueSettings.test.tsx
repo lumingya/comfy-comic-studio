@@ -153,6 +153,23 @@ it('validates concurrency, cancels edits and allows restoring automatic dispatch
   await waitFor(() => expect(patches().map((c) => c.body)).toEqual([{ concurrency: null }]));
 });
 
+it('sets the consecutive failure limit independently from retry attempts, including zero', async () => {
+  const { user, patches } = await open({}, { generation_failure_limit: 3 });
+  const field = /连续失败自动暂停/;
+  for (const value of ['101', '-1', '1.5', '']) {
+    change(field, value);
+    expect(save()).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('0 到 100 的整数');
+  }
+  change(field, '0');
+  await user.click(save());
+  await waitFor(() =>
+    expect(patches().map((c) => c.body)).toEqual([
+      { generation_failure_limit: 0, expected: { generation_failure_limit: 3 } },
+    ]),
+  );
+});
+
 it('keeps concurrency editable and only retries the failed operation after a partial save', async () => {
   let first = true;
   const { user, patches } = await open({

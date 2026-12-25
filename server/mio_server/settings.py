@@ -72,6 +72,13 @@ class AppSettings(StrictModel):
         description="Extra attempts for local rendering and cloud jobs without a retry policy.",
     )
     image_retry_policy: RetryPolicy | None = None
+    generation_failure_limit: int = Field(
+        default=3,
+        ge=0,
+        le=100,
+        strict=True,
+        description="Pause a render job after this many consecutive item failures. Zero disables it.",
+    )
     locale: str = "zh-CN"
     collection_title: str = Field(
         default=DEFAULT_COLLECTION, max_length=80, description="Name of the works shelf (画册集)"

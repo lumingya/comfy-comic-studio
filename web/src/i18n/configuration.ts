@@ -2,7 +2,10 @@
 export const configZh = {
   retry: {
     settings: '生成设置',
-    dispatch: '分幕并发与本地重试',
+    dispatch: '分幕派发',
+    failureLimit: '连续失败自动暂停',
+    failureHint: '同一任务连续失败或结果未确认达到此项数时暂停。填 0 关闭。',
+    failureError: '连续失败自动暂停需填 0 到 100 的整数。',
     localCount: '本地生成重试次数',
     localHint: 'ComfyUI 分幕明确失败后最多重试 0–10 次，填 0 关闭。',
     concurrencyHint: '每本画册同时生成几幕。留空自动设为 {{n}} 幕，单本设置优先。',
@@ -12,7 +15,7 @@ export const configZh = {
     defaultScope: '所有渠道的默认规则',
     exceptions: '{{count}} 个渠道有独立规则，优先于默认设置。',
     followAll: '全部跟随默认',
-    partial: '重试规则已保存，并发未保存。请重试。',
+    partial: '其他设置已保存，并发未保存。请重试。',
     check: '请检查数值和各渠道的重试条件',
     all: '所有上游错误',
     transientHint:

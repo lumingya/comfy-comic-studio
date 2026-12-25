@@ -1,7 +1,11 @@
 export const configEn = {
   retry: {
     settings: 'Generation settings',
-    dispatch: 'Frame concurrency and local retries',
+    dispatch: 'Frame dispatch',
+    failureLimit: 'Pause after failures',
+    failureHint:
+      'Pause a job after this many consecutive failures or unconfirmed results. Set to 0 to turn off.',
+    failureError: 'Enter a whole number from 0 to 100 for automatic pause.',
     localCount: 'Local render retries',
     localHint: 'Retry confirmed ComfyUI failures 0–10 times. Set to 0 to turn off.',
     concurrencyHint:
@@ -13,7 +17,7 @@ export const configEn = {
     defaultScope: 'Default for all services',
     exceptions: '{{count}} services override this default.',
     followAll: 'Use default for all',
-    partial: 'Retry rules saved. Save again to update concurrency.',
+    partial: 'Other settings saved. Save again to update concurrency.',
     check: 'Check the numbers and retry conditions for each service.',
     all: 'All provider errors',
     transientHint:

@@ -64,11 +64,14 @@ function GenerationDialog({
   const view = draft.view;
   const local = view?.retry_count ?? 2;
   const badLocal = !Number.isInteger(local) || local < 0 || local > 10;
+  const failureLimit = view?.generation_failure_limit ?? 3;
+  const badLimit = !Number.isInteger(failureLimit) || failureLimit < 0 || failureLimit > 100;
   const channels = view?.image_channels ?? [];
   const selected = channels.find((c) => c.id === scope);
   const overrides = channels.filter((c) => c.retry_policy);
   const shared = sharedRule(view?.image_retry_policy, local);
-  const invalid = retryProblem(shared) || channels.some((c) => retryProblem(c.retry_policy));
+  const invalid =
+    badLimit || retryProblem(shared) || channels.some((c) => retryProblem(c.retry_policy));
   const dirty = draft.dirty || changed;
   const canSave =
     dirty && view && !saving && !badConcurrency && !badLocal && !invalid && (!changed || !!queue);
@@ -180,6 +183,24 @@ function GenerationDialog({
                 }}
               />
             </label>
+            <label className="generation-pair">
+              <span>
+                {t('config.retry.failureLimit')}
+                <small>{t('config.retry.failureHint')}</small>
+              </span>
+              <NumberInput
+                min={0}
+                max={100}
+                step={1}
+                value={Number.isFinite(failureLimit) ? failureLimit : null}
+                onChange={(n) => draft.change(['generation_failure_limit'], n ?? NaN)}
+              />
+            </label>
+            {badLimit && (
+              <p role="alert" className="small danger">
+                {t('config.retry.failureError')}
+              </p>
+            )}
             {badConcurrency && (
               <p role="alert" className="small danger">
                 {t('ws.queue.concurrencyInvalid', { max: 128 })}
