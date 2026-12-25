@@ -246,6 +246,7 @@ export const wsEn: Widen<typeof wsZh> = {
     copyOf: '{{title}} copy',
     removeConfirm: 'Delete preset “{{title}}”?',
     removeHelp: 'Tasks already assembled are not affected.',
+    removeChanged: 'The preset library changed. Deletion canceled. Review the current preset.',
     variables: 'Variables',
     addVar: 'Add variable',
     newGroup: 'New group',

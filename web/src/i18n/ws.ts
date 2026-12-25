@@ -237,6 +237,7 @@ export const wsZh = {
     copyOf: '{{title}} 副本',
     removeConfirm: '删除预设「{{title}}」？',
     removeHelp: '已创建的生成任务不受影响。',
+    removeChanged: '预设库已更新，已取消删除。请核对当前预设。',
     variables: '变量',
     addVar: '新增变量',
     newGroup: '新建分组',

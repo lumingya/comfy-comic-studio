@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { localId, useSavePresets, type Preset, type PresetEntry } from '../../api/workshop';
 import type { Series } from '../../api/types';
 import { useAutoDraft } from '../../app/useAutoDraft';
-import { promptText } from '../../components/confirm';
+import { confirm, promptText } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { pickJsonFiles, presetFromFile } from './files';
 
@@ -88,9 +88,8 @@ export function usePresetLibrary(workshop: Series) {
       },
       { replace: true },
     );
-    const p = blankPreset(t('ws.presets.untitled', { n: presets.length + 1 }));
-    const next = [...presets, p];
-    draft.change(next);
+    const p = blankPreset(t('ws.presets.untitled', { n: draft.read().length + 1 }));
+    draft.change((previous) => [...previous, p]);
     void draft.flushAll().catch(toastError);
     setPick(p.id!);
     rememberPick(workshop.id, p.id!);
@@ -119,8 +118,27 @@ export function usePresetLibrary(workshop: Series) {
     });
     if (title === null) return;
     const p = blankPreset(title);
-    commit([...presets, p], true);
+    commit((previous) => [...previous, p], true);
     choose(p.id!);
+  };
+  const removePreset = async () => {
+    if (!current || presets.length < 2) return;
+    const ok = await confirm({
+      title: t('ws.presets.removeConfirm', { title: current.title }),
+      description: t('ws.presets.removeHelp'),
+      danger: true,
+    });
+    if (!ok) return;
+    // A clean editor can refresh while the confirmation is open.
+    const latest = draft.read();
+    const target = latest.find((p) => p.id === current.id);
+    if (latest.length < 2 || !target || JSON.stringify(target) !== JSON.stringify(current)) {
+      toast(t('ws.presets.removeChanged'));
+      return;
+    }
+    const rest = latest.filter((p) => p.id !== current.id);
+    commit(rest, true);
+    choose(rest[0].id!);
   };
   const importPresets = async () => {
     try {
@@ -159,6 +177,7 @@ export function usePresetLibrary(workshop: Series) {
     commit,
     update,
     addPreset,
+    removePreset,
     importPresets,
     addEntry,
   };

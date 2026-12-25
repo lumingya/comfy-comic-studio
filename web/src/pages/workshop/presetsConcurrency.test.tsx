@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Series } from '../../api/types';
 import { workshopKey } from '../../api/workshop';
+import * as dialogs from '../../components/confirm';
+import * as notifications from '../../components/toast';
 import { series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { usePresetLibrary } from './presetsState';
@@ -43,9 +45,84 @@ function editor(initial: Series) {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
 describe('preset library concurrency', () => {
+  it('merges a new preset with a refresh that arrived while the name prompt was open', async () => {
+    const initial = library();
+    const refreshed = structuredClone(initial);
+    refreshed.presets[0].title = 'Changed in another window';
+    refreshed.presets.push({ ...refreshed.presets[0], id: 'second', title: 'New elsewhere' });
+    const calls = mockFetch({
+      'PATCH /api/series/ws': (body: unknown) => ({ ...refreshed, ...(body as object) }),
+    });
+    const view = editor(initial);
+    let submit!: (value: string) => void;
+    vi.spyOn(dialogs, 'promptText').mockImplementation(
+      () => new Promise((resolve) => (submit = resolve)),
+    );
+    const adding = view.result.current.addPreset();
+    view.rerender({ workshop: refreshed });
+    await act(async () => {
+      submit('Created here');
+      await adding;
+      await view.result.current.draft.flushAll();
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({
+      expected_presets: refreshed.presets,
+      presets: [...refreshed.presets, { title: 'Created here' }],
+    });
+    expect(view.result.current.current?.title).toBe('Created here');
+  });
+
+  it.each(['other', 'target', 'gone', 'last'])(
+    'rechecks the target after the library changes during deletion (%s)',
+    async (change) => {
+      const initial = library();
+      initial.presets.push({ ...initial.presets[0], id: 'second', title: 'Second' });
+      const refreshed = structuredClone(initial);
+      if (change === 'other') {
+        refreshed.presets[1].title = 'Updated second';
+        refreshed.presets.unshift({ ...refreshed.presets[1], id: 'third', title: 'Added first' });
+      } else if (change === 'target') refreshed.presets[0].entries[0].value = 'New hero';
+      else if (change === 'gone') refreshed.presets.shift();
+      else refreshed.presets.pop();
+      const calls = mockFetch({
+        'PATCH /api/series/ws': (body: unknown) => ({ ...refreshed, ...(body as object) }),
+      });
+      const view = editor(initial);
+      const toast = vi.spyOn(notifications, 'toast').mockReturnValue(0);
+      let submit!: (ok: boolean) => void;
+      vi.spyOn(dialogs, 'confirm').mockImplementation(
+        () => new Promise((resolve) => (submit = resolve)),
+      );
+      const removing = view.result.current.removePreset();
+      view.rerender({ workshop: refreshed });
+      await act(async () => {
+        submit(true);
+        await removing;
+        await view.result.current.draft.flushAll();
+      });
+      if (change === 'other') {
+        expect(calls).toHaveLength(1);
+        expect(calls[0].body).toEqual({
+          expected_presets: refreshed.presets,
+          presets: [refreshed.presets[0], refreshed.presets[2]],
+        });
+        expect(view.result.current.current?.id).toBe('third');
+      } else {
+        expect(calls).toHaveLength(0);
+        expect(view.result.current.presets).toEqual(refreshed.presets);
+        expect(toast).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
   it('keeps a stale window draft and rejects it even after a background refresh', async () => {
     let stored = library();
     const initial = structuredClone(stored);

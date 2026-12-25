@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { localId, type Preset } from '../../api/workshop';
 import { Icon } from '../../app/icons';
 import { SaveState } from '../../components/SaveState';
-import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu } from '../../components/ui';
 import { downloadJson, presetToFile } from './files';
@@ -140,7 +139,7 @@ export function PresetHeader({
                   id: localId('preset'),
                   title: t('ws.presets.copyOf', { title: current.title }),
                 };
-                commit([...presets, copy], true);
+                commit((previous) => [...previous, copy], true);
                 choose(copy.id!);
               },
             },
@@ -162,18 +161,7 @@ export function PresetHeader({
               icon: <Icon name="trash" sm />,
               danger: true,
               disabled: presets.length < 2,
-              onSelect: () => {
-                void confirm({
-                  title: t('ws.presets.removeConfirm', { title: current.title }),
-                  description: t('ws.presets.removeHelp'),
-                  danger: true,
-                }).then((ok) => {
-                  if (!ok) return;
-                  const rest = presets.filter((p) => p.id !== current.id);
-                  commit(rest, true);
-                  choose(rest[0]?.id ?? '');
-                });
-              },
+              onSelect: () => void library.removePreset(),
             },
           ]}
         />
