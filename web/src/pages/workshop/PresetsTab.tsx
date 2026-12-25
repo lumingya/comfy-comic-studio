@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useSeriesList, useTrashSeries } from '../../api/series';
@@ -28,16 +28,12 @@ const NATIVE_MENU =
 /** 预设工坊: named sets of `{变量}` values, grouped, saved automatically. */
 export default function PresetsTab() {
   const ws = useWorkshopSource();
-  if (ws.error)
-    return (
-      <WorkshopFrame tab="presets">
-        <QueryError error={ws.error} onRetry={ws.refetch} />
-      </WorkshopFrame>
-    );
-  if (!ws.data) return <Loading />;
-  return <PresetsEditor key={ws.data.id} workshop={ws.data} />;
+  const error = ws.error ? <QueryError error={ws.error} onRetry={ws.refetch} /> : null;
+  if (!ws.data) return error ? <WorkshopFrame tab="presets">{error}</WorkshopFrame> : <Loading />;
+  // A failed background read must not unmount a draft or trigger its cleanup save.
+  return <PresetsEditor key={ws.data.id} workshop={ws.data} refreshError={error} />;
 }
-function PresetsEditor({ workshop }: { workshop: Series }) {
+function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshError: ReactNode }) {
   const { t } = useTranslation();
   const library = usePresetLibrary(workshop);
   const { draft, kitId, presets, current, update, addPreset, importPresets, addEntry } = library;
@@ -90,6 +86,7 @@ function PresetsEditor({ workshop }: { workshop: Series }) {
     return (
       <WorkshopFrame tab="presets" actions={actions}>
         <AutoSaveGuard save={draft} includeSearch />
+        {refreshError}
         <div className="eco-empty">
           <h3>{t('ws.presets.emptyTitle')}</h3>
           <p>{t('ws.presets.emptyBody')}</p>
@@ -100,6 +97,7 @@ function PresetsEditor({ workshop }: { workshop: Series }) {
   return (
     <WorkshopFrame tab="presets" actions={actions}>
       <AutoSaveGuard save={draft} includeSearch />
+      {refreshError}
       <PresetHeader library={library} headRef={headRef} onPreview={() => setPreviewing(true)} />
       {previews.length ? (
         <div className="workshop-preset-preview" role="list" aria-label={t('ws.presets.previews')}>

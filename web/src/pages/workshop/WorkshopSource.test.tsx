@@ -133,6 +133,49 @@ function mount(path = '/workshop/presets?kit=kit') {
 }
 
 describe('workshop creation-kit sources', () => {
+  it.each(['workshop', 'kit'])(
+    'retains an unsaved %s preset through a failed refresh and a manual retry',
+    async (kind) => {
+      const source = kind === 'kit' ? kit : workshop;
+      const key = kind === 'kit' ? keys.series('kit') : workshopKey;
+      const readUrl = kind === 'kit' ? '/api/series/kit' : '/api/workshop';
+      let offline = false;
+      const unavailable = () => Response.json({ detail: 'temporary outage' }, { status: 503 });
+      const calls = mockFetch(
+        routes({
+          [`GET ${readUrl}`]: () => (offline ? unavailable() : source),
+          [`PATCH /api/series/${source.id}`]: (body: unknown) =>
+            offline ? unavailable() : { ...source, ...(body as object) },
+        }),
+      );
+      const { qc } = mount(kind === 'kit' ? '/workshop/presets?kit=kit' : '/workshop/presets');
+      const field = await screen.findByLabelText('Hero prompt');
+      const writes = () => calls.filter((call) => call.method === 'PATCH');
+      offline = true;
+      fireEvent.change(field, { target: { value: 'Local hero draft' } });
+      await screen.findByRole('button', { name: '保存' }, { timeout: 3000 });
+
+      await act(() => qc.refetchQueries({ queryKey: key, exact: true }));
+      const retry = await screen.findByRole('button', { name: '重试' });
+      expect(screen.getByLabelText('Hero prompt')).toBe(field);
+      expect(field).toHaveValue('Local hero draft');
+      expect(writes()).toHaveLength(1);
+
+      offline = false;
+      fireEvent.click(retry);
+      await waitFor(() => expect(screen.queryByRole('button', { name: '重试' })).toBeNull());
+      expect(field).toHaveValue('Local hero draft');
+      fireEvent.click(screen.getByRole('button', { name: '保存' }));
+      await screen.findByText('已保存');
+      expect(writes()).toHaveLength(2);
+      expect(writes()[1].url).toBe(`/api/series/${source.id}`);
+      expect(writes()[1].body).toMatchObject({
+        expected_presets: source.presets,
+        presets: [{ entries: [{ value: 'Local hero draft' }] }],
+      });
+    },
+  );
+
   it('offers all kit storyboards and retains the one opened beyond the first page', async () => {
     let page = 0;
     const calls = mockFetch(
