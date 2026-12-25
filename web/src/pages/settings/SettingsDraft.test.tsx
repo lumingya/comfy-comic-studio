@@ -6,6 +6,7 @@ import type { AppSettings, ImageChannel } from '../../api/types';
 import { configSettings, configurationRoutes } from '../../test/configuration';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import * as confirmation from '../../components/confirm';
+import { GenerationSettings } from '../workshop/GenerationSettings';
 import { ChannelsSection } from './ChannelsSection';
 import { GeneralSection } from './GeneralSection';
 
@@ -106,6 +107,72 @@ it('compares an edited masked credential with its original opaque revision after
   expect(key).toHaveValue('offline-intent');
 });
 
+it.each([false, true])(
+  'replaces a removed channel without inheriting its generation defaults (save removal first: %s)',
+  async (saveRemovalFirst) => {
+    vi.spyOn(confirmation, 'confirm').mockResolvedValue(true);
+    const oldChannel = { ...configSettings.image_channels![0], id: 'ch1', api_key: '' };
+    const settings = {
+      ...configSettings,
+      image_channels: [oldChannel],
+      generation_defaults: { 'channel:ch1': { candidates: 8, width: 768, height: 1024 } },
+    };
+    const calls = mockFetch(
+      configurationRoutes({
+        'GET /api/settings': settings,
+        'PATCH /api/settings': ({
+          image_channel_edits,
+        }: {
+          image_channel_edits: { after: ImageChannel | null }[];
+        }) => ({
+          ...settings,
+          image_channels: image_channel_edits.flatMap(({ after }) => (after ? [after] : [])),
+        }),
+      }),
+    );
+    const onChange = vi.fn();
+    renderWithProviders(
+      <>
+        <ChannelsSection />
+        <GenerationSettings value={undefined} onChange={onChange} />
+      </>,
+    );
+    const user = userEvent.setup();
+    const remove = await screen.findByRole('button', { name: '删除渠道' });
+    await waitFor(() => expect(remove).toBeEnabled());
+    await user.click(remove);
+    await waitFor(() => expect(screen.queryByDisplayValue(oldChannel.label)).toBeNull());
+    const save = async () => {
+      await user.click(screen.getByRole('button', { name: '保存' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '保存' })).toBeNull());
+    };
+    if (saveRemovalFirst) await save();
+    await user.click(screen.getByRole('button', { name: '添加渠道' }));
+    expect(screen.getByRole('textbox', { name: /^名称/ })).toHaveValue('未命名渠道 1');
+    await save();
+    const patches = calls.filter((call) => call.method === 'PATCH');
+    expect(patches).toHaveLength(saveRemovalFirst ? 2 : 1);
+    const edits = patches.flatMap(
+      (call) =>
+        (call.body as { image_channel_edits: { after: ImageChannel }[] }).image_channel_edits,
+    );
+    const replacement = edits[1].after;
+    expect(replacement.id).not.toBe(oldChannel.id);
+    expect(edits).toEqual([
+      { id: oldChannel.id, before: oldChannel, after: null },
+      { id: replacement.id, before: null, after: replacement },
+    ]);
+    const route = screen.getByLabelText('出图工作流或云端服务');
+    await user.selectOptions(route, `channel:${replacement.id}`);
+    expect(onChange).toHaveBeenCalledWith({
+      cloud_channel_id: replacement.id,
+      candidates: 1,
+      width: null,
+      height: null,
+    });
+  },
+);
+
 it('keeps a channel deleted during its create request deleted after the response', async () => {
   vi.spyOn(confirmation, 'confirm').mockResolvedValue(true);
   let body: Record<string, unknown>;
@@ -137,7 +204,7 @@ it('keeps a channel deleted during its create request deleted after the response
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2));
   expect(calls.filter((c) => c.method === 'PATCH')[1].body).toEqual({
-    image_channel_edits: [{ id: 'ch1', before: created, after: null }],
+    image_channel_edits: [{ id: created.id, before: created, after: null }],
   });
   finish(configSettings);
   await waitFor(() => expect(screen.queryByRole('button', { name: '保存' })).toBeNull());
@@ -211,7 +278,7 @@ it('keeps a newly created channel editable during saving, then saves remaining f
   await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2));
   expect(calls.filter((c) => c.method === 'PATCH')[1].body).toEqual({
     image_channel_edits: [
-      { id: 'ch1', before: { label: 'new-first' }, after: { label: 'new-later' } },
+      { id: created.id, before: { label: 'new-first' }, after: { label: 'new-later' } },
     ],
   });
   finish({

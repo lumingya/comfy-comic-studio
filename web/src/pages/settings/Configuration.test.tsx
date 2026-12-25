@@ -110,8 +110,14 @@ it('saves settings with Enter, then leaves only transient success feedback', asy
   }
 });
 
-it('channel IDs are generated without collisions; no internal ID rename is needed', () => {
-  expect(newChannel(['ch1', 'ch3']).id).toBe('ch2');
+it('generates independent channel identities on plain HTTP even after deleting a channel', () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  const taken = ['ch1', 'ch3'];
+  const removed = newChannel(taken);
+  const replacement = newChannel(taken);
+  expect(removed.id).toMatch(/^ch_[a-f0-9]{24}$/);
+  expect(replacement.id).toMatch(/^ch_[a-f0-9]{24}$/);
+  expect(replacement.id).not.toBe(removed.id);
 });
 
 describe('cloud channel configuration', () => {

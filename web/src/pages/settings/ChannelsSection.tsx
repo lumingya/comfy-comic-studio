@@ -23,10 +23,18 @@ import { settingsIntentBody, useSettingsDraft } from './settingsDraft';
 export type { ImageChannel } from '../../api/types';
 
 export function newChannel(taken: string[]): ImageChannel {
-  let n = 1;
-  while (taken.includes(`ch${n}`)) n += 1;
+  // Frozen requests and remembered generation defaults outlive the channel list.
+  // getRandomValues also works when the studio is opened over HTTP on a LAN.
+  let id: string;
+  do {
+    id =
+      'ch_' +
+      Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join('');
+  } while (taken.includes(id));
   return {
-    id: `ch${n}`,
+    id,
     label: '',
     kind: 'openai_images',
     base_url: '',
@@ -58,6 +66,8 @@ export function ChannelsSection() {
   const [invalidOptions, setInvalidOptions] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
   const list = draft.view?.image_channels ?? [];
+  const channelName = (channel: ImageChannel) =>
+    channel.label || `${t('config.cloud.unnamed')} ${list.indexOf(channel) + 1}`;
   const current = draft.view?.image_channel ?? '';
   const dirty = invalidOptions || draft.dirty;
   const active = list.find((c) => c.id === selected) ?? list[0];
@@ -96,7 +106,7 @@ export function ChannelsSection() {
       !active ||
       used ||
       !(await confirm({
-        title: t('config.cloud.deleteTitle', { name: active.label || active.id }),
+        title: t('config.cloud.deleteTitle', { name: channelName(active) }),
         description: t('config.cloud.deleteHint'),
         confirmLabel: t('common.delete'),
         danger: true,
@@ -125,7 +135,15 @@ export function ChannelsSection() {
             type="button"
             className="btn"
             onClick={() => {
-              const channel = newChannel(list.map((c) => c.id));
+              const channel = newChannel([
+                ...list.map((c) => c.id),
+                ...(settings.data?.image_channels ?? []).map((c) => c.id),
+              ]);
+              const names = new Set(list.map(channelName));
+              const base = t('config.cloud.unnamed');
+              let n = 1;
+              while (names.has(`${base} ${n}`)) n++;
+              channel.label = `${base} ${n}`;
               const kind = params.get('kind');
               if (kind && kinds.includes(kind)) channel.kind = kind;
               draft.change(['image_channels', channel.id], channel);
@@ -143,12 +161,7 @@ export function ChannelsSection() {
               onChange={(value) => draft.change(['image_channel'], value)}
               options={[
                 { value: '', label: t('config.cloud.sharedDefault') },
-                ...list.map((c) => ({
-                  value: c.id,
-                  label:
-                    c.label ||
-                    `${t(`settings.channels.kinds.${c.kind}`, { defaultValue: c.kind })} · ${c.id}`,
-                })),
+                ...list.map((c) => ({ value: c.id, label: channelName(c) })),
                 ...(invalidDefault
                   ? [{ value: current, label: t('config.missing', { id: current }) }]
                   : []),
@@ -178,9 +191,7 @@ export function ChannelsSection() {
                   className={`config-rail-item ${active?.id === c.id ? 'active' : ''}`}
                   onClick={() => setSelected(c.id)}
                 >
-                  <strong>
-                    {c.label || t(`settings.channels.kinds.${c.kind}`, { defaultValue: c.kind })}
-                  </strong>
+                  <strong>{channelName(c)}</strong>
                   <small>
                     {t(`settings.channels.kinds.${c.kind}`, { defaultValue: c.kind })}
                     {c.id === current ? ` · ${t('config.cloud.defaultBadge')}` : ''}
@@ -202,7 +213,7 @@ export function ChannelsSection() {
               >
                 <div className="config-section-head">
                   <div>
-                    <h3>{active.label || t('config.cloud.unnamed')}</h3>
+                    <h3>{channelName(active)}</h3>
                     <p>{t('config.cloud.notTested')}</p>
                   </div>
                   <button
@@ -248,7 +259,7 @@ export function ChannelsSection() {
         {invalidUrl ? (
           <p className="notice error" role="alert">
             {t('config.cloud.invalidAddresses', {
-              names: invalidUrls.map((c) => c.label || c.id).join('、'),
+              names: invalidUrls.map(channelName).join('、'),
             })}
           </p>
         ) : null}
