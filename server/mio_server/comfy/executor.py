@@ -25,6 +25,7 @@ from types import MethodType
 
 from .. import http_operation as HTTP
 from ..jobs import Canceled, ExecError, ItemContext, JobConflict
+from ..jobs.executors import HistoryLookup
 from . import bindings as B
 from .client import ComfyClient, ComfyError, parse_preview  # noqa: F401  (re-export for tests)
 from .compile import (
@@ -39,6 +40,8 @@ from .state_run import StateSession
 
 
 class ComfyRenderExecutor:
+    history_lookup = HistoryLookup.COMFY
+
     def __init__(
         self,
         assets,

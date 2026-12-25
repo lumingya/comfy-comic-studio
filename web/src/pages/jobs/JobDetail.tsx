@@ -14,11 +14,12 @@ import {
 } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { toastError } from '../../components/toast';
-import { ActionMenu, Loading, Modal, Progress } from '../../components/ui';
+import { ActionMenu, Loading, Progress } from '../../components/ui';
 import { confirmCancel, jobControls, jobStatus, reviewPath, useRetryError } from './jobControls';
 import { attemptKey, retrySelection } from './jobAttempts';
 import { ResendReview } from './ResendReview';
 import { JobItemFilter } from './JobItemFilter';
+import { ResultReview } from './ResultReview';
 
 function ItemRow({
   jobId,
@@ -32,7 +33,7 @@ function ItemRow({
 }: {
   jobId: string;
   item: JobItem;
-  holdState?: 'paused' | 'blocked';
+  holdState?: 'paused' | 'held';
   busy: boolean;
   highlight: boolean;
   parent?: number;
@@ -180,11 +181,12 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const unsent = items.filter((i) => i.state === 'canceled' && !i.sent);
   const sent = items.filter((i) => i.state === 'canceled' && i.sent);
   const uncertain = items.filter((i) => i.state === 'uncertain');
+  const toReview = uncertain.find((i) => String(i.idx) === focusItem) ?? uncertain[0];
   const controls = jobControls(j);
   const holdState = controls.resume
     ? 'paused'
     : j.blocked || j.state === 'blocked'
-      ? 'blocked'
+      ? 'held'
       : undefined;
   const pausedItems = controls.resume ? items.filter((item) => item.state === 'pending').length : 0;
   const pending = busy || retry.isPending || control.isPending || resolve.isPending;
@@ -343,9 +345,9 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             type="button"
             className="btn sm"
             disabled={pending}
-            onClick={() => openReview(uncertain[0])}
+            onClick={() => openReview(toReview)}
           >
-            {t('jobs.reviewFirst', { n: uncertain[0].idx + 1 })}
+            {t('jobs.reviewFirst', { n: toReview.idx + 1 })}
           </button>
         </div>
       ) : j.state === 'blocked' ? (
@@ -374,36 +376,17 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
           onSubmit={(targets) => retryItems(targets, true)}
         />
       )}
-      <Modal
-        open={!!resolving}
-        closeDisabled={resolve.isPending}
-        onOpenChange={(o) => !o && setReviewKey(null)}
-        title={t('jobs.resolveTitle', { label: resolving?.label ?? '' })}
-        description={t('jobs.resolveHint')}
-        footer={
-          <>
-            <button className="btn" disabled={pending} onClick={() => doResolve('failed')}>
-              {t('jobs.markFailed')}
-            </button>
-            <button className="btn" disabled={pending} onClick={() => doResolve('reconcile')}>
-              {t('jobs.reconcile')}
-            </button>
-            <button className="btn danger" disabled={pending} onClick={() => doResolve('resubmit')}>
-              {t(j.paused ? 'jobs.confirmRequeue' : 'jobs.resubmit')}
-            </button>
-          </>
-        }
-      >
-        {resolving?.error && <p className="notice error">{resolving.error.message}</p>}
-        {miss && (
-          <p className="notice warn" role="status">
-            {t('jobs.reconcileMiss')}
-          </p>
-        )}
-        <p className="small muted">{t('jobs.markFailedHint')}</p>
-        {j.paused && <p className="small muted">{t('jobs.resolvePaused')}</p>}
-        <p className="small muted">{t('jobs.resubmitWarn')}</p>
-      </Modal>
+      {resolving && (
+        <ResultReview
+          key={reviewKey + ':' + resolving.recovery}
+          item={resolving}
+          paused={j.paused}
+          busy={pending}
+          miss={miss}
+          onClose={() => setReviewKey(null)}
+          onResolve={doResolve}
+        />
+      )}
     </div>
   );
 }

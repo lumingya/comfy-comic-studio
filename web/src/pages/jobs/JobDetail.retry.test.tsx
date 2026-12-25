@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { keys } from '../../api/keys';
+import * as clipboard from '../../app/clipboard';
 import i18n from '../../i18n';
 import { ConfirmHost } from '../../components/confirm';
 import { useToasts } from '../../components/toast';
@@ -12,6 +13,7 @@ import { ResendReview } from './ResendReview';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
 });
 
@@ -216,7 +218,14 @@ function uncertainAttempt(epoch: number) {
     ...runningJob,
     state: 'blocked',
     blocked: true,
-    items: [{ ...runningJob.items![1], epoch, upstream: `request-${epoch}` }],
+    items: [
+      {
+        ...runningJob.items![1],
+        epoch,
+        recovery: 'history' as const,
+        upstream: `request-${epoch}`,
+      },
+    ],
   };
 }
 
@@ -242,7 +251,7 @@ it('closes review if a live update replaces the request at the same index', asyn
 
 it.each([
   ['标记失败', 'failed'],
-  ['去上游对账', 'reconcile'],
+  ['查询并取回结果', 'reconcile'],
   ['确认重发', 'resubmit'],
 ])(
   'checks the reviewed attempt when choosing %s and refreshes a stale decision',
@@ -257,7 +266,14 @@ it.each([
     });
     renderWithProviders(<JobDetail id="job_1" />);
     fireEvent.click(await screen.findByRole('button', { name: '核对第 2 项' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: label }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const choice = dialog.getByRole('button', { name: label });
+    if (action === 'resubmit') {
+      expect(choice).toBeDisabled();
+      fireEvent.click(dialog.getByRole('checkbox', { name: /我已核对/ }));
+      expect(choice).toBeEnabled();
+    }
+    fireEvent.click(choice);
     expect(await screen.findByText('request-3')).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(useToasts.getState().items.map((item) => item.text)).toEqual([
@@ -298,7 +314,7 @@ it('offers review instead of pause or resume when blocked and keeps a reconcilia
     state: 'blocked',
     blocked: true,
     paused: true,
-    items: [{ ...runningJob.items![1], upstream: 'upstream_825' }],
+    items: [{ ...runningJob.items![1], recovery: 'history', upstream: 'upstream_825' }],
   };
   const calls = mockFetch({
     'GET /api/jobs/job_1': job,
@@ -310,12 +326,86 @@ it('offers review instead of pause or resume when blocked and keeps a reconcilia
   fireEvent.click(screen.getByRole('button', { name: '核对第 2 项' }));
   const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText('服务重启，结果未确认')).toBeVisible();
-  fireEvent.click(dialog.getByRole('button', { name: '去上游对账' }));
+  fireEvent.click(dialog.getByRole('checkbox'));
+  fireEvent.click(dialog.getByRole('button', { name: '查询并取回结果' }));
   expect(await dialog.findByRole('status')).toHaveTextContent('没有取回结果');
+  expect(dialog.getByRole('checkbox')).not.toBeChecked();
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
     { action: 'reconcile' },
   ]);
 });
+
+it('reviews the linked cloud request and copies only its receipt, keeping held rows distinct', async () => {
+  const copy = vi.spyOn(clipboard, 'copyText').mockResolvedValue(undefined);
+  const job = uncertainAttempt(2);
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': {
+      ...job,
+      kind: 'cloud.render',
+      items: [
+        { idx: 0, state: 'pending', label: '后续分幕' },
+        ...job.items,
+        {
+          ...job.items[0],
+          idx: 2,
+          recovery: 'manual',
+          upstream: 'cloud-002',
+          label: '远海',
+          input: {
+            request: { channel_id: 'channel_a', model: 'model_a', prompt: 'private draft' },
+          },
+          error: {
+            kind: 'cloud_error',
+            message: 'HTTP 502',
+            detail: { provider_code: 'gateway_timeout' },
+          },
+        },
+      ],
+    },
+  });
+  renderWithProviders(<JobDetail id="job_1" />, '/jobs?job=job_1&item=2');
+  expect((await screen.findByText('后续分幕')).closest('tr')).toHaveTextContent('暂缓派发');
+  fireEvent.click(screen.getByRole('button', { name: '核对第 3 项' }));
+  const dialog = within(await screen.findByRole('dialog', { name: /核对结果 · 远海/ }));
+  expect(dialog.getByText(/无法自动查回/)).toBeVisible();
+  expect(dialog.queryByRole('button', { name: '查询并取回结果' })).toBeNull();
+  expect(dialog.getByRole('button', { name: '确认重发' })).toBeDisabled();
+  fireEvent.click(dialog.getByRole('button', { name: '复制核对信息' }));
+  await waitFor(() => expect(copy).toHaveBeenCalledOnce());
+  const receipt = copy.mock.calls[0][0];
+  for (const value of ['cloud-002', 'gateway_timeout', 'model_a', 'channel_a']) {
+    expect(receipt).toContain(value);
+  }
+  expect(receipt).not.toMatch(/private draft|request-2/);
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+});
+
+it.each(['local', 'unavailable'])(
+  'avoids replacing an existing result during %s recovery',
+  async (recovery) => {
+    const attempt = uncertainAttempt(4);
+    const job = { ...attempt, items: [{ ...attempt.items[0], recovery }] };
+    const calls = mockFetch({
+      'GET /api/jobs/job_1': job,
+      'POST /api/jobs/job_1/items/1/resolve': job,
+    });
+    renderWithProviders(<JobDetail id="job_1" />);
+    fireEvent.click(await screen.findByRole('button', { name: '核对第 2 项' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByRole('button', { name: /标记失败|确认重发|查询并取回结果/ })).toBeNull();
+    if (recovery === 'unavailable') {
+      expect(dialog.getByText(/检查原执行器/)).toBeVisible();
+      expect(dialog.queryByRole('button', { name: '尝试恢复' })).toBeNull();
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      return;
+    }
+    fireEvent.click(dialog.getByRole('button', { name: '尝试恢复' }));
+    expect(await dialog.findByRole('status')).toHaveTextContent('没有重发请求');
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { action: 'reconcile', expected_epoch: 4 },
+    ]);
+  },
+);
 
 it('refreshes detail without a socket and confirms cancellation through More', async () => {
   let latest = runningJob;

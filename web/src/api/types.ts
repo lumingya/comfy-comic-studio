@@ -95,6 +95,7 @@ export type ItemState =
 export interface JobItem {
   idx: number;
   epoch?: number;
+  recovery?: 'history' | 'local' | 'manual' | 'unavailable';
   state: ItemState;
   label: string;
   attempts: number;
@@ -114,7 +115,10 @@ export interface JobItem {
     resolution?: { action: 'failed'; source: 'api_v2' | 'local_api' | 'internal' };
   } | null;
   result: { images?: { asset_id: string }[] } | null;
-  input?: { meta?: { panel_id?: string; variant_id?: string | null; take_id?: string } };
+  input?: {
+    meta?: { panel_id?: string; variant_id?: string | null; take_id?: string };
+    request?: { channel_id?: string; model?: string };
+  };
   started: number | null;
   finished: number | null;
 }

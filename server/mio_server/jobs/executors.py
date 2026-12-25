@@ -6,6 +6,7 @@ import hashlib
 import inspect
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Literal
 
 from pydantic import Field
@@ -33,6 +34,13 @@ class RebindExecutor(StrictModel):
     target: ExecutorRef
 
 
+class HistoryLookup(Enum):
+    """Static restrictions on a reconcile method. Reading a job never calls a plugin."""
+
+    COMFY = auto()
+    COMFY_REFINEMENT = auto()
+
+
 @dataclass(frozen=True)
 class ExecutorBinding:
     ref: ExecutorRef
@@ -51,6 +59,33 @@ class ExecutorBinding:
 
     def has_method(self, method):
         return callable(inspect.getattr_static(self.executor, method, None))
+
+    def history_lookup(self, item, pool):
+        if not self.has_method("reconcile"):
+            return "manual"
+        source = inspect.getattr_static(self.executor, "history_lookup", None)
+        payload = item["bound_input"] if item["bound_input"] is not None else item["input"]
+        if source is HistoryLookup.COMFY_REFINEMENT:
+            if payload.get("mode") != "refine":
+                return "manual"
+            if inspect.getattr_static(self.executor, "comfy", None) is None:
+                return "unavailable"
+        elif source is not HistoryLookup.COMFY:
+            # Custom executors can look up a result without recording a Comfy prompt.
+            return "history"
+        stages = payload.get("stages")
+        stage, _, prompt = (item["upstream"] or "").rpartition(":")
+        if (
+            not isinstance(stages, list)
+            or not stages
+            or not prompt
+            or stage != str(len(stages) - 1)
+        ):
+            return "manual"
+        instance = pool.instance(item["instance_id"])
+        if not instance or instance.info.get("configuration_error"):
+            return "unavailable"
+        return "history"
 
 
 def binding_of(contribution) -> ExecutorBinding | None:
@@ -189,6 +224,38 @@ class ExecutorRuntime:
             "replay_safe": bool(binding and binding.replay_safe),
             "reason": None if binding else "executor_missing" if ref else "executor_unbound",
         }
+
+    def _describe_recovery(self, job):
+        """Mirror the first step of resolve(reconcile) under the job snapshot lock."""
+        uncertain = [item for item in job["items"] if item["state"] == "uncertain"]
+        status = job["executor"]
+        binding = self.job_executor(job["id"])
+        if not binding or status["missing_dependencies"]:
+            for item in uncertain:
+                item["recovery"] = "unavailable"
+            return
+        # Read the two kinds of local ownership once, without loading any result blobs.
+        leases = {
+            row[0]
+            for row in self.db.execute(
+                "SELECT idx FROM state_leases WHERE job_id = ?", (job["id"],)
+            )
+        }
+        retained = {
+            row[0]
+            for row in self.db.execute(
+                "SELECT idx FROM job_deliveries WHERE job_id = ? "
+                "AND state IN ('pending', 'publishing')",
+                (job["id"],),
+            )
+        }
+        for item in uncertain:
+            if item["idx"] in leases:
+                item["recovery"] = "local" if binding.has_method("recover_state") else "unavailable"
+            elif item["idx"] in retained:
+                item["recovery"] = "local" if binding.replay_safe else "unavailable"
+            else:
+                item["recovery"] = binding.history_lookup(item, self.pool)
 
     def ensure_executor_source_idle(self, source, *, kind=None):
         """Called under operation lock. Never waits for a running job's result guard."""

@@ -383,6 +383,8 @@ class JobEngine(
                 ).fetchall()
                 job["items"] = [self._item_dict(r, job) for r in rows]
                 counts = Counter(r["state"] for r in rows)
+                if counts["uncertain"]:
+                    self._describe_recovery(job)
                 sent_canceled = sum(1 for r in rows if r["state"] == "canceled" and r["sent"])
                 job.update(_item_counts(counts, sent_canceled))
             return job

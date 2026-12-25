@@ -168,9 +168,21 @@
             </p>
             <p>
               If you see <strong>Result unconfirmed</strong>, choose Review
-              results in job details. On the affected frame, choose Resolve → Reconcile.
-              Check the original request in ComfyUI history or with your provider before
-              choosing Mark failed or Resubmit. “Failure confirmed via the public API”
+              results in job details. Choose Review on the highlighted item.
+              Items marked On hold can wait.
+            </p>
+            <ul>
+              <li>Use Look up and retrieve result or Try recovery when available.
+                Both look for an existing result without generating another image.</li>
+              <li>If lookup is unavailable or finds nothing, use Copy details to check
+                ComfyUI history or your provider’s records. If the request is still
+                running, close the dialog and wait.</li>
+              <li>Once you confirm there is no result, choose Mark failed to keep the
+                original error and close this item. To generate again, select the
+                confirmation checkbox and choose Resubmit.</li>
+            </ul>
+            <p>
+              “Failure confirmed via the public API”
               tells you how the outcome was resolved. Check the original error on that
               frame for the cause. Pausing or
               canceling locally can leave a request running on the service,

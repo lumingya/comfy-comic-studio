@@ -45,6 +45,8 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 
 需要用户确认时，从任务详情保留每一项的 `idx`（从 0 开始）和 `epoch`。例如，重试第二项可提交 `{"indexes":[1],"expected_epochs":{"1":3},"expected_state":"failed"}`，核对该项并标记失败可提交 `{"action":"failed","expected_epoch":3}`。若确认期间请求已变化，服务会返回 HTTP 409 和 `job_item_changed`，这次请求中的重试都不会发出。请刷新详情，让用户根据最新结果重新决定。
 
+`GET /jobs/{id}` 在每个 `uncertain` 条目上返回 `recovery`。值为 `history` 或 `local` 时，可向该项的 `resolve` 提交 `action: "reconcile"`，分别查询上游历史或恢复本地保存的结果与运行状态。请求结束后重新检查条目状态。若仍为 `uncertain`，或 `recovery` 为 `manual`，请核对原渠道的记录。`unavailable` 表示应先恢复原执行器、依赖或实例。未查到结果时不要自动重发，原请求可能还在执行。
+
 `POST /api/v2/workflows/{workflow_id}/trial` 需要 `render` 权限，接受 `prompt`、可选 `negative_prompt`、
 `instance_id`、宽高、`values`、`overrides` 与 `idempotency_key`，实际生成一张并返回 `series`、`episode`、`job`。
 通过普通任务事件、详情和取消接口跟踪执行；`/compile` 仍只预览提交数据，不出图。

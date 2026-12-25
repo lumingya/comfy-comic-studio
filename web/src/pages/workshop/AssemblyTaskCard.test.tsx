@@ -187,7 +187,7 @@ it.each([true, false])(
     expect(rerun).toBeDisabled();
     fireEvent.click(rerun);
     fireEvent.click(review);
-    expect(screen.getByText('/jobs?job=job_1')).toBeInTheDocument();
+    expect(screen.getByText('/jobs?job=job_1&item=1')).toBeInTheDocument();
     expect(onStart).not.toHaveBeenCalled();
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
   },
@@ -249,7 +249,7 @@ it('links an unavailable executor to its job details instead of reporting active
     jobs: [blocked],
     recent: [blocked],
   });
-  expect(screen.getByText('待确认')).toBeVisible();
+  expect(screen.getByText('派发受阻')).toBeVisible();
   expect(screen.queryByText('生成中')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '技术详情' }));
   expect(screen.getByText('/jobs?job=blocked')).toBeVisible();

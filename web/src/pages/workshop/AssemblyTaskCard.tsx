@@ -7,7 +7,7 @@ import { usePatchSeries } from '../../api/series';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
-import { useRetryError } from '../jobs/jobControls';
+import { reviewPath, useRetryError } from '../jobs/jobControls';
 import {
   errorCategory,
   failureSummary,
@@ -91,6 +91,10 @@ export function AssemblyTaskCard({
     (page) => page.state === 'queued' && page.retryMessage,
   );
   const blocked = !unresolved && task.jobs.find((job) => job.state === 'blocked');
+  const reviewLink =
+    unresolved?.jobId && unresolved.idx != null
+      ? reviewPath(unresolved.jobId, unresolved.idx)
+      : null;
   const failure = state === 'done' ? null : failureSummary(pages, task.recent);
   const paused = task.jobs.filter((job) => isPaused(job) && job.state !== 'blocked');
   const pausedItems = paused.reduce(
@@ -307,15 +311,11 @@ export function AssemblyTaskCard({
           </button>
         </div>
       ) : null}
-      {unresolved ? (
+      {reviewLink ? (
         <div className="production-error-panel" role="alert">
           <p className="production-error">{t('jobs.resolveHint')}</p>
           <div className="production-error-actions">
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => navigate(`/jobs?job=${unresolved.jobId}`)}
-            >
+            <button type="button" className="btn small" onClick={() => navigate(reviewLink)}>
               <Icon name="help" sm />
               {t('ws.queue.fail.review')}
             </button>

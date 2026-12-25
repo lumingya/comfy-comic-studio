@@ -168,6 +168,80 @@
   box-shadow: inset 3px 0 var(--amber);
 }
 
+.job-receipt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+
+.job-receipt section {
+  padding: 10px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.job-receipt-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.job-receipt dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.job-receipt dl > div {
+  display: grid;
+  grid-template-columns: min(35%, 9rem) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.job-receipt dt,
+.job-receipt small {
+  color: var(--muted);
+}
+
+.job-receipt dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+.job-receipt > button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.job-receipt label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--amber) 7%, transparent);
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.job-receipt input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.job-receipt small {
+  display: block;
+  margin-top: 3px;
+}
+
 .job-resend-items {
   display: grid;
   gap: 6px;

@@ -16,6 +16,7 @@ from .. import cloud_errors as CE
 from .. import http_operation as HTTP
 from .. import llm as L
 from ..jobs import ExecError, ItemContext
+from ..jobs.executors import HistoryLookup
 from ..retry_policy import RetryPolicy
 from . import cloud_request as CR
 from .cloud import CloudRenderer
@@ -55,6 +56,7 @@ def _validate_image_output(data: bytes) -> None:
 
 class CloudExecutor:
     replay_safe = True
+    history_lookup = HistoryLookup.COMFY_REFINEMENT
 
     def __init__(self, assets, llm_factory, render_service, backend=None, *, comfy=None):
         self.assets = assets

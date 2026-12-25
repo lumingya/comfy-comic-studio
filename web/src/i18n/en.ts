@@ -1014,15 +1014,36 @@ const en: Widen<Dict> = {
     nextRetry: 'Next automatic retry {{n}}/{{max}}',
     autoRetry: 'Automatic retries {{n}}/{{max}}',
     retryPending: '{{count}} panel(s) waiting to retry',
-    resolve: 'Resolve',
-    resolveTitle: 'Resolve unconfirmed item: {{label}}',
+    resolve: 'Review',
+    resolveTitle: 'Review result · {{label}}',
+    review: {
+      manual:
+        'Automatic lookup is unavailable for this request. Check the time and channel against your provider or ComfyUI history. If it is still running, close this window and wait.',
+      history:
+        'Look for an existing result in the upstream history. This will not generate a new image. If nothing is found, check the provider’s records.',
+      local:
+        'A result or execution state needs recovery. Try restoring it first. This will not generate a new image.',
+      unavailable:
+        'Recovery is unavailable. Check the original executor, dependencies and instance, then return here.',
+      start: 'Started',
+      attempt: 'Attempts',
+      channel: 'Channel or instance ID',
+      model: 'Model',
+      code: 'Provider error code',
+      details: 'Request details',
+      copy: 'Copy details',
+      verified: 'I checked that there is no result and want to resubmit',
+      restore: 'Try recovery',
+      restoreMiss:
+        'The result is still unconfirmed after recovery. Check the latest status. Nothing was resent.',
+    },
     resolveHint:
       'The provider may have received this request. Check its history and resubmit only if there is no result.',
     reconcileMiss:
       'No result was recovered. This item is still unconfirmed. Check the provider or ComfyUI history. Nothing was resent.',
     markFailedHint:
       'Mark failed keeps the original error and closes this item without resubmitting it.',
-    reconcile: 'Reconcile',
+    reconcile: 'Look up and retrieve result',
     markFailed: 'Mark failed',
     resubmit: 'Resubmit',
     resubmitWarn: 'Resubmitting may be billed twice or produce duplicate images.',
@@ -1036,10 +1057,11 @@ const en: Widen<Dict> = {
       partial: 'Partially completed',
       failed: 'Failed',
       canceled: 'Canceled',
-      blocked: 'Needs attention',
+      blocked: 'Dispatch blocked',
+      held: 'On hold',
       pending: 'Pending',
       complete: 'Complete',
-      uncertain: 'Unconfirmed',
+      uncertain: 'To review',
       skipped: 'Skipped',
     },
     activeCount: '{{count}} active jobs',
