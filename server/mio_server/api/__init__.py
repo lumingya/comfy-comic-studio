@@ -23,6 +23,7 @@ from ..jobs import JobConflict, JobError, JobNotFound
 from ..log_privacy import install as install_log_privacy
 from ..pipeline.assistant import AssistantError
 from ..pipeline.render import RenderError
+from ..pipeline.render_history import CanceledAfterSend
 from ..registry import RegistryError
 from ..storage import Conflict, NotFound
 from ..update import UpdateError, UpdateRateLimitError
@@ -72,6 +73,7 @@ ERRORS: list[tuple[type[Exception], int, str]] = [
     (JobNotFound, 404, "not_found"),
     (RegistryError, 404, "not_found"),
     (Conflict, 409, "conflict"),
+    (CanceledAfterSend, 409, "canceled_after_send"),
     (JobConflict, 409, "conflict"),
     (L.LLMError, 502, "upstream"),
     (RenderError, 400, "invalid"),
@@ -180,6 +182,8 @@ def create_app(ctx: AppContext | None = None, *, serve_web: bool = True) -> Fast
 def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
     async def handle(request: Request, exc: Exception) -> JSONResponse:
         content = {"detail": str(exc), "kind": kind}
+        if isinstance(exc, CanceledAfterSend):
+            content["frame_numbers"] = exc.frame_numbers
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code
         return JSONResponse(status_code=code, content=content, headers=headers)

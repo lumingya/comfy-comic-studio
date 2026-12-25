@@ -9,6 +9,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly kind: string = 'error',
+    readonly frameNumbers?: number[],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -26,17 +27,20 @@ export const api = createClient<paths>({
 async function toError(response: Response): Promise<ApiError> {
   let detail: unknown = response.statusText;
   let kind = 'error';
+  let frames: number[] | undefined;
   try {
     const body = await response.clone().json();
     detail = body?.detail ?? detail;
     kind = body?.kind ?? (response.status === 422 ? 'invalid' : kind);
+    if (Array.isArray(body?.frame_numbers))
+      frames = body.frame_numbers.filter((n: number) => Number.isSafeInteger(n) && n > 0);
   } catch {
     /* not JSON */
   }
   if (Array.isArray(detail)) {
     detail = detail.map((d) => `${(d.loc ?? []).slice(1).join('.')}: ${d.msg}`).join('；');
   }
-  return new ApiError(String(detail || `HTTP ${response.status}`), response.status, kind);
+  return new ApiError(String(detail || `HTTP ${response.status}`), response.status, kind, frames);
 }
 
 const throwOnError: Middleware = {

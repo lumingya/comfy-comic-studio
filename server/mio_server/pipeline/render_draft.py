@@ -17,6 +17,7 @@ from .node_overrides import node_overrides
 from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
+from .render_history import CanceledAfterSend, canceled_drafts
 
 
 class DraftPlanningMixin:
@@ -144,11 +145,13 @@ class DraftPlanningMixin:
         adopt_replace: bool = False,
         *,
         only_missing: bool = False,
+        confirm_uncertain: bool = False,
     ) -> dict | None:
         episode = self.store.get_episode(episode_id)
         series = self.store.get_series(episode.series_id)
         profile = self.profile(profile_id, series)
-        panels = [p for p in episode.ordered_panels() if panel_ids is None or p.id in panel_ids]
+        ordered = episode.ordered_panels()
+        panels = [p for p in ordered if panel_ids is None or p.id in panel_ids]
         if only_missing:
             # A worker may deliver between lane selection and this frozen draft.
             # Do not treat that new take as an explicitly requested redraw.
@@ -159,6 +162,17 @@ class DraftPlanningMixin:
         if not panels:
             raise RenderError("没有要出图的格")
         variants = self._variants(series, variant_ids)
+        if not confirm_uncertain or only_missing:
+            canceled = canceled_drafts(self.engine, episode_id)
+            if canceled:
+                positions = {p.id: n for n, p in enumerate(ordered, 1)}
+                affected = [
+                    positions[panel.id]
+                    for panel in panels
+                    if any((panel.id, v.id if v else None) in canceled for v in variants)
+                ]
+                if affected:
+                    raise CanceledAfterSend(affected)
         selected = [
             (
                 variant,

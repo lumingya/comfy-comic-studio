@@ -7964,6 +7964,12 @@ export interface components {
              */
             qa?: boolean;
             /**
+             * Confirm Uncertain
+             * @description Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first to avoid duplicate charges.
+             * @default false
+             */
+            confirm_uncertain?: boolean;
+            /**
              * Adopt First
              * @description Adopt the first image of each panel that has no adopted image yet (the queue's one-click flow: images go straight into the album).
              * @default false

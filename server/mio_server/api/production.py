@@ -29,6 +29,12 @@ class RenderRequest(BaseModel):
     variant_ids: list[str | None] | None = None
     idempotency_key: str | None = None
     qa: bool = False
+    confirm_uncertain: bool = Field(
+        default=False,
+        strict=True,
+        description="Confirm a new generation after a previous request for these panels "
+        "was canceled after send. Check provider history first to avoid duplicate charges.",
+    )
     adopt_first: bool = Field(
         default=False,
         description="Adopt the first image of each panel that has no adopted image yet "
@@ -144,7 +150,7 @@ def _production_jobs(
     with ctx.engine.lock:
         rows = ctx.engine.db.execute(
             """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error,
-                      i.idx, i.state, i.depends_on,
+                      i.idx, i.state, i.sent, i.depends_on,
                       json_extract(i.input_json, '$.meta.panel_id') AS panel_id,
                       json_extract(i.error_json, '$.kind') AS kind,
                       json_extract(i.error_json, '$.message') AS message
@@ -153,6 +159,8 @@ def _production_jobs(
                  AND j.kind IN ('comfy.render', 'cloud.render')
                  AND json_extract(i.input_json, '$.meta.panel_id') IS NOT NULL
                  AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+                 AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft')
+                     IN ('draft', 'shape')
                  AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
                ORDER BY j.owner, i.updated DESC, j.created DESC, j.id, i.idx""",
             (json.dumps(owners),),
@@ -181,9 +189,11 @@ def _production_jobs(
                 items=[],
             )
             result.setdefault(owner, []).append(jobs[job_id])
+        canceled_after_send = row["state"] == "canceled" and bool(row["sent"])
         if (
             active
             or row["state"] == "failed"
+            or canceled_after_send
             or (row["kind"] == "dependency_blocked" and row["job_state"] != "canceled")
         ):
             jobs[job_id].items.append(
@@ -192,9 +202,14 @@ def _production_jobs(
                     panel_id=panel,
                     state=row["state"],
                     error=ProductionError(
-                        kind=row["kind"] or row["state"], message=row["message"] or ""
+                        kind=(
+                            "canceled_after_send"
+                            if canceled_after_send
+                            else row["kind"] or row["state"]
+                        ),
+                        message=row["message"] or "",
                     )
-                    if row["kind"] or row["message"]
+                    if canceled_after_send or row["kind"] or row["message"]
                     else None,
                 )
             )
@@ -325,6 +340,7 @@ def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
         body.variant_ids,
         idempotency_key=body.idempotency_key,
         qa=body.qa,
+        confirm_uncertain=body.confirm_uncertain,
         adopt_first=body.adopt_first,
         adopt_replace=body.adopt_replace,
     )

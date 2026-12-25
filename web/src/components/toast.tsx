@@ -1,3 +1,4 @@
+import { isCancelledError } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -71,6 +72,7 @@ export const toast = (text: string, options?: ToastOptions) =>
   useToasts.getState().push(text, 'info', options);
 
 export function toastError(error: unknown): void {
+  if (isCancelledError(error) && error.silent) return;
   const text =
     error instanceof ApiError || error instanceof Error ? error.message : String(error ?? '');
   useToasts.getState().push(text || 'Error', 'error');

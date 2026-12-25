@@ -97,6 +97,16 @@ export function AssemblyTaskPages({
                       {t('ws.queue.keptOriginal')}
                     </p>
                   ) : null}
+                  {st === 'canceledSent' && page.jobId && (
+                    <button
+                      type="button"
+                      className="production-original-job"
+                      onClick={() => navigate(`/jobs?job=${page.jobId}`)}
+                    >
+                      <Icon name="list" sm />
+                      {t('ws.queue.originalJob')}
+                    </button>
+                  )}
                 </div>
                 <div>
                   <button
@@ -107,7 +117,11 @@ export function AssemblyTaskPages({
                     onClick={() => onRerun([p.id!])}
                   >
                     <Icon name={again ? 'refresh' : 'play'} sm />
-                    {again ? t('ws.queue.rerunOne') : t('ws.queue.runOne')}
+                    {st === 'canceledSent'
+                      ? t('ws.queue.resendOne')
+                      : again
+                        ? t('ws.queue.rerunOne')
+                        : t('ws.queue.runOne')}
                   </button>
                   <button
                     type="button"

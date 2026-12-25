@@ -12723,6 +12723,12 @@
       ],
       "title": "Candidates"
      },
+     "confirm_uncertain": {
+      "default": false,
+      "description": "Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first to avoid duplicate charges.",
+      "title": "Confirm Uncertain",
+      "type": "boolean"
+     },
      "idempotency_key": {
       "anyOf": [
        {
@@ -24720,7 +24726,8 @@
      "ctx",
      "job_id",
      "idx",
-     "body"
+     "body",
+     "request"
     ],
     "x-mio-operation": "POST /jobs/{job_id}/items/{idx}/resolve"
    }

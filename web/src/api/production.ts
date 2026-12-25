@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, data } from './client';
+import { CancelledError, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { confirm } from '../components/confirm';
+import i18n from '../i18n';
+import { api, ApiError, data } from './client';
 import { keys } from './keys';
 import type { Episode, Job, Series, Strip } from './types';
 
@@ -7,21 +9,6 @@ function newKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `k${Date.now()}${Math.random().toString(16).slice(2)}`;
-}
-
-/**
- * Paid / GPU requests carry an idempotency key generated once per user action, so a network retry
- * (or a double click) never starts a second job.
- */
-function useJobMutation<V>(episodeId: string, fn: (vars: V, key: string) => Promise<unknown>) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (vars: V) => fn(vars, newKey()) as Promise<Job>,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['jobs'] });
-      qc.invalidateQueries({ queryKey: keys.episode(episodeId) });
-    },
-  });
 }
 
 const ep = (episode_id: string) => ({ path: { episode_id } });
@@ -37,32 +24,85 @@ export interface RenderVars {
   adopt_replace?: boolean;
 }
 
-export function useRender(episodeId: string) {
-  return useJobMutation(episodeId, async (vars: RenderVars, key) =>
+export function sentFrames(numbers: number[]) {
+  if (!numbers.length) return i18n.t('ws.queue.sentSelection');
+  if (numbers.length === 1) return i18n.t('ws.queue.sentOne', { numbers: numbers[0] });
+  return i18n.t(numbers.length > 6 ? 'ws.queue.sentMany' : 'ws.queue.sentFrames', {
+    numbers: numbers.slice(0, 6).join(i18n.t('ws.queue.frameSeparator')),
+    count: numbers.length,
+  });
+}
+
+async function submitRender(episodeId: string, vars: RenderVars, interactive: boolean) {
+  const key = newKey();
+  const send = async (confirmed = false) =>
     data(
       await api.POST('/api/episodes/{episode_id}/render', {
         params: ep(episodeId),
-        body: { qa: false, ...vars, idempotency_key: key },
+        body: {
+          qa: false,
+          ...vars,
+          idempotency_key: key,
+          ...(confirmed ? { confirm_uncertain: true } : {}),
+        },
       }),
-    ),
-  );
+    ) as unknown as Job;
+  try {
+    return await send();
+  } catch (error) {
+    if (
+      !(error instanceof ApiError) ||
+      error.status !== 409 ||
+      error.kind !== 'canceled_after_send'
+    )
+      throw error;
+    const description = i18n.t('ws.queue.resendRisk', {
+      frames: sentFrames(error.frameNumbers ?? []),
+    });
+    // An automatic fill or a stale batch selection must never broaden its scope.
+    if (!interactive) throw new Error(description);
+    const accepted = await confirm({
+      title:
+        vars.panel_ids?.length === 1
+          ? i18n.t('ws.queue.confirmResendOne')
+          : vars.panel_ids?.length
+            ? i18n.t('ws.queue.confirmResendTitle', { count: vars.panel_ids.length })
+            : i18n.t('ws.queue.confirmResendAll'),
+      description,
+      confirmLabel: i18n.t('jobs.resubmit'),
+      danger: true,
+    });
+    if (!accepted) throw new CancelledError({ silent: true });
+    return send(true);
+  }
+}
+
+function useRefreshRender() {
+  const qc = useQueryClient();
+  return (episodeId: string) =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['jobs'] }),
+      qc.invalidateQueries({ queryKey: keys.episode(episodeId) }),
+    ]);
+}
+
+export function useRender(episodeId: string) {
+  const refresh = useRefreshRender();
+  return useMutation({
+    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars, true),
+    retry: false,
+    onSuccess: () => refresh(episodeId),
+  });
 }
 
 /** Start a render on any album's episode (装配队列 page and context-menu actions). */
 export function useRenderEpisode() {
-  const qc = useQueryClient();
+  const refresh = useRefreshRender();
   return useMutation({
-    mutationFn: async ({ episodeId, ...vars }: RenderVars & { episodeId: string }) =>
-      data(
-        await api.POST('/api/episodes/{episode_id}/render', {
-          params: ep(episodeId),
-          body: { qa: false, ...vars, idempotency_key: newKey() },
-        }),
-      ) as unknown as Job,
-    onSuccess: (_job, v) => {
-      qc.invalidateQueries({ queryKey: ['jobs'] });
-      qc.invalidateQueries({ queryKey: keys.episode(v.episodeId) });
-    },
+    mutationFn: ({ episodeId, ...vars }: RenderVars & { episodeId: string }) =>
+      submitRender(episodeId, vars, false),
+    retry: false,
+    onSuccess: (_job, v) => refresh(v.episodeId),
   });
 }
 

@@ -70,6 +70,7 @@ export function access(task: Task) {
   return {
     busy,
     queued,
+    missingCount: missing.length,
     canStart,
     canQueue,
     canPause,
@@ -103,7 +104,9 @@ function chapterStatus(episode: ProductionEpisode): Chapter {
         : failed
           ? 'failed'
           : 'standby';
-  const needsAttention = failed || pages.some((page) => page.resumable);
+  const needsAttention =
+    failed ||
+    pages.some((page) => page.resumable || (page.state === 'canceledSent' && !page.asset));
   return { episode, jobs, adopted, state, uncertain, needsAttention };
 }
 

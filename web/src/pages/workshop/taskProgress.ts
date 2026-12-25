@@ -6,7 +6,7 @@ export type ProductionJob = components['schemas']['ProductionJob'];
 export type ProductionItem = components['schemas']['ProductionItem'];
 
 export type PageState =
-  'done' | 'running' | 'queued' | 'paused' | 'failed' | 'uncertain' | 'standby';
+  'done' | 'running' | 'queued' | 'paused' | 'failed' | 'uncertain' | 'canceledSent' | 'standby';
 
 export interface PageProgress {
   state: PageState;
@@ -34,6 +34,14 @@ export interface FailureSummary {
 export const ACTIVE_JOB = ['queued', 'running', 'paused', 'blocked'];
 export const isPaused = (job: ProductionJob) => job.paused || job.state === 'paused';
 
+function canceledAfterSend(item: ProductionItem) {
+  return item.state === 'canceled' && item.error?.kind === 'canceled_after_send';
+}
+
+function terminalPriority(item: ProductionItem) {
+  return canceledAfterSend(item) ? 2 : item.state === 'failed' ? 1 : 0;
+}
+
 function priority(job: ProductionJob, item: ProductionItem): number {
   if (item.state === 'uncertain') return 3;
   if (item.state === 'running') return 2;
@@ -59,8 +67,7 @@ export function pageProgress(
         rank > previous.rank ||
         (previous.job === job &&
           previous.rank === 0 &&
-          item.state === 'failed' &&
-          previous.item.state !== 'failed')
+          terminalPriority(item) > terminalPriority(previous.item))
       )
         current.set(item.panel_id, { job, item, rank });
     }
@@ -84,6 +91,13 @@ export function pageProgress(
         ...ref,
         state: isPaused(job) || job.state === 'blocked' ? 'paused' : 'queued',
         ...(item.error?.message ? { retryMessage: item.error.message } : {}),
+      });
+    else if (canceledAfterSend(item))
+      out.set(id, {
+        ...base,
+        ...ref,
+        state: 'canceledSent',
+        ...(item.error?.message ? { error: item.error } : {}),
       });
     else if (item.state === 'skipped' && item.error?.kind === 'dependency_ready')
       out.set(id, { ...base, resumable: !asset && !panel.locked && !panel.has_candidate });

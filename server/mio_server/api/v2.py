@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 
 from .. import __version__
 from ..auth import SCOPES, ApiToken, AuthError
+from ..pipeline.render_history import CanceledAfterSend
 from . import (
     access,
     album,
@@ -28,6 +29,7 @@ from . import (
     checkpoints,
     collections,
     deliverables,
+    edition_orders,
     export_jobs,
     extension_market,
     extensions,
@@ -37,9 +39,8 @@ from . import (
     longform,
     motion,
     operations,
-    production,
     preset_sync,
-    edition_orders,
+    production,
     series,
     system,
     theme_packages,
@@ -207,6 +208,8 @@ def _openapi(app: FastAPI) -> dict:
 def _handler(code: int, kind: str):
     async def handle(request: Request, exc: Exception) -> JSONResponse:
         content = {"detail": str(exc), "kind": kind}
+        if isinstance(exc, CanceledAfterSend):
+            content["frame_numbers"] = exc.frame_numbers
         if isinstance(getattr(exc, "code", None), str):
             content["code"] = exc.code
         return JSONResponse(status_code=code, content=content)

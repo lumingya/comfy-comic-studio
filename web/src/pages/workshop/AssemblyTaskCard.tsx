@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } fro
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useJobControl, useRetryJob } from '../../api/jobs';
-import { useRender } from '../../api/production';
+import { sentFrames, useRender } from '../../api/production';
 import { usePatchSeries } from '../../api/series';
 import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
@@ -110,6 +110,14 @@ export function AssemblyTaskCard({
     }
   };
   const category = failure ? errorCategory(failure.kind) : 'other';
+  const sent = panels.flatMap((panel, index) =>
+    pages.get(panel.id)?.state === 'canceledSent' ? [index + 1] : [],
+  );
+  const badge = unresolved
+    ? 'uncertain'
+    : sent.length && state === 'standby'
+      ? 'canceledSent'
+      : state;
   const rejected = panels.find((panel) => {
     const page = pages.get(panel.id);
     return page?.error?.kind === 'content_filter' && page.state === 'failed' && !panel.locked;
@@ -162,10 +170,8 @@ export function AssemblyTaskCard({
           >
             <Icon name="grip" />
           </button>
-          <span className={`production-state state-${state}`}>
-            {blocked
-              ? t('jobs.states.blocked')
-              : t(`ws.queue.state.${unresolved ? 'uncertain' : state}`)}
+          <span className={`production-state state-${badge}`}>
+            {blocked ? t('jobs.states.blocked') : t(`ws.queue.state.${badge}`)}
           </span>
           {a.queued ? (
             <span className="production-flag flag-queued">
@@ -256,7 +262,15 @@ export function AssemblyTaskCard({
           {t('ws.queue.notStarted', { message: notice })}
         </p>
       ) : null}
-      {task.stopped && !failure && !unresolved ? (
+      {sent.length ? (
+        <div className="production-sent-warning" role="status">
+          <Icon name="help" />
+          <div>
+            <strong>{t('ws.queue.sentWarning', { frames: sentFrames(sent) })}</strong>
+            <p>{t('ws.queue.sentHint')}</p>
+          </div>
+        </div>
+      ) : task.stopped && !failure && !unresolved ? (
         <p className="production-notice" role="status">
           {t('ws.queue.stopped')}
         </p>
@@ -353,7 +367,8 @@ export function AssemblyTaskCard({
       ) : null}
       <AssemblyTaskActions
         task={task}
-        starting={starting || checking || !!unresolved || retrying}
+        hasSentCancellation={!!sent.length}
+        starting={starting || checking || !!unresolved || retrying || render.isPending}
         globalConcurrency={globalConcurrency}
         removing={removing}
         onStart={onStart}
@@ -368,7 +383,9 @@ export function AssemblyTaskCard({
         task={task}
         panels={panels}
         pages={pages}
-        openOnFailure={!!failure || !!unresolved || [...pages.values()].some((p) => p.resumable)}
+        openOnFailure={
+          !!failure || !!unresolved || !!sent.length || [...pages.values()].some((p) => p.resumable)
+        }
         rerunning={render.isPending || retrying || checking}
         onRerun={rerun}
       />

@@ -25,6 +25,7 @@ from pathlib import Path
 from .jobs import JobConflict, JobNotFound
 from .jobs.operations import operation_serialized
 from .models import Episode, Series, WorkshopQueue, new_id
+from .pipeline.render_history import canceled_drafts
 from .storage import NotFound
 
 log = logging.getLogger("mio.queue")
@@ -308,8 +309,13 @@ class ProductionQueue:
     # ------------------------------------------------------------------ the lane
     def _occupied_panels(self, episode_id: str) -> dict[str, str]:
         """A lane receipt can be gone while its original render still needs review."""
-        occupied = {}
         with self.engine.lock:
+            # Canceled requests are no longer active but may already have been billed.
+            occupied = {
+                panel: "uncertain"
+                for panel, variant in canceled_drafts(self.engine, episode_id)
+                if variant is None
+            }
             for panel, state in self.engine.db.execute(
                 """SELECT json_extract(i.input_json, '$.meta.panel_id'), i.state
                    FROM jobs j JOIN job_items i ON i.job_id = j.id
