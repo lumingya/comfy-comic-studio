@@ -473,7 +473,18 @@ class JobEngine(
         hooks = []
         now = time.time()
         with self.lock, self.db:
-            self._require(job_id)
+            job = self._require(job_id)
+            # A final callback may have committed while cancel waited for the job guard.
+            # A failed callback can still have a saved result awaiting explicit discard.
+            if (
+                job["state"] in ("completed", "failed", "canceled")
+                and not self.db.execute(
+                    "SELECT 1 FROM job_deliveries WHERE job_id = ? "
+                    "AND state IN ('pending', 'publishing') LIMIT 1",
+                    (job_id,),
+                ).fetchone()
+            ):
+                return self.get(job_id)
             self.db.execute("UPDATE jobs SET canceled = 1, updated = ? WHERE id = ?", (now, job_id))
             self.db.execute(
                 "UPDATE job_deliveries SET state = 'discarded', updated = ? "

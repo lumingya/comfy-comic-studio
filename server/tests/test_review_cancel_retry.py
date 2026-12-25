@@ -3,11 +3,82 @@
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from mio_server.jobs import ExecError, ItemSpec, JobConflict, JobEngine, ResourcePool
 
 
 class CancelRetryTests(unittest.TestCase):
+    def test_cancel_waiting_for_last_commit_keeps_completed_status(self):
+        entered, release, canceling = (threading.Event() for _ in range(3))
+        engine = JobEngine(autostart=False)
+        self.addCleanup(engine.close)
+        self.addCleanup(release.set)
+
+        class Probe:
+            def execute(self, ctx):
+                return {"saved": True}
+
+            def on_complete(self, job, item, result):
+                entered.set()
+                if not release.wait(3):
+                    raise TimeoutError("fixture was not released")
+
+        engine.register("probe", Probe())
+        job = engine.submit("probe", [ItemSpec({})])
+        engine.tick()
+        self.assertTrue(entered.wait(2))
+
+        def cancel():
+            canceling.set()
+            return engine.cancel(job["id"])
+
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(cancel)
+            try:
+                self.assertTrue(canceling.wait(2))
+                self.assertFalse(pending.done())
+            finally:
+                release.set()
+            final = pending.result(timeout=2)
+        self.assertEqual(final["state"], "completed")
+        self.assertFalse(final["canceled"])
+        self.assertEqual(final["items"][0]["result"], {"saved": True})
+        self.assertEqual(engine.deliveries(job["id"])[0]["state"], "applied")
+        self.assertNotIn("canceled", [e["type"] for e in engine.events(job["id"])])
+
+    def test_stale_cancel_preserves_failure_but_can_discard_an_unapplied_result(self):
+        engine = JobEngine(autostart=False)
+        self.addCleanup(engine.close)
+
+        class Probe:
+            def execute(self, ctx):
+                if ctx.input["rejected"]:
+                    raise ExecError("request rejected", sent=False)
+                return {"saved": False}
+
+            def on_complete(self, job, item, result):
+                raise RuntimeError("save interrupted")
+
+        engine.register("probe", Probe())
+        for rejected in (True, False):
+            with self.subTest(rejected=rejected):
+                job_id = engine.submit("probe", [ItemSpec({"rejected": rejected})])["id"]
+                engine.tick()
+                failed = engine.wait(job_id, timeout=3)
+                self.assertEqual(failed["state"], "failed")
+                before = engine.events(job_id)
+                result = engine.cancel(job_id)
+                if rejected:
+                    self.assertEqual(result, failed)
+                    self.assertEqual(engine.events(job_id), before)
+                else:
+                    self.assertEqual(result["state"], "canceled")
+                    self.assertEqual(engine.deliveries(job_id)[0]["state"], "discarded")
+                events = engine.events(job_id)
+                self.assertEqual(engine.cancel(job_id), result)
+                self.assertEqual(engine.events(job_id), events)
+
     def test_cancel_preserves_unknown_delivery_reported_without_checkpoint(self):
         engine = JobEngine(autostart=False)
         self.addCleanup(engine.close)
