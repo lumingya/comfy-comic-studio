@@ -39,8 +39,19 @@ export default function AssemblyTab() {
   const selection = useSelection(taskIds);
   const menu = useContextMenu<MenuPayload>();
   const actions = useAssemblyActions(tasks, queue, selection);
-  const { starting, bulkBusy, byIds, startTask, jobs, run, dequeue, removeTasks, cloneTasks } =
-    actions;
+  const {
+    starting,
+    bulkBusy,
+    controllingAll,
+    byIds,
+    startTask,
+    jobs,
+    run,
+    dequeue,
+    cancelTasks,
+    removeTasks,
+    cloneTasks,
+  } = actions;
   const { page, setPage, drag, desktop, onContextMenu, onGripDown } = useAssemblyInteraction(
     tasks,
     taskIds,
@@ -125,6 +136,7 @@ export default function AssemblyTab() {
                 className="btn small danger"
                 disabled={
                   bulkBusy ||
+                  controllingAll ||
                   byIds(selection.ids).some((task) => !task.ready || task.album.status !== 'draft')
                 }
                 onClick={() => void removeTasks(selection.ids)}
@@ -157,10 +169,10 @@ export default function AssemblyTab() {
                 onStart={(only) => void startTask(task, only)}
                 onPause={() => run(jobs([task], 'pause'))}
                 onResume={() => run(jobs([task], 'resume'))}
-                onStop={() => run(jobs([task], 'cancel'))}
+                onStop={() => void cancelTasks([task])}
                 onDequeue={() => dequeue(task)}
                 onRemove={() => void removeTasks([task.album.id!])}
-                removing={bulkBusy}
+                removing={bulkBusy || controllingAll}
               />
             );
           })}

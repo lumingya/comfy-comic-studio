@@ -25,6 +25,7 @@ export function useAssemblyMenus(
   const { sequenceable, canPause, canResume, canCancel } = assemblyQueueState(tasks, queue);
   const {
     bulkBusy,
+    controllingAll,
     byIds,
     startTask,
     jobs,
@@ -35,6 +36,7 @@ export function useAssemblyMenus(
     pauseAll,
     resumeAll,
     cancelAll,
+    cancelTasks,
     removeTasks,
     cloneTasks,
   } = actions;
@@ -51,7 +53,7 @@ export function useAssemblyMenus(
         {
           label: t('ws.queue.sequence'),
           icon: <Icon name="list" sm />,
-          disabled: !sequenceable.length,
+          disabled: !sequenceable.length || controllingAll,
           hint: sequenceable.length
             ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
             : t('ws.queue.nothingSequence'),
@@ -64,21 +66,22 @@ export function useAssemblyMenus(
         {
           label: t('ws.queue.pauseAll'),
           icon: <Icon name="pause" sm />,
-          disabled: !canPause,
+          disabled: !canPause || controllingAll || bulkBusy,
           hint: t('ws.queue.menu.pauseAllHint'),
           onSelect: pauseAll,
         },
         {
           label: t('ws.queue.resumeAll'),
           icon: <Icon name="play" sm />,
-          disabled: !canResume,
+          disabled: !canResume || controllingAll || bulkBusy,
+          hint: t('ws.queue.menu.resumeAllHint'),
           onSelect: resumeAll,
         },
         {
           label: t('ws.queue.menu.cancelAll'),
           icon: <Icon name="stop" sm />,
           danger: true,
-          disabled: !canCancel,
+          disabled: !canCancel || controllingAll || bulkBusy,
           onSelect: () => void cancelAll(),
         },
       ],
@@ -106,6 +109,7 @@ export function useAssemblyMenus(
           label: t('ws.queue.resume'),
           icon: <Icon name="play" sm />,
           primary: true,
+          hint: t('ws.queue.resumeHint'),
           onSelect: () => run(jobs([task], 'resume')),
         }
       : a.canPause
@@ -135,14 +139,18 @@ export function useAssemblyMenus(
     return [
       {
         items: [
-          primary,
+          ...(!a.busy || a.canPause || a.canResume
+            ? [{ ...primary, disabled: primary.disabled || controllingAll || bulkBusy }]
+            : []),
           ...(a.canStop
             ? [
                 {
                   label: t('ws.queue.menu.stopOne'),
                   icon: <Icon name="stop" sm />,
                   hint: t('ws.queue.stopHint'),
-                  onSelect: () => run(jobs([task], 'cancel')),
+                  danger: true,
+                  disabled: bulkBusy || controllingAll,
+                  onSelect: () => void cancelTasks([task]),
                 },
               ]
             : []),
@@ -151,6 +159,7 @@ export function useAssemblyMenus(
                 {
                   label: t('ws.queue.menu.enqueue'),
                   icon: <Icon name="list" sm />,
+                  disabled: controllingAll,
                   onSelect: () => queueRun([id]),
                 },
               ]
@@ -216,7 +225,7 @@ export function useAssemblyMenus(
             label: t('ws.queue.menu.removeOne'),
             icon: <Icon name="trash" sm />,
             danger: true,
-            disabled: bulkBusy || !task.ready || task.album.status !== 'draft',
+            disabled: controllingAll || bulkBusy || !task.ready || task.album.status !== 'draft',
             onSelect: () => void removeTasks([id]),
           },
         ],
@@ -245,6 +254,7 @@ export function useAssemblyMenus(
             {
               label: t(label, { count: list.length }),
               icon: <Icon name={icon} sm />,
+              disabled: bulkBusy || controllingAll,
               onSelect,
               ...extra,
             },
@@ -279,9 +289,10 @@ export function useAssemblyMenus(
           ...entry('ws.queue.menu.resumeMany', 'play', resumable, () =>
             run(jobs(resumable, 'resume')),
           ),
-          ...entry('ws.queue.menu.stopMany', 'stop', stoppable, () =>
-            run(jobs(stoppable, 'cancel')),
-          ),
+          ...entry('ws.queue.menu.stopMany', 'stop', stoppable, () => void cancelTasks(stoppable), {
+            danger: true,
+            hint: t('ws.queue.stopHint'),
+          }),
         ],
       },
       {
@@ -311,7 +322,10 @@ export function useAssemblyMenus(
             label: t('ws.queue.menu.removeMany', { count: picked.length }),
             icon: <Icon name="trash" sm />,
             danger: true,
-            disabled: bulkBusy || picked.some((x) => !x.ready || x.album.status !== 'draft'),
+            disabled:
+              controllingAll ||
+              bulkBusy ||
+              picked.some((x) => !x.ready || x.album.status !== 'draft'),
             onSelect: () => void removeTasks(ids),
           },
         ],

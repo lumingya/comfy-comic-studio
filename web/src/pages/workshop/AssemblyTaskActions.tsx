@@ -4,9 +4,11 @@ import { useCloneTask } from '../../api/workshop';
 import { usePatchSeries } from '../../api/series';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
+import { ActionMenu, type MenuAction } from '../../components/ui';
 import { ConcurrencyInput } from './AssemblyToolbar';
 import { access, type Task } from './assemblyTasks';
 import { cloneRestriction, taskReaderPath } from './taskChapter';
+import './AssemblyTaskActions.css';
 
 export interface AssemblyTaskActionsProps {
   task: Task;
@@ -39,37 +41,68 @@ export function AssemblyTaskActions({
   const a = access(task);
   const reader = taskReaderPath(task);
   const patch = usePatchSeries(album.id!);
+  const clone = useCloneTask();
+  const reason = cloneRestriction([task]);
+  const options: MenuAction[] = [
+    {
+      label: (
+        <span className="production-option-label">
+          {t('ws.queue.clone')}
+          {reason ? <small>{t(reason)}</small> : null}
+        </span>
+      ),
+      icon: <Icon name="copy" sm />,
+      disabled: removing || !!reason || clone.isPending,
+      onSelect: () =>
+        clone.mutate(album.id, {
+          onSuccess: (out) => toast(t('ws.queue.cloned', { title: out.series.title })),
+          onError: toastError,
+        }),
+    },
+  ];
+  if (a.canStop)
+    options.push({
+      label: t('ws.queue.stop'),
+      icon: <Icon name="stop" sm />,
+      danger: true,
+      disabled: removing,
+      onSelect: onStop,
+    });
+  if (album.status === 'draft')
+    options.push({
+      label: t('ws.queue.menu.removeOne'),
+      icon: <Icon name="trash" sm />,
+      danger: true,
+      disabled: !task.ready || removing,
+      onSelect: onRemove,
+    });
   return (
     <div className="production-card-actions">
-      {a.busy ? (
-        <>
-          {state === 'paused' ? (
-            <button
-              type="button"
-              className="btn"
-              title={t('ws.queue.resumeHint')}
-              onClick={onResume}
-            >
-              <Icon name="play" />
-              {t('ws.queue.resume')}
-            </button>
-          ) : (
-            <button type="button" className="btn" title={t('ws.queue.pauseHint')} onClick={onPause}>
-              <Icon name="pause" />
-              {t('ws.queue.pause')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn ghost danger"
-            title={t('ws.queue.stopHint')}
-            onClick={onStop}
-          >
-            <Icon name="stop" />
-            {t('ws.queue.stop')}
-          </button>
-        </>
-      ) : a.queued ? (
+      {a.canPause ? (
+        <button
+          key="pause"
+          type="button"
+          className="btn"
+          title={t('ws.queue.pauseHint')}
+          disabled={removing}
+          onClick={onPause}
+        >
+          <Icon name="pause" />
+          {t('ws.queue.pause')}
+        </button>
+      ) : a.canResume ? (
+        <button
+          key="resume"
+          type="button"
+          className="btn"
+          title={t('ws.queue.resumeHint')}
+          disabled={removing}
+          onClick={onResume}
+        >
+          <Icon name="play" />
+          {t('ws.queue.resume')}
+        </button>
+      ) : a.busy ? null : a.queued ? (
         // Own keys: the start button must not reuse this node (and its focus) once the card
         // leaves the queue, or a second click / Enter would start the album.
         <button
@@ -77,6 +110,7 @@ export function AssemblyTaskActions({
           type="button"
           className="btn"
           title={t('ws.queue.dequeueHint')}
+          disabled={removing}
           onClick={onDequeue}
         >
           <Icon name="close" />
@@ -98,7 +132,7 @@ export function AssemblyTaskActions({
           key="start"
           type="button"
           className="btn"
-          disabled={!a.canStart || starting}
+          disabled={!a.canStart || starting || removing}
           onClick={() => onStart()}
         >
           <Icon name="play" />
@@ -135,44 +169,12 @@ export function AssemblyTaskActions({
           placeholder={t('ws.queue.concurrencyGlobal', { n: globalConcurrency })}
           onCommit={(concurrency) => patch.mutate({ concurrency }, { onError: toastError })}
         />
-        <CloneButton task={task} disabled={removing} />
-        {album.status === 'draft' ? (
-          <button
-            type="button"
-            className="btn ghost icon sm danger"
-            aria-label={t('ws.queue.remove')}
-            title={t('ws.queue.remove')}
-            disabled={!task.ready || removing}
-            onClick={onRemove}
-          >
-            <Icon name="trash" sm />
-          </button>
-        ) : null}
+        <ActionMenu
+          label={t('ws.queue.taskMore')}
+          triggerIcon={<Icon name="more" sm />}
+          actions={options}
+        />
       </div>
     </div>
-  );
-}
-
-function CloneButton({ task, disabled }: { task: Task; disabled: boolean }) {
-  const { t } = useTranslation();
-  const clone = useCloneTask();
-  const reason = cloneRestriction([task]);
-  return (
-    <button
-      type="button"
-      className="btn ghost icon sm"
-      aria-label={t('ws.queue.clone')}
-      disabled={disabled || !!reason || clone.isPending}
-      title={t(reason ?? 'ws.queue.cloneHint')}
-      onClick={() => {
-        if (reason || disabled || clone.isPending) return;
-        clone.mutate(task.album.id, {
-          onSuccess: (out) => toast(t('ws.queue.cloned', { title: out.series.title })),
-          onError: toastError,
-        });
-      }}
-    >
-      <Icon name="copy" sm />
-    </button>
   );
 }

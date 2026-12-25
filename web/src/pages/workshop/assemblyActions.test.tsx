@@ -1,0 +1,287 @@
+import { fireEvent, renderHook, screen, waitFor, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { QueueStatus } from '../../api/types';
+import { useSelection } from '../../app/selection';
+import { ConfirmHost } from '../../components/confirm';
+import * as confirmations from '../../components/confirm';
+import { ContextMenu } from '../../components/ContextMenu';
+import * as notifications from '../../components/toast';
+import { series } from '../../test/fixtures';
+import { mockFetch, renderWithProviders } from '../../test/utils';
+import { AssemblyTaskActions } from './AssemblyTaskActions';
+import { useAssemblyActions } from './assemblyActions';
+import { useAssemblyMenus } from './assemblyMenus';
+import { access, assemblyQueueState, type Task } from './assemblyTasks';
+import { productionEpisode, renderItem, renderJob } from './productionFixtures.testdata';
+import type { ProductionJob } from './taskProgress';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function currentTask(id: string, ...jobs: ProductionJob[]): Task {
+  const episode = productionEpisode(jobs, false);
+  return {
+    album: {
+      ...series,
+      id,
+      status: 'draft',
+      episode_count: 1,
+      panel_count: episode.panels.length,
+      adopted_count: 0,
+      cover_auto: false,
+      generating: !!jobs.length,
+      synopsis: '',
+    },
+    episode,
+    jobs,
+    recent: jobs,
+    adopted: new Set(),
+    state: jobs.length ? 'running' : 'standby',
+    ready: true,
+    position: 0,
+    stopped: false,
+  };
+}
+
+const activeJob = (id: string) =>
+  renderJob(id, 'running', [renderItem(0, 'p0', 'running'), renderItem(1, 'p1', 'pending')]);
+const current = currentTask('book', activeJob('chapter'));
+const blocked = renderJob('review', 'blocked', [
+  renderItem(0, 'p0', 'uncertain'),
+  renderItem(1, 'p1', 'pending'),
+]);
+const held = renderJob('held', 'paused', [renderItem(0, 'p0', 'pending')]);
+
+function Controls({ tasks, context = false }: { tasks: Task[]; context?: boolean }) {
+  const [showMenu, setShowMenu] = useState(context);
+  const ids = tasks.map(({ album }) => album.id);
+  const selection = useSelection(ids);
+  const actions = useAssemblyActions(tasks, undefined, selection);
+  const menu = useAssemblyMenus(tasks, undefined, selection, actions, vi.fn());
+  const [task] = tasks;
+  return (
+    <>
+      <ConfirmHost />
+      {showMenu ? (
+        <ContextMenu
+          x={0}
+          y={0}
+          groups={menu({ ids, target: document.body })}
+          onClose={() => setShowMenu(false)}
+        />
+      ) : (
+        <AssemblyTaskActions
+          task={task}
+          starting={false}
+          globalConcurrency={2}
+          removing={actions.bulkBusy}
+          onStart={vi.fn()}
+          onPause={() => actions.run(actions.jobs([task], 'pause'))}
+          onResume={() => actions.run(actions.jobs([task], 'resume'))}
+          onStop={() => void actions.cancelTasks([task])}
+          onDequeue={vi.fn()}
+          onRemove={vi.fn()}
+        />
+      )}
+    </>
+  );
+}
+
+it('keeps pause in the card and requires confirmation before discarding any pending result', async () => {
+  const calls = mockFetch({ 'POST /api/jobs/chapter/cancel': {} });
+  renderWithProviders(<Controls tasks={[current]} />);
+  expect(screen.getByRole('button', { name: '暂停派发' })).toHaveAttribute(
+    'title',
+    expect.stringContaining('保存'),
+  );
+  expect(screen.queryByRole('button', { name: /取消本轮/ })).toBeNull();
+  const open = async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多任务操作' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /取消本轮/ }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('仍可能计费');
+  };
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  expect(calls).toHaveLength(0);
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: '确认取消生成' }));
+  await waitFor(() => expect(calls.map((c) => c.url)).toEqual(['/api/jobs/chapter/cancel']));
+});
+
+it.each([false, true])(
+  'confirms cancellation of selected chapters only from the context menu (multiple: %s)',
+  async (multiple) => {
+    const calls = mockFetch({
+      'POST /api/jobs/chapter/cancel': {},
+      'POST /api/jobs/held/cancel': {},
+    });
+    const chapters = ['chapter', 'hidden'].map((id) => ({
+      episode: { ...current.episode!, id, title: id },
+      jobs: [activeJob(id)],
+      adopted: new Set<string>(),
+      state: 'running' as const,
+      uncertain: false,
+      needsAttention: false,
+    }));
+    const tasks = [{ ...current, chapters, episode: chapters[0].episode } as Task];
+    if (multiple) tasks.push(currentTask('another', held), currentTask('idle'));
+    renderWithProviders(<Controls tasks={tasks} context />);
+    fireEvent.click(screen.getByRole('menuitem', { name: /^取消.*本轮/ }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(multiple ? '2 本' : 'chapter');
+    expect(calls).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '确认取消生成' }));
+    await waitFor(() =>
+      expect(calls.map((c) => c.url).sort()).toEqual(
+        multiple
+          ? ['/api/jobs/chapter/cancel', '/api/jobs/held/cancel']
+          : ['/api/jobs/chapter/cancel'],
+      ),
+    );
+  },
+);
+
+it.each([false, true])(
+  'hides ineffective pause and resume for a blocked job, even with a pause flag (%s)',
+  (paused) => {
+    const task = currentTask('review', { ...blocked, paused });
+    expect(access(task)).toMatchObject({ canPause: false, canResume: false, canStop: true });
+    expect(assemblyQueueState([task], undefined)).toMatchObject({
+      blocked: [task],
+      running: [],
+      canPause: false,
+      canResume: false,
+      canCancel: true,
+    });
+    renderWithProviders(<Controls tasks={[task]} />);
+    expect(screen.queryByRole('button', { name: /暂停派发|继续生成|开始生成/ })).toBeNull();
+  },
+);
+
+it('resumes a separate paused job without resuming blocked work in the same chapter', async () => {
+  const calls = mockFetch({ 'POST /api/jobs/held/resume': {} });
+  const task = currentTask('mixed', blocked, held);
+  renderWithProviders(<Controls tasks={[task]} />);
+  fireEvent.click(screen.getByRole('button', { name: '继续生成' }));
+  await waitFor(() => expect(calls.map((c) => c.url)).toEqual(['/api/jobs/held/resume']));
+});
+
+function globalControls(queue: Partial<QueueStatus>, tasks = [current]) {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return renderHook(
+    () => {
+      const selection = useSelection(tasks.map((task) => task.album.id));
+      return useAssemblyActions(tasks, queue as QueueStatus, selection);
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  ).result;
+}
+
+it.each(['pause', 'cancel'] as const)(
+  'waits for the lane before %s and includes an unpolled active job once',
+  async (action) => {
+    let release!: (value: object) => void;
+    const receipt = new Promise<object>((resolve) => {
+      release = resolve;
+    });
+    const calls = mockFetch({
+      'POST /api/workshop/queue/pause': () => receipt,
+      'POST /api/workshop/queue/clear': {},
+      [`POST /api/jobs/chapter/${action}`]: {},
+      [`POST /api/jobs/just_started/${action}`]: {},
+    });
+    vi.spyOn(confirmations, 'confirm').mockResolvedValue(true);
+    const controls = globalControls({ lane: ['next'], paused: false });
+    let pending!: Promise<void>;
+    act(() => {
+      pending = action === 'cancel' ? controls.current.cancelAll() : controls.current.pauseAll();
+    });
+    await waitFor(() => expect(calls.map((c) => c.url)).toEqual(['/api/workshop/queue/pause']));
+    await act(async () => {
+      release({ paused: true, active_job: 'just_started' });
+      await pending;
+    });
+    const lane = ['/api/workshop/queue/pause'];
+    if (action === 'cancel') lane.push('/api/workshop/queue/clear');
+    expect(calls.slice(0, lane.length).map((c) => c.url)).toEqual(lane);
+    expect(
+      calls
+        .slice(lane.length)
+        .map((c) => c.url)
+        .sort(),
+    ).toEqual([`/api/jobs/chapter/${action}`, `/api/jobs/just_started/${action}`]);
+  },
+);
+
+it('does not cancel a single running job if clearing the lane fails', async () => {
+  const calls = mockFetch({
+    'POST /api/workshop/queue/clear': new Response(JSON.stringify({ detail: 'queue changed' }), {
+      status: 409,
+    }),
+  });
+  const notify = vi.spyOn(notifications, 'toastError').mockImplementation(() => {});
+  const confirm = vi.spyOn(confirmations, 'confirm').mockResolvedValue(true);
+  const controls = globalControls({ lane: ['next'], paused: true, active_job: 'chapter' });
+  await act(async () => controls.current.cancelAll());
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      description: expect.stringContaining('仍可能计费'),
+      danger: true,
+    }),
+  );
+  expect(calls.map((c) => c.url)).toEqual(['/api/workshop/queue/clear']);
+  expect(notify).toHaveBeenCalledOnce();
+  expect(controls.current.controllingAll).toBe(false);
+});
+
+it('deduplicates the active receipt across chapters and does not pause blocked work', async () => {
+  const calls = mockFetch({
+    'POST /api/workshop/queue/pause': { paused: true, active_job: 'chapter' },
+    'POST /api/jobs/chapter/pause': {},
+  });
+  const controls = globalControls({ lane: ['next'], active_job: 'chapter' }, [
+    current,
+    currentTask('review', blocked),
+  ]);
+  await act(async () => controls.current.pauseAll());
+  expect(calls.map((c) => c.url)).toEqual(['/api/workshop/queue/pause', '/api/jobs/chapter/pause']);
+});
+
+it.each(['completed', 'blocked'])(
+  'rechecks the previous lane job before canceling when it became %s',
+  async (state) => {
+    const calls = mockFetch({
+      'POST /api/workshop/queue/pause': { paused: true, active_job: 'just_started' },
+      'POST /api/workshop/queue/clear': {},
+      'GET /api/jobs/chapter': { state },
+      'POST /api/jobs/just_started/cancel': {},
+      'POST /api/jobs/chapter/cancel': {},
+    });
+    vi.spyOn(confirmations, 'confirm').mockResolvedValue(true);
+    const controls = globalControls({ lane: ['next'], active_job: 'chapter' });
+    await act(async () => controls.current.cancelAll());
+    const urls = calls.map((c) => c.url);
+    expect(urls).toContain('/api/jobs/chapter');
+    expect(urls).toContain('/api/jobs/just_started/cancel');
+    expect(urls.includes('/api/jobs/chapter/cancel')).toBe(state === 'blocked');
+  },
+);
+
+it('does not release the sequential lane until all chapter resumes succeed', async () => {
+  const calls = mockFetch({
+    'POST /api/jobs/held/resume': {},
+    'POST /api/workshop/queue/resume': {},
+  });
+  const controls = globalControls({ lane: ['next'], paused: true, active_job: 'held' }, [
+    currentTask('book', held, { ...blocked, paused: true }),
+  ]);
+  await act(async () => controls.current.resumeAll());
+  expect(calls.map((c) => c.url)).toEqual(['/api/jobs/held/resume', '/api/workshop/queue/resume']);
+});

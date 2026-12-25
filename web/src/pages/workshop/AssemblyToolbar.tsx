@@ -30,6 +30,7 @@ export function AssemblyToolbar({
     auto,
     globalConcurrency,
     running,
+    blocked,
     held,
     queued,
     lanePaused,
@@ -39,7 +40,8 @@ export function AssemblyToolbar({
     canResume,
     canCancel,
   } = assemblyQueueState(tasks, queue);
-  const { act, queueRun, pauseAll, resumeAll, cancelAll } = actions;
+  const { act, queueRun, pauseAll, resumeAll, cancelAll, controllingAll, bulkBusy } = actions;
+  const busy = controllingAll || bulkBusy;
   const title = headlineTitle({
     running: running.length,
     queued: queued.length,
@@ -47,7 +49,10 @@ export function AssemblyToolbar({
     lanePaused,
   });
   const detailParts = [
-    running.length ? t('ws.queue.detail.running', { count: running.length }) : '',
+    running.length > held.length
+      ? t('ws.queue.detail.running', { count: running.length - held.length })
+      : '',
+    blocked.length ? t('ws.queue.blockedCount', { count: blocked.length }) : '',
     queued.length ? t('ws.queue.detail.queued', { count: queued.length }) : '',
     held.length ? t('ws.queue.detail.held', { count: held.length }) : '',
     lanePaused && queued.length && !(running.length - held.length)
@@ -85,36 +90,25 @@ export function AssemblyToolbar({
       disabled: !done.length || clearing,
       onSelect: () => void clearFinished(),
     },
-    ...(hasActiveControls
-      ? []
-      : [
-          {
-            label: t('ws.queue.pauseAll'),
-            icon: <Icon name="pause" sm />,
-            disabled: !canPause,
-            onSelect: pauseAll,
-          },
-          {
-            label: t('ws.queue.resumeAll'),
-            icon: <Icon name="play" sm />,
-            disabled: !canResume,
-            onSelect: resumeAll,
-          },
-          {
-            label: t('ws.queue.cancelAll'),
-            icon: <Icon name="stop" sm />,
-            danger: true,
-            disabled: !canCancel,
-            onSelect: () => void cancelAll(),
-          },
-        ]),
   ];
+  if (canCancel)
+    overflowActions.push({
+      label: t('ws.queue.menu.cancelAll'),
+      icon: <Icon name="stop" sm />,
+      danger: true,
+      disabled: busy,
+      onSelect: () => void cancelAll(),
+    });
 
   return (
     <section className="production-controls" aria-label={t('ws.head.assembly')}>
       <div className="production-controls-summary">
         <div className="production-controls-title">
-          <strong>{t(`ws.queue.head.${title}`, { count: running.length - held.length })}</strong>
+          <strong>
+            {title === 'idle' && blocked.length
+              ? t('ws.queue.reviewTitle')
+              : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
+          </strong>
           <SetupRemaining />
         </div>
         <small>{detail}</small>
@@ -124,7 +118,7 @@ export function AssemblyToolbar({
           <button
             type="button"
             className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}
-            disabled={!sequenceable.length || act.isPending}
+            disabled={!sequenceable.length || act.isPending || busy}
             title={
               sequenceable.length
                 ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
@@ -140,6 +134,7 @@ export function AssemblyToolbar({
               type="button"
               className="btn ghost"
               title={t('ws.queue.menu.pauseAllHint')}
+              disabled={busy}
               onClick={pauseAll}
             >
               <Icon name="pause" />
@@ -151,16 +146,11 @@ export function AssemblyToolbar({
               type="button"
               className="btn ghost"
               title={t('ws.queue.menu.resumeAllHint')}
+              disabled={busy}
               onClick={resumeAll}
             >
               <Icon name="play" />
               {t('ws.queue.resumeAll')}
-            </button>
-          ) : null}
-          {canCancel ? (
-            <button type="button" className="btn danger" onClick={() => void cancelAll()}>
-              <Icon name="stop" />
-              {t('ws.queue.cancelAll')}
             </button>
           ) : null}
         </div>

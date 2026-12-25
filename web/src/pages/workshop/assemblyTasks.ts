@@ -65,15 +65,25 @@ export function access(task: Task) {
     task.album.status === 'draft' &&
     (task.chapters?.length ?? task.album.episode_count) === 1 &&
     missing.length + task.adopted.size === task.episode?.panels.length;
+  const dispatchable = task.jobs.filter(canDispatch);
+  const canPause = dispatchable.some((job) => !isPaused(job));
   return {
     busy,
     queued,
     canStart,
     canQueue,
-    canPause: task.state === 'running',
-    canResume: task.state === 'paused',
+    canPause,
+    canResume: !canPause && dispatchable.some(isPaused),
     canStop: busy,
   };
+}
+
+/** A blocked job needs a result check or a missing dependency, not a resume command. */
+export function canDispatch(job: ProductionJob) {
+  return (
+    job.state !== 'blocked' &&
+    job.items.some((item) => item.state === 'pending' || item.state === 'running')
+  );
 }
 
 function chapterStatus(episode: ProductionEpisode): Chapter {
@@ -192,14 +202,17 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
 export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined) {
   const auto = queue?.auto_concurrency ?? 1;
   const globalConcurrency = queue?.concurrency ?? auto;
-  const running = tasks.filter((task) => activeJobs(task).length);
-  const held = running.filter((task) => activeJobs(task).every(isPaused));
+  const active = tasks.filter((task) => activeJobs(task).length);
+  const running = active.filter((task) => activeJobs(task).some(canDispatch));
+  const blocked = active.filter((task) => !activeJobs(task).some(canDispatch));
+  const held = running.filter((task) => activeJobs(task).filter(canDispatch).every(isPaused));
   const queued = tasks.filter((task) => task.position > 0);
   const lanePaused = !!queue?.paused;
   return {
     auto,
     globalConcurrency,
     running,
+    blocked,
     held,
     queued,
     lanePaused,
@@ -212,11 +225,10 @@ export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined
         task.ready &&
         (!task.chapters || task.chapters.every((x) => x.state === 'done')),
     ),
-    canPause:
-      running.some((task) => activeJobs(task).some((job) => !isPaused(job))) ||
-      (queued.length > 0 && !lanePaused),
+    canPause: running.length > held.length || (queued.length > 0 && !lanePaused),
     canResume:
-      running.some((task) => activeJobs(task).some(isPaused)) || (queued.length > 0 && lanePaused),
-    canCancel: running.length + queued.length > 0,
+      running.some((task) => activeJobs(task).some((job) => canDispatch(job) && isPaused(job))) ||
+      (queued.length > 0 && lanePaused),
+    canCancel: active.length + queued.length > 0 || !!queue?.active_job,
   };
 }

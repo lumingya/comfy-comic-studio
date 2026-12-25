@@ -12,7 +12,7 @@ import { AssemblyToolbar, ConcurrencyInput } from './AssemblyToolbar';
 import { useAssemblyActions, type AssemblyActions } from './assemblyActions';
 import { useAssemblyMenus } from './assemblyMenus';
 import type { Task } from './assemblyTasks';
-import { productionEpisode } from './productionFixtures.testdata';
+import { productionEpisode, renderJob, renderItem } from './productionFixtures.testdata';
 
 const episode = productionEpisode([], false);
 
@@ -129,14 +129,14 @@ describe('AssemblyToolbar', () => {
     expect(screen.getByRole('button', { name: '按顺序开始生成' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '开箱检查' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '更多队列操作' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '全局暂停' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '停止全部' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '全部暂停' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '取消全部生成…' })).not.toBeInTheDocument();
   });
 
   it.each([
-    ['running', false, '全局暂停', 'pauseAll'],
-    ['paused', true, '继续生成', 'resumeAll'],
-  ] as const)('keeps %s queue controls available', (state, paused, label, action) => {
+    ['running', false, '全部暂停', 'pauseAll'],
+    ['paused', true, '全部继续', 'resumeAll'],
+  ] as const)('keeps %s queue controls available', async (state, paused, label, action) => {
     const item = { ...task(state), position: 1 };
     const actions = queueActions();
     renderWithProviders(
@@ -144,8 +144,24 @@ describe('AssemblyToolbar', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(actions[action]).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: '停止全部' }));
+    expect(screen.queryByRole('button', { name: '取消全部生成…' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多队列操作' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: '取消全部生成…' }));
     expect(actions.cancelAll).toHaveBeenCalledOnce();
+  });
+
+  it('counts unresolved albums separately and offers no ineffective pause or resume', () => {
+    const blocked = renderJob('j', 'blocked', [renderItem(0, 'p0', 'uncertain')]);
+    renderWithProviders(
+      <AssemblyToolbar
+        tasks={[{ ...task('running'), jobs: [blocked] }]}
+        queue={undefined}
+        actions={queueActions()}
+      />,
+    );
+    expect(screen.getByText('有结果需要核对')).toBeVisible();
+    expect(screen.getByText('1 本待核对')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /全部暂停|全部继续/ })).toBeNull();
   });
 
   it('clears completed tasks from the overflow without deleting their albums', async () => {
@@ -233,13 +249,14 @@ describe('AssemblyTaskActions', () => {
     expect(readButtons[0]).not.toHaveClass('ghost');
   });
 
-  it.each(['done', 'standby'] as const)('reads the selected chapter while %s', (state) => {
+  it.each(['done', 'standby'] as const)('reads the selected chapter while %s', async (state) => {
     const calls = mockFetch({});
     renderWithProviders(<TaskButtons current={{ ...serialTask(1), state }} />);
-    const clone = screen.getByRole('button', { name: '克隆' });
-    expect(clone).toBeDisabled();
-    expect(clone).toHaveAttribute('title', '只能克隆第一话，请先切换到第一话。');
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多任务操作' }), { key: 'Enter' });
+    const clone = await screen.findByRole('menuitem', { name: /克隆.*只能克隆第一话/ });
+    expect(clone).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(clone);
+    fireEvent.keyDown(clone, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: '查看画册' }));
     expect(screen.getByText('/gallery/ser_1?ep=ep_7')).toBeVisible();
     expect(calls).toHaveLength(0);
@@ -248,7 +265,8 @@ describe('AssemblyTaskActions', () => {
   it('allows cloning the first live chapter even after earlier episodes were deleted', async () => {
     const calls = mockFetch({ 'POST /api/workshop/tasks/ser_1/clone': { series, episode } });
     renderWithProviders(<TaskButtons current={serialTask(0)} />);
-    fireEvent.click(screen.getByRole('button', { name: '克隆' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多任务操作' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: '克隆' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].url).toBe('/api/workshop/tasks/ser_1/clone');
   });
