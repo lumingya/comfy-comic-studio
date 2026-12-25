@@ -941,6 +941,7 @@ const zh = {
     confirmRequeue: '确认重新排队',
     resolvePaused: '任务仍会保持暂停。点「继续派发」后才会重发。',
     conflictTitle: '第 {{n}} 项与另一任务重复，本次重试未提交',
+    requestChanged: '请求已更新，本次操作已停止。请核对最新结果后再操作。',
     openRelated: '查看关联任务',
     conflict: {
       canceled:

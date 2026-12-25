@@ -993,6 +993,8 @@ const en: Widen<Dict> = {
     confirmRequeue: 'Confirm requeue',
     resolvePaused: 'The job will stay paused. Choose Resume dispatch to send the request again.',
     conflictTitle: 'Item {{n}} overlaps another job. Retry stopped.',
+    requestChanged:
+      'The request changed. This action stopped. Review the latest result before trying again.',
     openRelated: 'View related job',
     conflict: {
       canceled:

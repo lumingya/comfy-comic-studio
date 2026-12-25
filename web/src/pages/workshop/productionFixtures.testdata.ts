@@ -36,5 +36,11 @@ export function renderItem(
   state: ProductionItem['state'],
   message = '',
 ): ProductionItem {
-  return { idx, panel_id, state, error: message ? { kind: 'unreachable', message } : null };
+  return {
+    idx,
+    epoch: 1,
+    panel_id,
+    state,
+    error: message ? { kind: 'unreachable', message } : null,
+  };
 }

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../../api/client';
+import { isJobItemChanged } from '../../api/jobs';
 import type { Job } from '../../api/types';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
@@ -24,6 +25,7 @@ export function useRetryError() {
   const navigate = useNavigate();
   return async (error: unknown, submitted = 0) => {
     const partial = submitted ? t('jobs.batch.retryPartial', { count: submitted }) : '';
+    if (isJobItemChanged(error)) return toastError(partial + t('jobs.requestChanged'));
     if (!(error instanceof ApiError) || !error.review) {
       if (partial) toast(partial);
       toastError(error);

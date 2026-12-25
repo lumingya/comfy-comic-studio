@@ -2,10 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { JobItem } from '../../api/types';
 import { Modal } from '../../components/ui';
-
-// A refreshed job can have the same canceled index after a different attempt.
-// A check mark only approves the request the user actually reviewed.
-const attemptKey = (item: JobItem) => `${item.idx}:${item.epoch ?? item.attempts}`;
+import { attemptKey } from './jobAttempts';
 
 export function ResendReview({
   items,

@@ -14,6 +14,7 @@ import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
 import { confirmCancel, jobControls, jobStatus, useRetryError } from './jobControls';
+import { retrySelection } from './jobAttempts';
 import { QueueSettings } from '../workshop/QueueSettings';
 import './jobs.css';
 
@@ -69,12 +70,20 @@ export default function JobsPage() {
     let count = 0;
     try {
       let paused = 0;
-      for (const { id } of targets) {
-        // Omitting indexes also selects skipped, canceled and unconfirmed requests.
+      // Freeze every selection before the first retry can affect another job.
+      const requests = [];
+      for (const { id, updated } of targets) {
         const detail = await fetchJob(id);
-        const indexes = detail.items?.filter((i) => i.state === 'failed').map((i) => i.idx);
-        if (!indexes?.length) continue;
-        const updated = await retry.mutateAsync({ id, indexes });
+        if (updated != null && detail.updated != null && updated !== detail.updated) {
+          await jobs.refetch();
+          toastError(t('jobs.requestChanged'));
+          return;
+        }
+        const failed = detail.items?.filter((i) => i.state === 'failed');
+        if (failed?.length) requests.push({ id, ...retrySelection(failed) });
+      }
+      for (const request of requests) {
+        const updated = await retry.mutateAsync(request);
         if (updated.state === 'paused' || (updated.paused && updated.state === 'running')) paused++;
         count++;
       }

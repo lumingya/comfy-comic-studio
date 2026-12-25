@@ -1,5 +1,6 @@
 import type { components } from '../../api/schema';
 import i18n from '../../i18n';
+import { retrySelection } from '../jobs/jobAttempts';
 
 export type ProductionEpisode = components['schemas']['ProductionEpisode'];
 export type ProductionJob = components['schemas']['ProductionJob'];
@@ -26,7 +27,7 @@ export interface FailureSummary {
   message: string;
   jobId: string;
   /** Each item index is local to its original job. */
-  retries: { id: string; indexes: number[] }[];
+  retries: ({ id: string } & ReturnType<typeof retrySelection>)[];
 }
 
 export const ACTIVE_JOB = ['queued', 'running', 'paused', 'blocked'];
@@ -126,13 +127,12 @@ export function failureSummary(
   const first = failed.find((p) => p.error?.message) ?? failed[0];
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
-    const indexes: number[] = [];
-    for (const item of job.items) {
-      if (item.state !== 'failed') continue;
+    const failedItems = job.items.filter((item) => {
+      if (item.state !== 'failed') return false;
       const page = pages.get(item.panel_id);
-      if (page?.jobId === job.id && page.state === 'failed' && !page.locked) indexes.push(item.idx);
-    }
-    if (indexes.length) retries.push({ id: job.id, indexes });
+      return page?.jobId === job.id && page.state === 'failed' && !page.locked;
+    });
+    if (failedItems.length) retries.push({ id: job.id, ...retrySelection(failedItems) });
   }
   return {
     count: failed.length,

@@ -1,13 +1,19 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { keys } from '../../api/keys';
 import i18n from '../../i18n';
 import { ConfirmHost } from '../../components/confirm';
+import { useToasts } from '../../components/toast';
 import { job as runningJob } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { JobDetail } from './JobDetail';
 import { ResendReview } from './ResendReview';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
+});
 
 it('requeues only failed requests and reflects the paused queue without a socket', async () => {
   const paused = {
@@ -156,6 +162,7 @@ it('keeps unsent items separate and only resubmits the sent item the user review
     items: ['海岸', '灯塔', '礁石', '渔船'].map((label, idx) => ({
       ...runningJob.items![0],
       idx,
+      epoch: idx + 2,
       label,
       state: 'canceled',
       sent: idx < 2,
@@ -181,8 +188,13 @@ it('keeps unsent items separate and only resubmits the sent item the user review
   fireEvent.click(dialog.getByRole('button', { name: '确认重发（1）' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
-    { indexes: [2, 3] },
-    { indexes: [1], confirm_uncertain: true },
+    { indexes: [2, 3], expected_epochs: { 2: 4, 3: 5 }, expected_state: 'canceled' },
+    {
+      indexes: [1],
+      expected_epochs: { 1: 3 },
+      expected_state: 'canceled',
+      confirm_uncertain: true,
+    },
   ]);
 });
 
@@ -197,6 +209,87 @@ it('drops the check mark if a new attempt at the same index was canceled', () =>
   rerender(review(5));
   expect(screen.getByRole('checkbox')).not.toBeChecked();
   expect(screen.getByRole('button', { name: '确认重发（0）' })).toBeDisabled();
+});
+
+function uncertainAttempt(epoch: number) {
+  return {
+    ...runningJob,
+    state: 'blocked',
+    blocked: true,
+    items: [{ ...runningJob.items![1], epoch, upstream: `request-${epoch}` }],
+  };
+}
+
+it('closes review if a live update replaces the request at the same index', async () => {
+  const calls = mockFetch({ 'GET /api/jobs/job_1': uncertainAttempt(1) });
+  let publishUpdate!: () => void;
+  function Detail() {
+    const client = useQueryClient();
+    publishUpdate = () => {
+      client.setQueryData(keys.job('job_1'), uncertainAttempt(3));
+    };
+    return <JobDetail id="job_1" />;
+  }
+  renderWithProviders(<Detail />);
+  fireEvent.click(await screen.findByRole('button', { name: '核对第 2 项' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  act(() => publishUpdate());
+  expect(await screen.findByText('request-3')).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(useToasts.getState().items.at(-1)?.text).toBe(i18n.t('jobs.requestChanged'));
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+});
+
+it.each([
+  ['标记失败', 'failed'],
+  ['去上游对账', 'reconcile'],
+  ['确认重发', 'resubmit'],
+])(
+  'checks the reviewed attempt when choosing %s and refreshes a stale decision',
+  async (label, action) => {
+    let latest = uncertainAttempt(1);
+    const calls = mockFetch({
+      'GET /api/jobs/job_1': () => latest,
+      'POST /api/jobs/job_1/items/1/resolve': () => {
+        latest = uncertainAttempt(3);
+        return Response.json({ detail: 'stale', kind: 'job_item_changed' }, { status: 409 });
+      },
+    });
+    renderWithProviders(<JobDetail id="job_1" />);
+    fireEvent.click(await screen.findByRole('button', { name: '核对第 2 项' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: label }));
+    expect(await screen.findByText('request-3')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useToasts.getState().items.map((item) => item.text)).toEqual([
+      i18n.t('jobs.requestChanged'),
+    ]);
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      { action, expected_epoch: 1 },
+    ]);
+  },
+);
+
+it('does not flag a successful review as a conflict when its own refresh changes state', async () => {
+  let resolved = false;
+  const latest = () =>
+    resolved
+      ? { ...runningJob, items: [{ ...runningJob.items![1], epoch: 1, state: 'failed' }] }
+      : uncertainAttempt(1);
+  mockFetch({
+    'GET /api/jobs/job_1': latest,
+    'POST /api/jobs/job_1/items/1/resolve': () => {
+      resolved = true;
+      return latest();
+    },
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  fireEvent.click(await screen.findByRole('button', { name: '核对第 2 项' }));
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', { name: '标记失败' }),
+  );
+  expect(await screen.findByRole('button', { name: '重跑失败项（1）' })).toBeEnabled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(useToasts.getState().items).toHaveLength(0);
 });
 
 it('offers review instead of pause or resume when blocked and keeps a reconciliation miss visible', async () => {

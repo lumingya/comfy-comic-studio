@@ -102,7 +102,11 @@ it('requeues failures while paused and shows the new dispatch count without resu
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByRole('button', { name: /重新排队|重试失败/ })).toBeNull();
   expect(calls.filter((c) => c.method === 'POST')).toEqual([
-    { method: 'POST', url: '/api/jobs/job_wait/retry', body: { indexes: [0] } },
+    {
+      method: 'POST',
+      url: '/api/jobs/job_wait/retry',
+      body: { indexes: [0], expected_epochs: { 0: 1 }, expected_state: 'failed' },
+    },
   ]);
 });
 
@@ -208,7 +212,11 @@ it('retries independent failures without resubmitting an unresolved sibling or i
   fireEvent.click(screen.getByRole('button', { name: '重试失败分幕' }));
   await waitFor(() =>
     expect(calls).toEqual([
-      { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [2] } },
+      {
+        method: 'POST',
+        url: '/api/jobs/job_1/retry',
+        body: { indexes: [2], expected_epochs: { 2: 1 }, expected_state: 'failed' },
+      },
     ]),
   );
 });
@@ -222,7 +230,11 @@ it('retries confirmed failures in place without starting another render', async 
   fireEvent.click(await screen.findByRole('button', { name: '重试失败分幕' }));
   await waitFor(() =>
     expect(calls.filter((call) => call.method === 'POST')).toEqual([
-      { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [1] } },
+      {
+        method: 'POST',
+        url: '/api/jobs/job_1/retry',
+        body: { indexes: [1], expected_epochs: { 1: 1 }, expected_state: 'failed' },
+      },
     ]),
   );
   expect(onStart).not.toHaveBeenCalled();
@@ -271,8 +283,16 @@ it('retries both original jobs once and keeps the button busy for the entire bat
   finish(job);
   await waitFor(() => expect(button).toBeEnabled());
   expect(calls.filter((call) => call.method === 'POST')).toEqual([
-    { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [0] } },
-    { method: 'POST', url: '/api/jobs/job_2/retry', body: { indexes: [1] } },
+    {
+      method: 'POST',
+      url: '/api/jobs/job_1/retry',
+      body: { indexes: [0], expected_epochs: { 0: 1 }, expected_state: 'failed' },
+    },
+    {
+      method: 'POST',
+      url: '/api/jobs/job_2/retry',
+      body: { indexes: [1], expected_epochs: { 1: 1 }, expected_state: 'failed' },
+    },
   ]);
   expect(onStart).not.toHaveBeenCalled();
 });
@@ -438,7 +458,11 @@ it('keeps active serials visible, scopes retry to a chapter, and protects the sh
   fireEvent.click(screen.getByRole('button', { name: '重试失败分幕' }));
   await waitFor(() =>
     expect(calls.filter((call) => call.method === 'POST')).toEqual([
-      { method: 'POST', url: '/api/jobs/second/retry', body: { indexes: [3] } },
+      {
+        method: 'POST',
+        url: '/api/jobs/second/retry',
+        body: { indexes: [3], expected_epochs: { 3: 1 }, expected_state: 'failed' },
+      },
     ]),
   );
 });

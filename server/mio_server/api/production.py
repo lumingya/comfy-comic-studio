@@ -110,6 +110,7 @@ class ProductionError(BaseModel):
 
 class ProductionItem(BaseModel):
     idx: int
+    epoch: int = 0
     panel_id: str
     state: Literal["pending", "running", "complete", "failed", "uncertain", "canceled", "skipped"]
     error: ProductionError | None
@@ -151,7 +152,7 @@ def _production_jobs(
     with ctx.engine.lock:
         rows = ctx.engine.db.execute(
             """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error, NULL AS variant,
-                      i.idx, i.state, i.sent, i.depends_on,
+                      i.idx, i.epoch, i.state, i.sent, i.depends_on,
                       json_extract(i.input_json, '$.meta.panel_id') AS panel_id,
                       json_extract(i.error_json, '$.kind') AS kind,
                       json_extract(i.error_json, '$.message') AS message
@@ -202,6 +203,7 @@ def _production_jobs(
             jobs[job_id].items.append(
                 ProductionItem(
                     idx=row["idx"],
+                    epoch=row["epoch"],
                     panel_id=panel,
                     state=row["state"],
                     error=ProductionError(

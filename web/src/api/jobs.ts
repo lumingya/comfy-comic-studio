@@ -7,8 +7,9 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { api, data } from './client';
+import { api, ApiError, data } from './client';
 import { keys } from './keys';
+import type { components } from './schema';
 import type { Job, JobEvent, JobItem } from './types';
 
 export function useJobs(owner?: string, active = false, limit = 100) {
@@ -37,13 +38,19 @@ export function useJob(id: string | undefined) {
 
 export type JobControl = 'pause' | 'resume' | 'cancel';
 
+export function isJobItemChanged(error: unknown) {
+  return error instanceof ApiError && error.kind === 'job_item_changed';
+}
+
 function useJobRefresh() {
   const qc = useQueryClient();
-  return (_data: unknown, { id }: { id: string }) =>
-    qc.invalidateQueries({
+  return (_data: unknown, error: unknown, { id }: { id: string }) => {
+    if (error && !isJobItemChanged(error)) return;
+    return qc.invalidateQueries({
       predicate: ({ queryKey }) =>
         queryKey[0] === 'jobs' || (queryKey[0] === 'job' && queryKey[1] === id),
     });
+  };
 }
 
 export function useJobControl() {
@@ -58,26 +65,20 @@ export function useJobControl() {
       } as const;
       return data(await api.POST(paths[action], { params }));
     },
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
 export function useRetryJob() {
   const refresh = useJobRefresh();
   return useMutation({
-    mutationFn: async (vars: {
-      id: string;
-      indexes?: number[];
-      from_index?: number;
-      confirm_uncertain?: boolean;
-      include_complete?: boolean;
-    }) => {
+    mutationFn: async (vars: { id: string } & components['schemas']['RetryRequest']) => {
       const { id, ...body } = vars;
       return data(
         await api.POST('/api/jobs/{job_id}/retry', { params: { path: { job_id: id } }, body }),
       );
     },
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -88,14 +89,15 @@ export function useResolveItem() {
       id: string;
       idx: number;
       action: 'reconcile' | 'failed' | 'resubmit';
+      expected_epoch?: number;
     }) =>
       data(
         await api.POST('/api/jobs/{job_id}/items/{idx}/resolve', {
           params: { path: { job_id: vars.id, idx: vars.idx } },
-          body: { action: vars.action },
+          body: { action: vars.action, expected_epoch: vars.expected_epoch },
         }),
       ) as unknown as Job,
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 

@@ -98,15 +98,17 @@ describe('failureSummary', () => {
   it('retries only failed candidates of the current job, excluding unresolved frames', () => {
     const mixed = job('mixed', 'blocked', [
       item(0, 'a', 'complete'),
-      item(1, 'a', 'failed'),
-      item(2, 'a', 'failed'),
+      { ...item(1, 'a', 'failed'), epoch: 5 },
+      { ...item(2, 'a', 'failed'), epoch: 3 },
       item(3, 'b', 'uncertain'),
       item(4, 'b', 'failed'),
     ]);
     expect(failureSummary(pageProgress(episode(), [mixed]), [mixed])).toMatchObject({
       count: 1,
       jobId: 'mixed',
-      retries: [{ id: 'mixed', indexes: [1, 2] }],
+      retries: [
+        { id: 'mixed', indexes: [1, 2], expected_state: 'failed', expected_epochs: { 1: 5, 2: 3 } },
+      ],
     });
   });
   it('groups failed candidates by the current job for each scene', () => {
@@ -138,7 +140,9 @@ describe('failureSummary', () => {
       kind: 'unreachable',
       message: 'refused',
       jobId: 'j',
-      retries: [{ id: 'j', indexes: [0, 1] }],
+      retries: [
+        { id: 'j', indexes: [0, 1], expected_state: 'failed', expected_epochs: { 0: 1, 1: 1 } },
+      ],
     });
   });
 

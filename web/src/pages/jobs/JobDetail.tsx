@@ -4,11 +4,19 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { assetUrl, downloadFile } from '../../api/client';
-import { useJob, useJobControl, useLive, useResolveItem, useRetryJob } from '../../api/jobs';
+import {
+  isJobItemChanged,
+  useJob,
+  useJobControl,
+  useLive,
+  useResolveItem,
+  useRetryJob,
+} from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { toastError } from '../../components/toast';
 import { ActionMenu, Loading, Modal, Progress } from '../../components/ui';
 import { confirmCancel, jobControls, jobStatus, reviewPath, useRetryError } from './jobControls';
+import { attemptKey, retrySelection } from './jobAttempts';
 import { ResendReview } from './ResendReview';
 import { JobItemFilter } from './JobItemFilter';
 
@@ -149,9 +157,19 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const [params] = useSearchParams();
   const location = useLocation();
   const focusItem = params.get('job') === id ? params.get('item') : null;
-  const [resolvingIdx, setResolvingIdx] = useState<number | null>(null);
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
   const [miss, setMiss] = useState(false);
   const [reviewSent, setReviewSent] = useState(false);
+  const resolving = reviewKey
+    ? job.data?.items?.find((item) => item.state === 'uncertain' && attemptKey(item) === reviewKey)
+    : undefined;
+  const changed = !!reviewKey && !!job.data && !resolving && !resolve.isPending;
+  useEffect(() => {
+    if (changed) {
+      setReviewKey(null);
+      toastError(t('jobs.requestChanged'));
+    }
+  }, [changed, t]);
   if (job.isError) return <QueryError error={job.error} onRetry={job.refetch} />;
   if (job.isLoading || !job.data) return <Loading />;
   const j = job.data;
@@ -162,7 +180,6 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const unsent = items.filter((i) => i.state === 'canceled' && !i.sent);
   const sent = items.filter((i) => i.state === 'canceled' && i.sent);
   const uncertain = items.filter((i) => i.state === 'uncertain');
-  const resolving = uncertain.find((item) => item.idx === resolvingIdx);
   const controls = jobControls(j);
   const holdState = controls.resume
     ? 'paused'
@@ -173,10 +190,9 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const pending = busy || retry.isPending || control.isPending || resolve.isPending;
   const retryItems = (targets: JobItem[], confirmed = false) => {
     if (pending || !targets.length) return;
-    const indexes = targets.map((item) => item.idx);
     if (!confirmed && targets.some((item) => item.state === 'canceled' && item.sent)) return;
     retry.mutate(
-      { id, indexes, ...(confirmed ? { confirm_uncertain: true } : {}) },
+      { id, ...retrySelection(targets), ...(confirmed ? { confirm_uncertain: true } : {}) },
       {
         onSuccess: () => setReviewSent(false),
         onError: (error) => {
@@ -193,27 +209,27 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   };
   const openReview = (item: JobItem) => {
     setMiss(false);
-    setResolvingIdx(item.idx);
+    setReviewKey(attemptKey(item));
   };
   const doResolve = (action: 'reconcile' | 'failed' | 'resubmit') =>
     resolving &&
     !pending &&
     resolve.mutate(
-      { id, idx: resolving.idx, action },
+      { id, idx: resolving.idx, action, expected_epoch: resolving.epoch },
       {
         onSuccess: (updated) => {
           if (
             action === 'reconcile' &&
-            updated.items?.some((i) => i.idx === resolving.idx && i.state === 'uncertain')
+            updated.items?.some((i) => attemptKey(i) === reviewKey && i.state === 'uncertain')
           ) {
             setMiss(true);
             return;
           }
-          setResolvingIdx(null);
+          setReviewKey(null);
         },
         onError: (error) => {
-          if (action !== 'resubmit') return toastError(error);
-          setResolvingIdx(null);
+          if (action !== 'resubmit' && !isJobItemChanged(error)) return toastError(error);
+          setReviewKey(null);
           void retryError(error);
         },
       },
@@ -360,7 +376,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
       )}
       <Modal
         open={!!resolving}
-        onOpenChange={(o) => !resolve.isPending && !o && setResolvingIdx(null)}
+        closeDisabled={resolve.isPending}
+        onOpenChange={(o) => !o && setReviewKey(null)}
         title={t('jobs.resolveTitle', { label: resolving?.label ?? '' })}
         description={t('jobs.resolveHint')}
         footer={

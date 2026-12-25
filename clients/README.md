@@ -43,7 +43,7 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 按响应的 `review.job_id`、`review.index` 核对相关任务及条目。`review.retry_index` 是原请求中发生冲突的条目，两处索引都从 0 开始。
 确认重发只作用于本次指定的原任务。暂停中的任务重试后仍暂停，需要另行调用 `POST /jobs/{id}/resume`。
 
-需要用户确认时，从任务详情保留每一项的 `index`（从 0 开始）和 `epoch`。例如，重试第二项可提交 `{"indexes":[1],"expected_epochs":{"1":3},"expected_state":"failed"}`，核对该项并标记失败可提交 `{"action":"failed","expected_epoch":3}`。若确认期间请求已变化，服务会返回 HTTP 409 和 `job_item_changed`，整批重试都不会发出。请刷新详情，让用户根据最新结果重新决定。
+需要用户确认时，从任务详情保留每一项的 `idx`（从 0 开始）和 `epoch`。例如，重试第二项可提交 `{"indexes":[1],"expected_epochs":{"1":3},"expected_state":"failed"}`，核对该项并标记失败可提交 `{"action":"failed","expected_epoch":3}`。若确认期间请求已变化，服务会返回 HTTP 409 和 `job_item_changed`，这次请求中的重试都不会发出。请刷新详情，让用户根据最新结果重新决定。
 
 `POST /api/v2/workflows/{workflow_id}/trial` 需要 `render` 权限，接受 `prompt`、可选 `negative_prompt`、
 `instance_id`、宽高、`values`、`overrides` 与 `idempotency_key`，实际生成一张并返回 `series`、`episode`、`job`。

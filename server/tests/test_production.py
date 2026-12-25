@@ -103,10 +103,20 @@ class ProductionOverviewTests(ApiCase):
         failed, blocked = second["jobs"][0]["items"]
         self.assertEqual((failed["idx"], failed["error"]["kind"]), (0, "unreachable"))
         self.assertEqual((blocked["idx"], blocked["error"]["kind"]), (1, "dependency_blocked"))
-        self.ok(self.client.post(f"/api/jobs/{job['id']}/retry", json={"indexes": [failed["idx"]]}))
-        self.assertEqual(
-            [i["state"] for i in self.overview()[1]["jobs"][0]["items"]], ["pending"] * 2
-        )
+        self.assertEqual(failed["epoch"], final["items"][0]["epoch"])
+        url = f"/api/jobs/{job['id']}/retry"
+        request = {
+            "indexes": [failed["idx"]],
+            "expected_epochs": {str(failed["idx"]): failed["epoch"]},
+            "expected_state": "failed",
+        }
+        self.ok(self.client.post(url, json=request))
+        items = self.overview()[1]["jobs"][0]["items"]
+        self.assertEqual([i["state"] for i in items], ["pending"] * 2)
+        self.assertGreater(items[0]["epoch"], failed["epoch"])
+        stale = self.client.post(url, json=request)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["kind"], "job_item_changed")
         self.drain(job)
         self.assertEqual(recorder.calls, 4)
         self.assertEqual(self.overview()[1]["jobs"][0]["items"], [])

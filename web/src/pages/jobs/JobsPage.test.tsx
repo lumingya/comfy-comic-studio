@@ -1,11 +1,16 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConfirmHost } from '../../components/confirm';
+import { useToasts } from '../../components/toast';
+import i18n from '../../i18n';
 import { job } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import JobsPage from './JobsPage';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
+});
 
 it('separates skipped and canceled work from results in the list and the detail', async () => {
   const complete = { ...job.items![0], state: 'complete', label: '海面' };
@@ -104,6 +109,7 @@ it('links a rejected single retry to the exact sent request without submitting a
     items: ['近景', '远景'].map((label, idx) => ({
       ...job.items![0],
       idx,
+      epoch: idx + 1,
       label,
       state: 'failed',
     })),
@@ -140,7 +146,11 @@ it('links a rejected single retry to the exact sent request without submitting a
   fireEvent.click(dialog.getByRole('button', { name: '查看关联任务' }));
   expect((await screen.findByText('灯塔')).closest('tr')).toHaveAttribute('aria-current', 'true');
   expect(calls.filter((c) => c.method === 'POST')).toEqual([
-    { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [1] } },
+    {
+      method: 'POST',
+      url: '/api/jobs/job_1/retry',
+      body: { indexes: [1], expected_epochs: { 1: 2 }, expected_state: 'failed' },
+    },
   ]);
 });
 
@@ -222,6 +232,7 @@ it('checks each job again and only retries confirmed failures by index', async (
         ...job.items![0],
         state,
         idx,
+        epoch: idx + 1,
       })),
     },
     'GET /api/jobs/job_2': { ...second, items: [{ ...job.items![0], state: 'complete' }] },
@@ -240,7 +251,63 @@ it('checks each job again and only retries confirmed failures by index', async (
   fireEvent.click(screen.getByRole('menuitem', { name: '重跑失败项（3）' }));
   await waitFor(() => expect(calls.some((c) => c.url === '/api/jobs/job_2')).toBe(true));
   expect(calls.filter((c) => c.method === 'POST')).toEqual([
-    { method: 'POST', url: '/api/jobs/job_1/retry', body: { indexes: [3] } },
+    {
+      method: 'POST',
+      url: '/api/jobs/job_1/retry',
+      body: { indexes: [3], expected_epochs: { 3: 4 }, expected_state: 'failed' },
+    },
+  ]);
+});
+
+it('checks every selected summary before posting and refreshes the list when one changed', async () => {
+  const first = {
+    ...job,
+    state: 'failed',
+    failed: 1,
+    items: [{ ...job.items![0], state: 'failed', epoch: 1 }],
+  };
+  const second = { ...first, id: 'job_2', title: '第二话' };
+  const updated = { ...second, updated: second.updated + 1, failed: 2, title: '第二话已更新' };
+  let latest = second;
+  const calls = mockFetch({
+    'GET /api/jobs': () => [first, latest],
+    'GET /api/jobs/job_1': first,
+    'GET /api/jobs/job_2': () => (latest = updated),
+  });
+  renderWithProviders(<JobsPage />, '/jobs');
+  const rail = within(await screen.findByRole('navigation'));
+  for (const row of rail.getAllByRole('button')) fireEvent.click(row, { ctrlKey: true });
+  fireEvent.keyDown(rail.getByRole('button', { name: '更多' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '重跑失败项（2）' }));
+  expect(await rail.findByText('第二话已更新')).toBeVisible();
+  expect(useToasts.getState().items.at(-1)?.text).toBe(i18n.t('jobs.requestChanged'));
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+});
+
+it('refreshes list and detail on a retry conflict without posting again', async () => {
+  const failed = {
+    ...job,
+    state: 'failed',
+    failed: 2,
+    items: [0, 1].map((idx) => ({ ...job.items![0], idx, state: 'failed', epoch: idx })),
+  };
+  const updated = { ...failed, title: '最新任务', failed: 1, items: [failed.items[1]] };
+  let latest = failed;
+  const calls = mockFetch({
+    'GET /api/jobs': () => [latest],
+    'GET /api/jobs/job_1': () => latest,
+    'POST /api/jobs/job_1/retry': () => {
+      latest = updated;
+      return Response.json({ detail: 'stale', kind: 'job_item_changed' }, { status: 409 });
+    },
+  });
+  renderWithProviders(<JobsPage />, '/jobs');
+  fireEvent.click(await screen.findByRole('button', { name: '重跑失败项（2）' }));
+  expect(await screen.findByRole('heading', { name: '最新任务' })).toBeVisible();
+  expect(within(screen.getByRole('navigation')).getByText('1 项失败')).toBeVisible();
+  expect(useToasts.getState().items.at(-1)?.text).toBe(i18n.t('jobs.requestChanged'));
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { indexes: [0, 1], expected_epochs: { 0: 0, 1: 1 }, expected_state: 'failed' },
   ]);
 });
 

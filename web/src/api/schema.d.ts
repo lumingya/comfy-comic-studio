@@ -7513,6 +7513,11 @@ export interface components {
         ProductionItem: {
             /** Idx */
             idx: number;
+            /**
+             * Epoch
+             * @default 0
+             */
+            epoch?: number;
             /** Panel Id */
             panel_id: string;
             /**
