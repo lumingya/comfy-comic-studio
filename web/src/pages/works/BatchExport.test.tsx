@@ -30,6 +30,8 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
+const retry = (count: number) =>
+  fireEvent.click(screen.getByRole('button', { name: `重试失败的 ${count} 本` }));
 const mount = (selectedBooks = books) => {
   const close = vi.fn();
   renderWithProviders(
@@ -246,18 +248,78 @@ it('downloads source bundles directly and retries only unfinished albums after a
       ++attempts === 1
         ? new Response(JSON.stringify({ detail: 'temporarily unavailable' }), { status: 503 })
         : {},
+    'GET /api/series/c/bundle': {},
   });
-  const close = mount();
+  const close = mount([...books, { ...books[0], id: 'c', title: '第三本' }]);
   choose('source');
   expect(screen.getAllByRole('combobox')).toHaveLength(1);
   run();
-  expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable');
-  run();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('temporarily unavailable');
+  expect(alert.closest('li')).toHaveTextContent('第二本');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 / 3'));
+  expect(screen.getAllByText('已导出')).toHaveLength(2);
+  expect(close).not.toHaveBeenCalled();
+  retry(1);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   expect(calls.filter((call) => call.url === '/api/series/a/bundle')).toHaveLength(1);
   expect(calls.filter((call) => call.url === '/api/series/b/bundle')).toHaveLength(2);
+  expect(calls.filter((call) => call.url === '/api/series/c/bundle')).toHaveLength(1);
   expect(calls.some((call) => call.url.includes('/episodes'))).toBe(false);
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
+});
+
+it('shows each kit failure and narrows retries as albums recover', async () => {
+  let attempts = 0;
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/episodes': () => (++attempts < 3 ? { items: [], total: 0 } : page('ep-a')),
+    'GET /api/series/a': { presets: [] },
+    'GET /api/series/b': () =>
+      attempts === 1
+        ? new Response(JSON.stringify({ detail: '读取预设失败' }), { status: 503 })
+        : { presets: [] },
+    'POST /api/creation-kits/export': {},
+  });
+  const close = mount();
+  choose('kit');
+  run();
+  await screen.findByRole('button', { name: '重试失败的 2 本' });
+  expect(screen.getByRole('status')).toHaveTextContent('0 / 2');
+  expect(screen.getByText(/还没有分话/).closest('li')).toHaveTextContent('第一本');
+  expect(screen.getByText('读取预设失败').closest('li')).toHaveTextContent('第二本');
+  expect(calls.some((call) => call.url === '/api/series/a')).toBe(false);
+  retry(2);
+  await screen.findByRole('button', { name: '重试失败的 1 本' });
+  expect(screen.getByRole('status')).toHaveTextContent('1 / 2');
+  expect(screen.getByRole('alert').closest('li')).toHaveTextContent('第一本');
+  expect(close).not.toHaveBeenCalled();
+  retry(1);
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toMatchObject([
+    { series_id: 'b' },
+    { series_id: 'a' },
+  ]);
+});
+
+it('starts over when switching from a partial source export to a kit', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/bundle': {},
+    'GET /api/series/b/bundle': () => new Response(null, { status: 503 }),
+    'POST /api/creation-kits/export': {},
+  });
+  const close = mount();
+  choose('source');
+  run();
+  await screen.findByRole('button', { name: '重试失败的 1 本' });
+  choose('kit');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox'));
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2);
 });
 
 it('exports a separate creation kit for each album, including its presets and all paged storyboards', async () => {

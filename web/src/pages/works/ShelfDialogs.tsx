@@ -109,6 +109,7 @@ const lastLook = (seriesId: string | undefined) => {
 
 type BatchFormat = 'html' | 'pdf' | 'zip' | 'source' | 'kit';
 const BATCH_FORMATS: BatchFormat[] = ['html', 'pdf', 'zip', 'source', 'kit'];
+type BookResult = { state: 'saving' | 'done' } | { state: 'failed'; message: string };
 
 /** All batch export choices share one entry point and one explicit download action. */
 export function ExportBooks(props: {
@@ -135,7 +136,9 @@ export function ExportBooks(props: {
   }, [props.open, seriesId]);
   const [captions, setCaptions] = useState(true);
   const [profile, setProfile] = useState('auto');
-  const [completed, setCompleted] = useState<string[]>([]);
+  const [results, setResults] = useState(new Map<string, BookResult>());
+  const completed = [...results.values()].filter((item) => item.state === 'done').length;
+  const failed = [...results.values()].filter((item) => item.state === 'failed').length;
   const [error, setError] = useState('');
   const individual = format === 'source' || format === 'kit';
   const list = useMemo(
@@ -164,35 +167,51 @@ export function ExportBooks(props: {
     setTemplateId(look);
     if (seriesId) saveLook(seriesId, look);
   };
+  const exportBook = async (book: SeriesCard) => {
+    if (format === 'source') {
+      await download(`/api/series/${book.id}/bundle`, `${book.title}.mio.zip`);
+      return;
+    }
+    const episodes = await listEpisodeDirectory(book.id!);
+    if (!episodes.length) throw new Error(t('exportUi.noEpisodes'));
+    const source = includePresets
+      ? data(
+          await api.GET('/api/series/{series_id}', {
+            params: { path: { series_id: book.id! } },
+          }),
+        )
+      : undefined;
+    await exportCreationKit({
+      series_id: book.id!,
+      episode_ids: episodes.map((episode) => episode.id!),
+      preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
+      title: book.title.slice(0, 120),
+    });
+  };
   const run = async () => {
     if (busy || !props.books.length) return;
     setBusy(true);
     setError('');
     try {
       if (individual) {
+        const batch = new Map(results);
         for (const book of props.books) {
-          if (completed.includes(book.id!)) continue;
-          if (format === 'source') {
-            await download(`/api/series/${book.id}/bundle`, `${book.title}.mio.zip`);
-          } else {
-            const episodes = await listEpisodeDirectory(book.id!);
-            const source = includePresets
-              ? data(
-                  await api.GET('/api/series/{series_id}', {
-                    params: { path: { series_id: book.id! } },
-                  }),
-                )
-              : undefined;
-            if (!episodes.length) throw new Error(t('classic.shelf.exportEmpty'));
-            await exportCreationKit({
-              series_id: book.id!,
-              episode_ids: episodes.map((episode) => episode.id!),
-              preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
-              title: book.title.slice(0, 120),
+          const id = book.id!;
+          if (batch.get(id)?.state === 'done') continue;
+          batch.set(id, { state: 'saving' });
+          setResults(new Map(batch));
+          try {
+            await exportBook(book);
+            batch.set(id, { state: 'done' });
+          } catch (e) {
+            batch.set(id, {
+              state: 'failed',
+              message: e instanceof Error ? e.message : String(e),
             });
           }
-          setCompleted((ids) => [...ids, book.id!]);
         }
+        setResults(batch);
+        if ([...batch.values()].some((item) => item.state === 'failed')) return;
       } else {
         const pages = await Promise.all(props.books.map((book) => listEpisodeDirectory(book.id!)));
         const episode_ids = pages.flatMap((page) => page.map((episode) => episode.id!));
@@ -233,7 +252,8 @@ export function ExportBooks(props: {
   return (
     <Modal
       open={props.open}
-      onOpenChange={(open) => !busy && props.onOpenChange(open)}
+      onOpenChange={props.onOpenChange}
+      closeDisabled={busy}
       title={t('exportUi.batchTitle', { count: props.books.length })}
       description={t(individual ? 'exportUi.batchSeparate' : 'exportUi.batchCombined')}
       footer={
@@ -252,7 +272,11 @@ export function ExportBooks(props: {
             disabled={busy || !props.books.length || waitingForTemplate}
             onClick={() => void run()}
           >
-            {busy ? t('classic.shelf.exporting') : t('common.export')}
+            {busy
+              ? t('classic.shelf.exporting')
+              : failed
+                ? t('exportUi.retryFailed', { count: failed })
+                : t('common.export')}
           </button>
         </>
       }
@@ -267,7 +291,7 @@ export function ExportBooks(props: {
             value={format}
             onChange={(value) => {
               setFormat(value);
-              setCompleted([]);
+              setResults(new Map());
               setError('');
             }}
             options={BATCH_FORMATS.map((value) => ({
@@ -330,7 +354,7 @@ export function ExportBooks(props: {
               checked={includePresets}
               onChange={(event) => {
                 setIncludePresets(event.target.checked);
-                setCompleted([]);
+                setResults(new Map());
                 setError('');
               }}
             />
@@ -343,17 +367,24 @@ export function ExportBooks(props: {
           {error}
         </p>
       ) : null}
-      {completed.length ? (
+      {results.size ? (
         <p role="status" className="small muted">
-          {t('exportUi.partial', { done: completed.length, total: props.books.length })}
+          {t('exportUi.partial', { done: completed, total: props.books.length })}
         </p>
       ) : null}
-      <ul className="book-export-list">
-        {props.books.map((b) => (
-          <li key={b.id}>
-            {b.title} · {t('classic.shelf.frames', { count: b.panel_count ?? 0 })}
-          </li>
-        ))}
+      <ul className="book-export-list" data-progress={results.size > 0 || undefined}>
+        {props.books.map((b) => {
+          const result = results.get(b.id!);
+          return (
+            <li key={b.id} data-state={result?.state}>
+              <span>
+                {b.title} · {t('classic.shelf.frames', { count: b.panel_count ?? 0 })}
+              </span>
+              {result ? <strong>{t(`exportUi.book.${result.state}`)}</strong> : null}
+              {result?.state === 'failed' ? <span role="alert">{result.message}</span> : null}
+            </li>
+          );
+        })}
       </ul>
     </Modal>
   );

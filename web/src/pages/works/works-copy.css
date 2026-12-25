@@ -78,6 +78,31 @@
 #collection-home .edition-info {
   overflow-wrap: anywhere;
 }
+.book-export-list[data-progress] {
+  padding: 4px 12px;
+  gap: 0;
+  max-height: min(36vh, 280px);
+}
+.book-export-list[data-progress] li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding-block: 7px;
+}
+.book-export-list[data-progress] li + li {
+  border-top: 1px solid var(--line);
+}
+.book-export-list strong {
+  font-weight: 500;
+  color: var(--accent);
+}
+.book-export-list [data-state='failed'] strong,
+.book-export-list [role='alert'] {
+  color: var(--red);
+}
+.book-export-list [role='alert'] {
+  grid-column: 1 / -1;
+}
 @media (max-width: 1060px) {
   .album-views button span {
     display: none;
