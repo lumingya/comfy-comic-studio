@@ -239,10 +239,12 @@ export function useBoardVariables(id: string | undefined) {
 
 // ---------------------------------------------------------------- 装配队列
 /** The server-side queue; besides the job events it is polled while the lane has work. */
-export function useQueue() {
+export function useQueue(enabled = true) {
   return useQuery({
     queryKey: keys.queue,
-    refetchInterval: (q) => (q.state.data?.lane.length || q.state.data?.active ? 5000 : false),
+    enabled,
+    refetchInterval: (q) =>
+      enabled && (q.state.data?.lane.length || q.state.data?.active) ? 5000 : false,
     queryFn: async () => data(await api.GET('/api/workshop/queue')) as QueueStatus,
   });
 }

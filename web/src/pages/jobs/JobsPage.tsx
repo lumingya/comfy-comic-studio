@@ -1,10 +1,9 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
-import { confirm } from '../../components/confirm';
 import { Ban, ListTodo, Pause, Play, RotateCcw } from 'lucide-react';
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useJobControl, useJobs, useRetryJob, type JobControl } from '../../api/jobs';
+import { fetchJob, useJobControl, useJobs, useRetryJob, type JobControl } from '../../api/jobs';
 import type { Job } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { shortDateTime } from '../../app/format';
@@ -14,9 +13,9 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
+import { confirmCancel, jobControls } from './jobControls';
+import { QueueSettings } from '../workshop/QueueSettings';
 import './jobs.css';
-
-const ACTIVE = new Set(['queued', 'running', 'paused', 'blocked']);
 
 export default function JobsPage() {
   const { t, i18n } = useTranslation();
@@ -30,6 +29,7 @@ export default function JobsPage() {
   const menu = useContextMenu<DesktopContext>();
   const control = useJobControl();
   const retry = useRetryJob();
+  const [batchBusy, setBatchBusy] = useState(false);
   const jobOf = (id: string) => jobs.data?.find((j) => j.id === id);
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
@@ -39,48 +39,47 @@ export default function JobsPage() {
     contextOpen: !!menu.state,
     onExit: selection.clear,
     onOpen: (id) => set({ job: id }),
-    onDelete: async (list) => {
-      if (
-        await confirm({ title: t('interaction.cancelTasks', { count: list.length }), danger: true })
-      )
-        await controlMany(list, 'cancel');
-    },
+    onDelete: (list) => controlMany(list, 'cancel'),
     onContext: menu.openAt,
     onCloseContext: menu.close,
   });
-  const canPause = (id: string) => {
-    const j = jobOf(id);
-    return !!j && ['running', 'queued'].includes(j.state) && !j.paused;
-  };
-  const canResume = (id: string) => {
-    const j = jobOf(id);
-    return !!j && (j.paused || ['paused', 'blocked'].includes(j.state));
-  };
+  const can = (action: JobControl) => (id: string) => jobControls(jobOf(id))[action];
 
   // Batch controls run one by one; jobs that cannot take the action are skipped, not failed.
   const controlMany = async (list: string[], action: JobControl) => {
-    if (control.isPending) return;
-    const can = (j: Job) =>
-      action === 'cancel'
-        ? ACTIVE.has(j.state)
-        : action === 'pause'
-          ? canPause(j.id)
-          : canResume(j.id);
-    const targets = list.map(jobOf).filter((j): j is Job => !!j && can(j));
+    if (batchBusy) return;
+    const targets = list.filter(can(action)).map((id) => jobOf(id)!);
+    if (!targets.length) return;
+    setBatchBusy(true);
     try {
+      if (action === 'cancel' && !(await confirmCancel(t, targets))) return;
       for (const j of targets) await control.mutateAsync({ id: j.id, action });
       toast(t(`jobs.batch.${action}`, { count: targets.length }));
     } catch (error) {
       toastError(error);
+    } finally {
+      setBatchBusy(false);
     }
   };
   const retryMany = async (list: string[]) => {
+    if (batchBusy) return;
     const targets = list.map(jobOf).filter((j): j is Job => !!j && (j.failed ?? 0) > 0);
+    setBatchBusy(true);
     try {
-      for (const j of targets) await retry.mutateAsync({ id: j.id });
-      toast(t('jobs.batch.retry', { count: targets.length }));
+      let count = 0;
+      for (const { id } of targets) {
+        // Omitting indexes also selects skipped, canceled and unconfirmed requests.
+        const detail = await fetchJob(id);
+        const indexes = detail.items?.filter((i) => i.state === 'failed').map((i) => i.idx);
+        if (!indexes?.length) continue;
+        await retry.mutateAsync({ id, indexes });
+        count++;
+      }
+      toast(t(count ? 'jobs.batch.retry' : 'jobs.batch.noFailed', { count }));
     } catch (error) {
       toastError(error);
+    } finally {
+      setBatchBusy(false);
     }
   };
   const menuGroups = (list: string[]): ContextGroup[] => [
@@ -91,13 +90,13 @@ export default function JobsPage() {
           label: t('jobs.pause'),
           icon: <Pause size={14} />,
           onSelect: () => void controlMany(list, 'pause'),
-          disabled: control.isPending || !list.some(canPause),
+          disabled: batchBusy || !list.some(can('pause')),
         },
         {
           label: t('jobs.resume'),
           icon: <Play size={14} />,
           onSelect: () => void controlMany(list, 'resume'),
-          disabled: control.isPending || !list.some(canResume),
+          disabled: batchBusy || !list.some(can('resume')),
         },
         {
           label: t('jobs.retryFailed', {
@@ -105,7 +104,7 @@ export default function JobsPage() {
           }),
           icon: <RotateCcw size={14} />,
           onSelect: () => void retryMany(list),
-          disabled: retry.isPending || !list.some((id) => (jobOf(id)?.failed ?? 0) > 0),
+          disabled: batchBusy || !list.some((id) => (jobOf(id)?.failed ?? 0) > 0),
         },
       ],
     },
@@ -116,7 +115,7 @@ export default function JobsPage() {
           icon: <Ban size={14} />,
           danger: true,
           onSelect: () => void controlMany(list, 'cancel'),
-          disabled: control.isPending || !list.some((id) => ACTIVE.has(jobOf(id)?.state ?? '')),
+          disabled: batchBusy || !list.some(can('cancel')),
         },
       ],
     },
@@ -141,6 +140,8 @@ export default function JobsPage() {
           onChange={(v) => set({ active: v ? '1' : null, job: null })}
           label={t('jobs.activeOnly')}
         />
+        <span className="grow" />
+        <QueueSettings />
       </div>
       {jobs.error ? <QueryError error={jobs.error} onRetry={jobs.refetch} /> : null}
       {jobs.isLoading ? <Loading /> : null}
@@ -203,6 +204,18 @@ export default function JobsPage() {
                     <span>{t(`jobs.states.${j.state}`)}</span>
                     <span>{shortDateTime(j.updated, i18n.language)}</span>
                   </span>
+                  {j.uncertain || j.failed ? (
+                    <span className="job-item-counts small">
+                      {j.uncertain ? (
+                        <span className="warn-text">
+                          {t('jobs.needsReview', { count: j.uncertain })}
+                        </span>
+                      ) : null}
+                      {j.failed ? (
+                        <span className="danger">{t('jobs.failedCount', { count: j.failed })}</span>
+                      ) : null}
+                    </span>
+                  ) : null}
                   {j.total ? (
                     <span
                       className="job-progress"
@@ -223,7 +236,7 @@ export default function JobsPage() {
             ))}
           </div>
           <section className="split-main">
-            {selected ? <JobDetail key={selected} id={selected} /> : null}
+            {selected ? <JobDetail key={selected} id={selected} busy={batchBusy} /> : null}
           </section>
         </div>
       ) : null}

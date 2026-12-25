@@ -1,5 +1,5 @@
 import { QueryError } from '../../app/errors';
-import { Ban, Pause, Play, RotateCcw } from 'lucide-react';
+import { Ban, CircleAlert, Pause, Play, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -7,19 +7,20 @@ import { assetUrl, downloadFile } from '../../api/client';
 import { useJob, useJobControl, useLive, useResolveItem, useRetryJob } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { toastError } from '../../components/toast';
-import { Loading, Modal, Progress } from '../../components/ui';
-
-const ACTIVE = ['queued', 'running', 'paused', 'blocked'];
+import { ActionMenu, Loading, Modal, Progress } from '../../components/ui';
+import { confirmCancel, jobControls } from './jobControls';
 
 function ItemRow({
   jobId,
   item,
   held,
+  busy,
   onResolve,
 }: {
   jobId: string;
   item: JobItem;
   held: boolean;
+  busy: boolean;
   onResolve: (i: JobItem) => void;
 }) {
   const { t } = useTranslation();
@@ -33,7 +34,7 @@ function ItemRow({
   const providerCode = item.error?.detail?.provider_code;
   return (
     <tr className={`item-${item.state}`}>
-      <td className="mono muted">{item.idx}</td>
+      <td className="mono muted">{item.idx + 1}</td>
       <td>
         <div className="job-line">
           <span>
@@ -48,6 +49,11 @@ function ItemRow({
             </div>
           ) : null}
         </div>
+        {item.upstream ? (
+          <div className="small muted">
+            {t('jobs.upstream')} <code>{item.upstream}</code>
+          </div>
+        ) : null}
         {item.error ? (
           <div className={waiting ? 'small muted' : 'small danger'}>
             {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
@@ -83,7 +89,7 @@ function ItemRow({
             <Progress value={progress} />
           ) : null}
           {item.state === 'uncertain' ? (
-            <button className="btn sm" onClick={() => onResolve(item)}>
+            <button className="btn sm" disabled={busy} onClick={() => onResolve(item)}>
               {t('jobs.resolve')}
             </button>
           ) : null}
@@ -93,40 +99,66 @@ function ItemRow({
   );
 }
 
-export function JobDetail({ id }: { id: string }) {
+export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) {
   const { t } = useTranslation();
   const job = useJob(id);
   const control = useJobControl();
   const retry = useRetryJob();
   const resolve = useResolveItem();
-  const [resolving, setResolving] = useState<JobItem | null>(null);
-  const [confirmRetry, setConfirmRetry] = useState(false);
+  const [resolvingIdx, setResolvingIdx] = useState<number | null>(null);
+  const [miss, setMiss] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState<number[] | null>(null);
   if (job.isError) return <QueryError error={job.error} onRetry={job.refetch} />;
   if (job.isLoading || !job.data) return <Loading />;
   const j = job.data;
   const items = j.items ?? [];
   const done = items.filter((i) => ['complete', 'skipped'].includes(i.state)).length;
-  const failed = items.filter((i) => ['failed', 'canceled'].includes(i.state));
+  const failed = items.filter((i) => i.state === 'failed');
+  const canceled = items.filter((i) => i.state === 'canceled');
   const uncertain = items.filter((i) => i.state === 'uncertain');
-  const retryFailed = (confirmed = false) => {
-    if (retry.isPending) return;
-    if (!confirmed && failed.some((item) => item.state === 'canceled' && item.sent)) {
-      setConfirmRetry(true);
+  const resolving = uncertain.find((item) => item.idx === resolvingIdx);
+  const controls = jobControls(j);
+  const pending = busy || retry.isPending || control.isPending || resolve.isPending;
+  const retryItems = (targets: JobItem[], confirmed = false) => {
+    if (pending || !targets.length) return;
+    const indexes = targets.map((item) => item.idx);
+    if (!confirmed && targets.some((item) => item.state === 'canceled' && item.sent)) {
+      setConfirmRetry(indexes);
       return;
     }
     retry.mutate(
-      { id, indexes: failed.map((i) => i.idx), ...(confirmed ? { confirm_uncertain: true } : {}) },
-      { onSuccess: () => setConfirmRetry(false), onError: toastError },
+      { id, indexes, ...(confirmed ? { confirm_uncertain: true } : {}) },
+      { onSuccess: () => setConfirmRetry(null), onError: toastError },
     );
   };
-  const act = (action: 'pause' | 'resume' | 'cancel') =>
-    !control.isPending && control.mutate({ id, action }, { onError: toastError });
+  const confirmedItems = canceled.filter((item) => confirmRetry?.includes(item.idx));
+  const act = async (action: 'pause' | 'resume' | 'cancel') => {
+    if (pending || !controls[action]) return;
+    if (action === 'cancel' && !(await confirmCancel(t, [j]))) return;
+    control.mutate({ id, action }, { onError: toastError });
+  };
+  const openReview = (item: JobItem) => {
+    setMiss(false);
+    setResolvingIdx(item.idx);
+  };
   const doResolve = (action: 'reconcile' | 'failed' | 'resubmit') =>
     resolving &&
-    !resolve.isPending &&
+    !pending &&
     resolve.mutate(
       { id, idx: resolving.idx, action },
-      { onSuccess: () => setResolving(null), onError: toastError },
+      {
+        onSuccess: (updated) => {
+          if (
+            action === 'reconcile' &&
+            updated.items?.some((i) => i.idx === resolving.idx && i.state === 'uncertain')
+          ) {
+            setMiss(true);
+            return;
+          }
+          setResolvingIdx(null);
+        },
+        onError: toastError,
+      },
     );
 
   return (
@@ -140,6 +172,7 @@ export function JobDetail({ id }: { id: string }) {
               {done}/{items.length}
             </span>
             <span>{j.kind}</span>
+            <code>{j.id}</code>
             {j.owner ? (
               <Link to={`/workshop/${j.owner}/board`}>{t('jobs.openEpisode')}</Link>
             ) : null}
@@ -156,36 +189,64 @@ export function JobDetail({ id }: { id: string }) {
               {t('common.download')}
             </button>
           ) : null}
-          {ACTIVE.includes(j.state) && !j.paused ? (
-            <button className="btn" disabled={control.isPending} onClick={() => act('pause')}>
+          {controls.pause ? (
+            <button
+              className="btn"
+              title={t('jobs.pauseHint')}
+              disabled={pending}
+              onClick={() => void act('pause')}
+            >
               <Pause size={14} /> {t('jobs.pause')}
             </button>
           ) : null}
-          {j.paused || j.state === 'blocked' ? (
-            <button className="btn" disabled={control.isPending} onClick={() => act('resume')}>
+          {controls.resume ? (
+            <button className="btn" disabled={pending} onClick={() => void act('resume')}>
               <Play size={14} /> {t('jobs.resume')}
             </button>
           ) : null}
-          {ACTIVE.includes(j.state) ? (
-            <button
-              className="btn danger"
-              disabled={control.isPending}
-              onClick={() => act('cancel')}
-            >
-              <Ban size={14} /> {t('jobs.cancel')}
-            </button>
-          ) : null}
           {failed.length ? (
-            <button className="btn" disabled={retry.isPending} onClick={() => retryFailed()}>
+            <button className="btn" disabled={pending} onClick={() => retryItems(failed)}>
               <RotateCcw size={14} /> {t('jobs.retryFailed', { count: failed.length })}
             </button>
+          ) : null}
+          {canceled.length ? (
+            <button className="btn" disabled={pending} onClick={() => retryItems(canceled)}>
+              <RotateCcw size={14} /> {t('jobs.retryCanceled', { count: canceled.length })}
+            </button>
+          ) : null}
+          {controls.cancel ? (
+            <ActionMenu
+              disabled={pending}
+              label={t('jobs.more')}
+              actions={[
+                {
+                  label: t('jobs.cancel'),
+                  icon: <Ban size={14} />,
+                  danger: true,
+                  onSelect: () => void act('cancel'),
+                },
+              ]}
+            />
           ) : null}
         </div>
       </header>
       <Progress value={items.length ? done / items.length : 0} />
       {j.error ? <div className="notice error">{j.error}</div> : null}
       {uncertain.length ? (
-        <div className="notice warn">{t('jobs.uncertainHint', { count: uncertain.length })}</div>
+        <div className="notice warn job-review">
+          <CircleAlert size={17} aria-hidden />
+          <span>{t('jobs.uncertainHint', { count: uncertain.length })}</span>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={pending}
+            onClick={() => openReview(uncertain[0])}
+          >
+            {t('jobs.reviewFirst', { n: uncertain[0].idx + 1 })}
+          </button>
+        </div>
+      ) : j.state === 'blocked' ? (
+        <div className="notice warn">{t('jobs.blockedHint')}</div>
       ) : null}
       <table className="table">
         <thead>
@@ -202,21 +263,22 @@ export function JobDetail({ id }: { id: string }) {
               jobId={id}
               item={it}
               held={j.paused || j.blocked}
-              onResolve={setResolving}
+              busy={pending}
+              onResolve={openReview}
             />
           ))}
         </tbody>
       </table>
       <Modal
-        open={confirmRetry}
-        onOpenChange={(open) => !retry.isPending && setConfirmRetry(open)}
+        open={!!confirmedItems.length}
+        onOpenChange={(open) => !open && !retry.isPending && setConfirmRetry(null)}
         title={t('jobs.resubmit')}
         description={t('jobs.resubmitWarn')}
         footer={
           <button
             className="btn danger"
-            disabled={retry.isPending}
-            onClick={() => retryFailed(true)}
+            disabled={pending}
+            onClick={() => retryItems(confirmedItems, true)}
           >
             {t('jobs.resubmit')}
           </button>
@@ -226,35 +288,30 @@ export function JobDetail({ id }: { id: string }) {
       </Modal>
       <Modal
         open={!!resolving}
-        onOpenChange={(o) => !resolve.isPending && !o && setResolving(null)}
+        onOpenChange={(o) => !resolve.isPending && !o && setResolvingIdx(null)}
         title={t('jobs.resolveTitle', { label: resolving?.label ?? '' })}
         description={t('jobs.resolveHint')}
         footer={
           <>
-            <button
-              className="btn"
-              disabled={resolve.isPending}
-              onClick={() => doResolve('failed')}
-            >
+            <button className="btn" disabled={pending} onClick={() => doResolve('failed')}>
               {t('jobs.markFailed')}
             </button>
-            <button
-              className="btn"
-              disabled={resolve.isPending}
-              onClick={() => doResolve('reconcile')}
-            >
+            <button className="btn" disabled={pending} onClick={() => doResolve('reconcile')}>
               {t('jobs.reconcile')}
             </button>
-            <button
-              className="btn danger"
-              disabled={resolve.isPending}
-              onClick={() => doResolve('resubmit')}
-            >
+            <button className="btn danger" disabled={pending} onClick={() => doResolve('resubmit')}>
               {t('jobs.resubmit')}
             </button>
           </>
         }
       >
+        {resolving?.error && <p className="notice error">{resolving.error.message}</p>}
+        {miss && (
+          <p className="notice warn" role="status">
+            {t('jobs.reconcileMiss')}
+          </p>
+        )}
+        <p className="small muted">{t('jobs.markFailedHint')}</p>
         <p className="small muted">{t('jobs.resubmitWarn')}</p>
       </Modal>
     </div>

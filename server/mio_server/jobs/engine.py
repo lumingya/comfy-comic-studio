@@ -416,7 +416,8 @@ class JobEngine(
             by_state = counts.get(job["id"], {})
             job["total"] = sum(by_state.values())
             job["done"] = by_state.get("complete", 0) + by_state.get("skipped", 0)
-            job["failed"] = by_state.get("failed", 0) + by_state.get("uncertain", 0)
+            job["failed"] = by_state.get("failed", 0)
+            job["uncertain"] = by_state.get("uncertain", 0)
         return jobs
 
     def events(self, job_id: str, after: int = 0, limit: int = 200) -> list[dict]:

@@ -116,6 +116,27 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn("items", summary)
         self.assertEqual(engine.list(owner="nobody"), [])
 
+    def test_list_separates_unconfirmed_requests_from_failed_items(self):
+        engine = self.make()
+
+        def run(ctx):
+            if ctx.idx == 0:
+                raise ExecError("bad request", kind="validation", sent=False)
+            if ctx.idx == 1:
+                raise ExecError("lost response", kind="connection", sent=True)
+            return {"ok": ctx.idx}
+
+        engine.register("demo", Recorder(run))
+        job_id = engine.submit("demo", items(3), owner="ep1")["id"]
+        self.assertEqual(engine.wait(job_id)["state"], "blocked")
+        summary = engine.list(owner="ep1", active_only=True)[0]
+        self.assertEqual((summary["failed"], summary["uncertain"], summary["done"]), (1, 1, 0))
+
+        engine.resolve(job_id, 1, "failed", source="api_v2")
+        self.assertEqual(engine.wait(job_id)["state"], "failed")
+        summary = engine.list(owner="ep1")[0]
+        self.assertEqual((summary["failed"], summary["uncertain"], summary["done"]), (2, 0, 1))
+
     def test_idempotency_and_frozen_snapshot(self):
         engine = self.make(autostart=False)
         payload = {"prompt": "rain"}

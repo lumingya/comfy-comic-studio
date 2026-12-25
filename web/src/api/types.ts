@@ -101,6 +101,7 @@ export interface JobItem {
   max_retries?: number;
   retry_after?: number | null;
   sent: boolean;
+  upstream?: string | null;
   instance_id: string | null;
   error: {
     kind: string;
@@ -130,6 +131,7 @@ export interface Job {
   total?: number;
   done?: number;
   failed?: number;
+  uncertain?: number;
   items?: JobItem[];
 }
 

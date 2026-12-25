@@ -10,6 +10,7 @@
 }
 
 .job-item-meta,
+.job-item-counts,
 .job-detail-meta,
 .job-detail-head,
 .job-detail-actions,
@@ -58,6 +59,26 @@
 
 .job-detail-actions {
   gap: 6px;
+}
+
+.job-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.job-review span {
+  flex: 1 1 15rem;
+}
+
+.job-review .btn {
+  margin-inline-start: auto;
+}
+
+.job-detail-meta code {
+  min-width: 0;
+  user-select: all;
 }
 
 .job-line {

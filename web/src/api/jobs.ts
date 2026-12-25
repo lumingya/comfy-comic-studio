@@ -21,21 +21,33 @@ export function useJobs(owner?: string, active = false, limit = 100) {
   });
 }
 
+export async function fetchJob(id: string) {
+  return data(
+    await api.GET('/api/jobs/{job_id}', { params: { path: { job_id: id } } }),
+  ) as unknown as Job;
+}
+
 export function useJob(id: string | undefined) {
   return useQuery({
     queryKey: keys.job(id ?? ''),
     enabled: !!id,
-    queryFn: async () =>
-      data(
-        await api.GET('/api/jobs/{job_id}', { params: { path: { job_id: id! } } }),
-      ) as unknown as Job,
+    queryFn: () => fetchJob(id!),
   });
 }
 
 export type JobControl = 'pause' | 'resume' | 'cancel';
 
-export function useJobControl() {
+function useJobRefresh() {
   const qc = useQueryClient();
+  return (_data: unknown, { id }: { id: string }) =>
+    qc.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        queryKey[0] === 'jobs' || (queryKey[0] === 'job' && queryKey[1] === id),
+    });
+}
+
+export function useJobControl() {
+  const refresh = useJobRefresh();
   return useMutation({
     mutationFn: async ({ id, action }: { id: string; action: JobControl }) => {
       const params = { path: { job_id: id } };
@@ -46,12 +58,12 @@ export function useJobControl() {
       } as const;
       return data(await api.POST(paths[action], { params }));
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs'] }),
+    onSuccess: refresh,
   });
 }
 
 export function useRetryJob() {
-  const qc = useQueryClient();
+  const refresh = useJobRefresh();
   return useMutation({
     mutationFn: async (vars: {
       id: string;
@@ -65,12 +77,12 @@ export function useRetryJob() {
         await api.POST('/api/jobs/{job_id}/retry', { params: { path: { job_id: id } }, body }),
       );
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs'] }),
+    onSuccess: refresh,
   });
 }
 
 export function useResolveItem() {
-  const qc = useQueryClient();
+  const refresh = useJobRefresh();
   return useMutation({
     mutationFn: async (vars: {
       id: string;
@@ -82,8 +94,8 @@ export function useResolveItem() {
           params: { path: { job_id: vars.id, idx: vars.idx } },
           body: { action: vars.action },
         }),
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['jobs'] }),
+      ) as unknown as Job,
+    onSuccess: refresh,
   });
 }
 
@@ -109,6 +121,7 @@ const REFRESH = new Set([
   'state',
   'submitted',
   'canceled',
+  'paused',
   'resumed',
   'retried',
   'retry_scheduled',

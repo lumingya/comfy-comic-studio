@@ -1,6 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { ConfirmHost } from '../../components/confirm';
+import { job as runningJob } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { JobDetail } from './JobDetail';
 
@@ -93,7 +95,7 @@ it('asks before retrying a canceled item whose upstream result is unknown', asyn
   });
   renderWithProviders(<JobDetail id="job_1" />);
   fireEvent.click(
-    await screen.findByRole('button', { name: i18n.t('jobs.retryFailed', { count: 1 }) }),
+    await screen.findByRole('button', { name: i18n.t('jobs.retryCanceled', { count: 1 }) }),
   );
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
   fireEvent.click(await screen.findByRole('button', { name: i18n.t('jobs.resubmit') }));
@@ -102,4 +104,56 @@ it('asks before retrying a canceled item whose upstream result is unknown', asyn
     indexes: [0],
     confirm_uncertain: true,
   });
+});
+
+it('offers review instead of pause or resume when blocked and keeps a reconciliation miss visible', async () => {
+  const job = {
+    ...runningJob,
+    state: 'blocked',
+    blocked: true,
+    paused: true,
+    items: [{ ...runningJob.items![1], upstream: 'upstream_825' }],
+  };
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': job,
+    'POST /api/jobs/job_1/items/1/resolve': job,
+  });
+  renderWithProviders(<JobDetail id="job_1" />);
+  expect(await screen.findByText('upstream_825')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /暂停派发|继续派发|重跑失败/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '核对第 2 项' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('服务重启，结果未确认')).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: '去上游对账' }));
+  expect(await dialog.findByRole('status')).toHaveTextContent('没有取回结果');
+  expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+    { action: 'reconcile' },
+  ]);
+});
+
+it('refreshes detail without a socket and confirms cancellation through More', async () => {
+  let latest = runningJob;
+  const calls = mockFetch({
+    'GET /api/jobs/job_1': () => latest,
+    'POST /api/jobs/job_1/pause': () => (latest = { ...latest, paused: true }),
+    'POST /api/jobs/job_1/cancel': () =>
+      (latest = { ...latest, state: 'canceled', canceled: true, items: [] }),
+  });
+  renderWithProviders(
+    <>
+      <JobDetail id="job_1" />
+      <ConfirmHost />
+    </>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '暂停派发' }));
+  expect(await screen.findByRole('button', { name: '继续派发' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '取消任务…' })).toBeNull();
+  fireEvent.keyDown(screen.getByRole('button', { name: '更多任务操作' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '取消任务…' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText(/未返回的结果会被丢弃/)).toBeVisible();
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  fireEvent.click(dialog.getByRole('button', { name: '确认取消任务' }));
+  expect(await screen.findByText('已取消')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '继续派发' })).toBeNull();
 });

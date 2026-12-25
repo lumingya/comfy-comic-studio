@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layers, RefreshCw, RotateCcw, Settings2 } from 'lucide-react';
 import { usePatchSettings, useSettings } from '../../api/system';
-import { useQueueAction } from '../../api/workshop';
+import { useQueue, useQueueAction } from '../../api/workshop';
 import type { QueueStatus } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { toast, toastError } from '../../components/toast';
@@ -39,7 +39,7 @@ export function QueueSettings({ queue }: { queue?: QueueStatus }) {
 }
 
 function GenerationDialog({
-  queue,
+  queue: providedQueue,
   close,
   restoreFocus,
 }: {
@@ -49,6 +49,8 @@ function GenerationDialog({
 }) {
   const { t } = useTranslation();
   const settings = useSettings();
+  const liveQueue = useQueue(!providedQueue);
+  const queue = providedQueue ?? liveQueue.data;
   const patch = usePatchSettings();
   const queueAction = useQueueAction();
   const [saving, setSaving] = useState(false);
@@ -128,6 +130,9 @@ function GenerationDialog({
       }
     >
       {settings.isError && <QueryError error={settings.error} onRetry={settings.refetch} />}
+      {!providedQueue && liveQueue.isError && (
+        <QueryError error={liveQueue.error} onRetry={liveQueue.refetch} />
+      )}
       {!view && !settings.isError && <Loading />}
       {view && (
         <fieldset disabled={saving} className="generation-form">
