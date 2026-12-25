@@ -100,7 +100,15 @@ export function useReaderController() {
   const [draft, setDraft] = useExportDraft();
   const captions = draft.captions;
   const [platformOpen, setPlatformOpen] = useState(false);
+  const chapterKey = `${seriesId}|${epId}`;
+  const [pageChapter, setPageChapter] = useState(chapterKey);
   const [page, setPage] = useState(0);
+  // Back/forward and directory updates can switch chapters without touching
+  // the selector. Reset before layout reads the previous chapter's page.
+  if (pageChapter !== chapterKey) {
+    setPageChapter(chapterKey);
+    setPage(0);
+  }
   const [info, setInfo] = useState(false);
   const [film, setFilm] = useState(false);
   const [loadedSizes, setSizes] = useState<Record<string, { w: number; h: number }>>({});
@@ -210,7 +218,7 @@ export function useReaderController() {
   const pageRef = useRef(current);
   pageRef.current = current;
   // Switching mode (or a re-layout as images load) keeps the page in view, like legacy build().
-  const layoutKey = `${epId}|${reading.data?.revision}|${stage}|${staged}|${view.w}x${view.h}|${stages
+  const layoutKey = `${chapterKey}|${reading.data?.revision}|${stage}|${staged}|${view.w}x${view.h}|${stages
     .map((x) => x.items.length)
     .join('')}|${pages.length}`;
   useLayoutEffect(() => {
@@ -296,7 +304,6 @@ export function useReaderController() {
     if (!alternative) return;
     const next = new URLSearchParams(gallerySearch(params));
     next.set('ep', alternative.id);
-    setPage(0);
     navigate(`${base}?${next}`, { replace: true });
   };
   const keep = params.size ? `?${params}` : '';
@@ -407,7 +414,6 @@ export function useReaderController() {
     draft,
     setDraft,
     setPlatformOpen,
-    setPage,
     info,
     setInfo,
     film,

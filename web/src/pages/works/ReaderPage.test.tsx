@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keys } from '../../api/keys';
 import type { Episode } from '../../api/types';
 import { hasOpenedBook } from '../../app/onboarding';
@@ -32,10 +32,12 @@ let metadata = geometry;
 
 function LocationProbe() {
   const location = useLocation();
+  const navigate = useNavigate();
   return (
-    <span hidden data-testid="location">
-      {location.pathname + location.search}
-    </span>
+    <div hidden>
+      <span data-testid="location">{location.pathname + location.search}</span>
+      <button data-testid="back" onClick={() => navigate(-1)} />
+    </div>
   );
 }
 
@@ -202,6 +204,45 @@ describe('saved reading composition', () => {
     const select = await screen.findByRole('combobox', { name: '章节' });
     expect(select).toHaveValue('ep_1');
     expect(select.querySelectorAll('option')).toHaveLength(2);
+  });
+
+  it('resets native paging on history chapter changes but keeps it in the same chapter', async () => {
+    mount('single', 'webtoon', '?ep=ep_1', undefined, {
+      'GET /api/series/ser_1/episodes': {
+        items: [episode, { id: 'ep_2', title: '第二话' }],
+      },
+      'GET /api/episodes/ep_2': { ...savedEpisode, id: 'ep_2', title: '第二话' },
+      'GET /api/episodes/ep_2/reading': { ...geometry, revision: 'chapter-two' },
+    });
+    const position = () => document.querySelector('#page-position');
+    const next = () => fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await screen.findByAltText('第 1 格');
+    const drawer = screen.getByRole('button', { name: '模板与导出' });
+    fireEvent.click(drawer);
+    fireEvent.click(drawer);
+    const chapters = screen.getByRole('combobox', { name: '章节' });
+    fireEvent.change(chapters, { target: { value: 'ep_2' } });
+    await waitFor(() =>
+      expect(screen.getByAltText('第 1 格')).toHaveAttribute(
+        'src',
+        expect.stringContaining('ep_2'),
+      ),
+    );
+    next();
+    expect(position()).toHaveTextContent('02 / 02');
+    fireEvent.click(drawer);
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('ser_1?ep=ep_2'));
+    expect(position()).toHaveTextContent('02 / 02');
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(chapters).toHaveValue('ep_1'));
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('ser_1?ep=ep_1'));
+    expect(position()).toHaveTextContent('01 / 02');
+    next();
+    fireEvent.change(chapters, { target: { value: 'ep_2' } });
+    await waitFor(() => expect(chapters).toHaveValue('ep_2'));
+    expect(position()).toHaveTextContent('01 / 02');
   });
 
   it('imports an author ID, confirms a v2 replacement and keeps the selected edition and saved order', async () => {

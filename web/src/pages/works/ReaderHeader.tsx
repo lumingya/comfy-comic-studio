@@ -9,7 +9,6 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
     series,
     items,
     epId,
-    setPage,
     params,
     setParams,
     fullscreen,
@@ -39,7 +38,6 @@ export function ReaderHeader({ reader }: { reader: ReaderState & { panel: string
             value={epId ?? ''}
             options={items.map((e) => ({ value: e.id!, label: e.title }))}
             onChange={(id) => {
-              setPage(0);
               const next = new URLSearchParams(params);
               next.set('ep', id);
               setParams(next, { replace: true });
