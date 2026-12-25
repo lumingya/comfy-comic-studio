@@ -119,7 +119,13 @@ export function albumBody(
 }
 
 /** Where the reader was in a template preview, kept across live refreshes (see runtime.js). */
-type PreviewSpot = { y: number; spread: number; frame?: number; mode?: string };
+type PreviewSpot = {
+  y: number;
+  spread: number;
+  frame?: number;
+  mode?: string;
+  readingDirection?: 'ltr' | 'rtl';
+};
 const previewSpots = new Map<string, PreviewSpot>();
 
 /**
@@ -174,12 +180,13 @@ export function TemplatePreview(props: {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.data?.type !== 'mio-reader-state') return;
-      const { y, spread, frame: activeFrame, mode } = e.data;
+      const { y, spread, frame: activeFrame, mode, readingDirection } = e.data;
       previewSpots.set(spot, {
         y: Number(y) || 0,
         spread: Number(spread) || 0,
         ...(Number.isSafeInteger(activeFrame) ? { frame: activeFrame } : {}),
         ...(mode === 'template' || mode === 'single' || mode === 'double' ? { mode } : {}),
+        ...(readingDirection === 'ltr' || readingDirection === 'rtl' ? { readingDirection } : {}),
       });
     };
     window.addEventListener('message', onMessage);

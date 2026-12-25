@@ -502,6 +502,7 @@
               : 0,
             frame: current,
             mode,
+            ...(zine ? { readingDirection } : {}),
           },
           "*",
         ),
@@ -517,8 +518,13 @@
       else turn(data.direction);
     } else if (data.type === "mio-reader-restore") {
       if (modes.includes(data.mode)) updateMode(data.mode);
-      if (Number.isSafeInteger(data.frame))
-        current = clamp(data.frame, frames.length);
+      if (
+        zine &&
+        (data.readingDirection === "ltr" || data.readingDirection === "rtl")
+      )
+        readingDirection = data.readingDirection;
+      const hasFrame = Number.isSafeInteger(data.frame);
+      if (hasFrame) current = clamp(data.frame, frames.length);
       else if (isPaged() && Number.isSafeInteger(data.spread)) {
         current = clamp(data.spread * perPage(), books[0].count);
       }
@@ -528,6 +534,10 @@
         top: Number.isFinite(y) ? Math.max(0, y) : 0,
         behavior: "instant",
       });
+      // As in go(), a short last frame can sit below the scroll marker.
+      navigationAnchor = hasFrame
+        ? { frame: current, y: window.scrollY }
+        : null;
     }
   });
 })();

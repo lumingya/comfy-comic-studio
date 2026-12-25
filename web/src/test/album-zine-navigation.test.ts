@@ -2,16 +2,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import lightbox from '../../../server/mio_server/album/runtime_lightbox.js?raw';
 import runtime from '../../../server/mio_server/album/runtime.js?raw';
 
-function mount({ zine = true, layout = 'editorial', mobile = false } = {}) {
+function mount({ zine = true, layout = 'editorial', mobile = false, embedded = false } = {}) {
   const host = document.createElement('iframe');
   document.body.append(host);
   const child = host.contentWindow!;
   const doc = child.document;
-  Object.defineProperty(child, 'parent', { value: child });
+  if (!embedded) Object.defineProperty(child, 'parent', { value: child });
   Object.defineProperty(child, 'matchMedia', {
     value: (query: string) => ({ matches: query.includes('reduce') ? false : mobile }),
   });
-  Object.defineProperty(child, 'setTimeout', { value: () => 0 });
+  let report: (() => void) | undefined;
+  Object.defineProperty(child, 'setTimeout', {
+    value: (fn: () => void, delay: number) => {
+      if (delay === 120) report = fn;
+      return 0;
+    },
+  });
   Object.defineProperty(child, 'clearTimeout', { value: () => {} });
   let y = 0;
   let animation: FrameRequestCallback | undefined;
@@ -77,7 +83,25 @@ function mount({ zine = true, layout = 'editorial', mobile = false } = {}) {
     });
     doc.body.dispatchEvent(event);
   };
-  return { child, doc, get, key, direction, visible, scroll, touch };
+  const restore = (position: object) =>
+    child.dispatchEvent(
+      new MessageEvent('message', {
+        source: child.parent,
+        data: { type: 'mio-reader-restore', ...position },
+      }),
+    );
+  return {
+    child,
+    doc,
+    get,
+    key,
+    direction,
+    visible,
+    scroll,
+    touch,
+    restore,
+    flush: () => report?.(),
+  };
 }
 
 afterEach(() => {
@@ -86,6 +110,40 @@ afterEach(() => {
 });
 
 describe('offline Zine reading direction and explicit navigation', () => {
+  it('sends the reading direction and restores RTL spreads after a live preview refresh', () => {
+    const preview = mount({ embedded: true });
+    const post = vi.spyOn(preview.child.parent, 'postMessage').mockImplementation(() => {});
+    preview.direction('rtl');
+    preview.key('ArrowLeft');
+    preview.flush();
+    expect(post).toHaveBeenCalledOnce();
+    const { type, ...position } = post.mock.calls[0][0];
+    expect(type).toBe('mio-reader-state');
+    expect(position).toMatchObject({ frame: 2, mode: 'double', readingDirection: 'rtl' });
+
+    const { restore, get, visible, key } = mount({ embedded: true });
+    restore(position);
+    expect(get<HTMLSelectElement>('.mio-reading-direction').value).toBe('rtl');
+    expect(visible()).toEqual(['Art 3', 'Art 4']);
+    expect(get('[data-cc-frame]:not([hidden])')).toHaveAttribute('data-mio-leaf', 'right');
+    restore({ ...position, readingDirection: 'invalid' });
+    key('ArrowRight');
+    expect(visible()).toEqual(['Art 1', 'Art 2']);
+  });
+
+  it('keeps the restored last frame at the bottom until the reader scrolls away', () => {
+    const { restore, get, scroll } = mount({ embedded: true, zine: false });
+    const progress = get<HTMLProgressElement>('progress');
+    restore({ frame: 3, mode: 'template', y: 999 });
+    scroll();
+    expect(progress.value).toBe(4);
+    scroll(0);
+    expect(progress.value).toBe(2);
+    restore({ y: 100 });
+    scroll();
+    expect(progress.value).toBe(3);
+  });
+
   it.each(['gallery', 'contact', 'editorial'])(
     '%s keeps an explicit last-frame selection at a clamped scroll position and still follows manual scrolling',
     (layout) => {

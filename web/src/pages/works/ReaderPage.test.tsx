@@ -673,13 +673,13 @@ describe('saved reading composition', () => {
     });
   });
 
-  it('round-trips the template preview frame and layout through the iframe protocol', async () => {
+  it('round-trips the preview frame, layout and reading direction through the iframe', async () => {
     localStorage.setItem('mio.reader.look', 'export-monograph');
     mount();
     const frame = (await screen.findByTitle('展示模板预览')) as HTMLIFrameElement;
     const child = frame.contentWindow!;
     const post = vi.spyOn(child, 'postMessage').mockImplementation(() => {});
-    const position = { y: 117, spread: 2, frame: 7, mode: 'single' };
+    const position = { y: 117, spread: 2, frame: 7, mode: 'single', readingDirection: 'rtl' };
     window.dispatchEvent(
       new MessageEvent('message', {
         source: child,
@@ -695,6 +695,14 @@ describe('saved reading composition', () => {
     fireEvent.load(frame);
     expect(hasOpenedBook(series.id)).toBe(true);
     expect(post).toHaveBeenCalledWith({ type: 'mio-reader-restore', ...position }, '*');
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: child,
+        data: { type: 'mio-reader-state', y: 45, spread: 0, readingDirection: 'unknown' },
+      }),
+    );
+    fireEvent.load(frame);
+    expect(post).toHaveBeenLastCalledWith({ type: 'mio-reader-restore', y: 45, spread: 0 }, '*');
   });
 
   it('keeps reader actions outside the layout area without an unused reading footer', async () => {
