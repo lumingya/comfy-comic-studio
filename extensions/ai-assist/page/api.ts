@@ -10,8 +10,25 @@ export interface AssistChannel {
   model: string;
   timeout?: number;
 }
+export interface ChatPreferences {
+  history_position: 'left' | 'right';
+  wide_chat: boolean;
+  message_style: 'bubble' | 'document';
+  font_size: 'small' | 'normal' | 'large';
+  render_markdown: boolean;
+  send_shortcut: 'enter' | 'ctrl_enter' | 'button';
+}
+export const defaultPreferences: ChatPreferences = {
+  history_position: 'left',
+  wide_chat: false,
+  message_style: 'bubble',
+  font_size: 'normal',
+  render_markdown: true,
+  send_shortcut: 'enter',
+};
 export interface AssistSettings {
   mode: 'floating' | 'page';
+  preferences?: ChatPreferences;
   active_channel_id: string;
   channels: AssistChannel[];
   permissions: {
@@ -140,9 +157,14 @@ export function useAssistAction<T = AssistConversation>() {
       method?: string;
       body?: unknown;
     }) => json<T>(path, method, body),
-    onSuccess: () => {
+    onSuccess: (result, { path }) => {
+      if (path === '/settings') qc.setQueryData([...assistKey, 'settings'], result);
       notifyHost('changed');
       return qc.invalidateQueries({ queryKey: assistKey });
+    },
+    onError: (_, { path }) => {
+      if (path === '/settings')
+        return qc.invalidateQueries({ queryKey: [...assistKey, 'settings'] });
     },
     retry: false,
   });

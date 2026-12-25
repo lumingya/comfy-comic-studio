@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssistSettings as Settings } from './api';
 import { mockFetch, renderWithProviders } from './test/utils';
 import { AssistSettings } from './AssistSettings';
+import { defaultPreferences } from './api';
 
 const saved: Settings = {
   mode: 'floating',
@@ -42,6 +43,90 @@ afterEach(async () => {
 });
 
 describe('AI assistant configuration', () => {
+  it('saves preferences together and resets only the appearance and input options', async () => {
+    const calls = mockFetch({ 'PUT /api/ext/ai-assist/settings': (body: unknown) => body });
+    const { onClose } = renderSettings();
+    await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
+    expect(screen.queryByRole('radio', { name: '右侧' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '显示方式' }), 'page');
+    await userEvent.click(screen.getByRole('radio', { name: '右侧' }));
+    await userEvent.click(screen.getByRole('switch', { name: '对话区全宽显示' }));
+    await userEvent.click(screen.getByRole('radio', { name: '文稿' }));
+    await userEvent.click(screen.getByRole('radio', { name: '大' }));
+    await userEvent.click(screen.getByRole('switch', { name: /渲染 Markdown/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '发送方式' }), 'button');
+    await userEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    const first = calls[0].body as Settings;
+    expect(first.preferences).toEqual({
+      history_position: 'right',
+      wide_chat: true,
+      message_style: 'document',
+      font_size: 'large',
+      render_markdown: false,
+      send_shortcut: 'button',
+    });
+    await userEvent.click(screen.getByRole('button', { name: '恢复默认偏好' }));
+    expect(screen.getByRole('radio', { name: '标准' })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: '显示方式' })).toHaveValue('page');
+    await userEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    expect(calls[1].body).toEqual({ ...first, preferences: defaultPreferences });
+  });
+
+  it('validates the timeout, applies it to discovery and saves only the chosen channel as active', async () => {
+    const calls = mockFetch({
+      'POST /api/ext/ai-assist/models': { items: [] },
+      'PUT /api/ext/ai-assist/settings': (body: unknown) => body,
+    });
+    const onClose = vi.fn();
+    renderWithProviders(
+      <AssistSettings
+        settings={{
+          ...saved,
+          channels: [...saved.channels, { ...saved.channels[0], id: 'slow', name: '慢速渠道' }],
+        }}
+        onClose={onClose}
+        onModeChange={vi.fn()}
+      />,
+    );
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '选择渠道' }), 'slow');
+    await userEvent.click(screen.getByRole('button', { name: '设为当前渠道' }));
+    const timeout = screen.getByRole('spinbutton', { name: '请求超时（秒）' });
+    expect(timeout).toHaveValue(120);
+    for (const value of ['', '4', '601']) {
+      fireEvent.change(timeout, { target: { value } });
+      expect(screen.getByRole('button', { name: '获取模型' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: '保存' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('5 到 600 秒');
+      expect(calls).toHaveLength(0);
+    }
+    fireEvent.change(timeout, { target: { value: '360' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '获取模型' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(calls[0].body).toMatchObject({ id: 'slow', timeout: 360 });
+    expect(calls[1].body).toMatchObject({
+      active_channel_id: 'slow',
+      channels: [saved.channels[0], { id: 'slow', timeout: 360 }],
+    });
+  });
+
+  it('allows editing chat preferences without renaming an existing API-created provider', async () => {
+    const calls = mockFetch({ 'PUT /api/ext/ai-assist/settings': (body: unknown) => body });
+    const onClose = vi.fn();
+    const channels = [{ ...saved.channels[0], name: '' }];
+    renderWithProviders(
+      <AssistSettings settings={{ ...saved, channels }} onClose={onClose} onModeChange={vi.fn()} />,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
+    await userEvent.click(screen.getByRole('radio', { name: '大' }));
+    await userEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(calls[0].body).toMatchObject({ channels, preferences: { font_size: 'large' } });
+  });
+
   it('does not ask the browser to autofill or generate a password for the API key', () => {
     renderSettings();
     const input = document.querySelector('input[type="password"]');
@@ -189,7 +274,7 @@ describe('AI assistant configuration', () => {
   it('persists the display mode before requesting navigation', async () => {
     const calls = mockFetch({ 'PUT /api/ext/ai-assist/settings': (body: unknown) => body });
     const { onModeChange, onClose } = renderSettings();
-    await userEvent.click(screen.getByRole('tab', { name: '显示方式' }));
+    await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
     expect(screen.getByText(saved.storage_path!)).toBeVisible();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '显示方式' }), 'page');
     expect(onModeChange).not.toHaveBeenCalled();
@@ -206,7 +291,7 @@ describe('AI assistant configuration', () => {
       }),
     });
     const { onClose, onModeChange } = renderSettings();
-    await userEvent.click(screen.getByRole('tab', { name: '显示方式' }));
+    await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '显示方式' }), 'page');
     await userEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('磁盘写入失败');
@@ -289,7 +374,7 @@ describe('AI assistant configuration', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it.each(['模型与渠道', '操作权限', '显示方式'])(
+  it.each(['模型与渠道', '操作权限', '对话偏好'])(
     'disables the entire %s form while saving a display mode change that can unload the iframe',
     async (activeTab) => {
       let finish!: (value: Settings) => void;
@@ -301,7 +386,7 @@ describe('AI assistant configuration', () => {
         'GET /api/ext/ai-assist/tools': { items: [] },
       });
       const { onClose, onModeChange } = renderSettings();
-      await userEvent.click(screen.getByRole('tab', { name: '显示方式' }));
+      await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
       await userEvent.selectOptions(screen.getByRole('combobox', { name: '显示方式' }), 'page');
       await userEvent.click(screen.getByRole('tab', { name: activeTab }));
       await userEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -316,7 +401,7 @@ describe('AI assistant configuration', () => {
         expect(model).toHaveValue('old-model');
       }
       await userEvent.click(
-        screen.getByRole('tab', { name: activeTab === '模型与渠道' ? '显示方式' : '模型与渠道' }),
+        screen.getByRole('tab', { name: activeTab === '模型与渠道' ? '对话偏好' : '模型与渠道' }),
       );
       expect(screen.getByRole('tab', { name: activeTab })).toHaveAttribute('aria-selected', 'true');
       expect(onModeChange).not.toHaveBeenCalled();
@@ -344,7 +429,7 @@ describe('AI assistant configuration', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '模型' }), {
       target: { value: 'keep-this-model' },
     });
-    await userEvent.click(screen.getByRole('tab', { name: '显示方式' }));
+    await userEvent.click(screen.getByRole('tab', { name: '对话偏好' }));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '显示方式' }), 'page');
     await userEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(screen.getByRole('combobox', { name: '显示方式' })).toBeDisabled();

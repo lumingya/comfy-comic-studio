@@ -18,6 +18,7 @@ import remarkGfm from 'remark-gfm';
 import { useNavigate } from './runtime';
 import {
   assistAttachmentUrl,
+  defaultPreferences,
   isAssistRunning,
   uploadAssistAttachment,
   useAssistAction,
@@ -28,6 +29,8 @@ import {
   type AssistAttachment,
   type AssistMessage,
   type AssistSendPayload,
+  type AssistSettings as Settings,
+  type ChatPreferences,
 } from './api';
 import { ApiError } from './runtime';
 import { confirm } from './runtime';
@@ -98,7 +101,13 @@ function writeSavedConversation(id: string | null) {
   }
 }
 
-const Message = memo(function Message({ message }: { message: AssistMessage }) {
+const Message = memo(function Message({
+  message,
+  preferences,
+}: {
+  message: AssistMessage;
+  preferences: ChatPreferences;
+}) {
   const text = useAssistText();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -118,6 +127,11 @@ const Message = memo(function Message({ message }: { message: AssistMessage }) {
     );
   return (
     <article className={`assist-message ${message.role}`}>
+      {preferences.message_style === 'document' ? (
+        <strong className="assist-author">
+          {message.role === 'user' ? text('you') : text('title')}
+        </strong>
+      ) : null}
       {message.attachment_ids?.length ? (
         <div className="assist-message-images">
           {message.attachment_ids.map((id) => (
@@ -127,7 +141,9 @@ const Message = memo(function Message({ message }: { message: AssistMessage }) {
           ))}
         </div>
       ) : null}
-      {message.content ? (
+      {message.content && !preferences.render_markdown ? (
+        <div className="assist-plain">{message.content}</div>
+      ) : message.content ? (
         <div className="assist-markdown">
           <Markdown
             remarkPlugins={[remarkGfm]}
@@ -178,7 +194,7 @@ export function AssistChat({
   const conversation = useAssistConversation(selected);
   const action = useAssistAction();
   const resetAction = action.reset;
-  const configAction = useAssistAction();
+  const configAction = useAssistAction<Settings>();
   const request = useAssistRequest();
   const [showSettings, setShowSettings] = useState(false);
   const [history, setHistory] = useState(false);
@@ -204,6 +220,18 @@ export function AssistChat({
   const current = conversation.data;
   const running = isAssistRunning(current);
   const active = settings.data?.channels.find((c) => c.id === settings.data?.active_channel_id);
+  const preferences = settings.data?.preferences ?? defaultPreferences;
+  const canSend = !(
+    action.isPending ||
+    configAction.isPending ||
+    settings.isError ||
+    running ||
+    unknown ||
+    recovering ||
+    uploading ||
+    !active?.model ||
+    (!draft.trim() && !attachments.length)
+  );
   const restoreDraft = useCallback(
     (id: string | null) => {
       composerEpoch.current++;
@@ -239,7 +267,7 @@ export function AssistChat({
   }, [conversation.error, restoreDraft]);
   useEffect(() => {
     if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [current?.messages.length, current?.run.status, selected]);
+  }, [current?.messages.length, current?.run.status, selected, preferences, history]);
   const delivered = (pending: PendingSend) => {
     if (pendingSend.current !== pending) return;
     pendingSend.current = null;
@@ -291,15 +319,7 @@ export function AssistChat({
     }
   };
   const send = async () => {
-    if (
-      sending.current ||
-      running ||
-      unknown ||
-      uploading ||
-      !active?.model ||
-      (!draft.trim() && !attachments.length)
-    )
-      return;
+    if (sending.current || !canSend) return;
     sending.current = true;
     const epoch = composerEpoch.current;
     setSendError('');
@@ -374,6 +394,10 @@ export function AssistChat({
   return (
     <section
       className={`assist-chat ${floating ? 'is-floating' : 'is-page'}`}
+      data-history={preferences.history_position}
+      data-wide={preferences.wide_chat}
+      data-style={preferences.message_style}
+      data-font={preferences.font_size}
       aria-label={text('title')}
     >
       <header className="assist-header" data-assist-drag>
@@ -404,11 +428,13 @@ export function AssistChat({
           </button>
         ) : null}
         <button
-          className="btn ghost icon"
+          className="btn assist-settings-button"
           aria-label={text('settings')}
+          disabled={configAction.isPending || action.isPending || settings.isError}
           onClick={() => setShowSettings(true)}
         >
-          <Settings2 size={18} />
+          <Settings2 size={16} />
+          {text('settings')}
         </button>
         {onClose ? (
           <button className="btn ghost icon" aria-label={text('close')} onClick={onClose}>
@@ -548,7 +574,9 @@ export function AssistChat({
                 ) : null}
               </div>
             ) : (
-              current.messages.map((message) => <Message key={message.id} message={message} />)
+              current.messages.map((message) => (
+                <Message key={message.id} message={message} preferences={preferences} />
+              ))
             )}
             {conversation.isError ? (
               <p className="notice error" role="alert">
@@ -626,6 +654,14 @@ export function AssistChat({
             ) : null}
           </div>
           <div className="assist-compose-wrap">
+            {settings.isError ? (
+              <div className="notice error" role="alert">
+                {settings.error.message}
+                <button className="btn sm" onClick={() => void settings.refetch()}>
+                  {text('retryRead')}
+                </button>
+              </div>
+            ) : null}
             {unknown ? (
               <div className="notice warn" role="alert">
                 {notReceived ? text('requestNotReceived') : text('requestUnknown')}
@@ -702,9 +738,20 @@ export function AssistChat({
                 onChange={(event) => setDraft(event.target.value)}
                 readOnly={unknown || action.isPending}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  if (
+                    event.key !== 'Enter' ||
+                    event.shiftKey ||
+                    event.altKey ||
+                    event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229
+                  )
+                    return;
+                  if (
+                    preferences.send_shortcut === 'enter' ||
+                    (preferences.send_shortcut === 'ctrl_enter' && (event.ctrlKey || event.metaKey))
+                  ) {
                     event.preventDefault();
-                    void send();
+                    if (!event.repeat) void send();
                   }
                 }}
               />
@@ -733,7 +780,13 @@ export function AssistChat({
                   <Select
                     aria-label={text('chooseChannel')}
                     value={settings.data.active_channel_id}
-                    disabled={running || configAction.isPending}
+                    disabled={
+                      running ||
+                      action.isPending ||
+                      configAction.isPending ||
+                      settings.isError ||
+                      unknown
+                    }
                     options={settings.data.channels.map((c) => ({
                       value: c.id,
                       label: `${c.name} · ${c.model}`,
@@ -779,14 +832,7 @@ export function AssistChat({
                     className="btn primary icon"
                     type="submit"
                     aria-label={text('send')}
-                    disabled={
-                      action.isPending ||
-                      unknown ||
-                      recovering ||
-                      uploading ||
-                      !active?.model ||
-                      (!draft.trim() && !attachments.length)
-                    }
+                    disabled={!canSend}
                   >
                     <ArrowUp size={19} />
                   </button>
@@ -794,7 +840,15 @@ export function AssistChat({
               </div>
             </form>
             <small className="assist-compose-hint">
-              {uploading ? text('running') : text('draftHint')}
+              {uploading || configAction.isPending
+                ? text('running')
+                : text(
+                    preferences.send_shortcut === 'button'
+                      ? 'buttonDraftHint'
+                      : preferences.send_shortcut === 'ctrl_enter'
+                        ? 'ctrlDraftHint'
+                        : 'draftHint',
+                  )}
             </small>
           </div>
         </div>
@@ -802,20 +856,13 @@ export function AssistChat({
       {showSettings && settings.data ? (
         <AssistSettings
           settings={settings.data}
+          initialTab={active?.model ? 'preferences' : 'channels'}
           onClose={() => setShowSettings(false)}
           onModeChange={(mode) => {
             if (mode === 'page') navigate('/extensions/ai-assist');
             else if (!floating) navigate('/');
           }}
         />
-      ) : null}
-      {showSettings && settings.isError ? (
-        <p role="alert">
-          {settings.error.message}
-          <button className="btn" onClick={() => void settings.refetch()}>
-            {text('retryRead')}
-          </button>
-        </p>
       ) : null}
     </section>
   );

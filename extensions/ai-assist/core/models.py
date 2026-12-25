@@ -23,11 +23,21 @@ class Permissions(StrictModel):
     confirm_mutations: bool = True
 
 
+class ChatPreferences(StrictModel):
+    history_position: Literal["left", "right"] = "left"
+    wide_chat: bool = False
+    message_style: Literal["bubble", "document"] = "bubble"
+    font_size: Literal["small", "normal", "large"] = "normal"
+    render_markdown: bool = True
+    send_shortcut: Literal["enter", "ctrl_enter", "button"] = "enter"
+
+
 class AssistSettings(StrictModel):
     mode: Literal["floating", "page"] = "floating"
     active_channel_id: str = ""
     channels: list[Channel] = Field(default_factory=list, max_length=40)
     permissions: Permissions = Field(default_factory=Permissions)
+    preferences: ChatPreferences = Field(default_factory=ChatPreferences)
 
     @model_validator(mode="after")
     def unique_channels(self):

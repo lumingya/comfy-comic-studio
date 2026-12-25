@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistConversation, AssistSettings } from './api';
 import { mockFetch, renderWithProviders } from './test/utils';
 import { AssistChat } from './AssistChat';
+import { defaultPreferences } from './api';
 
 const settings: AssistSettings = {
   mode: 'floating',
@@ -55,6 +56,102 @@ afterEach(() => {
 });
 
 describe('AI assistant conversations', () => {
+  it('applies saved preferences to existing messages and the editor without losing drafts', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    let current = settings;
+    const calls = mockFetch({
+      ...baseRoutes(
+        makeChat({
+          messages: [{ id: 'm', role: 'assistant', content: '**场景**\n第三幕' }],
+        }),
+      ),
+      'GET /api/ext/ai-assist/settings': () => current,
+      'PUT /api/ext/ai-assist/settings': (body: unknown) => (current = body as AssistSettings),
+    });
+    renderWithProviders(<AssistChat />);
+    expect(await screen.findByText('场景')).toBeVisible();
+    fireEvent.change(compose(), { target: { value: '未发送的对白' } });
+    await userEvent.click(screen.getByRole('button', { name: '设置' }));
+    expect(screen.getByRole('tab', { name: '对话偏好' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: '文稿' }));
+    await userEvent.click(screen.getByRole('radio', { name: '大' }));
+    await userEvent.click(screen.getByRole('switch', { name: /渲染 Markdown/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '发送方式' }), 'button');
+    await userEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/\*\*场景\*\*/)).toHaveTextContent('第三幕');
+    expect(screen.getByRole('region')).toHaveAttribute('data-style', 'document');
+    expect(screen.getByRole('region')).toHaveAttribute('data-font', 'large');
+    expect(compose()).toHaveValue('未发送的对白');
+    expect(screen.getByText('点击发送按钮 · Enter 换行')).toBeVisible();
+    fireEvent.keyDown(compose(), { key: 'Enter' });
+    fireEvent.keyDown(compose(), { key: 'Enter', ctrlKey: true });
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+  });
+
+  it.each(['ctrlKey', 'metaKey'])(
+    'uses %s with Enter without submitting unfinished text',
+    async (modifier) => {
+      localStorage.setItem('mio.assist.conversation', 'chat_1');
+      const calls = mockFetch({
+        ...baseRoutes(),
+        'GET /api/ext/ai-assist/settings': {
+          ...settings,
+          preferences: { ...defaultPreferences, send_shortcut: 'ctrl_enter' },
+        },
+        'POST /api/ext/ai-assist/conversations/chat_1/messages': makeChat(),
+      });
+      renderWithProviders(<AssistChat />);
+      await screen.findByText('Ctrl / ⌘ + Enter 发送 · Enter 换行');
+      fireEvent.change(compose(), { target: { value: '这是一段台词' } });
+      const shortcut = { key: 'Enter', [modifier]: true };
+      expect(fireEvent.keyDown(compose(), { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(compose(), { ...shortcut, isComposing: true })).toBe(true);
+      expect(fireEvent.keyDown(compose(), { ...shortcut, keyCode: 229 })).toBe(true);
+      expect(fireEvent.keyDown(compose(), shortcut)).toBe(false);
+      await waitFor(() => expect(compose()).toHaveValue(''));
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+    },
+  );
+
+  it('blocks both keyboard and button sends while changing the active provider', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let current = {
+      ...settings,
+      channels: [...settings.channels, { ...settings.channels[0], id: 'another', name: '新渠道' }],
+    };
+    const calls = mockFetch({
+      ...baseRoutes(),
+      'GET /api/ext/ai-assist/settings': () => current,
+      'PUT /api/ext/ai-assist/settings': async (body: unknown) => {
+        await pending;
+        current = body as AssistSettings;
+        return current;
+      },
+      'POST /api/ext/ai-assist/conversations/chat_1/messages': makeChat(),
+    });
+    renderWithProviders(<AssistChat />);
+    const select = await screen.findByRole('combobox', { name: '选择渠道' });
+    fireEvent.change(compose(), { target: { value: '改用新渠道' } });
+    await userEvent.selectOptions(select, 'another');
+    expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
+    fireEvent.keyDown(compose(), { key: 'Enter' });
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    await waitFor(() => expect(select).toHaveValue('another'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled());
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    fireEvent.keyDown(compose(), { key: 'Enter' });
+    await waitFor(() => expect(compose()).toHaveValue(''));
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  });
+
   it('creates and sends a conversation when browser storage is blocked', async () => {
     for (const method of ['getItem', 'setItem', 'removeItem'] as const)
       vi.spyOn(Storage.prototype, method).mockImplementation(() => {

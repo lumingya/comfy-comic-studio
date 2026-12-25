@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, Plus, Trash2 } from 'lucide-react';
+import { Check, Download, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   discoverAssistModels,
@@ -13,6 +13,7 @@ import { SecretInput } from './ui';
 import { toast } from './runtime';
 import { useAssistText } from './strings';
 import { assistOperationLabel } from './operationLabels';
+import { ChatPreferences } from './ChatPreferences';
 
 const defaults: Record<AssistChannel['provider'], string> = {
   openai: 'https://api.openai.com/v1',
@@ -21,13 +22,17 @@ const defaults: Record<AssistChannel['provider'], string> = {
 };
 const connection = (channel: AssistChannel) =>
   JSON.stringify([channel.id, channel.provider, channel.base_url, channel.api_key]);
+const validTimeout = ({ timeout = 120 }: AssistChannel) => timeout >= 5 && timeout <= 600;
+const tabs = ['channels', 'preferences', 'permissions'] as const;
 
 export function AssistSettings({
   settings,
+  initialTab = 'channels',
   onClose,
   onModeChange,
 }: {
   settings: Settings;
+  initialTab?: (typeof tabs)[number];
   onClose: () => void;
   onModeChange: (mode: Settings['mode']) => void;
 }) {
@@ -38,8 +43,9 @@ export function AssistSettings({
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
   const initialMode = useRef(settings.mode);
+  const initialChannels = useRef(settings.channels);
   const submittedMode = useRef(settings.mode);
-  const [tab, setTab] = useState<'channels' | 'permissions' | 'appearance'>('channels');
+  const [tab, setTab] = useState(initialTab);
   const [selected, setSelected] = useState(draft.active_channel_id || draft.channels[0]?.id || '');
   const [models, setModels] = useState<{ id: string; name?: string }[]>([]);
   const [modelsFor, setModelsFor] = useState('');
@@ -74,14 +80,21 @@ export function AssistSettings({
   const submit = () => {
     if (save.isPending) return;
     const snapshot = draft;
-    const channels = draft.channels.map((c) => ({
-      ...c,
-      name: c.name.trim(),
-      base_url: c.base_url.trim(),
-      model: c.model.trim(),
-    }));
-    if (channels.some((c) => !c.name || !c.model || !/^https?:\/\//i.test(c.base_url))) {
-      setError(text('invalidChannel'));
+    // An API-created provider can omit its name. Unrelated preference changes
+    // should not require editing or normalizing those saved providers.
+    const channels = draft.channels.map((c) =>
+      initialChannels.current.includes(c)
+        ? c
+        : { ...c, name: c.name.trim(), base_url: c.base_url.trim(), model: c.model.trim() },
+    );
+    const invalid = channels.find(
+      (c) =>
+        !initialChannels.current.includes(c) &&
+        (!c.name || !c.model || !/^https?:\/\//i.test(c.base_url) || !validTimeout(c)),
+    );
+    if (invalid) {
+      setError(text(validTimeout(invalid) ? 'invalidChannel' : 'invalidTimeout'));
+      setSelected(invalid.id);
       setTab('channels');
       return;
     }
@@ -123,7 +136,7 @@ export function AssistSettings({
       }
     >
       <div className="assist-config-tabs" role="tablist" aria-label={text('settings')}>
-        {(['channels', 'permissions', 'appearance'] as const).map((key) => (
+        {tabs.map((key) => (
           <button
             key={key}
             type="button"
@@ -159,6 +172,20 @@ export function AssistSettings({
                     : [{ value: '', label: text('noChannel') }]
                 }
               />
+              {channel &&
+                (channel.id === draft.active_channel_id ? (
+                  <span className="assist-active-channel">
+                    <Check size={15} />
+                    {text('activeChannel')}
+                  </span>
+                ) : (
+                  <button
+                    className="btn sm"
+                    onClick={() => setDraft({ ...draft, active_channel_id: channel.id })}
+                  >
+                    {text('useChannel')}
+                  </button>
+                ))}
               <button className="btn" onClick={add}>
                 <Plus size={16} />
                 {text('addChannel')}
@@ -237,7 +264,7 @@ export function AssistSettings({
                   </Field>
                   <button
                     className="btn"
-                    disabled={fetching || !channel.base_url.trim()}
+                    disabled={fetching || !channel.base_url.trim() || !validTimeout(channel)}
                     onClick={async () => {
                       const snapshot = { ...channel };
                       setFetching(true);
@@ -287,6 +314,31 @@ export function AssistSettings({
                       )}
                     </div>
                   </div>
+                ) : null}
+                <label className="assist-timeout">
+                  <span>
+                    {text('timeout')}
+                    <small>{text('timeoutHint')}</small>
+                  </span>
+                  <input
+                    type="number"
+                    className="input"
+                    aria-label={text('timeout')}
+                    min={5}
+                    max={600}
+                    step="any"
+                    value={Number.isNaN(channel.timeout) ? '' : (channel.timeout ?? 120)}
+                    aria-invalid={!validTimeout(channel)}
+                    onChange={(event) => {
+                      if (error === text('invalidTimeout')) setError('');
+                      patchChannel({ timeout: event.currentTarget.valueAsNumber });
+                    }}
+                  />
+                </label>
+                {!validTimeout(channel) && error !== text('invalidTimeout') ? (
+                  <span className="notice error" role="alert">
+                    {text('invalidTimeout')}
+                  </span>
                 ) : null}
               </div>
             ) : (
@@ -382,26 +434,7 @@ export function AssistSettings({
             </details>
           </>
         ) : null}
-        {tab === 'appearance' ? (
-          <>
-            <Field label={text('appearance')}>
-              <Select
-                value={draft.mode}
-                onChange={(mode) => setDraft({ ...draft, mode })}
-                options={[
-                  { value: 'floating', label: text('floating') },
-                  { value: 'page', label: text('page') },
-                ]}
-              />
-            </Field>
-            {settings.storage_path ? (
-              <div className="assist-storage">
-                <span>{text('storage')}</span>
-                <code>{settings.storage_path}</code>
-              </div>
-            ) : null}
-          </>
-        ) : null}
+        {tab === 'preferences' ? <ChatPreferences draft={draft} onChange={setDraft} /> : null}
       </fieldset>
     </Modal>
   );

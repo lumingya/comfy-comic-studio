@@ -113,6 +113,33 @@ class AssistTests(ApiCase):
         config["channels"][0]["base_url"] = "http://different/v1"
         self.ok(self.client.put("/api/ext/ai-assist/settings", json=config), 400)
 
+    def test_chat_preferences_and_channel_timeout_survive_reopening(self):
+        self.enable()
+        route = "/api/ext/ai-assist/settings"
+        config = self.ok(self.client.get(route))
+        self.assertEqual(config["preferences"]["send_shortcut"], "enter")
+        config.pop("storage_path")
+        config["preferences"] = {
+            "history_position": "right",
+            "wide_chat": True,
+            "message_style": "document",
+            "font_size": "large",
+            "render_markdown": False,
+            "send_shortcut": "ctrl_enter",
+        }
+        config["channels"][0]["timeout"] = 365
+        saved = self.ok(self.client.put(route, json=config))
+        service = self.ctx.extension_services["ai-assist"]
+        self.assertEqual(service.channel()["timeout"], 365)
+        reopened = ConversationStore(service.store.root).public_settings()
+        self.assertEqual(saved, reopened)
+        self.assertEqual(reopened["preferences"], config["preferences"])
+        self.assertEqual(reopened["permissions"], config["permissions"])
+        self.assertNotIn("test-secret", json.dumps(reopened))
+        config["preferences"]["send_shortcut"] = "invalid"
+        self.ok(self.client.put(route, json=config), 422)
+        self.assertEqual(self.ok(self.client.get(route)), reopened)
+
     def test_chat_idempotency_and_persistence(self):
         self.enable()
         calls = []
