@@ -1324,12 +1324,19 @@ const en: Widen<Dict> = {
       menu: 'Album actions',
       dragHandle: 'Hold and drag to reorder',
       reordered: 'Album order updated',
-      resume: 'Fill {{count}} missing',
+      resume: 'Fill blank scenes',
       resumeMenu: 'Fill missing scenes',
-      resumeHint: '{{count}} to go — finished images are not redone',
-      resumeNone: 'Every scene has an image',
-      resumeMultiHint: 'Only the missing scenes run',
-      resumed: 'Filling {{count}} scenes',
+      resumeHint:
+        '{{count}} scenes have no chosen image. Only idle, unlocked scenes without candidates will run.',
+      resumeNone:
+        'No blank scenes are ready. Pick from existing candidates or check unresolved requests in Generation tasks.',
+      resumeMultiHint:
+        'Skip busy albums, locked scenes, existing candidates and requests awaiting review.',
+      resumed: 'Queued {{count}} scenes',
+      resumeReview: 'View generation tasks',
+      resumePick: 'Every unfilled frame already has candidates. Pick the images you want to keep.',
+      resumeFailed:
+        'Confirmed {{queued}} scenes queued. Could not confirm {{count}} requests. {{title}} · {{reason}}. Check Generation tasks before trying again.',
       resumeBusy: 'Already generating — fill the rest once it finishes',
       ready: 'complete',
       missingShort: '{{count}} to go',

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import type { SeriesCard } from '../../api/types';
 import { Icon } from '../../app/icons';
 import type { ContextGroup } from '../../components/ContextMenu';
-import { toast, toastError } from '../../components/toast';
+import { toast, toastError, useToasts } from '../../components/toast';
 import type { useBulkActions } from './BulkBar';
 import { missingOf, useResumeSeries } from './shelf';
 
@@ -30,29 +31,61 @@ export function useWorksActions({
   onExport,
 }: WorksActions) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const resumeSeries = useResumeSeries();
+  const inFlight = useRef(new Set<string>());
   const [resuming, setResuming] = useState<string[]>([]);
   const resume = async (targets: SeriesCard[]) => {
-    const todo = targets.filter((b) => missingOf(b) > 0 && !generating.has(b.id!));
+    const busy = (b: SeriesCard) => generating.has(b.id!) || inFlight.current.has(b.id!);
+    const todo = targets.filter((b) => missingOf(b) > 0 && !busy(b));
     if (!todo.length) {
-      toast(
-        t(
-          targets.some((b) => generating.has(b.id!))
-            ? 'classic.shelf.resumeBusy'
-            : 'classic.shelf.resumeNone',
-        ),
-      );
+      toast(t(targets.some(busy) ? 'classic.shelf.resumeBusy' : 'classic.shelf.resumeNone'));
       return;
     }
     const ids = todo.map((b) => b.id!);
+    ids.forEach((id) => inFlight.current.add(id));
     setResuming((r) => [...r, ...ids]);
-    let queued = 0;
     try {
-      for (const b of todo) queued += await resumeSeries(b);
-      toast(queued ? t('classic.shelf.resumed', { count: queued }) : t('classic.shelf.resumeNone'));
+      const { queued, failures, pickChapter } = await resumeSeries(todo);
+      if (pickChapter && !queued && !failures.length) {
+        toast(t('classic.shelf.resumePick'), {
+          action: {
+            label: t('ws.queue.candidates'),
+            onClick: () => navigate('/workshop/assembly/' + encodeURIComponent(pickChapter)),
+          },
+        });
+        return;
+      }
+      const target = failures[0]?.book ?? (todo.length === 1 ? todo[0] : undefined);
+      const action =
+        target?.status === 'archived'
+          ? undefined
+          : {
+              label: t('classic.shelf.resumeReview'),
+              onClick: () =>
+                navigate(
+                  '/workshop/assembly' + (target ? '?task=' + encodeURIComponent(target.id) : ''),
+                ),
+            };
+      if (failures.length) {
+        const { title, reason } = failures[0];
+        useToasts
+          .getState()
+          .push(
+            t('classic.shelf.resumeFailed', { queued, count: failures.length, title, reason }),
+            'error',
+            { action, duration: 10000 },
+          );
+      } else {
+        toast(
+          queued ? t('classic.shelf.resumed', { count: queued }) : t('classic.shelf.resumeNone'),
+          { action },
+        );
+      }
     } catch (e) {
       toastError(e);
     } finally {
+      ids.forEach((id) => inFlight.current.delete(id));
       setResuming((r) => r.filter((id) => !ids.includes(id)));
     }
   };
@@ -85,6 +118,10 @@ export function useWorksActions({
                   {
                     label: t('classic.shelf.resumeMenu'),
                     icon: <Icon name="refresh" sm />,
+                    disabled: !targets.some(
+                      (b) =>
+                        missingOf(b) > 0 && !generating.has(b.id!) && !resuming.includes(b.id!),
+                    ),
                     hint: t('classic.shelf.resumeMultiHint'),
                     onSelect: () => void resume(targets),
                   },

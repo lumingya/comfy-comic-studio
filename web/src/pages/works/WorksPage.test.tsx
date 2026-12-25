@@ -1,8 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Episode, SeriesCard } from '../../api/types';
 import { useUI } from '../../app/ui-store';
+import { Toaster, useToasts } from '../../components/toast';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { coverChoices, CoverPicker } from './CoverPicker';
@@ -164,32 +166,142 @@ describe('WorksPage', () => {
     );
   });
 
-  it('queues only the missing scenes from 补齐缺失分幕', async () => {
-    const [p1, p2] = episode.panels;
-    const ep = {
-      ...episode,
-      id: 'ep_b',
+  describe('补齐缺失分幕', () => {
+    function Location() {
+      const { pathname, search } = useLocation();
+      return <output>{pathname + search}</output>;
+    }
+    const chapter = (id: string) => ({
+      id,
+      title: id,
       series_id: 'b',
-      panels: [p1, p2],
-      takes: [{ ...episode.takes[0], id: 't1', panel_id: p1.id, status: 'adopted' }],
-    } as Episode;
-    const calls = mockFetch({
-      'GET /api/series': items,
-      'GET /api/update': {},
-      'GET /api/jobs': [],
-      'GET /api/series/b/episodes': { items: [{ id: 'ep_b' }], total: 1, offset: 0, limit: 50 },
-      'GET /api/episodes/ep_b': ep,
-      'POST /api/episodes/ep_b/render': { id: 'job_1', state: 'queued' },
+      jobs: [],
+      panels: [{ id: 'blank', order: 1 }],
     });
-    renderWithProviders(<WorksPage />);
-    const card = (await screen.findByText('晴天修理铺')).closest('article')!;
-    fireEvent.contextMenu(card);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /补齐缺失分幕/ }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toBeTruthy());
-    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
-      panel_ids: [p2.id],
-      candidates: 1,
-      adopt_first: true,
+    const openShelf = (routes: Record<string, unknown>) => {
+      const calls = mockFetch({
+        'GET /api/series': items,
+        'GET /api/collections': {
+          collections: [],
+          memberships: {},
+          total_count: 3,
+          unfiled_count: 3,
+        },
+        'GET /api/update': {},
+        ...routes,
+      });
+      renderWithProviders(
+        <>
+          <WorksPage />
+          <Toaster />
+          <Location />
+        </>,
+      );
+      return calls;
+    };
+    const fill = async () => {
+      const card = (await screen.findByText('晴天修理铺')).closest('article')!;
+      fireEvent.contextMenu(card);
+      fireEvent.click(await screen.findByRole('menuitem', { name: /补齐缺失分幕/ }));
+    };
+    afterEach(() => {
+      for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
+    });
+
+    it('checks all chapters and counts only confirmed empty, idle base panels', async () => {
+      const calls = openShelf({
+        'GET /api/workshop/production': [
+          ...Array.from({ length: 50 }, (_, i) => ({ ...chapter(String(i)), panels: [] })),
+          { ...chapter('moved'), series_id: 'elsewhere' },
+          {
+            ...chapter('ep_51'),
+            panels: [
+              { id: 'adopted', asset_id: 'image' },
+              { id: 'candidate', has_candidate: true },
+              { id: 'locked', locked: true },
+              { id: 'pending' },
+              { id: 'running' },
+              { id: 'uncertain' },
+              { id: 'failed' },
+              { id: 'canceled' },
+              { id: 'second', order: 10 },
+              { id: 'first', order: 9 },
+            ],
+            jobs: [
+              {
+                id: 'job',
+                owner: 'ep_51',
+                state: 'running',
+                items: [
+                  ...['running', 'pending', 'uncertain', 'failed'].map((state) => ({
+                    panel_id: state,
+                    state,
+                  })),
+                  {
+                    panel_id: 'canceled',
+                    state: 'canceled',
+                    error: { kind: 'canceled_after_send' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        'POST /api/episodes/ep_51/render-missing': { job_id: 'job_1', panel_ids: ['first'] },
+      });
+      await fill();
+      expect(await screen.findByText('已将 1 幕加入生成队列')).toBeInTheDocument();
+      expect(calls.some((c) => c.url === '/api/workshop/production?series_ids=b')).toBe(true);
+      expect(calls.filter((c) => c.method === 'POST')).toEqual([
+        {
+          method: 'POST',
+          url: '/api/episodes/ep_51/render-missing',
+          body: {
+            series_id: 'b',
+            panel_ids: ['first', 'second'],
+            idempotency_key: expect.stringMatching(/\S/),
+          },
+        },
+      ]);
+    });
+
+    it('keeps partial receipts and reuses the lost request key only on explicit retry', async () => {
+      let first = true;
+      const calls = openShelf({
+        'GET /api/workshop/production': () =>
+          first ? [chapter('lost'), chapter('ok')] : [chapter('lost')],
+        'POST /api/episodes/lost/render-missing': () => {
+          if (first) {
+            first = false;
+            throw new Error('断开连接');
+          }
+          return { job_id: 'recovered', panel_ids: ['blank'] };
+        },
+        'POST /api/episodes/ok/render-missing': { job_id: 'accepted', panel_ids: ['blank'] },
+      });
+      await fill();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /已确认入队 1 幕，1 项未能确认.*lost.*断开连接/,
+      );
+      const submissions = () => calls.filter((c) => c.method === 'POST');
+      expect(submissions()).toHaveLength(2);
+      await fill();
+      expect(await screen.findByText('已将 1 幕加入生成队列')).toBeInTheDocument();
+      expect(submissions()).toHaveLength(3);
+      expect(submissions()[2]).toEqual(submissions()[0]);
+    });
+
+    it('does not claim completeness or submit a new job when only candidates remain', async () => {
+      const calls = openShelf({
+        'GET /api/workshop/production': [
+          { ...chapter('choose'), panels: [{ id: 'p', has_candidate: true }] },
+        ],
+      });
+      await fill();
+      expect(await screen.findByText(/未采用的分幕都已有候选图/)).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+      fireEvent.click(screen.getByRole('button', { name: '挑选画面' }));
+      expect(await screen.findByText('/workshop/assembly/choose')).toBeInTheDocument();
     });
   });
 

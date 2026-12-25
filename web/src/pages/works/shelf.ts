@@ -1,8 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRenderEpisode } from '../../api/production';
-import { episodePageQuery, episodeQuery } from '../../api/series';
+import { useRef } from 'react';
+import { api, data } from '../../api/client';
+import { keys } from '../../api/keys';
 import type { SeriesCard } from '../../api/types';
 import type { ShelfSort } from '../../app/ui-store';
+import { AssemblyIntents } from '../workshop/assemblyIntent';
+import { pageProgress, type ProductionEpisode } from '../workshop/taskProgress';
 
 export { SHELF_SORTS, type ShelfSort } from '../../app/ui-store';
 
@@ -160,33 +163,82 @@ export function shelfDay(iso: string | undefined, language: string): string {
     .replace('/', '.');
 }
 
-/**
- * 补齐缺失分幕: render only the scenes without an album image, one candidate each, adopted as they
- * finish (the 装配队列 「开始生成」 flow). Resolves to the number of scenes queued.
- */
+const MISSING_BATCH_SIZE = 512;
+
+/** A shelf gap includes unpicked candidates. Only idle, empty base panels may be submitted. */
+function blankPanels(episode: ProductionEpisode, pages: ReturnType<typeof pageProgress>) {
+  return episode.panels
+    .filter(
+      (panel) =>
+        !panel.locked &&
+        !panel.asset_id &&
+        !panel.has_candidate &&
+        pages.get(panel.id)?.state === 'standby',
+    )
+    .sort((a, b) => a.order - b.order)
+    .map((panel) => panel.id);
+}
+
 export function useResumeSeries() {
   const qc = useQueryClient();
-  const render = useRenderEpisode();
-  return async (series: SeriesCard): Promise<number> => {
-    const page = await qc.fetchQuery(episodePageQuery(series.id!));
-    let queued = 0;
-    for (const summary of page.items) {
-      const ep = await qc.fetchQuery(episodeQuery(summary.id!));
-      const adopted = new Set(
-        (ep.takes ?? [])
-          .filter((t) => t.status === 'adopted' && !t.variant_id)
-          .map((t) => t.panel_id),
-      );
-      const missing = (ep.panels ?? []).filter((p) => !adopted.has(p.id!)).map((p) => p.id!);
-      if (!missing.length) continue;
-      await render.mutateAsync({
-        episodeId: ep.id!,
-        panel_ids: missing,
-        candidates: 1,
-        adopt_first: true,
+  const intents = useRef(new AssemblyIntents());
+  return async (books: SeriesCard[]) => {
+    const failures: { book: SeriesCard; title: string; reason: string }[] = [];
+    const failed = (book: SeriesCard, error: unknown, chapter?: string) =>
+      failures.push({
+        book,
+        title: [book.title, chapter].filter(Boolean).join(' · '),
+        reason: error instanceof Error ? error.message : String(error),
       });
-      queued += missing.length;
+    let queued = 0;
+    let pickChapter: string | undefined;
+    let onlyCandidates = books.length === 1;
+    for (const book of books) {
+      const series_id = book.id!;
+      let episodes: ProductionEpisode[];
+      try {
+        // The production snapshot includes every chapter and ignores variant/edit jobs.
+        episodes = data(
+          await api.GET('/api/workshop/production', {
+            params: { query: { series_ids: [series_id] } },
+          }),
+        );
+      } catch (error) {
+        failed(book, error);
+        continue;
+      }
+      for (const episode of episodes) {
+        if (episode.series_id !== series_id) continue;
+        const pages = pageProgress(episode);
+        for (const panel of episode.panels) {
+          if (panel.asset_id) continue;
+          if (panel.has_candidate && !panel.locked && pages.get(panel.id)?.state === 'standby')
+            pickChapter ??= episode.id;
+          else onlyCandidates = false;
+        }
+        const missing = blankPanels(episode, pages);
+        for (let offset = 0; offset < missing.length; offset += MISSING_BATCH_SIZE) {
+          const body = { series_id, panel_ids: missing.slice(offset, offset + MISSING_BATCH_SIZE) };
+          const intent = `${episode.id}:${offset}`;
+          try {
+            const receipt = data(
+              await api.POST('/api/episodes/{episode_id}/render-missing', {
+                params: { path: { episode_id: episode.id } },
+                body: { ...body, idempotency_key: intents.current.keyFor(intent, body) },
+              }),
+            );
+            queued += receipt.panel_ids.length;
+            intents.current.clear(intent);
+          } catch (error) {
+            // A lost receipt may still have created a job. Reuse the key on an explicit retry.
+            failed(book, error, episode.title);
+            break;
+          }
+        }
+      }
     }
-    return queued;
+    void qc.invalidateQueries({ queryKey: ['jobs'] });
+    void qc.invalidateQueries({ queryKey: keys.seriesList() });
+    return { queued, failures, pickChapter: onlyCandidates ? pickChapter : undefined };
   };
 }
