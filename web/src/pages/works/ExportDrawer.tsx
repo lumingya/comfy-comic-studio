@@ -24,6 +24,13 @@ import { ExportPreviewDialog } from './ExportPreviewDialog';
 import { FORMATS, type Format, type PresentationDrawerProps } from './exportTypes';
 import './export-drawer.css';
 
+// The kit uses selection order. A refreshed directory may no longer contain every checked ID.
+function availableKitIds(ids: string[], items: readonly { id: string }[] | undefined) {
+  if (!items || !ids.length) return ids;
+  const available = new Set(items.map((item) => item.id));
+  return ids.filter((id) => available.has(id));
+}
+
 export function PresentationDrawer(props: PresentationDrawerProps) {
   const { t } = useTranslation();
   const { draft: d } = props;
@@ -53,11 +60,24 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const [kitTitle, setKitTitle] = useState<string | null>(null);
   const [episodeSelection, setEpisodes] = useState<string[] | null>(null);
   const [presetSelection, setPresets] = useState<string[]>([]);
-  const selectedEpisodes = episodeSelection ?? (props.episodeId ? [props.episodeId] : []);
   const source = useSeries(props.open && format === 'kit' ? props.seriesId : undefined);
   const allEpisodes = useEpisodeDirectory(
     props.open && format === 'kit' ? props.seriesId : undefined,
   );
+  const requestedEpisodes = episodeSelection ?? (props.episodeId ? [props.episodeId] : []);
+  const selectedEpisodes = availableKitIds(requestedEpisodes, allEpisodes.data);
+  const selectedPresets = availableKitIds(presetSelection, source.data?.presets);
+  const kitReady =
+    source.isSuccess && allEpisodes.isSuccess && !source.isFetching && !allEpisodes.isFetching;
+  const kitChanged =
+    selectedEpisodes.length !== requestedEpisodes.length ||
+    selectedPresets.length !== presetSelection.length;
+  let kitHint = '';
+  if (format === 'kit' && kitReady) {
+    if (!allEpisodes.data.length) kitHint = t('exportUi.noEpisodes');
+    else if (!selectedEpisodes.length) kitHint = t('exportUi.selectEpisode');
+    else if (kitChanged) kitHint = t('exportUi.kitChanged');
+  }
   const report = useReport();
   const slices = format === 'slices';
   useEffect(() => {
@@ -103,6 +123,12 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   };
   const toggle = (ids: string[], id: string) =>
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+  const updateKit = (episodes: string[] | null, presets: string[]) => {
+    setEpisodes(episodes);
+    setPresets(presets);
+    setStatus('');
+    setFailure('');
+  };
   const disabled =
     busy ||
     ((props.loadingTemplates || !!props.templateError) &&
@@ -110,7 +136,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     (format === 'source'
       ? !props.seriesId
       : format === 'kit'
-        ? !source.data || !allEpisodes.data || !selectedEpisodes.length
+        ? !kitReady || !selectedEpisodes.length
         : !props.episodeId);
   const background = async (kind: ExportKind, body: unknown, name: string, signal: AbortSignal) => {
     const signature = JSON.stringify([kind, body]);
@@ -159,17 +185,18 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           `${name}.mio.zip`,
           controller.signal,
         );
-      else if (format === 'kit')
+      else if (format === 'kit') {
+        if (kitChanged) updateKit(episodeSelection && selectedEpisodes, selectedPresets);
         result = await exportCreationKit(
           {
             series_id: props.seriesId!,
             episode_ids: selectedEpisodes,
-            preset_ids: presetSelection,
+            preset_ids: selectedPresets,
             title: (kitTitle ?? props.title.slice(0, 120)).trim(),
           },
           controller.signal,
         );
-      else if (format === 'html')
+      } else if (format === 'html')
         result = await background(
           'album',
           {
@@ -315,7 +342,9 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
                       <input
                         type="checkbox"
                         checked={selectedEpisodes.includes(ep.id)}
-                        onChange={() => setEpisodes(toggle(selectedEpisodes, ep.id!))}
+                        onChange={() =>
+                          updateKit(toggle(selectedEpisodes, ep.id!), selectedPresets)
+                        }
                       />
                       {ep.title}
                     </label>
@@ -328,8 +357,13 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
                   <label className="export-check" key={p.id}>
                     <input
                       type="checkbox"
-                      checked={presetSelection.includes(p.id)}
-                      onChange={() => setPresets(toggle(presetSelection, p.id))}
+                      checked={selectedPresets.includes(p.id)}
+                      onChange={() =>
+                        updateKit(
+                          episodeSelection && selectedEpisodes,
+                          toggle(selectedPresets, p.id),
+                        )
+                      }
                     />
                     {p.title}
                   </label>
@@ -363,7 +397,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             {failure}
           </p>
         ) : null}
-        {status ? <p role="status">{status}</p> : null}
+        {kitHint || status ? <p role="status">{kitHint || status}</p> : null}
         <button
           type="button"
           className="btn primary"

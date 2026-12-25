@@ -611,8 +611,137 @@ it('includes only selected storyboards and presets in a creation kit, including 
       },
     },
   ]);
-  expect(calls.some((call) => call.url.includes('offset=200'))).toBe(true);
+  expect(calls.filter((call) => call.url.includes('/episodes?')).map((call) => call.url)).toEqual([
+    '/api/series/ser_1/episodes?offset=0&limit=200',
+    '/api/series/ser_1/episodes?offset=1&limit=200',
+  ]);
 });
+
+it('removes missing kit items after a refresh and preserves the remaining selection order', async () => {
+  const episodes = [
+    { id: 'ep_1', title: '第一话' },
+    { id: 'ep_2', title: '第二话' },
+    { id: 'ep_3', title: '第三话' },
+  ];
+  const presets = [
+    { id: 'pre_1', title: '林夏' },
+    { id: 'pre_2', title: '海边' },
+    { id: 'pre_3', title: '水彩' },
+  ];
+  let changed = false;
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/ser_1': () => ({ presets: changed ? presets.slice(1) : presets }),
+    'GET /api/series/ser_1/episodes': () => ({
+      items: changed ? [episodes[0], episodes[2]] : episodes,
+    }),
+    'POST /api/creation-kits/export': attachment,
+  });
+  mount();
+  choose('kit');
+  await screen.findByLabelText('第三话');
+  await screen.findByLabelText('水彩');
+  for (const name of ['第一话', '第三话', '第二话', '第一话', '水彩', '林夏', '海边']) {
+    fireEvent.click(screen.getByLabelText(name));
+  }
+  choose('source');
+  changed = true;
+  choose('kit');
+  expect(await screen.findByRole('status')).toHaveTextContent('请核对剩余勾选项');
+  expect(screen.queryByLabelText('第二话')).toBeNull();
+  expect(screen.queryByLabelText('林夏')).toBeNull();
+  expect(screen.getByLabelText('第三话')).toBeChecked();
+  expect(screen.getByLabelText('水彩')).toBeChecked();
+  run();
+  await screen.findByText('文件已下载');
+  expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+    {
+      series_id: 'ser_1',
+      episode_ids: ['ep_3', 'ep_1'],
+      preset_ids: ['pre_3', 'pre_2'],
+      title: '海风来信',
+    },
+  ]);
+});
+
+it('requires a new selection when the only checked storyboard disappears', async () => {
+  const first = { id: 'ep_1', title: '第一话' };
+  let items = [first, { id: 'ep_2', title: '第二话' }];
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/ser_1': { presets: [] },
+    'GET /api/series/ser_1/episodes': () => ({ items }),
+    'POST /api/creation-kits/export': attachment,
+  });
+  const view = mount();
+  choose('kit');
+  fireEvent.click(await screen.findByLabelText('第二话'));
+  fireEvent.click(screen.getByLabelText('第一话'));
+  view.rerender({ open: false });
+  items = [first];
+  view.rerender({ open: true });
+  choose('kit');
+  await screen.findByText('请至少勾选一个分镜。');
+  expect(screen.getByLabelText('第一话')).not.toBeChecked();
+  expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
+  run();
+  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  fireEvent.click(screen.getByLabelText('第一话'));
+  run();
+  await screen.findByText('文件已下载');
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+    episode_ids: ['ep_1'],
+    preset_ids: [],
+  });
+});
+
+it('explains why an empty album cannot export a creation kit', async () => {
+  mockFetch({
+    ...routes(),
+    'GET /api/series/ser_1': { presets: [] },
+    'GET /api/series/ser_1/episodes': { items: [] },
+  });
+  mount({ episodeId: undefined, episodes: [] });
+  choose('kit');
+  expect(await screen.findByRole('status')).toHaveTextContent('这本画册还没有分话');
+  expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
+});
+
+it.each(['series', 'directory'])(
+  'blocks kit export from stale data until a failed %s refresh is retried',
+  async (kind) => {
+    let failed = false;
+    const error = () => new Response(JSON.stringify({ detail: '暂时读取失败' }), { status: 503 });
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/series/ser_1': () =>
+        failed && kind === 'series' ? error() : { presets: [{ id: 'pre_1', title: '林夏' }] },
+      'GET /api/series/ser_1/episodes': () =>
+        failed && kind === 'directory' ? error() : { items: [{ id: 'ep_1', title: '第一话' }] },
+      'POST /api/creation-kits/export': attachment,
+    });
+    mount();
+    choose('kit');
+    fireEvent.click(await screen.findByLabelText('林夏'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '导出' })).toBeEnabled());
+    choose('source');
+    failed = true;
+    choose('kit');
+    expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时读取失败');
+    expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
+    expect(screen.getByLabelText('林夏')).toBeChecked();
+    failed = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '导出' })).toBeEnabled());
+    run();
+    await screen.findByText('文件已下载');
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      episode_ids: ['ep_1'],
+      preset_ids: ['pre_1'],
+    });
+  },
+);
 
 it('keeps the selected format after an export error and retries the same endpoint', async () => {
   let attempts = 0;

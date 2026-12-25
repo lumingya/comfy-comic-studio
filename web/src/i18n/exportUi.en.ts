@@ -42,6 +42,9 @@ export const exportEn = {
   book: { saving: 'Exporting…', done: 'Exported', failed: 'Failed' },
   retryFailed: 'Retry failed ({{count}})',
   noEpisodes: 'Add an episode to this album before exporting a creation kit.',
+  selectEpisode: 'Select at least one storyboard.',
+  kitChanged:
+    'Some selected storyboards or presets were removed. Check the remaining selections before exporting.',
   captions: 'Include narration and dialogue',
   imageProfile: 'Image processing',
   done: 'File downloaded',

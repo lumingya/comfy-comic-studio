@@ -40,6 +40,8 @@ export const exportZh = {
   book: { saving: '导出中…', done: '已导出', failed: '导出失败' },
   retryFailed: '重试失败的 {{count}} 本',
   noEpisodes: '这本画册还没有分话，添加分话后再导出创作套装。',
+  selectEpisode: '请至少勾选一个分镜。',
+  kitChanged: '部分已选分镜或预设已移除。请核对剩余勾选项再导出。',
   captions: '包含旁白与台词',
   imageProfile: '图片处理',
   done: '文件已下载',
