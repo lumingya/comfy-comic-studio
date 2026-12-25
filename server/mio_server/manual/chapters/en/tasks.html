@@ -75,7 +75,25 @@
               Generate in order is available for eligible single-episode drafts.
               Tasks keep the workflow and parameters saved when you created them.
             </p>
+            <p>
+              Open <strong>Generation settings</strong> at the top right to set the default
+              concurrency per album and <a href="/manual/docs/en/connect-a-provider.html#retry">automatic retry rules</a>.
+              Leave the default blank for automatic allocation. To generate one frame at a time
+              in just one album, set Concurrency on its card to 1. Clear it to follow the default.
+            </p>
             <ul>
+              <li>
+                <strong>Take a break.</strong> Choose Pause dispatch to hold new frames in
+                this episode. Results already on the way will still be saved. Choose Resume
+                generation to continue. Pause all also pauses the sequential queue.
+              </li>
+              <li>
+                <strong>End the run.</strong> Choose More task actions → Cancel this run and
+                confirm. Saved images stay, pending results are discarded and missing frames
+                need to be generated again. More queue actions → Cancel all runs also clears
+                the sequential queue. Clear finished in the same menu removes completed
+                records and leaves the albums in your collection.
+              </li>
               <li>
                 <strong>Missing images.</strong> Expand Frame progress and partial
                 reruns to find the first failed panel. Check the service,
@@ -97,7 +115,7 @@
                 <strong>Paused automatically.</strong> By default three consecutive
                 failures or unconfirmed results pause further requests in that
                 job. Panels skipped for missing references do not count toward
-                the limit. Review the errors, then choose Resume to continue
+                the limit. Review the errors, then choose Resume generation to continue
                 pending work. Retry failed panels separately. Other jobs can keep running.
               </li>
               <li>
@@ -125,8 +143,11 @@
             </p>
             <p>
               If you see <strong>Result unconfirmed</strong>, choose Review
-              results in job details. Check the original request in ComfyUI
-              history or with your provider before resubmitting. Pausing or
+              results in job details. On the affected frame, choose Resolve → Reconcile.
+              Check the original request in ComfyUI history or with your provider before
+              choosing Mark failed or Resubmit. “Failure confirmed via the public API”
+              tells you how the outcome was resolved. Check the original error on that
+              frame for the cause. Pausing or
               canceling locally can leave a request running on the service,
               and a second request can incur another charge. Reruns that include
               the affected panel wait for review. You can still view any image

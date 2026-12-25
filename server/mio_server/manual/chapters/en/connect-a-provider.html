@@ -56,7 +56,7 @@
               ComfyUI uses <a href="/engine?tab=instances">Instances</a>. OpenAI Images, NovelAI and
               chat-image services use <a href="/engine?tab=channels">Cloud channels</a>. With
               neither a selected nor a default channel, cloud rendering uses the connection and
-              image model under Settings → Models &amp; connections. A normal text service may not
+              image model under Settings → <a href="/settings?tab=access">Connections &amp; access</a>. A normal text service may not
               return images.
             </p>
             <p>
@@ -105,17 +105,49 @@
             </p>
             <h2 id="retry">Automatic retries</h2>
             <p>
-              Under Request controls, set the default number of retries per image. Enter 0 to turn
-              retries off. To override this setting, select a provider in Cloud API and expand
-              Automatic retries below the model. Choose Custom error codes to select categories or
-              add an HTTP status or provider code. The delay doubles up to your maximum. A longer
-              cooldown requested by the provider takes precedence.
+              Open Workshop → <a href="/workshop/assembly">Assembly &amp; queue</a> and choose
+              <strong>Generation settings</strong> at the top right. Set local retries for confirmed
+              ComfyUI failures to 0–10. Zero turns them off. For cloud requests, choose the default
+              or a specific image service. Service rules take priority. Use default for all clears
+              these overrides. Save to apply the rules to new requests from the studio and public API.
             </p>
+            <ul>
+              <li><strong>Off.</strong> You decide when to try again.</li>
+              <li>
+                <strong>Transient errors only.</strong> Retry temporary problems such as rate
+                limits and network failures. Skip HTTP 400, 403, 422 and 500.
+              </li>
+              <li>
+                <strong>Custom rules.</strong> Match any selected error type, HTTP status, provider
+                code or retry keyword. If a busy provider returns HTTP 500, enter <code>500</code>
+                as a custom error code and press Enter. Add “insufficient balance” to Stop keywords
+                to skip that error even on a 500. Keywords ignore case. Stop keywords take priority.
+              </li>
+              <li>
+                <strong>All provider errors.</strong> Includes rejected prompts, authentication
+                failures and insufficient quota. A failed download of an image already generated
+                does not trigger a new generation.
+              </li>
+            </ul>
             <p>
-              A timeout, connection loss or empty response can occur after a request was accepted.
-              Retrying an unknown outcome may incur duplicate charges. Check the retry progress in
-              job details. If the provider rejects the prompt, edit the frame and generate it again.
-              Retrying the original job reuses its original prompt and settings.
+              Each candidate has its own limit. Two retries allow three attempts including the
+              first request. With an initial delay of 1000 ms, a backoff factor of 2 and zero
+              jitter, the waits are one second and two seconds. A provider cooldown can extend
+              the wait beyond your maximum delay.
+            </p>
+            <p class="notice warn">
+              A timeout, empty reply or 5xx response can occur after the provider accepts a request.
+              Even with “All provider errors”, Mio normally waits for you to
+              <a href="/manual/docs/en/tasks.html#episode-run">check the result</a>. Enabling
+              “Retry when the outcome is unknown” can incur a second charge for matching requests.
+            </p>
+            <h2 id="assistant">AI assistant models and preferences</h2>
+            <p>
+              Enable AI assistant under Extensions in the sidebar. Open Settings at the top right
+              of the chat. Under Models &amp; providers, set a request timeout of 5–600 seconds for
+              each chat provider. Open Preferences for font size, message style and send shortcuts.
+              On the full page opened from the sidebar, you can also choose the history panel
+              position and chat width. Choose Save when done.
             </p>
             <h2 id="section-2">Find and choose models</h2>
             <p>
@@ -152,8 +184,10 @@
       <aside class="toc" aria-label="Chapters">
         <div class="toc-label">ON THIS PAGE</div>
         <nav>
-          <a class="sub" href="#section-1">Cloud parameter support</a
-          ><a class="sub" href="#section-2">Find and choose models</a>
+          <a class="sub" href="#section-1">Cloud parameter support</a>
+          <a class="sub" href="#retry">Automatic retries</a>
+          <a class="sub" href="#assistant">AI assistant models and preferences</a>
+          <a class="sub" href="#section-2">Find and choose models</a>
         </nav>
         <hr />
         <div class="toc-label">THE HANDBOOK</div>

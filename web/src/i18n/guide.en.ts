@@ -45,7 +45,7 @@ export const guideEn: Widen<typeof guideZh> = {
     },
     production: {
       title: 'Assembly & queue',
-      text: 'Choose “New generation task”, pick a storyboard and image source, and add any presets you need. For a first run, set “Images per scene” to 1. Review the prompts, then choose “Start generation” to submit now or “Generate later” to save a standby task. When ready, choose “Start” on the task card.',
+      text: 'Choose “New generation task” and pick a storyboard, image source and optional presets. Try one image per scene. Review the prompts, then choose “Start generation” or “Generate later”. For a standby task, choose “Start” on its card when ready. Open “Generation settings” at the top right for concurrency, local retries and cloud service rules.',
     },
     workflow: {
       title: 'Workflows & APIs',
@@ -53,11 +53,11 @@ export const guideEn: Widen<typeof guideZh> = {
     },
     settings: {
       title: 'Settings',
-      text: 'Common: studio, appearance & reading (language, font size, themes), models & connections (text models, API tokens, webhooks), data & backup (with the trash). System: extensions, about & updates.',
+      text: 'Use “Appearance & reading” for language, text size and themes. “Connections & access” has the shared image service, API tokens and webhooks. Find the trash in “Data & backup”. Enable AI assistant under Extensions in the sidebar, then open Settings in the chat for models, providers and preferences.',
     },
     jobs: {
       title: 'Run log',
-      text: 'What the render tasks actually did: progress, retries and results waiting for you.',
+      text: 'Open a job to see frame errors and retries. For an unconfirmed result, choose “Resolve” and check with the provider. Resubmit only if there is no result to avoid being charged twice.',
     },
   },
   termNames: {
