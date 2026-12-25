@@ -110,7 +110,9 @@
     );
   });
   immerse.setAttribute("aria-pressed", "false");
-  controls.append(previous, counter, next, directory, view, immerse);
+  const turns = element("div", "mio-turns");
+  turns.append(previous, counter, next);
+  controls.append(turns, directory, view, immerse);
   if (directionControl) controls.append(directionControl);
   if (typeof document.documentElement.requestFullscreen === "function") {
     controls.append(button("全屏", toggleFullscreen));
@@ -174,6 +176,13 @@
   }
   function isRightToLeft() {
     return zine && isPaged() && readingDirection === "rtl";
+  }
+  // Local and host arrow keys describe a physical side. The reader owns the
+  // reading direction, including when a lightbox is above the page.
+  function turnFromSide(side) {
+    const direction = isRightToLeft() ? -side : side;
+    if (lightbox && !lightbox.hidden) lightbox.move(direction);
+    else if (tray.hidden) turn(direction);
   }
   function show(animate, direction = 1) {
     const paged = isPaged();
@@ -403,6 +412,7 @@
   document.addEventListener("keydown", (event) => {
     if (
       event.defaultPrevented ||
+      event.isComposing ||
       event.altKey ||
       event.ctrlKey ||
       event.metaKey
@@ -418,9 +428,8 @@
       return;
     else if (key === "g") toggleTray(tray.hidden);
     else if (key === "f") toggleFullscreen();
-    else if (key === "arrowleft" && tray.hidden) turn(isRightToLeft() ? 1 : -1);
-    else if (key === "arrowright" && tray.hidden)
-      turn(isRightToLeft() ? -1 : 1);
+    else if (key === "arrowleft" && tray.hidden) turnFromSide(-1);
+    else if (key === "arrowright" && tray.hidden) turnFromSide(1);
     else if (
       key === " " &&
       tray.hidden &&
@@ -461,9 +470,7 @@
       const dy = touch.clientY - start.y;
       if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       lastSwipe = performance.now();
-      const direction = (dx < 0 ? 1 : -1) * (isRightToLeft() ? -1 : 1);
-      if (lightbox && !lightbox.hidden) lightbox.move(direction);
-      else turn(direction);
+      turnFromSide(dx < 0 ? 1 : -1);
     },
     { passive: true },
   );
@@ -514,8 +521,7 @@
     if (!embedded || event.source !== window.parent || !data) return;
     if (data.type === "mio-reader-turn") {
       if (data.direction !== 1 && data.direction !== -1) return;
-      if (lightbox && !lightbox.hidden) lightbox.move(data.direction);
-      else turn(data.direction);
+      turnFromSide(data.direction);
     } else if (data.type === "mio-reader-restore") {
       if (modes.includes(data.mode)) updateMode(data.mode);
       if (

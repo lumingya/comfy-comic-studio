@@ -81,6 +81,29 @@
   opacity: 0;
   pointer-events: none;
 }
+.mio-turns {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+body[data-mio-direction="rtl"] .mio-turns,
+body[data-mio-direction="rtl"] .cc-lightbox {
+  flex-direction: row-reverse;
+}
+.mio-turns button,
+.cc-lightbox .cc-lightbox-previous,
+.cc-lightbox .cc-lightbox-next,
+.cc-lightbox .cc-lightbox-close {
+  min-width: 36px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+.cc-lightbox .cc-lightbox-previous,
+.cc-lightbox .cc-lightbox-next {
+  min-height: 48px;
+  font-size: 30px;
+}
 .mio-progress {
   margin: 0;
   min-width: 7ch;
@@ -289,6 +312,23 @@ body[data-mio-direction] [data-mio-enter][data-mio-turn="right"] {
   margin-top: 8px;
   max-height: 12vh;
   overflow: auto;
+}
+@media (max-width: 480px) {
+  .mio-controls {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .mio-controls > button,
+  .mio-controls select {
+    padding-inline: 5px;
+  }
+  .mio-progress {
+    min-width: 5ch;
+  }
+  .cc-lightbox {
+    gap: 4px;
+    padding-inline: 4px;
+  }
 }
 .mio-controls[hidden],
 .mio-tray[hidden],

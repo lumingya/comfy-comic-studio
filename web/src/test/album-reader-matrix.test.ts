@@ -307,6 +307,10 @@ describe('album reader boundary matrix', () => {
     image.focus();
     image.click();
     const preview = get<HTMLImageElement>('.cc-lightbox img');
+    for (const modifier of ['ctrlKey', 'altKey', 'metaKey', 'isComposing']) {
+      expect(key('ArrowRight', { [modifier]: true }).defaultPrevented).toBe(false);
+    }
+    expect(preview.alt).toBe('Art 1');
     const viewport = get('.cc-lightbox-viewport');
     get<HTMLButtonElement>('.cc-lightbox-zoom').click();
     expect(viewport).toHaveAttribute('tabindex', '0');

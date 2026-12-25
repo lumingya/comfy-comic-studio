@@ -83,13 +83,8 @@ function mount({ zine = true, layout = 'editorial', mobile = false, embedded = f
     });
     doc.body.dispatchEvent(event);
   };
-  const restore = (position: object) =>
-    child.dispatchEvent(
-      new MessageEvent('message', {
-        source: child.parent,
-        data: { type: 'mio-reader-restore', ...position },
-      }),
-    );
+  const fromHost = (data: object) =>
+    child.dispatchEvent(new MessageEvent('message', { source: child.parent, data }));
   return {
     child,
     doc,
@@ -99,7 +94,8 @@ function mount({ zine = true, layout = 'editorial', mobile = false, embedded = f
     visible,
     scroll,
     touch,
-    restore,
+    restore: (position: object) => fromHost({ type: 'mio-reader-restore', ...position }),
+    arrow: (direction: number) => fromHost({ type: 'mio-reader-turn', direction }),
     flush: () => report?.(),
   };
 }
@@ -110,6 +106,29 @@ afterEach(() => {
 });
 
 describe('offline Zine reading direction and explicit navigation', () => {
+  it('matches host arrows to RTL spreads and artwork without turning behind the directory', () => {
+    const { get, key, direction, visible, arrow } = mount({ embedded: true });
+    direction('rtl');
+    arrow(-1);
+    expect(visible()).toEqual(['Art 3', 'Art 4']);
+    get<HTMLImageElement>('[data-cc-frame]:not([hidden]) img').click();
+    const preview = get<HTMLImageElement>('.cc-lightbox img');
+    arrow(-1);
+    expect(preview.alt).toBe('Art 4');
+    arrow(1);
+    expect(preview.alt).toBe('Art 3');
+    key('Escape');
+    key('g');
+    arrow(1);
+    expect(visible()).toEqual(['Art 3', 'Art 4']);
+    key('Escape');
+    arrow(1);
+    expect(visible()).toEqual(['Art 1', 'Art 2']);
+    direction('webtoon');
+    arrow(1);
+    expect(get<HTMLProgressElement>('progress').value).toBe(2);
+  });
+
   it('sends the reading direction and restores RTL spreads after a live preview refresh', () => {
     const preview = mount({ embedded: true });
     const post = vi.spyOn(preview.child.parent, 'postMessage').mockImplementation(() => {});

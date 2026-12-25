@@ -305,8 +305,9 @@ export function useReaderController() {
 
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (templateStage && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-        // Legacy installPresentationStudio: a template turns its own spreads (交互画册).
+        // Send the physical arrow. The template decides which way to turn.
         if (shortcutBlocked(e, ref.current)) return;
         const frame = ref.current?.querySelector<HTMLIFrameElement>('#reader-canvas iframe');
         if (!frame?.contentWindow) return;

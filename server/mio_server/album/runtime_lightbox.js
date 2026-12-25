@@ -30,7 +30,8 @@ function mountAlbumLightbox(
   const pictures = frames.filter(({ image }) => source(image));
   if (!pictures.length) return null;
   const browse =
-    body.dataset.layout !== "edition" || body.dataset.mioBrowseEnabled === "true";
+    body.dataset.layout !== "edition" ||
+    body.dataset.mioBrowseEnabled === "true";
   let selected = 0;
   let returnFocus;
   let overflow;
@@ -179,7 +180,15 @@ function mountAlbumLightbox(
   document.addEventListener(
     "keydown",
     (event) => {
-      if (dialog.hidden || event.defaultPrevented) return;
+      if (
+        dialog.hidden ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
       if (event.key === "Escape") hide();
       else if (event.key === "ArrowLeft" && document.activeElement !== viewport)
         move(body.dataset.mioDirection === "rtl" ? 1 : -1);

@@ -673,6 +673,23 @@ describe('saved reading composition', () => {
     });
   });
 
+  it('forwards physical arrow keys to the template and leaves browser shortcuts alone', async () => {
+    saveLook(series.id, 'export-monograph');
+    mount();
+    const frame = (await screen.findByTitle('展示模板预览')) as HTMLIFrameElement;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'isComposing']) {
+      expect(fireEvent.keyDown(document.body, { key: 'ArrowLeft', [modifier]: true })).toBe(true);
+    }
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(post.mock.calls).toEqual([
+      [{ type: 'mio-reader-turn', direction: -1 }, '*'],
+      [{ type: 'mio-reader-turn', direction: 1 }, '*'],
+    ]);
+  });
+
   it('round-trips the preview frame, layout and reading direction through the iframe', async () => {
     localStorage.setItem('mio.reader.look', 'export-monograph');
     mount();
