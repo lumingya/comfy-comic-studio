@@ -154,6 +154,23 @@ class EditionExportTests(ApiCase):
                             self.colors[self.order[frame["index"]]],
                         )
 
+    def test_mixed_spread_keeps_zoom_targets_relative_to_each_printed_page(self):
+        data = io.BytesIO()
+        with Image.new("RGB", (120, 80), self.colors[1]) as image:
+            image.save(data, "PNG")
+        asset = self.ctx.assets.put(data.getvalue(), source="test")
+        self.ctx.store.update_episode(
+            self.ep.id, lambda ep: setattr(ep.takes[1], "asset_id", asset.id)
+        )
+        document = self.album(template_id="export-tideline", lettered=False, max_width=320).text
+        reader = Reader(document)
+        self.assertEqual(
+            [fingerprint(page)[0] for page in reader.pages[:2]], [(320, 427), (320, 240)]
+        )
+        self.assertEqual(len(reader.zoom), 3)
+        # A stretched grid cell scales the landscape page's percentage targets to portrait height.
+        self.assertRegex(document, r"\[data-cc-frame\]\s*\{[^}]*align-self:\s*start\b")
+
     def test_offline_reader_csp_privacy_and_round_trip_of_individual_art(self):
         title = '"><script>offline()</script>'
         document = self.album(image_profile="clean", title=title, show_captions=False).text

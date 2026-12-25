@@ -27,7 +27,8 @@ body{margin:0;padding:0 0 96px;background:var(--desk);color:var(--ink)}
 [data-cc-book]{margin:auto;max-width:var(--width)}
 [data-cc-pages]{display:grid;gap:clamp(10px,2vw,28px)}
 [data-cc-book]+[data-cc-book]{margin-top:clamp(18px,4vw,60px)}
-[data-cc-frame]{position:relative;margin:0;box-shadow:0 4px 20px #0001}
+/* Zoom targets use page percentages. A short page must not stretch to its taller neighbour. */
+[data-cc-frame]{position:relative;align-self:start;margin:0;box-shadow:0 4px 20px #0001}
 [data-mio-page]{display:block;width:100%;height:auto}
 [data-mio-art]{position:absolute;display:block}
 [data-mio-zoom]{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;
