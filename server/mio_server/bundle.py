@@ -274,6 +274,25 @@ def _import_series(store, assets, data) -> dict:
             raise BundleError("不支持的包格式或版本，请升级 Mio")
         if "series.json" not in names:
             raise BundleError("压缩包缺少 series.json")
+        # Check the episode set before publishing any asset files to the workspace.
+        episodes = [
+            Episode.model_validate_json(read_member(n))
+            for n in names
+            if n.startswith("episodes/") and n.endswith(".json")
+        ]
+        if len({ep.id for ep in episodes}) != len(episodes):
+            raise BundleError("作品包中的分话 ID 重复")
+        counts = manifest.get("counts", {})
+        if not isinstance(counts, dict):
+            raise BundleError("作品包清单中的文件数量无效")
+        if "episodes" in counts:
+            expected = counts["episodes"]
+            if type(expected) is not int or expected < 0:
+                raise BundleError("作品包清单中的分话数量无效")
+            if expected != len(episodes):
+                raise BundleError(
+                    f"作品包清单标明 {expected} 话，实际找到 {len(episodes)} 话，请重新导出完整作品包"
+                )
         bad = []
         for name in names:
             if name.startswith("assets/") and not name.endswith("/"):
@@ -313,11 +332,6 @@ def _import_series(store, assets, data) -> dict:
             if name.startswith("profiles/") and name.endswith(".json")
         ]
         series = Series.model_validate_json(read_member("series.json"))
-        episodes = [
-            Episode.model_validate_json(read_member(n))
-            for n in names
-            if n.startswith("episodes/") and n.endswith(".json")
-        ]
     _remap_recipes(store, series, episodes, profiles, workflows)
     for doc in [*workflows, *profiles]:
         store.put_doc(doc)
@@ -336,8 +350,6 @@ def _import_series(store, assets, data) -> dict:
         ep.id: new_id("episode") if renamed or _episode_exists(store, ep.id) else ep.id
         for ep in episodes
     }
-    if len(episode_ids) != len(episodes):
-        raise BundleError("作品包中的分话 ID 重复")
     series.edition_orders = {
         template: {episode_ids[eid]: order for eid, order in orders.items() if eid in episode_ids}
         for template, orders in series.edition_orders.items()

@@ -117,6 +117,53 @@ class BundleImportTests(unittest.TestCase):
             import_series(self.source, self.source_assets, output.getvalue())
         self.assertEqual([s.id for s in self.source.list_series()], [self.series.id])
 
+    def test_missing_episode_rejects_the_whole_bundle_before_publishing_assets(self):
+        second = self.source.create_episode(Episode(series_id=self.series.id, title="Two", order=1))
+        asset = self.source_assets.put(b"cover image")
+        self.series.cover_asset_id = asset.id
+        self.source.save_series(self.series)
+        archive = self.archive()
+        output = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive)) as original,
+            zipfile.ZipFile(output, "w") as incomplete,
+        ):
+            for name in original.namelist():
+                if name != f"episodes/{second.id}.json":
+                    incomplete.writestr(name, original.read(name))
+
+        with self.assertRaisesRegex(BundleError, "清单标明 2 话，实际找到 1 话"):
+            import_series(self.target, self.target_assets, output)
+        self.assertEqual(self.target.list_series(), [])
+        self.assertEqual(self.target.list_docs("profile"), [])
+        self.assertEqual(self.target.list_docs("workflow"), [])
+        self.assertEqual(self.target.asset_ids(), set())
+        self.assertFalse(self.target_assets.path(asset).exists())
+
+        result = import_series(self.target, self.target_assets, archive)
+        self.assertEqual(result["episodes"], 2)
+        self.assertFalse(result["renamed"])
+        self.assertEqual(self.target_assets.read(asset.id), b"cover image")
+
+    def test_invalid_episode_counts_cannot_hide_a_mismatch(self):
+        for counts in (
+            [],
+            {"episodes": True},
+            {"episodes": "1"},
+            {"episodes": -1},
+            {"episodes": 0},
+        ):
+            with self.subTest(counts=counts):
+                output = io.BytesIO()
+                manifest = {"format": "mio.bundle", "version": 1, "counts": counts}
+                with zipfile.ZipFile(output, "w") as broken:
+                    broken.writestr("manifest.json", json.dumps(manifest))
+                    broken.writestr("series.json", self.series.model_dump_json())
+                    broken.writestr("episodes/one.json", self.episode.model_dump_json())
+                with self.assertRaisesRegex(BundleError, "清单"):
+                    import_series(self.target, self.target_assets, output.getvalue())
+        self.assertEqual(self.target.list_series(), [])
+
     def test_failed_import_rolls_back_series_documents_and_asset_metadata(self):
         asset = self.source_assets.put(b"bundle image")
         self.series.cover_asset_id = asset.id
