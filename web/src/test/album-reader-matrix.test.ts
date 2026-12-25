@@ -157,6 +157,29 @@ describe('album reader boundary matrix', () => {
     },
   );
 
+  it.each(['gallery', 'contact', 'cinema'])(
+    '%s keeps keyboard preview and focus on the artwork reached by page navigation',
+    (layout) => {
+      const { doc, get, key } = mount(layout);
+      const triggers = doc.querySelectorAll<HTMLElement>('[role=button]');
+      triggers[0].focus();
+      key('ArrowRight');
+      expect(doc.activeElement).toBe(triggers[1]);
+      key('Enter');
+      expect(get('.cc-lightbox')).toHaveAttribute('aria-label', 'Art 2，2 / 5');
+      key('Escape');
+      expect(doc.activeElement).toBe(triggers[1]);
+      key('End');
+      expect(doc.activeElement).toBe(triggers[4]);
+      key('Home');
+      expect(doc.activeElement).toBe(triggers[0]);
+      const directory = get('[aria-controls=mio-reader-directory]');
+      directory.focus();
+      key('ArrowRight');
+      expect(doc.activeElement).toBe(directory);
+    },
+  );
+
   it('cinema defaults to one frame and never leaks chapter neighbours', () => {
     const { visible, key, get } = mount('cinema');
     expect(visible()).toEqual(['Art 1']);

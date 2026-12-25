@@ -223,20 +223,30 @@
     }
     updateChrome();
   }
+  const artworkTrigger =
+    "[data-ag-view],[data-mio-zoom],img[role=button],[data-cc-frame][role=button]";
   function go(index, animate = true) {
     const direction = index < current ? -1 : 1;
     current = clamp(index, frames.length);
-    const focused = document.activeElement?.closest("[data-cc-frame]");
+    const active = document.activeElement;
+    const focused = active?.closest("[data-cc-frame]");
+    const { panel, entry } = frames[current];
     if (isPaged()) show(animate, direction);
     else updateChrome();
-    if (focused?.hidden) {
-      const frame = frames[current];
-      const focus = frame.panel.querySelector("[data-mio-zoom]") || frame.image;
-      focus?.focus({ preventScroll: true });
+    // In a scrolling layout the previous artwork stays visible to the keyboard.
+    // Move its focus too, so Enter opens the page the reader just navigated to.
+    if (
+      focused &&
+      focused !== panel &&
+      (focused.hidden || active.matches(artworkTrigger))
+    ) {
+      const trigger = panel.matches(artworkTrigger)
+        ? panel
+        : panel.querySelector(artworkTrigger);
+      if (!trigger && !panel.hasAttribute("tabindex")) panel.tabIndex = -1;
+      (trigger || panel).focus({ preventScroll: true });
     }
-    const target = isPaged()
-      ? frames[current].entry.pages
-      : frames[current].panel;
+    const target = isPaged() ? entry.pages : panel;
     // Jump to the art without interpolating over large albums or skipping hidden spreads.
     window.scrollTo({
       top: target.getBoundingClientRect().top + window.scrollY,

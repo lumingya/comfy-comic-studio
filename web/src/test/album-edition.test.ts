@@ -55,6 +55,26 @@ it('opens the tapped artwork on mobile while navigation counts printed pages', (
   expect(get('.mio-progress')).toHaveTextContent('1 / 2');
 });
 
+it('moves keyboard focus between printed pages while preserving the selected art on the same page', () => {
+  const { get, doc } = mount();
+  const triggers = doc.querySelectorAll<HTMLButtonElement>('[data-mio-zoom]');
+  const key = (key: string) =>
+    doc.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    );
+  triggers[1].focus();
+  key('Home');
+  expect(doc.activeElement).toBe(triggers[1]);
+  key('ArrowRight');
+  expect(doc.activeElement).toBe(triggers[2]);
+  (doc.activeElement as HTMLButtonElement).click();
+  expect(get('.cc-lightbox img')).toHaveAttribute('src', 'data:image/png;base64,art3');
+  key('Escape');
+  expect(doc.activeElement).toBe(triggers[2]);
+  key('ArrowLeft');
+  expect(doc.activeElement).toBe(triggers[0]);
+});
+
 it('keeps page navigation when the template does not allow artwork zoom', () => {
   const { get, doc } = mount(false, false);
   expect(doc.querySelector('.cc-lightbox')).toBeNull();
