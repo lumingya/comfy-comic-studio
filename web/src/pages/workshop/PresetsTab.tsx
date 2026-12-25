@@ -14,6 +14,7 @@ import { ContextMenu, type ContextGroup } from '../../components/ContextMenu';
 import { askAssetTitle } from './storyActions';
 import { downloadJson, presetToFile } from './files';
 import { BindingDialog, BindingsSection } from './PresetBindings';
+import { bindingIndex, type BindingSelection } from './bindingRules';
 import { PresetHeader, PresetLibraryActions } from './PresetLibrary';
 import { PreviewDialog, PreviewFigure } from './PresetPreviews';
 import { PresetVariableEditor } from './PresetVariableEditor';
@@ -40,7 +41,10 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
   const [editGroups, setEditGroups] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [bindingEdit, setBindingEdit] = useState<number | 'new' | null>(null);
+  const [bindingEdit, setBindingEdit] = useState<{
+    presetId: string;
+    target: BindingSelection | null;
+  } | null>(null);
   // Legacy workshopPresetContextItems: right-clicking the page (outside text fields) opens the
   // preset menu.  Bound natively on the page so it also covers the heading and the tabs.
   const headRef = useRef<HTMLDivElement>(null);
@@ -82,11 +86,34 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
       onExportingChange={setExporting}
     />
   );
+  const editBinding = (index: number | 'new') => {
+    if (!current) return;
+    setBindingEdit({
+      presetId: current.id!,
+      target: index === 'new' ? null : { index, bindings: current.bindings },
+    });
+  };
+  const bindingDialog = bindingEdit ? (
+    <BindingDialog
+      preset={presets.find((p) => p.id === bindingEdit.presetId)}
+      target={bindingEdit.target}
+      onClose={() => setBindingEdit(null)}
+      onSave={(bindings) => {
+        library.commit(
+          (previous) =>
+            previous.map((p) => (p.id === bindingEdit.presetId ? { ...p, bindings } : p)),
+          true,
+        );
+        setBindingEdit(null);
+      }}
+    />
+  ) : null;
   if (!current)
     return (
       <WorkshopFrame tab="presets" actions={actions}>
         <AutoSaveGuard save={draft} includeSearch />
         {refreshError}
+        {bindingDialog}
         <div className="eco-empty">
           <h3>{t('ws.presets.emptyTitle')}</h3>
           <p>{t('ws.presets.emptyBody')}</p>
@@ -98,6 +125,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
     <WorkshopFrame tab="presets" actions={actions}>
       <AutoSaveGuard save={draft} includeSearch />
       {refreshError}
+      {bindingDialog}
       <PresetHeader library={library} headRef={headRef} onPreview={() => setPreviewing(true)} />
       {previews.length ? (
         <div className="workshop-preset-preview" role="list" aria-label={t('ws.presets.previews')}>
@@ -147,7 +175,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
         key={current.id}
         preset={current}
         presets={presets}
-        onEdit={setBindingEdit}
+        onEdit={editBinding}
         onToggle={(index, enabled) =>
           update(
             (p) => ({
@@ -167,20 +195,15 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
             }))
           )
             return;
-          update((p) => ({ ...p, bindings: p.bindings.filter((_, i) => i !== index) }), true);
+          const preset = draft.read().find((p) => p.id === current.id);
+          const at = bindingIndex(preset?.bindings ?? [], { index, bindings: current.bindings });
+          if (at < 0) {
+            toast(t('ws.presets.binding.removeChanged'));
+            return;
+          }
+          update((p) => ({ ...p, bindings: p.bindings.filter((_, i) => i !== at) }), true);
         }}
       />
-      {bindingEdit !== null ? (
-        <BindingDialog
-          preset={current}
-          index={bindingEdit}
-          onClose={() => setBindingEdit(null)}
-          onSave={(bindings) => {
-            update((p) => ({ ...p, bindings }), true);
-            setBindingEdit(null);
-          }}
-        />
-      ) : null}
       {pageMenu ? (
         <ContextMenu
           x={pageMenu.x}
@@ -263,7 +286,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
             label: t('ws.presets.menu.bindingDots'),
             icon: <Icon name="nodes" sm />,
             hint: t('ws.presets.menu.bindingHint'),
-            onSelect: () => setBindingEdit('new'),
+            onSelect: () => editBinding('new'),
           },
           {
             label: t('ws.presets.menu.exportThis'),

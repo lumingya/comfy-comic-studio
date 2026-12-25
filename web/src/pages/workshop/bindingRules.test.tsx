@@ -4,7 +4,13 @@ import type { Preset } from '../../api/workshop';
 import { renderWithProviders } from '../../test/utils';
 import { presetFromFile, presetToFile } from './files';
 import { BindingDialog } from './PresetBindings';
-import { bindingProblem, blankBinding, normalizeBinding, sharedTargets } from './bindingRules';
+import {
+  bindingIndex,
+  bindingProblem,
+  blankBinding,
+  normalizeBinding,
+  sharedTargets,
+} from './bindingRules';
 
 const b = (changes: object) => ({ ...blankBinding(), node_id: '12', ...changes });
 const preset = (id: string, bindings: Preset['bindings']): Preset => ({
@@ -64,6 +70,15 @@ describe('preset node bindings (legacy workshop-binding-save)', () => {
     expect([...sharedTargets(a, [a, other, off])]).toEqual([['12/lora_name', ['画风']]]);
   });
 
+  it('keeps the selected copy when disabled bindings are identical', () => {
+    const binding = b({ enabled: false });
+    const selected = { index: 1, bindings: [binding, { ...binding }] };
+    expect(bindingIndex([binding, { ...binding }], selected)).toBe(1);
+    expect(bindingIndex([binding], selected)).toBe(-1);
+    expect(bindingIndex([binding, { ...binding, value: 'updated' }], selected)).toBe(-1);
+    expect(bindingIndex([{ ...binding, enabled: true }], selected)).toBe(-1);
+  });
+
   it('imports legacy bindings, keeping one enabled binding per input', () => {
     const p = presetFromFile({
       title: '旧预设',
@@ -84,7 +99,7 @@ describe('preset node bindings (legacy workshop-binding-save)', () => {
   it('the dialog explains a problem and saves the normalised binding', () => {
     const onSave = vi.fn();
     renderWithProviders(
-      <BindingDialog preset={preset('p', [])} index="new" onSave={onSave} onClose={vi.fn()} />,
+      <BindingDialog preset={preset('p', [])} target={null} onSave={onSave} onClose={vi.fn()} />,
     );
     fireEvent.click(screen.getByRole('button', { name: '保存绑定' }));
     expect(screen.getByRole('alert').textContent).toBe('节点 ID 与输入路径不能为空。');

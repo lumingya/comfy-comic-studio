@@ -10,6 +10,7 @@ import { confirm } from '../../components/confirm';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { configProfile } from '../../test/configuration';
+import { blankBinding } from './bindingRules';
 import PresetsTab from './PresetsTab';
 import { StoryBody, StoryIndex, StoryTab } from './WorkshopPage';
 
@@ -131,6 +132,89 @@ function mount(path = '/workshop/presets?kit=kit') {
   );
   return { router, qc };
 }
+
+describe('preset bindings during library refresh', () => {
+  const original = { ...blankBinding(), node_id: '12', value: 'original' };
+  const added = { ...blankBinding(), node_id: '24', value: 'other' };
+  beforeEach(() => {
+    kit.presets[0].bindings = [original];
+  });
+
+  it.each(['edit', 'delete'])(
+    'follows the original row after an insertion during %s',
+    async (action) => {
+      const calls = mockFetch(routes());
+      const { qc } = mount();
+      let finish!: (ok: boolean) => void;
+      vi.mocked(confirm).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+      const name = action === 'edit' ? '编辑绑定 12 · lora_name' : '删除绑定 12 · lora_name';
+      fireEvent.click(await screen.findByRole('button', { name }));
+      if (action === 'edit')
+        fireEvent.change(screen.getByLabelText('值'), { target: { value: 'local' } });
+
+      const refreshed = structuredClone(kit);
+      refreshed.presets[0].bindings.unshift(added);
+      act(() => {
+        qc.setQueryData(keys.series('kit'), refreshed);
+      });
+      await screen.findByText('24 · lora_name');
+      if (action === 'edit') fireEvent.click(screen.getByRole('button', { name: '保存绑定' }));
+      else await act(async () => finish(true));
+      await waitFor(() =>
+        expect(kit.presets[0].bindings).toEqual(
+          action === 'edit' ? [added, { ...original, value: 'local' }] : [added],
+        ),
+      );
+      expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
+        { expected_presets: refreshed.presets, presets: kit.presets },
+      ]);
+    },
+  );
+
+  it.each(['changed', 'removed', 'replaced', 'empty'])(
+    'keeps input available for copying and blocks stale writes when the target is %s',
+    async (change) => {
+      const calls = mockFetch(routes());
+      const { qc } = mount();
+      const name = change === 'replaced' ? '添加节点绑定' : '编辑绑定 12 · lora_name';
+      fireEvent.click(await screen.findByRole('button', { name }));
+      if (change === 'replaced')
+        fireEvent.change(screen.getByLabelText('节点 ID'), { target: { value: '42' } });
+      fireEvent.change(screen.getByLabelText('值'), { target: { value: 'my draft' } });
+      const refreshed = structuredClone(kit);
+      if (change === 'changed') refreshed.presets[0].bindings[0].value = 'changed remotely';
+      else if (change === 'removed') refreshed.presets[0].bindings = [];
+      else if (change === 'replaced') refreshed.presets = [preset('other', 'another hero')];
+      else refreshed.presets = [];
+      act(() => {
+        qc.setQueryData(keys.series('kit'), refreshed);
+      });
+      expect(await screen.findByRole('alert')).toHaveTextContent('请复制需要保留的内容');
+      expect(screen.getByLabelText('值')).toHaveValue('my draft');
+      expect(screen.getByRole('button', { name: '保存绑定' })).toBeDisabled();
+      fireEvent.submit(screen.getByLabelText('值').closest('form')!);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    },
+  );
+
+  it('does not delete a remotely changed binding after confirmation', async () => {
+    const calls = mockFetch(routes());
+    const { qc } = mount();
+    let finish!: (ok: boolean) => void;
+    vi.mocked(confirm).mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    fireEvent.click(await screen.findByRole('button', { name: '删除绑定 12 · lora_name' }));
+    const refreshed = structuredClone(kit);
+    refreshed.presets[0].bindings[0].value = 'remote';
+    act(() => {
+      qc.setQueryData(keys.series('kit'), refreshed);
+    });
+    await screen.findByText(/固定值 → remote/);
+    await act(async () => finish(true));
+    expect(screen.getByText(/固定值 → remote/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+  });
+});
 
 describe('workshop creation-kit sources', () => {
   it.each(['workshop', 'kit'])(

@@ -281,6 +281,8 @@ export const wsZh = {
       removeOf: '删除绑定 {{target}}',
       enableOf: '启用绑定 {{target}}',
       removeConfirm: '删除绑定 {{target}}？',
+      changed: '预设或绑定已变动。请复制需要保留的内容，关闭后重新核对。',
+      removeChanged: '原绑定已更改或移除，已取消删除。',
       fixed: '固定值 → {{value}}',
       fromVar: '{{key}} → {{value}}',
       varEmpty: '（变量为空，保留原值）',

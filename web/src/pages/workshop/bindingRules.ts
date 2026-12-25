@@ -3,6 +3,29 @@ import type { Preset } from '../../api/workshop';
 /** 预设「LoRA / 节点输入绑定」 (server models.PresetBinding). */
 export type Binding = Preset['bindings'][number];
 export type BindingType = Binding['type'];
+export type BindingSelection = { index: number; bindings: Binding[] };
+
+/** Bindings have no ID. Follow an unchanged row through reordering, preferring its old
+ * position when a preset contains identical disabled copies. */
+export function bindingIndex(
+  bindings: Binding[],
+  { index, bindings: original }: BindingSelection,
+): number {
+  const binding = original[index];
+  if (bindings === original) return index;
+  const matches = (row: Binding) =>
+    row.node_id === binding.node_id &&
+    row.path === binding.path &&
+    row.type === binding.type &&
+    row.source === binding.source &&
+    row.value === binding.value &&
+    row.enabled === binding.enabled;
+  // If a duplicate changed or vanished, the remaining copy may belong to another row.
+  const copies = original.filter(matches).length;
+  if (bindings.filter(matches).length !== copies) return -1;
+  if (bindings[index] && matches(bindings[index])) return index;
+  return copies === 1 ? bindings.findIndex(matches) : -1;
+}
 
 export const BINDING_TYPES: BindingType[] = ['text', 'number', 'boolean', 'json', 'auto'];
 

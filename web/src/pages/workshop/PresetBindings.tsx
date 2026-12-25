@@ -5,11 +5,13 @@ import { Icon } from '../../app/icons';
 import { Modal, Switch } from '../../components/ui';
 import {
   BINDING_TYPES,
+  bindingIndex,
   bindingProblem,
   blankBinding,
   normalizeBinding,
   sharedTargets,
   type Binding,
+  type BindingSelection,
 } from './bindingRules';
 
 /**
@@ -112,31 +114,32 @@ export function BindingsSection({
 /** Legacy workshop-binding-new / workshop-binding-save: add or edit one binding. */
 export function BindingDialog({
   preset,
-  index,
+  target,
   onSave,
   onClose,
 }: {
-  preset: Preset;
-  index: number | 'new';
+  preset: Preset | undefined;
+  target: BindingSelection | null;
   onSave: (bindings: Binding[]) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [b, setB] = useState<Binding>(() =>
-    index === 'new' ? blankBinding() : { ...preset.bindings[index] },
+    target ? target.bindings[target.index] : blankBinding(),
   );
   const [tried, setTried] = useState(false);
-  const others = preset.bindings.filter((_, i) => i !== index);
+  const bindings = preset?.bindings ?? [];
+  const index = target ? bindingIndex(bindings, target) : 'new';
+  const changed = !preset || index === -1;
+  const others = bindings.filter((_, i) => i !== index);
   const problem = bindingProblem(b, others);
   const set = (changes: Partial<Binding>) => setB((x) => ({ ...x, ...changes }));
   const save = () => {
     setTried(true);
-    if (problem) return;
+    if (changed || problem) return;
     const next = normalizeBinding(b);
     onSave(
-      index === 'new'
-        ? [...preset.bindings, next]
-        : preset.bindings.map((x, i) => (i === index ? next : x)),
+      index === 'new' ? [...bindings, next] : bindings.map((x, i) => (i === index ? next : x)),
     );
   };
   const listId = 'preset-binding-vars';
@@ -151,7 +154,12 @@ export function BindingDialog({
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="submit" form="preset-binding-form" className="btn primary">
+          <button
+            type="submit"
+            form="preset-binding-form"
+            className="btn primary"
+            disabled={changed}
+          >
             <Icon name="check" />
             {t('ws.presets.binding.save')}
           </button>
@@ -243,7 +251,7 @@ export function BindingDialog({
           />
           {b.source === 'variable' ? (
             <datalist id={listId}>
-              {preset.entries.map((e) => (
+              {preset?.entries.map((e) => (
                 <option key={e.id} value={e.key}>
                   {e.label || e.key}
                 </option>
@@ -261,7 +269,11 @@ export function BindingDialog({
           onChange={(enabled) => set({ enabled })}
           label={t('ws.presets.binding.enabled')}
         />
-        {tried && problem ? (
+        {changed ? (
+          <p className="error-text" role="alert">
+            {t('ws.presets.binding.changed')}
+          </p>
+        ) : tried && problem ? (
           <p className="error-text" role="alert">
             {t(`ws.presets.binding.problems.${problem}`)}
           </p>

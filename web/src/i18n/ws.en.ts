@@ -290,6 +290,9 @@ export const wsEn: Widen<typeof wsZh> = {
       removeOf: 'Delete binding {{target}}',
       enableOf: 'Enable binding {{target}}',
       removeConfirm: 'Delete binding {{target}}?',
+      changed:
+        'The preset or binding changed. Copy your edits before closing, then review the latest preset.',
+      removeChanged: 'The binding changed or was removed. Deletion canceled.',
       fixed: 'Fixed → {{value}}',
       fromVar: '{{key}} → {{value}}',
       varEmpty: '(empty, keeps the workflow value)',
