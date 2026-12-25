@@ -69,20 +69,43 @@
             <p class="chapter-kicker">CHAPTER 07 / THE MIO HANDBOOK</p>
             <h1>Sharing editable work</h1>
             <p>
-              Reader HTML, image ZIP and PDF are reader-facing outputs.
-              <code>.mio.zip</code> is an editable series bundle, not an image
-              ZIP or full server backup.
+              Send an offline HTML album to readers, or choose PDF or an image ZIP for printing.
+              To keep editing on another computer, save a <code>.mio.zip</code> project.
+              It includes every episode, candidate images, your picks and saved layouts.
             </p>
-            <p>
-              Export a bundle from an album's "⋯" menu → Export → Editable
-              project, or select several albums in the gallery and use the same
-              format. Import it in Settings → Data &amp; backup → Import
-              .mio.zip. Scripts use the token-protected API:
-              <code>GET /api/v2/series/{id}/bundle</code> and
-              <code>POST /api/v2/bundles</code> (raw ZIP body). Recheck
-              profiles, instance settings and keys after import.
-            </p>
+            <h2 id="bundle-roundtrip">Move an editable project to another workspace</h2>
+            <ol class="steps">
+              <li>
+                Save your episode and strip layout. Wait for any images you want to include.
+                The export captures the album as it stands when you start the job.
+              </li>
+              <li>
+                Open <strong>Templates &amp; export</strong>, choose <strong>Editable project</strong>
+                and click <strong>Export</strong> at the bottom. To save several albums, select them
+                in the gallery and choose the same format. Each album gets its own file.
+              </li>
+              <li>
+                In the destination workspace, open the <a href="/gallery">gallery</a> and choose
+                <strong>Import → Import album backup (.mio.zip)</strong>. You can also use
+                <strong>Settings → Data &amp; backup → Import .mio.zip</strong>.
+                Selecting the file starts the import immediately. Mio opens the new album on success.
+              </li>
+              <li>
+                Check the episode list and the images and layout in your most recent edit.
+                If Mio reports an episode count mismatch, export the whole album again from the
+                original workspace and import the new file.
+              </li>
+              <li>
+                Before generating more images, check the service connections, models, profiles
+                and API keys in the destination workspace.
+              </li>
+            </ol>
             <h2 id="automation">Automation and optional extensions</h2>
+            <p>
+              Scripts can download a project with <code>GET /api/v2/series/{id}/bundle</code>.
+              To import it, send the raw ZIP bytes as the request body to
+              <code>POST /api/v2/bundles</code>.
+            </p>
             <p>
               External programs use token-protected <code>/api/v2</code>: see
               the <a href="/api/v2/docs">API reference</a> and
@@ -278,6 +301,7 @@
       <aside class="toc" aria-label="Chapters">
         <div class="toc-label">ON THIS PAGE</div>
         <nav>
+            <a class="sub" href="#bundle-roundtrip">Move an editable project</a>
           <a class="sub" href="#automation"
             >Automation and optional extensions</a
           >
