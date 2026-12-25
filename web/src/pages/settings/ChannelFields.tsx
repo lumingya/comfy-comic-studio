@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { ImageAdapterInfo, ImageChannel } from '../../api/types';
+import type { ImageAdapterInfo, ImageChannel, RetryPolicy } from '../../api/types';
 import { Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { Advanced, SecretInput, validHttpUrl } from './ConfigurationParts';
 import { ModelCatalog } from './ModelCatalog';
@@ -11,6 +11,7 @@ export const BUILTIN_KINDS = ['openai_images', 'novelai', 'chat_image'];
 export function ChannelFields({
   channel: c,
   sharedRetries,
+  sharedPolicy,
   kinds,
   adapter,
   onChange,
@@ -18,6 +19,7 @@ export function ChannelFields({
 }: {
   channel: ImageChannel;
   sharedRetries: number;
+  sharedPolicy?: RetryPolicy | null;
   kinds: string[];
   adapter?: ImageAdapterInfo;
   onChange: (channel: ImageChannel) => void;
@@ -178,6 +180,7 @@ export function ChannelFields({
       <ChannelRetryPolicy
         value={c.retry_policy}
         sharedRetries={sharedRetries}
+        sharedPolicy={sharedPolicy}
         onChange={(retry_policy) => set({ retry_policy })}
       />
       <Advanced

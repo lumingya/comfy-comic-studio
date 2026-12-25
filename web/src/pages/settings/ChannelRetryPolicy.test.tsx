@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RetryPolicy } from '../../api/types';
@@ -72,8 +72,12 @@ describe('cloud image retry policy', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('已选择');
     expect(patches()).toHaveLength(0);
     await user.clear(code);
-    await user.type(code, '503');
-    await user.click(screen.getByRole('button', { name: '添加' }));
+    await user.type(code, '500');
+    await user.click(
+      within(screen.getByRole('group', { name: '自定义错误码' })).getByRole('button', {
+        name: '添加',
+      }),
+    );
     await user.click(screen.getByRole('button', { name: '移除 model_busy' }));
     const uncertain = screen.getByRole('switch', { name: '结果未确认时也重试' });
     expect(uncertain).not.toBeChecked();
@@ -97,13 +101,22 @@ describe('cloud image retry policy', () => {
               ...customPolicy,
               codes: [
                 'network_error',
-                'rate_limited',
-                'server_error',
                 'stream_ended',
                 'empty_response',
-                'invalid_response',
+                '408',
+                '425',
+                '429',
+                '502',
                 '503',
+                '504',
+                '529',
+                'timeout',
+                'invalid_response',
+                '500',
               ],
+              retry_keywords: [],
+              stop_keywords: [],
+              backoff_multiplier: 2,
               jitter: 0.25,
               retry_uncertain: true,
             },

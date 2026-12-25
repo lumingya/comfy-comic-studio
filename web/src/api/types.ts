@@ -222,9 +222,12 @@ export interface WorkflowDocument {
 }
 
 export interface RetryPolicy {
-  mode: 'off' | 'transient' | 'custom';
+  mode: 'off' | 'transient' | 'custom' | 'all';
   max_retries: number;
   codes: string[];
+  retry_keywords?: string[];
+  stop_keywords?: string[];
+  backoff_multiplier?: number;
   initial_delay_ms: number;
   max_delay_ms: number;
   jitter: number;
@@ -289,6 +292,7 @@ export interface AppSettings {
   guard_terms: string[];
   trash_days: number;
   retry_count?: number;
+  image_retry_policy?: RetryPolicy | null;
   locale: string;
   theme: string;
   /** The works shelf (画册集) name; defaults to 遇见你，真好 on the server. */

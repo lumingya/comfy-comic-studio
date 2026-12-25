@@ -11,6 +11,7 @@ import { ActionMenu, type MenuAction } from '../../components/ui';
 import { headlineTitle } from './queueView';
 import { assemblyQueueState, type Task } from './assemblyTasks';
 import type { AssemblyActions } from './assemblyActions';
+import { QueueSettings } from './QueueSettings';
 
 const MAX_CONCURRENCY = 128;
 
@@ -27,7 +28,6 @@ export function AssemblyToolbar({
   const [clearing, setClearing] = useState(false);
   const qc = useQueryClient();
   const {
-    auto,
     globalConcurrency,
     running,
     blocked,
@@ -156,18 +156,7 @@ export function AssemblyToolbar({
         </div>
         <span className="production-toolbar-divider" aria-hidden="true" />
         <div className="production-toolbar-group">
-          <ConcurrencyInput
-            className="production-concurrency-global"
-            caption={t('ws.queue.defaultConcurrency')}
-            label={t('ws.queue.defaultConcurrencyLabel')}
-            hint={t('ws.queue.defaultConcurrencyHint', { n: auto })}
-            value={queue?.concurrency ?? null}
-            placeholder={t('ws.queue.auto', { n: auto })}
-            disabled={!queue}
-            onCommit={(value) =>
-              act.mutate({ action: 'concurrency', value }, { onError: toastError })
-            }
-          />
+          <QueueSettings queue={queue} />
           <ActionMenu label={t('ws.queue.moreActions')} actions={overflowActions} />
         </div>
       </div>

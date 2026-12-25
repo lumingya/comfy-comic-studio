@@ -128,6 +128,8 @@ describe('AssemblyToolbar', () => {
     );
     expect(screen.getByRole('button', { name: '按顺序开始生成' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '开箱检查' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '生成设置' })).toBeVisible();
+    expect(screen.queryByRole('spinbutton', { name: '全局默认分幕并发' })).toBeNull();
     expect(screen.getByRole('button', { name: '更多队列操作' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '全部暂停' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '取消全部生成…' })).not.toBeInTheDocument();

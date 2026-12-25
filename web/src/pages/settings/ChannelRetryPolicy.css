@@ -1,14 +1,36 @@
-.retry-codes {
+.retry-fields,
+.retry-match,
+.retry-list {
+  display: grid;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: 12px;
   font-size: 13px;
   color: var(--soft);
 }
-.retry-codes legend {
-  padding: 0;
+.retry-fields p {
+  line-height: 1.6;
+  margin: 0;
+}
+.retry-mode {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  align-items: start;
+  gap: 10px 16px;
+}
+.retry-match {
+  border-block-start: 1px solid var(--line);
+  padding-top: 10px;
+  gap: 8px;
+}
+.retry-match-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
   color: var(--text);
+}
+.retry-match-title .btn {
+  color: var(--accent);
 }
 .retry-options,
 .retry-delays {
@@ -18,7 +40,7 @@
   align-items: end;
 }
 .retry-options {
-  margin: 8px 0 12px;
+  margin: 2px 0;
   align-items: stretch;
 }
 .retry-options label {
@@ -45,21 +67,35 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
 }
 .retry-extra .chip {
-  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  background: var(--tint);
+  gap: 4px;
+  padding: 1px 3px 1px 10px;
   height: auto;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .retry-extra .chip button {
-  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 50%;
+}
+.retry-extra .chip button:hover {
+  background: var(--panel2);
+  color: var(--red);
 }
 .retry-uncertain {
   display: grid;
   gap: 6px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
 }
 .retry-uncertain .row {
   white-space: normal;

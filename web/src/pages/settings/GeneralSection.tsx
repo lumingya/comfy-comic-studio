@@ -104,7 +104,10 @@ export function GeneralSection() {
               />
             </Field>
           </div>
-          <Field label={t('settings.retryCount')} hint={t('settings.retryCountHint')}>
+          <Field
+            label={t(d.image_retry_policy ? 'config.retry.localCount' : 'settings.retryCount')}
+            hint={t(d.image_retry_policy ? 'config.retry.localHint' : 'settings.retryCountHint')}
+          >
             <NumberInput
               value={Number.isFinite(retryCount) ? retryCount : null}
               min={0}

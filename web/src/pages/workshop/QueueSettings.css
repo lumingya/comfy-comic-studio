@@ -1,0 +1,140 @@
+.production-toolbar .generation-settings-trigger {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+#generation-settings {
+  width: min(760px, calc(100vw - 24px));
+}
+#generation-settings .dialog-body {
+  padding-block: 0 16px;
+}
+.generation-form,
+.generation-section {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: 14px;
+}
+.generation-form {
+  padding: 0;
+  border: 0;
+}
+.generation-section {
+  padding: 14px 18px;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--panel2) 40%, transparent);
+  font-size: 13px;
+}
+.generation-section :is(p, h3) {
+  margin: 0;
+}
+.generation-heading,
+.generation-pair,
+.generation-scope,
+.generation-exceptions,
+.generation-section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.generation-section h3 {
+  justify-content: start;
+  gap: 8px;
+  color: var(--text);
+  font: 600 14px/1.6 var(--sans);
+}
+.generation-section h3 svg {
+  color: var(--accent);
+}
+.generation-section .generation-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(85px, 24%);
+}
+.generation-pair + .generation-pair {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.generation-pair small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.generation-scope .select-wrap {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+}
+.generation-section .generation-exceptions {
+  padding: 6px 10px;
+  color: var(--soft);
+  background: var(--tint);
+  border-radius: var(--radius-control);
+  font-size: 12px;
+}
+.generation-heading .btn,
+.generation-exceptions .btn {
+  color: var(--accent);
+}
+#generation-settings .dialog-foot > span {
+  flex: 1 1 140px;
+  align-self: center;
+}
+@media (max-width: 760px) {
+  .assembly-workshop .production-controls {
+    align-items: stretch;
+    gap: 10px;
+    padding-block: 10px 16px;
+  }
+  .production-controls .production-controls-summary {
+    width: 100%;
+  }
+  .production-controls .production-toolbar {
+    justify-content: space-between;
+  }
+  .production-toolbar-group:last-child {
+    margin-inline-start: auto;
+  }
+}
+@media (min-width: 680px) {
+  .generation-form .generation-section:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .generation-form .generation-section:first-child > :is(h3, p) {
+    grid-column: 1/-1;
+  }
+  .generation-section .generation-pair {
+    grid-template-columns: minmax(0, 1fr) 78px;
+    align-items: start;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+  }
+}
+@media (max-width: 540px) {
+  #generation-settings {
+    max-height: calc(100dvh - 20px);
+  }
+  #generation-settings .dialog-body {
+    padding: 10px;
+  }
+  .generation-section {
+    padding: 12px;
+    gap: 10px;
+  }
+  .generation-section .retry-options,
+  .generation-section .retry-delays {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .generation-section .generation-scope {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

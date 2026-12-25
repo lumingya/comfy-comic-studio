@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Plus, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RetryPolicy } from '../../api/types';
@@ -20,13 +20,29 @@ const ERRORS = [
   'invalid_response',
   'quota_exhausted',
   'invalid_request',
+  'auth_error',
+  'content_filter',
 ];
-const DEFAULTS: RetryPolicy = {
+export const DEFAULTS: RetryPolicy = {
   mode: 'transient',
   max_retries: 2,
-  codes: TRANSIENT,
+  codes: [
+    'network_error',
+    'stream_ended',
+    'empty_response',
+    '408',
+    '425',
+    '429',
+    '502',
+    '503',
+    '504',
+    '529',
+  ],
   initial_delay_ms: 1000,
   max_delay_ms: 30000,
+  backoff_multiplier: 2,
+  retry_keywords: [],
+  stop_keywords: [],
   jitter: 0.1,
   retry_uncertain: false,
 };
@@ -37,7 +53,10 @@ export function retryProblem(value?: RetryPolicy | null) {
   if (!value || value.mode === 'off') return;
   const { max_retries, initial_delay_ms, max_delay_ms, jitter } = value;
   if (!Number.isInteger(max_retries) || max_retries < 1 || max_retries > 10) return 'invalidCount';
-  if (value.mode === 'custom' && !value.codes.length) return 'noCodes';
+  if (value.mode === 'custom' && !value.codes.length && !value.retry_keywords?.length)
+    return 'noCodes';
+  const multiplier = value.backoff_multiplier ?? 2;
+  if (!Number.isFinite(multiplier) || multiplier < 1 || multiplier > 10) return 'invalidMultiplier';
   if (!validDelay(initial_delay_ms) || !validDelay(max_delay_ms) || initial_delay_ms > max_delay_ms)
     return 'invalidDelay';
   if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1) return 'invalidJitter';
@@ -46,40 +65,107 @@ export function retryProblem(value?: RetryPolicy | null) {
 type Props = {
   value?: RetryPolicy | null;
   sharedRetries: number;
+  sharedPolicy?: RetryPolicy | null;
   onChange: (value: RetryPolicy | null) => void;
 };
 
-export function ChannelRetryPolicy({ value, sharedRetries, onChange }: Props) {
+export function sharedRule(policy: RetryPolicy | null | undefined, count: number): RetryPolicy {
+  return (
+    policy ?? {
+      ...DEFAULTS,
+      mode: count ? 'transient' : 'off',
+      max_retries: count || DEFAULTS.max_retries,
+    }
+  );
+}
+
+export function ChannelRetryPolicy(props: Props) {
+  const { value, sharedRetries, sharedPolicy } = props;
   const { t } = useTranslation();
-  const mode = value?.mode ?? 'inherit';
-  const active = value && mode !== 'off';
-  const count = value ? (active ? value.max_retries : 0) : sharedRetries;
+  const actual = value ?? sharedRule(sharedPolicy, sharedRetries);
+  const count = actual.mode === 'off' ? 0 : actual.max_retries;
   const problem = retryProblem(value);
   const summary = problem
     ? t('config.retry.invalid')
     : [
         !value && t('config.retry.inherit'),
-        count ? t(`config.retry.${value?.mode ?? 'transient'}`) : t('config.retry.off'),
+        t(`config.retry.${actual.mode}`),
         count > 0 && t('config.retry.limit', { times: count }),
-        active && value.retry_uncertain && t('config.retry.uncertain'),
+        count > 0 && actual.retry_uncertain && t('config.retry.uncertain'),
       ]
         .filter(Boolean)
         .join(' · ');
-  const set = (change: Partial<RetryPolicy>) => onChange({ ...(value ?? DEFAULTS), ...change });
-
   return (
     <Advanced title={t('config.retry.title')} hint={summary}>
-      <div className="grid-2">
+      <RetryFields {...props} />
+    </Advanced>
+  );
+}
+
+export function RetryFields({
+  value,
+  sharedRetries,
+  sharedPolicy,
+  onChange,
+  global = false,
+  expanded = false,
+}: Props & { global?: boolean; expanded?: boolean }) {
+  const { t } = useTranslation();
+  const mode = value?.mode ?? 'inherit';
+  const active = value && mode !== 'off';
+  const problem = retryProblem(value);
+  const inherited = sharedRule(sharedPolicy, sharedRetries);
+  const base = value ?? inherited;
+  const set = (change: Partial<RetryPolicy>) => onChange({ ...base, ...change });
+  const modes = ['off', 'transient', 'custom', 'all'] as const;
+  const backoff = active ? (
+    <>
+      <div className="retry-delays">
+        {(['initial_delay_ms', 'backoff_multiplier', 'max_delay_ms', 'jitter'] as const).map(
+          (key) => {
+            const multiplier = key === 'backoff_multiplier';
+            const jitter = key === 'jitter';
+            const n = value[key] ?? 2;
+            return (
+              <Field
+                key={key}
+                label={t(
+                  `config.retry.${({ initial_delay_ms: 'initialDelay', max_delay_ms: 'maxDelay', jitter: 'jitter', backoff_multiplier: 'multiplier' } as const)[key]}`,
+                )}
+              >
+                <input
+                  className="input"
+                  type="number"
+                  min={multiplier ? 1 : jitter ? 0 : 100}
+                  max={multiplier ? 10 : jitter ? 1 : 300000}
+                  step={multiplier || jitter ? 'any' : 1}
+                  value={Number.isFinite(n) ? n : ''}
+                  onChange={(e) => set({ [key]: e.target.valueAsNumber })}
+                />
+              </Field>
+            );
+          },
+        )}
+      </div>
+      <p className="small muted">{t('config.retry.backoffHint')}</p>
+    </>
+  ) : null;
+  return (
+    <div className="retry-fields">
+      <div className="retry-mode">
         <Field label={t('config.retry.mode')}>
           <Select
             value={mode}
-            options={(['inherit', 'off', 'transient', 'custom'] as const).map((option) => ({
+            options={(global ? modes : ['inherit' as const, ...modes]).map((option) => ({
               value: option,
               label: t(`config.retry.${option}`),
             }))}
             onChange={(next) => {
               if (next === 'inherit') onChange(null);
-              else if (next === 'off') onChange({ ...DEFAULTS, mode: next });
+              else if (next === 'off')
+                onChange({ ...(problem ? DEFAULTS : base), mode: next, retry_uncertain: false });
+              else if (next === 'custom' && !base.codes.length && !base.retry_keywords?.length)
+                set({ mode: next, codes: DEFAULTS.codes });
               else set({ mode: next });
             }}
           />
@@ -99,10 +185,22 @@ export function ChannelRetryPolicy({ value, sharedRetries, onChange }: Props) {
       {active ? (
         <>
           {mode === 'custom' ? (
-            <RetryCodes codes={value.codes} onChange={(codes) => set({ codes })} />
+            <>
+              <RetryCodes codes={value.codes} onChange={(codes) => set({ codes })} />
+              <Keywords
+                kind="retry_keywords"
+                value={value.retry_keywords ?? []}
+                onChange={(retry_keywords) => set({ retry_keywords })}
+              />
+              <Keywords
+                kind="stop_keywords"
+                value={value.stop_keywords ?? []}
+                onChange={(stop_keywords) => set({ stop_keywords })}
+              />
+            </>
           ) : (
             <p className="small muted">
-              {TRANSIENT.map((code) => t(`config.retry.codes.${code}`)).join(' · ')}
+              {t(mode === 'all' ? 'config.retry.allHint' : 'config.retry.transientHint')}
             </p>
           )}
           <div className="retry-uncertain">
@@ -115,51 +213,24 @@ export function ChannelRetryPolicy({ value, sharedRetries, onChange }: Props) {
               {t('config.retry.risk')}
             </p>
           </div>
-          <Advanced
-            title={t('config.retry.backoff')}
-            hint={
-              problem === 'invalidDelay' || problem === 'invalidJitter'
-                ? t('config.retry.invalid')
-                : t('config.retry.interval', {
-                    start: value.initial_delay_ms,
-                    max: value.max_delay_ms,
-                    percent: Number((value.jitter * 100).toFixed(4)),
-                  })
-            }
-          >
-            <div className="retry-delays">
-              {(['initial_delay_ms', 'max_delay_ms'] as const).map((key) => (
-                <Field
-                  key={key}
-                  label={
-                    key === 'initial_delay_ms'
-                      ? t('config.retry.initialDelay')
-                      : t('config.retry.maxDelay')
-                  }
-                >
-                  <NumberInput
-                    min={100}
-                    max={300000}
-                    step={1}
-                    value={Number.isFinite(value[key]) ? value[key] : null}
-                    onChange={(n) => set({ [key]: n ?? NaN })}
-                  />
-                </Field>
-              ))}
-              <Field label={t('config.retry.jitter')}>
-                <input
-                  type="number"
-                  className="input"
-                  min={0}
-                  max={1}
-                  step="any"
-                  value={Number.isFinite(value.jitter) ? value.jitter : ''}
-                  onChange={(e) => set({ jitter: e.target.valueAsNumber })}
-                />
-              </Field>
-            </div>
-            <p className="small muted">{t('config.retry.backoffHint')}</p>
-          </Advanced>
+          {expanded ? (
+            backoff
+          ) : (
+            <Advanced
+              title={t('config.retry.backoff')}
+              hint={
+                problem === 'invalidDelay' || problem === 'invalidJitter'
+                  ? t('config.retry.invalid')
+                  : t('config.retry.interval', {
+                      start: value.initial_delay_ms,
+                      max: value.max_delay_ms,
+                      percent: Number((value.jitter * 100).toFixed(4)),
+                    })
+              }
+            >
+              {backoff}
+            </Advanced>
+          )}
           {problem ? (
             <p className="notice error" role="alert">
               {t(`config.retry.${problem}`)}
@@ -167,34 +238,21 @@ export function ChannelRetryPolicy({ value, sharedRetries, onChange }: Props) {
           ) : null}
         </>
       ) : null}
-    </Advanced>
+    </div>
   );
 }
 
 function RetryCodes({ codes, onChange }: { codes: string[]; onChange: (codes: string[]) => void }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState('');
-  const code = draft.trim().toLowerCase();
   const extra = codes.filter((current) => !ERRORS.includes(current));
-  const full = codes.length >= 32;
-  const error = full
-    ? t('config.retry.full')
-    : !code
-      ? ''
-      : !/^[a-z0-9_.-]{1,64}$/.test(code)
-        ? t('config.retry.badCode')
-        : codes.includes(code)
-          ? t('config.retry.duplicate')
-          : '';
-  const add = () => {
-    if (!code || error) return;
-    onChange([...codes, code]);
-    setDraft('');
-  };
-  const remove = (target: string) => onChange(codes.filter((item) => item !== target));
   return (
-    <fieldset className="retry-codes">
-      <legend>{t('config.retry.conditions')}</legend>
+    <section className="retry-match">
+      <div className="retry-match-title">
+        <strong>{t('config.retry.conditions')}</strong>
+        <button type="button" className="btn ghost sm" onClick={() => onChange(DEFAULTS.codes)}>
+          <RotateCcw size={13} /> {t('config.retry.reset')}
+        </button>
+      </div>
       <p className="small muted">{t('config.retry.excluded')}</p>
       <div className="retry-options">
         {ERRORS.map((item) => (
@@ -202,24 +260,157 @@ function RetryCodes({ codes, onChange }: { codes: string[]; onChange: (codes: st
             <input
               type="checkbox"
               checked={codes.includes(item)}
-              disabled={full && !codes.includes(item)}
-              onChange={(e) => (e.target.checked ? onChange([...codes, item]) : remove(item))}
+              disabled={codes.length >= 32 && !codes.includes(item)}
+              onChange={(e) =>
+                onChange(e.target.checked ? [...codes, item] : codes.filter((v) => v !== item))
+              }
             />
             {t(`config.retry.codes.${item}`)}
           </label>
         ))}
       </div>
+      <RulesList
+        codes
+        label={t('config.retry.additional')}
+        values={extra}
+        total={codes.length}
+        onRemove={(code) => onChange(codes.filter((v) => v !== code))}
+        onAdd={(code) => onChange([...codes, code])}
+      />
+    </section>
+  );
+}
+
+const SUGGESTIONS = {
+  retry_keywords: [
+    '稍后',
+    '繁忙',
+    '限流',
+    'rate limit',
+    'too many requests',
+    'overloaded',
+    'try again',
+    'timeout',
+  ],
+  stop_keywords: [
+    '余额不足',
+    '额度',
+    '欠费',
+    '未实名',
+    'insufficient',
+    'quota',
+    'invalid api key',
+    'unauthorized',
+    'permission',
+  ],
+};
+
+function Keywords({
+  kind,
+  value,
+  onChange,
+}: {
+  kind: keyof typeof SUGGESTIONS;
+  value: string[];
+  onChange: (words: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const label = t(`config.retry.${kind}`);
+  return (
+    <section className="retry-match">
+      <div className="retry-match-title">
+        <strong>{label}</strong>
+        <button
+          type="button"
+          className="btn ghost sm"
+          disabled={value.length >= 32}
+          onClick={() => {
+            const chosen = new Set(value.map((word) => word.toLowerCase()));
+            onChange(
+              [...value, ...SUGGESTIONS[kind].filter((word) => !chosen.has(word))].slice(0, 32),
+            );
+          }}
+        >
+          {t('config.retry.suggest')}
+        </button>
+      </div>
+      <RulesList
+        label={label}
+        values={value}
+        total={value.length}
+        onRemove={(word) => onChange(value.filter((v) => v !== word))}
+        onAdd={(word) => onChange([...value, word])}
+      />
+    </section>
+  );
+}
+
+function RulesList({
+  codes = false,
+  label,
+  values,
+  total,
+  onAdd,
+  onRemove,
+}: {
+  codes?: boolean;
+  label: string;
+  values: string[];
+  total: number;
+  onAdd: (value: string) => void;
+  onRemove: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState('');
+  const item = codes ? draft.trim().toLowerCase() : draft.trim();
+  const error = !item
+    ? ''
+    : total >= 32
+      ? t('config.retry.full')
+      : codes && !/^[a-z0-9_.-]{1,64}$/.test(item)
+        ? t('config.retry.badCode')
+        : [...item].length > 64
+          ? t('config.retry.badWord')
+          : (codes && ERRORS.includes(item)) ||
+              values.some((v) => v.toLowerCase() === item.toLowerCase())
+            ? t('config.retry.duplicate')
+            : '';
+  const add = () => {
+    if (!item || error) return;
+    onAdd(item);
+    setDraft('');
+  };
+  return (
+    <div className="retry-list" role="group" aria-label={label}>
+      {values.length ? (
+        <div className="retry-extra">
+          {values.map((value) => (
+            <span key={value} className="chip">
+              <span>{value}</span>
+              <button
+                type="button"
+                onClick={() => onRemove(value)}
+                aria-label={t('config.retry.remove', { code: value })}
+              >
+                <X size={13} aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="retry-add">
         <TextInput
           value={draft}
-          aria-label={t('config.retry.additional')}
-          placeholder={t('config.retry.example')}
+          aria-label={label}
+          placeholder={t(codes ? 'config.retry.example' : 'config.retry.wordHint')}
           aria-invalid={!!error}
           autoComplete="off"
           onChange={setDraft}
           onEnter={add}
+          onBlur={add}
         />
-        <button type="button" className="btn" disabled={!code || !!error} onClick={add}>
+        <button type="button" className="btn" disabled={!item || !!error} onClick={add}>
+          <Plus size={15} />
           {t('config.retry.add')}
         </button>
       </div>
@@ -228,22 +419,6 @@ function RetryCodes({ codes, onChange }: { codes: string[]; onChange: (codes: st
           {error}
         </p>
       ) : null}
-      {extra.length ? (
-        <div className="retry-extra">
-          {extra.map((item) => (
-            <span key={item} className="chip">
-              <span>{item}</span>
-              <button
-                type="button"
-                onClick={() => remove(item)}
-                aria-label={t('config.retry.remove', { code: item })}
-              >
-                <X size={13} aria-hidden />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-    </fieldset>
+    </div>
   );
 }

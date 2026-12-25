@@ -219,6 +219,7 @@ export function ChannelsSection() {
                 <ChannelFields
                   channel={active}
                   sharedRetries={draft.view?.retry_count ?? 2}
+                  sharedPolicy={draft.view?.image_retry_policy}
                   kinds={kinds}
                   adapter={adapters.data?.find((item) => item.id === active.kind)}
                   onChange={(next) => {
