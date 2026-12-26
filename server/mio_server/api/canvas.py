@@ -110,6 +110,22 @@ class LetteringAvoidPreview(BaseModel):
     unresolved: list[str]
 
 
+def _face_sizes(ctx, episode: Episode, strip: Strip, variant_id: str | None = None) -> dict:
+    sizes = {}
+    for panel_id in strip.panel_boxes:
+        take = episode.adopted(panel_id, variant_id)
+        if take is None or not take.faces:
+            continue
+        try:
+            asset = ctx.store.get_asset(take.asset_id)
+        except NotFound:
+            # Imported snapshots can still supply the original take dimensions.
+            continue
+        if asset.width and asset.height:
+            sizes[panel_id] = (asset.width, asset.height)
+    return sizes
+
+
 @router.post("/episodes/{episode_id}/strip/avoid-lettering", response_model=LetteringAvoidPreview)
 def avoid_lettering(
     ctx: Ctx, episode_id: str, body: LetteringAvoidRequest
@@ -119,12 +135,7 @@ def avoid_lettering(
         ep = ctx.store.get_episode(episode_id)
         if ep.revision != body.base_revision:
             raise Conflict("Episode changed; reload before placing lettering")
-        sizes = {}
-        for panel_id in body.strip.panel_boxes:
-            take = ep.adopted(panel_id)
-            if take:
-                asset = ctx.store.get_asset(take.asset_id)
-                sizes[panel_id] = (asset.width or 1, asset.height or 1)
+        sizes = _face_sizes(ctx, ep, body.strip)
     strip, unresolved = CA.avoid_lettering(ep, body.strip, body.layer_ids, sizes)
     return LetteringAvoidPreview(revision=ep.revision, strip=strip, unresolved=unresolved)
 
@@ -144,14 +155,8 @@ def strip_report(ctx: Ctx, episode_id: str, variant_id: str | None = None) -> di
     with ctx.store.lock:
         ep = ctx.store.get_episode(episode_id)
         series = ctx.store.get_series(ep.series_id)
-    faces = {}
-    for panel in ep.ordered_panels():
-        take = ep.adopted(panel.id, variant_id)
-        if take is not None:
-            faces[panel.id] = [
-                {"box": list(f.box), "character": f.character_id} for f in take.faces
-            ]
-    return RD.report(series, ep, ep.strip, faces, variant_id=variant_id)
+        sizes = _face_sizes(ctx, ep, ep.strip, variant_id)
+    return RD.report(series, ep, ep.strip, variant_id=variant_id, image_sizes=sizes)
 
 
 class CompositionRegion(BaseModel):

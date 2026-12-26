@@ -360,8 +360,24 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
         images = _PanelImages(ctx, assets, strip, checkpoint)
         try:
             if stale and not ep.strip.lettering:
+                sizes = {}
+                for panel in rendering.ordered_panels():
+                    pid = panel.id
+                    if pid not in assets or not (faces.get(pid) or panel.characters):
+                        continue
+                    checkpoint()
+                    asset = ctx.store.get_asset(assets[pid])
+                    if asset.width and asset.height:
+                        sizes[pid] = (asset.width, asset.height)
                 strip.lettering = SP.auto_lettering(
-                    series, rendering, strip, boxes, images, faces, LY.Style(width=strip.width)
+                    series,
+                    rendering,
+                    strip,
+                    boxes,
+                    images,
+                    faces,
+                    LY.Style(width=strip.width),
+                    image_sizes=sizes,
                 )
             strip.height = SP.content_height(strip)
         except BaseException:

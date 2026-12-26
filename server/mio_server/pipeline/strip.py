@@ -22,6 +22,7 @@ from . import backdrop as BD
 from . import layout as LY
 from . import lettering as LT
 from . import variables as V
+from .face_geometry import framed_faces, source_rect
 from .lettering_text import manual_layer, model_lettered_panels, visible_layers
 from .strip_titles import END_SPACE, TITLE_SPACE, draw_titles
 
@@ -37,21 +38,7 @@ def for_layout(episode: Episode, variant_id: str | None = None) -> Episode:
 
 
 def _crop(im: Image.Image, ratio: float, crop: tuple | None) -> Image.Image:
-    if crop:
-        x1, y1, x2, y2 = crop
-        left = min(im.width - 1, round(x1 * im.width))
-        top = min(im.height - 1, round(y1 * im.height))
-        return im.crop(
-            (
-                left,
-                top,
-                max(left + 1, round(x2 * im.width)),
-                max(top + 1, round(y2 * im.height)),
-            )
-        )
-    from ..imaging import crop_box
-
-    return im.crop(crop_box(im.size, ratio))
+    return im.crop(source_rect(im.size, ratio, crop))
 
 
 def _fonts(style: LY.Style) -> dict:
@@ -189,6 +176,8 @@ def auto_lettering(
     scaled: dict,
     faces: dict[str, list[dict]],
     style: LY.Style,
+    *,
+    image_sizes: dict | None = None,
 ) -> list[LetteringLayer]:
     fonts = _fonts(style)
     # Placement skips the whole source panel once a layer is locked. Preserve its other
@@ -216,7 +205,12 @@ def auto_lettering(
             prev_bottom, prev_loc = box[3], panel.location_id or prev_loc
             continue
         specs, bridges = _specs(panel, names, prev_loc, vertical, V.table(series, panel))
-        panel_faces = LT.faces_for(panel, faces.get(panel.id))
+        panel_faces = framed_faces(
+            LT.faces_for(panel, faces.get(panel.id)),
+            box,
+            strip.crops.get(panel.id),
+            (image_sizes or {}).get(panel.id),
+        )
         free = panel.id not in locked_panels
         if specs and free:
             placed = LY.place_bubbles(
@@ -297,7 +291,14 @@ def layout(
         strip.height = height
         if relayout_lettering:
             strip.lettering = auto_lettering(
-                series, episode, strip, boxes, scaled, faces or {}, style
+                series,
+                episode,
+                strip,
+                boxes,
+                scaled,
+                faces or {},
+                style,
+                image_sizes={pid: image.size for pid, image in images.items()},
             )
         visible = visible_layers(strip.lettering, model_lettered_panels(episode))
         strip.height = content_height(strip.model_copy(update={"lettering": visible}), style)

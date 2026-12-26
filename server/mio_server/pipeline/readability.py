@@ -16,19 +16,30 @@ from ..models import DialogueKind, Episode, Series, Strip
 from . import layout as LY
 from . import strip as SP
 from . import variables as V
+from .face_geometry import detected_faces
 from .lettering_text import model_lettered_panels, visible_layers
 
 FACE_LIMIT = 0.05
 
 
-def _face_boxes(panel_box, faces: list[dict]) -> list[tuple]:
-    x0, y0, x1, y1 = panel_box
-    w, h = x1 - x0, y1 - y0
-    return [
-        (x0 + f["box"][0] * w, y0 + f["box"][1] * h, x0 + f["box"][2] * w, y0 + f["box"][3] * h)
-        for f in faces
-        if not f.get("estimated")
+def _face_coverage(box: tuple, faces: list[tuple]) -> float:
+    """Area of the union inside the lettering box, so duplicate detections count once."""
+    x0, y0, x1, y1 = box
+    clips = [
+        (max(x0, a), max(y0, b), min(x1, c), min(y1, d))
+        for a, b, c, d in faces
+        if a < x1 and b < y1 and c > x0 and d > y0
     ]
+    if len(clips) < 2:
+        return LY._area(clips[0]) if clips else 0
+    edges = sorted({x for a, _, c, _ in clips for x in (a, c)})
+    area = 0.0
+    for left, right in zip(edges, edges[1:]):
+        bottom = y0
+        for start, end in sorted((b, d) for a, b, c, d in clips if a < right and c > left):
+            area += (right - left) * max(0, end - max(start, bottom))
+            bottom = max(bottom, end)
+    return area
 
 
 def report(
@@ -39,8 +50,11 @@ def report(
     slice_height: int = 1280,
     *,
     variant_id: str | None = None,
+    image_sizes: dict | None = None,
 ) -> dict:
-    faces = faces or {}
+    _, face_boxes = detected_faces(
+        episode, strip, image_sizes or {}, variant_id=variant_id, detections=faces
+    )
     embedded = model_lettered_panels(episode, variant_id)
     layers = visible_layers(strip.lettering, embedded)
     placed = {}
@@ -66,9 +80,8 @@ def report(
     for i, layer in enumerate(layers):
         box = layer.box
         area = LY._area(box) or 1
-        pbox = strip.panel_boxes.get(layer.panel_id or "")
-        if pbox and layer.kind != DialogueKind.sfx:
-            hit = sum(LY._overlap(box, f) for f in _face_boxes(pbox, faces.get(layer.panel_id, [])))
+        if face_boxes and layer.kind != DialogueKind.sfx:
+            hit = _face_coverage(box, face_boxes)
             if hit / area > FACE_LIMIT:
                 face_hits.append({"layer_id": layer.id, "ratio": round(hit / area, 3)})
         for other in layers[i + 1 :]:

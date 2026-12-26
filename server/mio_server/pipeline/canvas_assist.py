@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import math
 
-from ..imaging import crop_box
 from ..models import Episode, Strip
 from . import layout as LY
 from . import strip as SP
+from .face_geometry import detected_faces
 from .lettering_text import model_lettered_panels, visible_layers
 
 
@@ -44,63 +44,13 @@ def _validate(episode: Episode, strip: Strip, layer_ids: list[str]) -> None:
             raise ValueError("Lettering text is too long")
 
 
-def _faces(episode: Episode, strip: Strip, image_sizes: dict) -> tuple[dict, list]:
-    by_panel, absolute = {}, []
-    for panel_id, box in strip.panel_boxes.items():
-        take = episode.adopted(panel_id)
-        if take is None:
-            continue
-        width, height = image_sizes.get(panel_id, (take.width or 1, take.height or 1))
-        if width <= 0 or height <= 0:
-            raise ValueError("Invalid adopted image dimensions")
-        crop = strip.crops.get(panel_id)
-        if crop is None:
-            raw = crop_box((width, height), (box[2] - box[0]) / (box[3] - box[1]))
-            crop = raw[0] / width, raw[1] / height, raw[2] / width, raw[3] / height
-        cx0, cy0, cx1, cy1 = crop
-        if cx1 <= cx0 or cy1 <= cy0:
-            raise ValueError("Image crop must have positive dimensions")
-        for face in take.faces:
-            if not all(math.isfinite(v) and 0 <= v <= 1 for v in face.box):
-                raise ValueError("Face boxes must be finite normalized coordinates")
-            x0, y0, x1, y1 = face.box
-            if x1 <= x0 or y1 <= y0:
-                raise ValueError("Face boxes must have positive dimensions")
-            x0, x1 = max(x0, cx0), min(x1, cx1)
-            y0, y1 = max(y0, cy0), min(y1, cy1)
-            if x1 <= x0 or y1 <= y0:
-                continue
-            normalized = (
-                (x0 - cx0) / (cx1 - cx0),
-                (y0 - cy0) / (cy1 - cy0),
-                (x1 - cx0) / (cx1 - cx0),
-                (y1 - cy0) / (cy1 - cy0),
-            )
-            by_panel.setdefault(panel_id, []).append(
-                {"box": normalized, "character": face.character_id}
-            )
-            absolute.append(
-                tuple(
-                    offset + value * span + padding
-                    for value, offset, span, padding in zip(
-                        normalized,
-                        (box[0], box[1], box[0], box[1]),
-                        (box[2] - box[0], box[3] - box[1]) * 2,
-                        (-4, -4, 4, 4),
-                        strict=True,
-                    )
-                )
-            )
-    return by_panel, absolute
-
-
 def avoid_lettering(
     episode: Episode, strip: Strip, layer_ids: list[str], image_sizes: dict | None = None
 ) -> tuple[Strip, list[str]]:
     """Move only selected speech/thought layers; keep unresolved and unselected layers verbatim."""
     _validate(episode, strip, layer_ids)
     output = strip.model_copy(deep=True)
-    by_panel, faces = _faces(episode, strip, image_sizes or {})
+    by_panel, faces = detected_faces(episode, strip, image_sizes or {}, padding=4, strict=True)
     visible = visible_layers(strip.lettering, model_lettered_panels(episode))
     occupied = {layer.id: layer.box for layer in visible}
     selected = set(layer_ids)
