@@ -265,9 +265,13 @@ def screenshot(page, directory: Path | None, name: str) -> None:
         page.screenshot(path=str(directory / f"{name}.png"), animations="disabled")
 
 
-def exercise_directory(page, count: int, shots: Path | None, name: str) -> dict:
+def exercise_directory(page, example: Example, shots: Path | None, name: str) -> dict:
     from playwright.sync_api import expect
 
+    count = example.count
+    pair = page.locator("body[data-mio-paged] [data-cc-pages][data-mio-pair]").count() > 0
+    first = "1–2" if pair and len(example.books[0].frames) > 1 else "1"
+    last = f"{count - 1}–{count}" if pair and len(example.books[-1].frames) % 2 == 0 else str(count)
     counter = page.locator(".mio-progress")
     directory = page.get_by_role("button", name="目录", exact=True)
     directory.click()
@@ -284,7 +288,8 @@ def exercise_directory(page, count: int, shots: Path | None, name: str) -> dict:
     buttons.last.click()
     expect(tray).to_be_hidden()
     settle(page)
-    expect(counter).to_have_text(f"{count} / {count}")
+    expect(counter).to_have_text(f"{last} / {count}")
+    assert page.locator(".mio-controls progress").evaluate("p => p.value") == count
     expect(directory).to_be_focused()
     page.keyboard.press("g")
     expect(tray).to_be_visible()
@@ -297,7 +302,7 @@ def exercise_directory(page, count: int, shots: Path | None, name: str) -> dict:
     buttons.first.focus()
     page.keyboard.press("Enter")
     expect(tray).to_be_hidden()
-    expect(counter).to_have_text(f"1 / {count}")
+    expect(counter).to_have_text(f"{first} / {count}")
     expect(directory).to_be_focused()
     screenshot(page, shots, name + "-directory-return")
     return {"bounds": bounds, "thumbnails": count, "mouse_keyboard_focus": "passed"}
@@ -413,7 +418,7 @@ def exercise_special(page, template: str, count: int) -> dict:
             assert (positions[0] < positions[1]) == (reading == "ltr"), positions
             for direction, key, index in (("next", forward, 3), ("previous", backward, 1)):
                 page.keyboard.press(key)
-                expect(page.locator(".mio-progress")).to_have_text(f"{index} / {count}")
+                expect(page.locator(".mio-progress")).to_have_text(f"{index}–{index + 1} / {count}")
                 styles[reading + "-" + direction] = page.locator("[data-mio-enter]").evaluate(
                     "e=>({animation:getComputedStyle(e).animationName,origin:getComputedStyle(e).transformOrigin})"
                 )
@@ -516,7 +521,7 @@ def exercise_case(
         expect(page.locator("[data-cc-caption]:visible")).to_have_count(0)
         expect(page.locator("[data-cc-prompt]:visible")).to_have_count(0)
     result["stage"] = "directory"
-    result["directory"] = exercise_directory(page, example.count, shots, name)
+    result["directory"] = exercise_directory(page, example, shots, name)
     if scenario in ("sixty", "one-twenty") and template in (
         "export-monograph",
         "export-zine",

@@ -140,15 +140,16 @@
     };
   }
   function updateChrome() {
-    const { panel, entry } = frames[current];
-    counter.value = current + 1 + " / " + frames.length;
-    progress.value = current + 1;
-    previous.disabled = isPaged()
-      ? current < perPage() && entry === books[0]
-      : current === 0;
-    next.disabled = isPaged()
-      ? spread().end === frames.length
-      : current === frames.length - 1;
+    const { panel } = frames[current];
+    // Keep the selected frame for the directory and resume, but count both visible pages.
+    const { first, end } = isPaged()
+      ? spread()
+      : { first: current, end: current + 1 };
+    const range = first + 1 === end ? String(end) : first + 1 + "–" + end;
+    counter.value = range + " / " + frames.length;
+    progress.value = end;
+    previous.disabled = first === 0;
+    next.disabled = end === frames.length;
     thumbnails.querySelector("[aria-current]")?.removeAttribute("aria-current");
     thumbnails.children[current]?.setAttribute("aria-current", "true");
     const colors = [

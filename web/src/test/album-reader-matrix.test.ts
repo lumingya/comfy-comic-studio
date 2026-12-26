@@ -112,24 +112,37 @@ describe('album reader boundary matrix', () => {
     '%s keeps odd chapters separate and survives a viewport change',
     (layout) => {
       const { visible, get, key, setMobile } = mount(layout);
+      const counter = get('.mio-progress');
+      const progress = get<HTMLProgressElement>('progress');
+      expect(counter).toHaveTextContent('1–2 / 5');
+      expect(progress.value).toBe(2);
       expect(visible()).toEqual(['Art 1', 'Art 2']);
       expect(key('ArrowLeft').defaultPrevented).toBe(true);
       expect(visible()).toEqual(['Art 1', 'Art 2']);
       key('ArrowRight');
       expect(visible()).toEqual(['Art 3']);
       expect(get('.cc-blank:not([hidden])')).toBeTruthy();
+      expect(counter).toHaveTextContent('3 / 5');
+      expect(progress.value).toBe(3);
       key('ArrowRight');
       expect(visible()).toEqual(['Art 4', 'Art 5']);
+      expect(counter).toHaveTextContent('4–5 / 5');
+      expect(progress.value).toBe(5);
+      expect(get<HTMLButtonElement>('[aria-label="下一页"]')).toBeDisabled();
       key('ArrowLeft');
       expect(visible()).toEqual(['Art 3']);
       setMobile(true);
       expect(visible()).toEqual(['Art 3']);
       key('ArrowLeft');
       expect(visible()).toEqual(['Art 2']);
+      expect(counter).toHaveTextContent('2 / 5');
       setMobile(false);
       expect(visible()).toEqual(['Art 1', 'Art 2']);
+      expect(counter).toHaveTextContent('1–2 / 5');
       key('End');
       expect(visible()).toEqual(['Art 4', 'Art 5']);
+      expect(counter).toHaveTextContent('4–5 / 5');
+      expect(progress.value).toBe(5);
       expect(get<HTMLButtonElement>('[aria-label="下一页"]')).toBeDisabled();
       key('ArrowRight');
       expect(visible()).toEqual(['Art 4', 'Art 5']);

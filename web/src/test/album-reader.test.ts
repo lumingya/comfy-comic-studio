@@ -122,7 +122,8 @@ describe('offline album reader', () => {
     expect(visible()).toEqual(['画作 4']);
     expect(progress.value).toBe(4);
     key('Home');
-    expect(progress.value).toBe(1);
+    expect(get('.mio-progress')).toHaveTextContent('1–2 / 4');
+    expect(progress.value).toBe(2);
     key('g');
     const directory = get<HTMLButtonElement>('[aria-controls=mio-reader-directory]');
     expect(directory).toHaveAttribute('aria-expanded', 'true');
@@ -133,8 +134,11 @@ describe('offline album reader', () => {
     const view = get<HTMLButtonElement>('[aria-label^=切换版式]');
     view.click();
     expect(visible()).toEqual(['画作 2']);
+    expect(get('.mio-progress')).toHaveTextContent('2 / 4');
     view.click();
     expect(visible()).toEqual(['画作 1', '画作 2']);
+    expect(get('.mio-progress')).toHaveTextContent('1–2 / 4');
+    expect(progress.value).toBe(2);
     key('End');
     expect(visible()).toEqual(['画作 4']);
     const immerse = get<HTMLButtonElement>('.mio-controls button[aria-pressed=false]');
