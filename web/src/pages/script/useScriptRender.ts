@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { isGenerating, needsReview, panelRequests } from '../../api/jobs';
 import { useRender } from '../../api/production';
+import { renderSelection } from '../../api/renderSelection';
 import type { Episode } from '../../api/types';
 import { flushEditors } from '../../app/useAutoDraft';
 import { confirm } from '../../components/confirm';
@@ -25,14 +26,23 @@ export function useScriptRender(episode: Episode) {
     submitting.current = true;
     setPending(true);
     try {
+      const query = panelRequests(episode.id);
+      const seen = qc.getQueryData(query.queryKey);
+      const selection = renderSelection(episode, ids, seen);
+      if (!selection) return;
       await flushEditors();
-      const requests = await qc.fetchQuery(panelRequests(episode.id));
-      for (const id of ids) {
-        // The single-panel stage explicitly offers more candidates during generation.
-        const item = requests[id]?.find(
-          (request) => needsReview(request) || (ids.length > 1 && isGenerating(request)),
-        );
-        if (!item || item.state === 'canceledSent') continue;
+      const requests = await qc.fetchQuery(query);
+      for (const id of selection.panel_ids) {
+        // Only the single-frame stage offers extra candidates alongside a visible request.
+        const item = requests[id]?.find((request) => {
+          if (needsReview(request)) return true;
+          if (!isGenerating(request)) return false;
+          return (
+            selection.panel_ids.length > 1 ||
+            !seen?.[id]?.some((old) => old.jobId === request.jobId && isGenerating(old))
+          );
+        });
+        if (!item) continue;
         const number =
           [...episode.panels]
             .sort((a, b) => a.order - b.order)
@@ -45,8 +55,9 @@ export function useScriptRender(episode: Episode) {
         if (open) navigate(reviewPath(item.jobId, item.idx));
         return;
       }
-      await render.mutateAsync({ panel_ids: ids, variant_ids: [null], adopt_first: true });
-      toast(t(ids.length === 1 ? 'board.queued' : 'script.queued', { count: ids.length }));
+      await render.mutateAsync(selection);
+      const count = selection.panel_ids.length;
+      toast(t(count === 1 ? 'board.queued' : 'script.queued', { count }));
     } catch (error) {
       await reportError(error);
     } finally {

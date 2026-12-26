@@ -135,6 +135,60 @@ describe('candidate board updates', () => {
     expect(screen.getByRole('button', { name: '补齐缺图的格（2）' })).toBeEnabled();
   });
 
+  it('freezes the visible unlocked set and only protects frames without usable base images', () => {
+    ep.takes = [
+      take('base', 'p0', 'candidate'),
+      take('discard', 'p1', 'rejected'),
+      { ...take('other', 'p1', 'adopted'), variant_id: 'winter' },
+    ];
+    ep.panels[2].locked = true;
+    ep.panels.reverse();
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(screen.getByRole('button', { name: '全部生成' }));
+    expect(actions.render).toHaveBeenCalledExactlyOnceWith(
+      {
+        panel_ids: ['p0', 'p1'],
+        expected_blank_ids: ['p1'],
+        variant_ids: [null],
+        adopt_first: true,
+      },
+      expect.anything(),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: '出图' })[1]);
+    expect(actions.render.mock.calls[1][0]).toMatchObject({
+      panel_ids: ['p1'],
+      expected_blank_ids: ['p1'],
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: '出图' })[0]);
+    expect(actions.render.mock.calls[2][0]).not.toHaveProperty('expected_blank_ids');
+  });
+
+  it('does not expand an empty unlocked set to a whole-episode request', () => {
+    ep.panels.forEach((panel) => (panel.locked = true));
+    ep.takes = [];
+    renderWithProviders(<BoardTab />);
+    const all = screen.getByRole('button', { name: '全部生成' });
+    expect(all).toBeDisabled();
+    fireEvent.click(all);
+    expect(actions.render).not.toHaveBeenCalled();
+  });
+
+  it('keeps explicit failure and cancellation retries separate from blank frames', () => {
+    ep.takes = [];
+    pending.p0 = [{ state: 'failed', jobId: 'failure', idx: 0 }];
+    pending.p1 = [{ state: 'canceledSent', jobId: 'cancel', idx: 2 }];
+    pending.p2 = [{ state: 'skipped', jobId: 'waiting', idx: 1 }];
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(screen.getByRole('button', { name: '重发此幕…' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '出图' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '出图' })[1]);
+    expect(actions.render.mock.calls.map(([body]) => body)).toEqual([
+      { panel_ids: ['p1'], variant_ids: [null], adopt_first: true },
+      { panel_ids: ['p0'], variant_ids: [null], adopt_first: true },
+      { panel_ids: ['p2'], variant_ids: [null], adopt_first: true, expected_blank_ids: ['p2'] },
+    ]);
+  });
+
   it('waits for active item details before allowing another submission', () => {
     checking = true;
     ep.takes = [];

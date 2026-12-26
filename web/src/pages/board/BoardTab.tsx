@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isGenerating, usePanelRequests } from '../../api/jobs';
 import { useRender } from '../../api/production';
+import { renderSelection } from '../../api/renderSelection';
 import { useTakeAction, type TakeAction } from '../../api/series';
 import type { Take } from '../../api/types';
 import { QueryError } from '../../app/errors';
@@ -140,23 +141,24 @@ export default function BoardTab() {
   }, [focus, jumpTo]);
   const occupied = (id: string) =>
     byPanel[id]?.some((item) => item.state !== 'failed' && item.state !== 'skipped');
+  const unlocked = panels.filter((p) => !p.locked);
   const missing = panels.filter(
     (p) => !p.locked && !takeIndex.populated.has(p.id) && !byPanel[p.id]?.length,
   );
 
   const run = useCallback(
-    (panelIds: string[] | null) =>
-      render(
-        { panel_ids: panelIds, variant_ids: [null], adopt_first: true },
-        {
-          onSuccess: () => {
-            if (panelIds?.length === 1) rememberEditor(episode.series_id, episode.id, panelIds[0]);
-            toast(t('board.queued'));
-          },
-          onError: (error) => reportError(error),
+    (panelIds: string[]) => {
+      const selection = renderSelection(episode, panelIds, byPanel);
+      if (!selection) return;
+      render(selection, {
+        onSuccess: () => {
+          if (panelIds.length === 1) rememberEditor(episode.series_id, episode.id, panelIds[0]);
+          toast(t('board.queued'));
         },
-      ),
-    [render, t, episode.series_id, episode.id, reportError],
+        onError: (error) => reportError(error),
+      });
+    },
+    [render, t, episode, byPanel, reportError],
   );
   const act = useCallback(
     (take: Take, a: TakeAction) =>
@@ -326,8 +328,10 @@ export default function BoardTab() {
               {!unadoptedOnly && (
                 <button
                   className="btn primary"
-                  disabled={rendering || checking || panels.some((p) => occupied(p.id))}
-                  onClick={() => run(null)}
+                  disabled={
+                    !unlocked.length || rendering || checking || panels.some((p) => occupied(p.id))
+                  }
+                  onClick={() => run(unlocked.map((p) => p.id))}
                 >
                   <Play size={15} /> {t('board.renderAll')}
                 </button>

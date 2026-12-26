@@ -2,18 +2,22 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmHost } from '../../components/confirm';
+import { useToasts } from '../../components/toast';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import BoardTab from './BoardTab';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useToasts.getState().items.forEach(({ id }) => useToasts.getState().dismiss(id));
+});
 
 function Destination() {
   const { pathname, search } = useLocation();
   return <output>{pathname + search}</output>;
 }
 
-function openBoard(jobs: unknown, receipt: unknown, number = 2) {
+function openBoard(jobs: unknown, receipt: unknown, number = 2, render?: unknown) {
   const doc = {
     ...episode,
     panels: Array.from({ length: number }, (_, i) => ({
@@ -28,6 +32,7 @@ function openBoard(jobs: unknown, receipt: unknown, number = 2) {
   const calls = mockFetch({
     'GET /api/episodes/ep_1/render-status': jobs,
     'POST /api/episodes/ep_1/render-missing': receipt,
+    'POST /api/episodes/ep_1/render': render,
   });
   renderWithProviders(
     <>
@@ -45,6 +50,39 @@ function openBoard(jobs: unknown, receipt: unknown, number = 2) {
 }
 
 describe('recovering original results from the board', () => {
+  it('refreshes the original job on a stale blank without falling back to an explicit rerun', async () => {
+    let reads = 0;
+    const calls = openBoard(
+      () =>
+        ++reads === 1
+          ? []
+          : [
+              {
+                id: 'new',
+                owner: 'ep_1',
+                state: 'running',
+                items: [{ idx: 3, panel_id: 'p0', state: 'running' }],
+              },
+            ],
+      null,
+      1,
+      () => Response.json({ kind: 'job_item_changed' }, { status: 409 }),
+    );
+    await screen.findByRole('button', { name: '补齐缺图的格（1）' });
+    const run = screen.getByRole('button', { name: '出图' });
+    fireEvent.click(run);
+    await waitFor(() => expect(document.querySelector('.take.pending')).toHaveClass('running'));
+    expect(run).toBeDisabled();
+    await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('请求已更新'));
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([
+      {
+        method: 'POST',
+        url: '/api/episodes/ep_1/render',
+        body: expect.objectContaining({ panel_ids: ['p0'], expected_blank_ids: ['p0'] }),
+      },
+    ]);
+  });
+
   it('keeps actionable requests separate from empty panels and fills just the idle panel', async () => {
     const calls = openBoard(
       [

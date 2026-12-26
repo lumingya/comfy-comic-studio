@@ -17,7 +17,7 @@ interface Props {
   selected: ReadonlySet<string>;
   contextId?: string;
   rendering: boolean;
-  onRender: (ids: string[] | null) => void;
+  onRender: (ids: string[]) => void;
   onAction: (take: Take, action: TakeAction) => void;
   onZoom: (id: string) => void;
 }
