@@ -1,0 +1,19 @@
+.draft-sides .strip-review-color,
+.draft-sides .strip-review-crop {
+  display: block;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.strip-review-color {
+  height: 24px;
+}
+.strip-review-crop {
+  margin-inline: auto;
+  position: relative;
+}
+.strip-review-crop img {
+  position: absolute;
+  max-width: none;
+}

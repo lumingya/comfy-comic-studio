@@ -15,7 +15,12 @@ import type { StripStage } from './StripStage';
 vi.mock('./useImage', () => ({ useImage: () => ({ width: 1600, height: 900 }) }));
 vi.mock('./StripStage', () => ({
   StripStage: (props: ComponentProps<typeof StripStage>) => (
-    <output data-testid="strip">{JSON.stringify(props.strip)}</output>
+    <>
+      <output data-testid="strip">{JSON.stringify(props.strip)}</output>
+      <button onClick={() => props.onPanelBox('p0', [10, 100, 790, 850], [0.2, 0.1, 0.8, 0.9])}>
+        {props.images.p0}
+      </button>
+    </>
   ),
 }));
 afterEach(() => vi.unstubAllGlobals());
@@ -62,6 +67,129 @@ function mount(routes: Record<string, unknown> = {}) {
 const width = () => screen.getByLabelText(i18n.t('canvas.width'));
 const save = () => screen.getByRole('button', { name: i18n.t('common.save') });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
+const conflict = () => new Response(JSON.stringify({ detail: 'episode changed' }), { status: 409 });
+const button = (key: string) => screen.getByRole('button', { name: i18n.t(key) });
+const radio = (key: string) =>
+  screen.getByRole('radio', {
+    name: i18n.t('canvas.width') + ' · ' + i18n.t(key),
+  });
+
+describe('recovering a canvas from another editor', () => {
+  it('keeps the image under the draft, previews both crops on the new image and adopts it after review', async () => {
+    const latest = structuredClone(episode);
+    latest.revision = 4;
+    latest.takes[0].asset_id = 'replacement';
+    const { calls, receive } = mount({
+      'GET /api/episodes/ep_1': latest,
+      'PUT /api/episodes/ep_1/strip': conflict,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'asset_t1' }));
+    receive(latest);
+    expect(screen.getByText('asset_t1')).toBeInTheDocument();
+    fireEvent.click(save());
+    await screen.findByRole('button', { name: i18n.t('draftReview.open') });
+    fireEvent.keyDown(width(), { key: 's', ctrlKey: true });
+    await screen.findByText(i18n.t('canvas.reviewImageChanged'));
+    const crops = screen.getAllByRole('img', { name: i18n.t('canvas.reviewCropPreview') });
+    expect(crops).toHaveLength(2);
+    expect(
+      crops.every((img) => img.getAttribute('src') === '/api/assets/replacement?thumb=1200'),
+    ).toBe(true);
+    expect(button('draftReview.confirm')).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('radio', {
+        name: i18n.t('canvas.reviewPanel', { n: 1 }) + ' · ' + i18n.t('draftReview.latest'),
+      }),
+    );
+    fireEvent.click(button('draftReview.useLatest'));
+    await screen.findByText('replacement');
+    expect(strip().crops).toEqual({});
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('opens on request, keeps typing on cancel, saves on the reviewed revision and undoes only local changes', async () => {
+    const latest = { ...episode, revision: 4, strip: { ...episode.strip, background: '#987654' } };
+    let writes = 0;
+    const { calls } = mount({
+      'GET /api/episodes/ep_1': latest,
+      'PUT /api/episodes/ep_1/strip': (draft: Strip) => (++writes === 1 ? conflict() : draft),
+    });
+    fireEvent.change(width(), { target: { value: '910' } });
+    fireEvent.click(save());
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('draftReview.open') }));
+    await screen.findByText(i18n.t('draftReview.localOnly'));
+    expect(radio('draftReview.mine')).toBeChecked();
+    fireEvent.click(button('common.cancel'));
+    expect(width()).toHaveValue(910);
+    fireEvent.change(width(), { target: { value: '940' } });
+    fireEvent.click(save());
+    await screen.findByText('940');
+    expect(writes).toBe(1);
+    fireEvent.click(button('draftReview.confirm'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const put = calls.filter((c) => c.method === 'PUT');
+    expect(put).toHaveLength(2);
+    expect(put[1]).toMatchObject({
+      url: '/api/episodes/ep_1/strip?base_revision=4',
+      body: { width: 940, background: '#987654' },
+    });
+    expect(save()).toBeDisabled();
+    fireEvent.click(button('canvas.undo'));
+    expect(strip()).toEqual(latest.strip);
+    expect(save()).toBeEnabled();
+    fireEvent.click(save());
+    await waitFor(() => expect(save()).toBeDisabled());
+    expect(calls.filter((c) => c.method === 'PUT').at(-1)?.url).toContain('base_revision=5');
+  });
+
+  it('rechecks changed fields after another conflict, never auto-resubmits and can take the latest without writing', async () => {
+    const latest = { ...episode, revision: 4, strip: { ...episode.strip, width: 1100 } };
+    let gets = 0;
+    const { calls } = mount({
+      'GET /api/episodes/ep_1': () =>
+        ++gets === 1 ? latest : { ...latest, revision: 5, strip: { ...latest.strip, width: 1200 } },
+      'PUT /api/episodes/ep_1/strip': conflict,
+    });
+    fireEvent.change(width(), { target: { value: '900' } });
+    fireEvent.click(save());
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('draftReview.open') }));
+    await screen.findByText('1100');
+    expect(button('draftReview.confirm')).toBeDisabled();
+    fireEvent.click(radio('draftReview.mine'));
+    fireEvent.click(button('draftReview.confirm'));
+    await screen.findByText('1200');
+    expect(button('draftReview.confirm')).toBeDisabled();
+    expect(radio('draftReview.mine')).not.toBeChecked();
+    fireEvent.click(radio('draftReview.latest'));
+    fireEvent.click(button('draftReview.useLatest'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(width()).toHaveValue(1200);
+    expect(save()).toBeDisabled();
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2);
+    expect(gets).toBe(3);
+  });
+
+  it('keeps the draft on read failure and will not submit a review from another album', async () => {
+    let gets = 0;
+    const { calls } = mount({
+      'GET /api/episodes/ep_1': () =>
+        ++gets === 1
+          ? new Response(JSON.stringify({ detail: 'offline' }), { status: 503 })
+          : { ...episode, series_id: 'other', revision: 4 },
+      'PUT /api/episodes/ep_1/strip': conflict,
+    });
+    fireEvent.change(width(), { target: { value: '900' } });
+    fireEvent.click(save());
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('draftReview.open') }));
+    await screen.findByText('offline');
+    fireEvent.click(button('common.retry'));
+    await screen.findByText(i18n.t('canvas.reviewUnavailable'));
+    expect(button('draftReview.confirm')).toBeDisabled();
+    fireEvent.click(button('common.cancel'));
+    expect(width()).toHaveValue(900);
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+  });
+});
 
 describe('canvas zoom', () => {
   it('fits the padded viewport, respects a manual zoom and restores automatic sizing', () => {

@@ -68,8 +68,19 @@
   font-weight: 600;
 }
 .draft-sides input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  padding: 0;
   margin: 0;
   accent-color: var(--accent);
+}
+.draft-sides label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.draft-sides label:has(input:disabled):not(.selected) {
+  cursor: default;
 }
 #draft-review .dialog-foot {
   align-items: center;

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../api/client';
 import { useLayoutStrip, useSaveStrip } from '../../api/production';
 import type { LetteringLayer } from '../../api/types';
 import { shortcutBlocked } from '../../app/shortcuts';
@@ -37,6 +38,7 @@ import {
 import { LetterTools } from './LetterTools';
 import { useAvoidLettering } from './canvasAssist';
 import { StripStage, type Selection } from './StripStage';
+import { StripReviewDialog } from './StripReviewDialog';
 import { useCanvasZoom } from './useCanvasZoom';
 import { useStripHistory } from './useStripHistory';
 
@@ -48,12 +50,12 @@ export default function CanvasTab() {
   const { episode, series } = useEpisodeContext();
   const layout = useLayoutStrip(episode.id);
   const save = useSaveStrip(episode.id);
-  const history = useStripHistory(episode.strip, episode.revision);
-  const { strip, dirty, change } = history;
+  const history = useStripHistory(episode.strip, episode.revision, episode.takes);
+  const { strip, dirty, change, takes } = history;
   const saving = useRef(false);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
-  const visible = useMemo(() => visibleStrip(strip, episode.takes), [strip, episode.takes]);
+  const visible = useMemo(() => visibleStrip(strip, takes), [strip, takes]);
   const visibleIds = useMemo(
     () => new Set(visible.lettering.map((l) => l.id)),
     [visible.lettering],
@@ -69,6 +71,9 @@ export default function CanvasTab() {
   const inspector = useRef<HTMLElement>(null);
   const inserting = useRef(false);
   const [pacing, setPacing] = useState(false);
+  const [conflict, setConflict] = useState<number>();
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const needsReview = dirty && conflict !== undefined && conflict === history.baseRevision;
   const avoid = useAvoidLettering(episode.id);
   const revision = useRef(episode.revision);
   revision.current = episode.revision;
@@ -78,11 +83,16 @@ export default function CanvasTab() {
 
   // A new server copy (auto layout, pacing) replaces the canvas — but never unsaved edits.
   useEffect(() => {
-    if (!saving.current && !layingOut.current) history.receive(episode.strip, episode.revision);
-  }, [episode.strip, episode.revision, save.isPending, layout.isPending]);
+    if (!saving.current && !layingOut.current)
+      history.receive(episode.strip, episode.revision, episode.takes);
+  }, [episode.strip, episode.revision, episode.takes, save.isPending, layout.isPending]);
 
   const saveStrip = () => {
     if (saving.current || layingOut.current) return;
+    if (needsReview) {
+      setReviewOpen(true);
+      return;
+    }
     const snapshot = history.snapshot();
     saving.current = true;
     save.mutate(snapshot, {
@@ -90,7 +100,12 @@ export default function CanvasTab() {
         history.acknowledge(snapshot, stored);
         toast(t('common.saved'));
       },
-      onError: toastError,
+      onError: (error) => {
+        if (error instanceof ApiError && error.status === 409) {
+          setConflict(snapshot.baseRevision);
+          toast(t('canvas.saveConflict'));
+        } else toastError(error);
+      },
       onSettled: () => {
         saving.current = false;
       },
@@ -101,7 +116,7 @@ export default function CanvasTab() {
     () => [...episode.panels].sort((a, b) => a.order - b.order),
     [episode.panels],
   );
-  const images = useMemo(() => pickAdopted(episode.takes), [episode.takes]);
+  const images = useMemo(() => pickAdopted(takes), [takes]);
   const panelId =
     selection?.type === 'panel' && strip.panel_boxes[selection.id] ? selection.id : null;
   usePublishCreationContext({
@@ -171,7 +186,8 @@ export default function CanvasTab() {
     );
   };
 
-  if (!Object.keys(images).length) return <Empty>{t('canvas.noAdopted')}</Empty>;
+  if (!Object.keys(images).length && !dirty && !save.isPending)
+    return <Empty>{t('canvas.noAdopted')}</Empty>;
   if (!hasBoxes)
     return (
       <Empty
@@ -313,7 +329,11 @@ export default function CanvasTab() {
             </button>
           </div>
           <div className="strip-status" role="status">
-            {dirty ? (
+            {needsReview ? (
+              <button className="btn sm" onClick={() => setReviewOpen(true)}>
+                {t('draftReview.open')}
+              </button>
+            ) : dirty ? (
               <span className="small">{t('canvas.unsaved')}</span>
             ) : (
               <ReadabilityBadge episodeId={episode.id} bust={String(episode.revision)} />
@@ -434,13 +454,30 @@ export default function CanvasTab() {
           )}
         </aside>
       </div>
+      {reviewOpen && needsReview ? (
+        <StripReviewDialog
+          episode={episode}
+          series={series}
+          baseTakes={takes}
+          base={history.saved}
+          revision={history.baseRevision}
+          draft={strip}
+          onClose={() => setReviewOpen(false)}
+          onResolved={(previous, stored, version) => {
+            history.acceptReview(previous, stored, version);
+            setConflict(undefined);
+            setReviewOpen(false);
+            setSelection(null);
+          }}
+        />
+      ) : null}
       <PacingDialog
         episodeId={episode.id}
         panels={panels}
         open={pacing}
         onOpenChange={setPacing}
         onApplied={(stored) => {
-          if (history.receive(stored.strip, stored.revision)) autoLayout(true);
+          if (history.receive(stored.strip, stored.revision, stored.takes)) autoLayout(true);
         }}
       />
     </div>
