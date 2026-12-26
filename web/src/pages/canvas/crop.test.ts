@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { cropFor, framingFor, type Box } from './crop';
+import { cropFor, framingFor, previewCrop, type Box } from './crop';
 
 describe('image framing', () => {
+  it('keeps the extra headroom through the first zoom step and respects manual framing', () => {
+    const size = { width: 800, height: 1200 };
+    const frame: Box = [0, 170, 800, 570];
+    const auto = framingFor(size, frame);
+    expect(auto).toEqual({ zoom: 1, x: 0.5, y: 0.3 });
+    expect(previewCrop(size, frame).y).toBeCloseTo(240);
+    const step = cropFor(size, frame, { ...auto, zoom: 1.01 });
+    expect(previewCrop(size, frame, step).y).toBeCloseTo(241.19, 1);
+    const manual = cropFor(size, frame, { ...auto, y: 0.5 });
+    expect(previewCrop(size, frame, manual).y).toBeCloseTo(400);
+    expect(framingFor(size, frame, manual).y).toBeCloseTo(0.5);
+  });
   it.each([
     [1600, 900, 800, 1200],
     [600, 1800, 800, 400],

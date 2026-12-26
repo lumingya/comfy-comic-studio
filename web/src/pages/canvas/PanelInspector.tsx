@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import { Field } from '../../components/ui';
-import { cropFor, framingFor, type Box, type Framing } from './crop';
+import { cropFor, framingFor, previewCrop, type Box, type Framing } from './crop';
 import { useImage } from './useImage';
 import { HostSlotButtons } from '../../extensions/hostSlots';
 
@@ -15,6 +15,11 @@ export function PanelInspector(props: {
   const { t } = useTranslation();
   const image = useImage(props.assetId ? assetUrl(props.assetId, 1200) : null);
   const framing = image ? framingFor(image, props.box, props.crop) : { zoom: 1, x: 0.5, y: 0.5 };
+  const region = image && previewCrop(image, props.box, props.crop);
+  const canMove = {
+    x: region && region.width < image.width - 1e-6,
+    y: region && region.height < image.height - 1e-6,
+  };
   const edit = (patch: Partial<Framing>) => {
     if (image) props.onCrop(cropFor(image, props.box, { ...framing, ...patch }));
   };
@@ -42,12 +47,15 @@ export function PanelInspector(props: {
             max={1}
             step={0.01}
             value={framing[axis]}
-            disabled={!image}
+            disabled={!canMove[axis]}
             onChange={(e) => edit({ [axis]: Number(e.target.value) })}
           />
         </Field>
       ))}
       {!image ? <p role="status">{t('canvas.cropLoading')}</p> : null}
+      {image && (!canMove.x || !canMove.y) ? (
+        <p className="small muted">{t('canvas.cropAtEdge')}</p>
+      ) : null}
       <button className="btn" disabled={!props.crop} onClick={() => props.onCrop(undefined)}>
         {t('canvas.cropReset')}
       </button>

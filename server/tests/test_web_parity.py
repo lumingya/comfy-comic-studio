@@ -22,6 +22,7 @@ if __package__ in (None, ""):
 
 from PIL import Image  # noqa: E402
 
+from mio_server.imaging import crop_box  # noqa: E402
 from mio_server.models import LetterStyle  # noqa: E402
 from mio_server.pipeline import backdrop, vertical  # noqa: E402
 from mio_server.pipeline.lettering import glyph_layout  # noqa: E402
@@ -54,6 +55,17 @@ def advance(ch: str, size: int) -> float:
 
 
 def build() -> dict:
+    crops = [
+        {"source": [w, h], "frame": [fw, fh], "rect": crop_box((w, h), fw / fh)}
+        for w, h, fw, fh in (
+            (1448, 1086, 800, 240),
+            (600, 1800, 800, 400),
+            (1600, 900, 800, 1200),
+            (832, 1109, 800, 1067),
+            (923, 521, 700, 833),
+            (800, 800, 600, 600),
+        )
+    ]
     headings = []
     for width, text in (
         (800, "雨停以后，信会抵达"),
@@ -106,6 +118,7 @@ def build() -> dict:
     ]
     specs = ["", "transparent", "#fff", "#1b1f2e", "#000>#fff", "#12345", "red", "#000>"]
     return {
+        "crops": crops,
         "headings": headings,
         "vertical": vert,
         "sfx": sfx,

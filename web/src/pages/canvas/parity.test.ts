@@ -5,12 +5,24 @@
 import { describe, expect, it } from 'vitest';
 import { parseStops, sample, trackBands, colorAt, validSpec, type RGB } from './backdrop';
 import parity from './parity.json';
+import { previewCrop } from './crop';
 import { advance, glyphLayout } from './sfx';
 import { stripTitle, titleLines } from './titleLayout';
 import { episode } from '../../test/fixtures';
 import { blockSize, cellCenters, columns, glyphs } from './vertical';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0; // + 0 folds -0 into 0
+
+describe('automatic framing', () => {
+  it.each(parity.crops)(
+    'matches the server crop within one source pixel for $source in $frame',
+    ({ source: [width, height], frame: [w, h], rect }) => {
+      const crop = previewCrop({ width, height }, [0, 0, w, h]);
+      const points = [crop.x, crop.y, crop.x + crop.width, crop.y + crop.height];
+      points.forEach((v, i) => expect(Math.abs(v - rect[i])).toBeLessThanOrEqual(1));
+    },
+  );
+});
 
 describe('strip titles', () => {
   it.each(parity.headings)(

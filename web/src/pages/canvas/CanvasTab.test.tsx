@@ -210,7 +210,10 @@ describe('canvas save and layout ordering', () => {
     const calls = mount({ 'PUT /api/episodes/ep_1/strip': () => strip() });
     const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
     fireEvent.click(screen.getByRole('button', { name: 'select panel' }));
+    expect(screen.getByLabelText(i18n.t('canvas.cropY'))).toBeDisabled();
+    expect(screen.getByLabelText(i18n.t('canvas.cropX'))).toBeEnabled();
     fireEvent.change(screen.getByLabelText(i18n.t('canvas.cropZoom')), { target: { value: '2' } });
+    expect(screen.getByLabelText(i18n.t('canvas.cropY'))).toBeEnabled();
     fireEvent.change(screen.getByLabelText(i18n.t('canvas.cropX')), { target: { value: '1' } });
     const crop = strip().crops.p0;
     expect(crop[2]).toBeCloseTo(1);

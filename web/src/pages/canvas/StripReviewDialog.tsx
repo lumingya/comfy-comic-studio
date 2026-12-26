@@ -12,6 +12,7 @@ import type { DraftSide } from '../../app/draftReview';
 import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
 import { compareStrip, reviewedStrip, type StripChange, type StripValue } from './stripReview';
+import { AUTO_TOP } from './crop';
 import '../../app/draft-review.css';
 import './strip-review.css';
 
@@ -87,6 +88,7 @@ function ReviewPreview({ item, side }: { item: StripChange; side: DraftSide }) {
         loading="lazy"
         style={{
           objectFit: value.crop ? 'fill' : 'cover',
+          objectPosition: `50% ${AUTO_TOP * 100}%`,
           width: `${100 / (right - left)}%`,
           height: `${100 / (bottom - top)}%`,
           left: `${(-100 * left) / (right - left)}%`,

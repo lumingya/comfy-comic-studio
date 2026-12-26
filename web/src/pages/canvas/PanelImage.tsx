@@ -3,7 +3,7 @@ import { assetUrl } from '../../api/client';
 import type { Panel } from '../../api/types';
 import { useImage } from './useImage';
 import { css, type RGB } from './backdrop';
-import { cropFor, framingFor } from './crop';
+import { cropFor, framingFor, previewCrop } from './crop';
 
 type Box = [number, number, number, number];
 
@@ -69,24 +69,7 @@ export function PanelImage(props: {
   const w = x1 - x0;
   const h = y1 - y0;
   const mode = props.panel?.width_mode ?? 'full';
-  let crop: { x: number; y: number; width: number; height: number } | undefined;
-  if (image) {
-    if (props.crop) {
-      const [cx0, cy0, cx1, cy1] = props.crop;
-      crop = {
-        x: cx0 * image.width,
-        y: cy0 * image.height,
-        width: (cx1 - cx0) * image.width,
-        height: (cy1 - cy0) * image.height,
-      };
-    } else {
-      // Centre-crop to the box ratio, like the server compositor.
-      const r = w / h;
-      const cw = Math.min(image.width, image.height * r);
-      const ch = cw / r;
-      crop = { x: (image.width - cw) / 2, y: (image.height - ch) / 2, width: cw, height: ch };
-    }
-  }
+  const crop = image && previewCrop(image, props.box, props.crop);
   return (
     <Group
       id={`panel-${props.id}`}
@@ -112,7 +95,7 @@ export function PanelImage(props: {
       }}
     >
       {image ? (
-        <KImage image={image} width={w} height={h} crop={crop} />
+        <KImage image={image} width={w} height={h} crop={crop ?? undefined} />
       ) : (
         <Rect width={w} height={h} fill="#d9ddd6" />
       )}
