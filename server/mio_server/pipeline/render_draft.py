@@ -9,7 +9,7 @@ from __future__ import annotations
 from ..jobs import COMFY, ItemSpec
 from ..jobs.types import JobItemChanged
 from ..models import Episode, Series
-from ..queue import default_window, missing_draft_ids
+from ..queue import default_window, fillable_draft_ids
 from ..render_models import RenderProfile
 from . import panel_refs as PR
 from .compiler import compile_panel
@@ -157,7 +157,7 @@ class DraftPlanningMixin:
         if only_missing:
             # A worker may deliver between lane selection and this frozen draft.
             # Do not treat that new take as an explicitly requested redraw.
-            missing = set(missing_draft_ids(episode))
+            missing = fillable_draft_ids(self.engine, series, episode, panels)
             panels = [p for p in panels if p.id in missing]
             if not panels:
                 return None

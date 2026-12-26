@@ -22,10 +22,15 @@ import shutil
 import threading
 from pathlib import Path
 
-from .jobs import JobConflict, JobNotFound
+from .jobs import JobConflict, JobEngine, JobNotFound
 from .jobs.operations import operation_serialized
-from .models import Episode, Series, WorkshopQueue, new_id
-from .pipeline.render_history import canceled_drafts, pending_draft_deliveries
+from .models import Episode, Panel, Series, WorkshopQueue, new_id
+from .pipeline import panel_refs
+from .pipeline.render_history import (
+    DraftDeliveryConflict,
+    canceled_drafts,
+    pending_draft_deliveries,
+)
 from .storage import NotFound
 
 log = logging.getLogger("mio.queue")
@@ -61,6 +66,72 @@ def missing_draft_ids(episode: Episode) -> list[str]:
     """An undecided base candidate, including an older draft, awaits an author's choice."""
     populated = {t.panel_id for t in episode.takes if not t.variant_id and t.status != "rejected"}
     return [p.id for p in episode.ordered_panels() if not p.locked and p.id not in populated]
+
+
+def _failed_draft_ids(engine: JobEngine, episode_id: str) -> set[str]:
+    """Only an actual later result supersedes a failure, not an unsent cancellation or skip."""
+    # The ordinary case has no failed item. Avoid decoding a chapter's completed workflows.
+    if not engine.db.execute(
+        """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id
+           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+             AND i.state = 'failed' LIMIT 1""",
+        (episode_id,),
+    ).fetchone():
+        return set()
+    rows = engine.db.execute(
+        """SELECT j.id, i.state, json_extract(i.input_json, '$.meta.panel_id') AS panel
+           FROM jobs j JOIN job_items i ON i.job_id = j.id
+           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+             AND i.state IN ('failed', 'complete')
+             AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
+             AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+             AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft') IN ('draft', 'shape')
+           ORDER BY i.updated DESC, j.created DESC, j.id, i.idx""",
+        (episode_id,),
+    )
+    latest = {}
+    failed = set()
+    for job, state, panel in rows:
+        # Sibling candidates belong to one request. Keep all its explicit failures visible.
+        if panel and latest.setdefault(panel, job) == job and state == "failed":
+            failed.add(panel)
+    return failed
+
+
+def fillable_draft_ids(
+    engine: JobEngine, series: Series, episode: Episode, panels: list[Panel]
+) -> set[str]:
+    """Filter a frozen fill selection without expanding it or changing the original intent."""
+    available = set(missing_draft_ids(episode)).intersection(p.id for p in panels)
+    if not available:
+        return available
+    with engine.lock:
+        failed = _failed_draft_ids(engine, episode.id)
+        if failed & available:
+            # A retained result has a specific recovery link. Do not silently filter it out.
+            retained = pending_draft_deliveries(engine, episode.id)
+            for position, panel in enumerate(episode.ordered_panels(), 1):
+                if panel.id in available and (source := retained.get((panel.id, None))):
+                    raise DraftDeliveryConflict(position, source)
+            available -= failed
+
+    if not available or len(available) == len(episode.panels):
+        return available
+    # Re-evaluate current manual references and expanded directives. An adopted source no
+    # longer needs an edge, even if a previous attempt skipped an entire chain of children.
+    children: dict[str, list[str]] = {}
+    for panel in panels:
+        if panel.id in available:
+            _, parents = panel_refs.choices(series, episode, panel)
+            for parent in parents:
+                children.setdefault(parent, []).append(panel.id)
+    blocked = list(children.keys() - available)
+    while blocked:
+        for child in children.get(blocked.pop(), ()):
+            if child in available:
+                available.remove(child)
+                blocked.append(child)
+    return available
 
 
 def lane_finished(job: dict | None) -> bool:
@@ -417,6 +488,11 @@ class ProductionQueue:
             if missing:
                 raise ValueError("缺图分幕已有生成任务，请到任务详情查看进度")
             return None
-        return self.render.render(
+        job = self.render.render(
             episode.id, available, adopt_first=True, only_missing=True, idempotency_key=token
         )
+        if job is None and set(available).intersection(
+            missing_draft_ids(self.store.get_episode(episode.id))
+        ):
+            raise ValueError("请在原任务重试失败分幕，或先生成并采用缺少的参考图")
+        return job

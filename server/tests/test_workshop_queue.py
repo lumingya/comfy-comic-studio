@@ -384,9 +384,15 @@ class QueueTest(ApiCase):
         self.assertIsNone(settled.active_job)
         self.assertNotIn(album, settled.notices)
         self.ok(self.client.post(f"/api/episodes/{episode_id}/takes/{pending_take.id}/reject"))
+        # Rejecting a candidate does not authorize retrying the earlier failed request.
         retry = self.ctx.queue.start([album])
-        self.assertNotIn(album, retry.notices)
-        items = self.ctx.engine.get(retry.active_job)["items"]
+        self.assertIsNone(retry.active_job)
+        self.assertIn("原任务", retry.notices[album])
+        self.assertEqual(cloud.calls, 1)
+        explicit = self.ok(
+            self.client.post(f"/api/episodes/{episode_id}/render", json={"panel_ids": [first.id]})
+        )
+        items = explicit["items"]
         self.assertEqual([item["input"]["meta"]["panel_id"] for item in items], [first.id])
 
     def test_pending_render_is_not_duplicated_when_the_lane_was_cleared(self):
