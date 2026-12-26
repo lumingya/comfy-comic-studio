@@ -32,8 +32,7 @@ function Bubble(props: { layer: LetteringLayer; w: number; h: number }) {
   const { layer, w, h } = props;
   const [x0, y0] = layer.box;
   const tip: Pt | null = layer.tail_to ? [layer.tail_to[0] - x0, layer.tail_to[1] - y0] : null;
-  if (layer.kind === 'caption')
-    return <Rect width={w} height={h} fill="#141414" listening={false} />;
+  if (layer.kind === 'caption') return <Rect width={w} height={h} fill="#141414" />;
   if (layer.kind === 'narration')
     return <Rect width={w} height={h} fill="#fffaec" stroke="#111" strokeWidth={3} />;
   const dots =

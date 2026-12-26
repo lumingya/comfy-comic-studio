@@ -4,6 +4,7 @@ import type { Strip } from '../../api/types';
 import {
   alignLetters,
   LETTER_ALIGNMENTS,
+  newLayer,
   selectedLetterIds,
   syncLetterStyle,
   toggleLetter,
@@ -34,6 +35,52 @@ function canvas(): Strip {
     ],
   } as Strip;
 }
+
+describe('inserting text in the visible part of a strip', () => {
+  const strip: Strip = {
+    ...episode.strip,
+    panel_boxes: {
+      start: [0, 170, 800, 770],
+      middle: [0, 818, 800, 1418],
+      end: [0, 9800, 800, 10400],
+    },
+    lettering: [],
+    height: 10500,
+  };
+  it('prefers the visible selection, then the largest visible panel, not the strip midpoint', () => {
+    const view = [0, 0, 800, 1200];
+    const first = newLayer(strip, 'caption', view);
+    expect(first.box[1]).toBeGreaterThan(170);
+    expect(first.box[3]).toBeLessThan(770);
+    expect(newLayer(strip, 'caption', view, 'end').box).toEqual(first.box);
+    const second = newLayer(strip, 'sfx', view, 'middle');
+    expect(second.box[1]).toBeGreaterThan(818);
+    expect(second.box[3]).toBeLessThan(1200);
+    expect(second.panel_id).toBeNull();
+  });
+
+  it('keeps new layers in a zoomed and horizontally scrolled view and clears earlier text', () => {
+    const view = [590, 9982, 800, 10340];
+    const first = newLayer(strip, 'caption', view);
+    const second = newLayer({ ...strip, lettering: [first] }, 'caption', view);
+    for (const layer of [first, second]) {
+      expect(layer.box[0]).toBeGreaterThanOrEqual(view[0]);
+      expect(layer.box[1]).toBeGreaterThanOrEqual(view[1]);
+      expect(layer.box[2]).toBeLessThanOrEqual(view[2]);
+      expect(layer.box[3]).toBeLessThanOrEqual(view[3]);
+    }
+    expect(second.box[3]).toBeLessThan(first.box[1]);
+    expect(second.id).not.toBe(first.id);
+  });
+
+  it('can insert into whitespace and keeps an effect inside a narrow short strip', () => {
+    const offset = newLayer(strip, 'caption', [0, 3000, 800, 3400]);
+    expect(offset.box[1]).toBeGreaterThan(3000);
+    expect(offset.box[3]).toBeLessThan(3400);
+    const tiny = newLayer({ ...strip, width: 320, height: 80 }, 'sfx', [0, 0, 320, 400]);
+    expect(tiny.box).toEqual([60, 0, 260, 80]);
+  });
+});
 
 describe('explicit lettering tools', () => {
   it('extends and toggles multi-selection without losing the first style source', () => {

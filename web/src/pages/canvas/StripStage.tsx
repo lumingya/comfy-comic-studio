@@ -6,6 +6,7 @@ import { colorAt, konvaStops, trackBands } from './backdrop';
 import { Letter, TailHandle } from './Letter';
 import { PanelImage } from './PanelImage';
 import { selectedLetterIds, toggleLetter, type CanvasSelection } from './canvasTools';
+import { canvasSize } from './canvasViewport';
 
 type Box = [number, number, number, number];
 export type Selection = CanvasSelection;
@@ -18,11 +19,7 @@ function useCanvasWindow(track: RefObject<HTMLDivElement | null>, height: number
     if (!node) return;
     let frame = 0;
     const measure = () => {
-      const { paddingTop, paddingBottom } = getComputedStyle(node);
-      const viewport = Math.max(
-        1,
-        node.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom),
-      );
+      const viewport = Math.max(1, canvasSize(node).height);
       const visibleHeight = Math.min(viewport, height);
       const top = Math.max(0, Math.min(node.scrollTop, height - visibleHeight));
       setView((previous) =>
@@ -107,6 +104,7 @@ export function StripStage(props: {
           scaleX={scale}
           scaleY={scale}
           onMouseDown={(e) => e.target === e.target.getStage() && props.onSelect(null)}
+          onTap={(e) => e.target === e.target.getStage() && props.onSelect(null)}
         >
           <Layer>
             <Rect

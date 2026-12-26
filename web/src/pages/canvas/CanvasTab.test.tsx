@@ -55,6 +55,34 @@ async function choose(menu: string, action: string) {
 }
 
 describe('canvas save and layout ordering', () => {
+  it('inserts at the current scroll position, selects the placeholder and leaves other layers alone', async () => {
+    const calls = mount();
+    const viewport = document.querySelector<HTMLElement>('.canvas-scroll')!;
+    viewport.style.padding = '24px';
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 252 },
+      clientHeight: { value: 228 },
+    });
+    viewport.scrollLeft = 264;
+    viewport.scrollTop = 480;
+    await choose(i18n.t('canvas.insert'), i18n.t('canvas.addText'));
+    const input = screen.getByRole('textbox', {
+      name: i18n.t('canvas.text'),
+    }) as HTMLTextAreaElement;
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('…');
+    fireEvent.change(input, { target: { value: '一封迟到的信。' } });
+    const draft: Strip = JSON.parse(screen.getByTestId('strip').textContent!);
+    const [original, added] = draft.lettering;
+    expect(original).toEqual(episode.strip.lettering[0]);
+    expect(added.text).toBe('一封迟到的信。');
+    expect(added.box[0]).toBeGreaterThanOrEqual(440);
+    expect(added.box[2]).toBeLessThanOrEqual(780);
+    expect(added.box[1]).toBeGreaterThanOrEqual(800);
+    expect(added.box[3]).toBeLessThanOrEqual(1100);
+    expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0);
+  });
+
   it('does not silently relayout the server while a different local layout is unsaved', () => {
     const calls = mount();
     fireEvent.change(screen.getByLabelText(i18n.t('canvas.width')), { target: { value: '900' } });

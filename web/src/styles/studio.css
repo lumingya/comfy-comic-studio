@@ -182,7 +182,7 @@
 
 .canvas-viewport {
   position: sticky;
-  top: var(--canvas-gutter);
+  top: 0;
 }
 
 .canvas-scroll canvas {

@@ -53,7 +53,9 @@ export default function CanvasTab() {
   const saving = useRef(false);
   const layingOut = useRef(false);
   const [selection, setSelection] = useState<Selection>(null);
-  const { setViewport, scale, zoom, resetZoom, minScale } = useCanvasZoom(strip.width);
+  const { setViewport, visibleBox, scale, zoom, resetZoom, minScale } = useCanvasZoom(strip.width);
+  const inspector = useRef<HTMLElement>(null);
+  const inserting = useRef(false);
   const [pacing, setPacing] = useState(false);
   const avoid = useAvoidLettering(episode.id);
   const revision = useRef(episode.revision);
@@ -135,7 +137,8 @@ export default function CanvasTab() {
       lettering: strip.lettering.map((l) => (l.id === id ? { ...l, ...patch } : l)),
     });
   const addLayer = (kind: 'caption' | 'sfx') => {
-    const layer = newLayer(strip, kind);
+    const layer = newLayer(strip, kind, visibleBox(), panelId);
+    inserting.current = true;
     change({ ...strip, lettering: [...strip.lettering, layer] });
     setSelection({ type: 'letter', id: layer.id });
   };
@@ -245,6 +248,17 @@ export default function CanvasTab() {
           <ActionMenu
             triggerIcon={<Plus size={15} />}
             label={t('canvas.insert')}
+            onCloseAutoFocus={(event) => {
+              if (!inserting.current) return;
+              inserting.current = false;
+              const pane = inspector.current;
+              const field = pane?.querySelector('textarea');
+              if (!pane || !field) return;
+              event.preventDefault();
+              pane.scrollTop = 0;
+              field.focus({ preventScroll: true });
+              field.select();
+            }}
             actions={[
               {
                 label: t('canvas.addText'),
@@ -326,7 +340,7 @@ export default function CanvasTab() {
             onLetter={(id, patch) => editLetter(id, { ...patch, locked: true })}
           />
         </div>
-        <aside className="canvas-inspector card">
+        <aside ref={inspector} className="canvas-inspector card">
           {letter ? (
             <>
               <LetterInspector

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { canvasSize, canvasWindow } from './canvasViewport';
 
 /** Follow the available width until the author chooses a magnification. */
 export function useCanvasZoom(width: number) {
@@ -14,9 +15,7 @@ export function useCanvasZoom(width: number) {
   useLayoutEffect(() => {
     if (!viewport) return;
     const measure = () => {
-      const { paddingLeft, paddingRight } = getComputedStyle(viewport);
-      const inner =
-        viewport.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+      const inner = canvasSize(viewport).width;
       if (inner > 0) setAvailable(inner);
     };
     measure();
@@ -47,6 +46,7 @@ export function useCanvasZoom(width: number) {
 
   return {
     setViewport,
+    visibleBox: () => canvasWindow(viewport, scale),
     scale,
     minScale,
     zoom: (step: number) =>

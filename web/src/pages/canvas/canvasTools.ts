@@ -84,8 +84,56 @@ export function syncLetterStyle(strip: Strip, ids: string[], source: LetteringLa
   };
 }
 
-export function newLayer(strip: Strip, kind: 'caption' | 'sfx'): LetteringLayer {
-  const y = Math.max(40, Math.round(strip.height / 2));
+type Box = readonly number[];
+
+function intersection(a: Box, b: Box) {
+  return [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+}
+
+/** Prefer the visible part of the chosen panel. Otherwise use the panel most in view.
+ * Unassigned lettering is exported with the panel containing its centre. */
+function insertionBox(strip: Strip, sfx: boolean, view?: Box, panelId?: string | null) {
+  const bounds = [0, 0, strip.width, strip.height || 400];
+  const visible = view ? intersection(view, bounds) : bounds;
+  const width = Math.min(sfx ? 200 : 280, Math.max(80, Math.floor(visible[2] - visible[0] - 16)));
+  const height = Math.min(sfx ? 90 : 70, bounds[3]);
+  let target = visible;
+  let area = 0;
+  for (const [id, box] of Object.entries(strip.panel_boxes)) {
+    const rect = intersection(visible, box);
+    const w = rect[2] - rect[0];
+    const h = rect[3] - rect[1];
+    if (w < width || h < height) continue;
+    if (id === panelId || w * h > area) {
+      target = rect;
+      area = w * h;
+      if (id === panelId) break;
+    }
+  }
+
+  const [left, top, right, bottom] = target;
+  const x = Math.max(0, Math.min(strip.width - width, Math.round((left + right - width) / 2)));
+  const center = (top + bottom - height) / 2;
+  const preferred = sfx ? center : Math.max(center, bottom - height - 36);
+  const positions = [preferred];
+  const occupied = strip.lettering.filter(
+    ({ box }) => box[0] < x + width && box[2] > x && box[1] < bottom + 12 && box[3] > top - 12,
+  );
+  for (const { box } of occupied) positions.push(box[1] - height - 12, box[3] + 12);
+  const free = positions
+    .filter((y) => y >= top && y + height <= bottom)
+    .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))
+    .find((y) => occupied.every(({ box }) => y + height <= box[1] - 12 || y >= box[3] + 12));
+  const y = Math.max(0, Math.min(bounds[3] - height, Math.round(free ?? preferred)));
+  return [x, y, x + width, y + height] as [number, number, number, number];
+}
+
+export function newLayer(
+  strip: Strip,
+  kind: 'caption' | 'sfx',
+  view?: Box,
+  panelId?: string | null,
+): LetteringLayer {
   const sfx = kind === 'sfx';
   return {
     id: `letter_${Date.now().toString(16)}_${Math.random().toString(16).slice(2)}`,
@@ -96,7 +144,7 @@ export function newLayer(strip: Strip, kind: 'caption' | 'sfx'): LetteringLayer 
     source_text: null,
     source_location_id: null,
     speaker_id: null,
-    box: sfx ? [300, y, 500, y + 90] : [40, y, 320, y + 70],
+    box: insertionBox(strip, sfx, view, panelId),
     tail_to: null,
     vertical: false,
     font_size: null,
