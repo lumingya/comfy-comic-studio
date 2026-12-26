@@ -11,6 +11,7 @@ import {
   type ProductionJob,
 } from './taskProgress';
 import { orderByQueue } from './queueView';
+import { retainedFailureKey, useRetainedFailures } from './retainedFailures';
 
 export { isPaused };
 
@@ -23,6 +24,8 @@ interface Chapter {
   state: TaskState;
   uncertain: boolean;
   needsAttention: boolean;
+  retainedKey?: string;
+  failuresSeen?: boolean;
 }
 
 export interface Task {
@@ -38,6 +41,8 @@ export interface Task {
   stopped: boolean;
   chapters?: Chapter[];
   selectChapter?: (id: string) => void;
+  dismissFailure?: () => void;
+  failuresSeen?: boolean;
 }
 
 export function activeJobs(task: Task) {
@@ -87,31 +92,36 @@ export function canDispatch(job: ProductionJob) {
   );
 }
 
-function chapterStatus(episode: ProductionEpisode): Chapter {
+function chapterStatus(episode: ProductionEpisode, seen: string[]): Chapter {
   const jobs = episode.jobs.filter((job) => ACTIVE_JOB.includes(job.state));
-  const pages = [...pageProgress(episode).values()];
+  const progress = pageProgress(episode);
+  const pages = [...progress.values()];
   const adopted = new Set(episode.panels.filter((panel) => panel.asset_id).map((p) => p.id));
   const uncertain = pages.some((page) => page.state === 'uncertain');
   const savePending = pages.some((page) => page.state === 'savePending');
-  const failed = pages.some(
-    (page) => page.state === 'failed' || (page.state === 'paused' && !!page.error),
-  );
+  const retainedKey =
+    !jobs.length && !savePending && !uncertain ? retainedFailureKey(episode, progress) : undefined;
+  const failuresSeen = !!retainedKey && seen.includes(retainedKey);
+  const failed = !failuresSeen && pages.some((page) => page.state === 'failed');
+  const blocked = pages.some((page) => page.state === 'paused' && !!page.error && !page.asset);
   let state: TaskState = 'standby';
   if (savePending) state = 'savePending';
   else if (jobs.length) state = jobs.every(isPaused) ? 'paused' : 'running';
+  else if (failed || blocked) state = 'failed';
   else if (pages.length && adopted.size === pages.length) state = 'done';
-  else if (failed) state = 'failed';
   const needsAttention =
     savePending ||
     failed ||
+    blocked ||
     pages.some((page) => page.resumable || (page.state === 'canceledSent' && !page.asset));
-  return { episode, jobs, adopted, state, uncertain, needsAttention };
+  return { episode, jobs, adopted, state, uncertain, needsAttention, retainedKey, failuresSeen };
 }
 
 const BATCH_SIZE = 100;
 
 export function useAssemblyTasks(queue: QueueStatus | undefined) {
   const list = useSeriesList();
+  const { seen, dismiss } = useRetainedFailures();
   const albums = useMemo(
     () => (list.data ?? []).filter((s) => s.status === 'draft' || s.status === 'active'),
     [list.data],
@@ -156,7 +166,7 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
   });
   const tasks: Task[] = [];
   for (const album of albums) {
-    const chapters = (bySeries.get(album.id) ?? []).map(chapterStatus);
+    const chapters = (bySeries.get(album.id) ?? []).map((episode) => chapterStatus(episode, seen));
     const live = chapters.find((chapter) => chapter.jobs.length);
     const attention = chapters.find((chapter) => chapter.needsAttention);
     if (album.status === 'active' && !live && !attention) continue;
@@ -168,6 +178,7 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
       attention ??
       [...chapters].reverse().find(({ state }) => state !== 'done') ??
       chapters.at(-1);
+    const retainedKey = current?.retainedKey;
     const recent = current?.episode.jobs ?? [];
     const jobs = current?.jobs ?? [];
     const state = current?.state ?? 'standby';
@@ -179,6 +190,9 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
       adopted: current?.adopted ?? new Set<string>(),
       state,
       chapters,
+      failuresSeen: current?.failuresSeen,
+      dismissFailure:
+        retainedKey && !current?.failuresSeen ? () => dismiss(retainedKey) : undefined,
       selectChapter: (id) => select((old) => ({ ...old, [album.id]: id })),
       ready: ready.has(album.id),
       position: live ? 0 : lane.indexOf(album.id) + 1,
@@ -215,6 +229,10 @@ export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined
     globalConcurrency,
     running,
     blocked,
+    failed: tasks.filter(
+      (task) =>
+        task.state === 'failed' || task.chapters?.some((chapter) => chapter.state === 'failed'),
+    ),
     awaitingSave: tasks.filter(
       (task) =>
         task.state === 'savePending' ||

@@ -69,8 +69,10 @@ describe('AssemblyTaskPages', () => {
       fireEvent.click(singles[0]);
       expect(onRerun).toHaveBeenCalledExactlyOnceWith(['p0']);
 
-      expect(tails[2]).toBeEnabled();
-      fireEvent.click(tails[2]);
+      // The last frame has no tail beyond itself.
+      expect(tails).toHaveLength(2);
+      expect(singles[2]).toBeEnabled();
+      fireEvent.click(singles[2]);
       expect(onRerun).toHaveBeenLastCalledWith(['p2']);
     },
   );

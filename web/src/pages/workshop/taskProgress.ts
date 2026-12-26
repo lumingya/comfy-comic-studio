@@ -35,6 +35,7 @@ export interface FailureSummary {
   kind: string;
   message: string;
   jobId: string;
+  idx?: number;
   /** Each item index is local to its original job. */
   retries: ({ id: string } & ReturnType<typeof retrySelection>)[];
 }
@@ -47,7 +48,9 @@ function canceledAfterSend(item: ProductionItem) {
 }
 
 function terminalPriority(item: ProductionItem) {
-  return canceledAfterSend(item) ? 2 : item.state === 'failed' ? 1 : 0;
+  if (canceledAfterSend(item)) return 3;
+  if (item.state !== 'failed') return 0;
+  return item.error?.message && item.error.kind !== 'resolved_failed' ? 2 : 1;
 }
 
 function priority(job: ProductionJob, item: ProductionItem): number {
@@ -127,8 +130,8 @@ export function pageProgress(
               kind: item.state,
               message: item.state === 'uncertain' ? '' : (job.error ?? ''),
             });
-      const state = asset && item.state === 'failed' ? 'done' : item.state;
-      out.set(id, { ...base, ...ref, error, state });
+      // An adopted image says what the reader sees, not whether the latest request succeeded.
+      out.set(id, { ...base, ...ref, error, state: item.state });
     } else out.set(id, base);
   }
   return out;
@@ -152,13 +155,17 @@ export function failureSummary(
 ): FailureSummary | null {
   const failed = [...pages.values()].filter((p) => p.state === 'failed');
   if (!failed.length) return null;
-  const first = failed.find((p) => p.error?.message) ?? failed[0];
+  const first =
+    failed.find((p) => !p.asset && !p.locked && p.error?.message) ??
+    failed.find((p) => p.error?.message) ??
+    failed[0];
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
     const failedItems = job.items.filter((item) => {
       if (item.state !== 'failed' || item.save_pending) return false;
       const page = pages.get(item.panel_id);
-      return page?.jobId === job.id && page.state === 'failed' && !page.locked;
+      // The chapter retry only fills failures without an adopted image. A rerun is explicit.
+      return page?.jobId === job.id && page.state === 'failed' && !page.locked && !page.asset;
     });
     if (failedItems.length) retries.push({ id: job.id, ...retrySelection(failedItems) });
   }
@@ -167,6 +174,7 @@ export function failureSummary(
     kind: first?.error?.kind ?? 'other',
     message: first?.error?.message ?? '',
     jobId: first?.jobId ?? '',
+    idx: first.idx,
     retries,
   };
 }

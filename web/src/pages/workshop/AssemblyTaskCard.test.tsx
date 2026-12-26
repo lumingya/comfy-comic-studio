@@ -137,7 +137,7 @@ it('explains queued retries and opens the original job instead of submitting the
   expect(notice).toHaveTextContent('HTTP 429');
   expect(screen.queryByRole('button', { name: '重试失败分幕' })).toBeNull();
   fireEvent.click(notice.querySelector('button')!);
-  expect(screen.getByText('/jobs?job=job_wait')).toBeInTheDocument();
+  expect(screen.getByText('/jobs?job=job_wait&item=0')).toBeInTheDocument();
   expect(onStart).not.toHaveBeenCalled();
 });
 

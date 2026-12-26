@@ -179,16 +179,12 @@
   color: var(--muted);
 }
 
-.production-error,
-.production-page-main .production-error-tail {
-  color: var(--muted);
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
 .production-error {
   color: var(--red);
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 /* Failed task card (legacy productionErrorHTML): category, one-line reason, what fixes it. */

@@ -50,9 +50,35 @@ describe('pageProgress', () => {
     const pages = pageProgress(episode(['b']), [failed]);
     expect(pages.get('a')).toMatchObject({ state: 'failed', jobId: 'j', idx: 0 });
     expect(pages.get('b')).toMatchObject({
-      state: 'done',
+      state: 'failed',
       asset: 'asset-b',
       error: { message: 'no' },
+    });
+    expect(failureSummary(pages, [failed])).toMatchObject({
+      count: 2,
+      jobId: 'j',
+      idx: 0,
+      retries: [{ id: 'j', indexes: [0] }],
+    });
+  });
+
+  it('uses the actual upstream failure when a sibling only has a historical resolution', () => {
+    const jobs = [
+      job('j', 'failed', [
+        {
+          ...item(0, 'a', 'failed'),
+          error: { kind: 'resolved_failed', message: '已人工标记为失败' },
+        },
+        item(3, 'a', 'failed', 'HTTP 502'),
+      ]),
+    ];
+    const pages = pageProgress(episode(['a']), jobs);
+    expect(failureSummary(pages, jobs)).toMatchObject({
+      count: 1,
+      jobId: 'j',
+      idx: 3,
+      message: 'HTTP 502',
+      retries: [],
     });
   });
 
@@ -161,6 +187,7 @@ describe('failureSummary', () => {
       kind: 'unreachable',
       message: 'refused',
       jobId: 'j',
+      idx: 0,
       retries: [
         { id: 'j', indexes: [0, 1], expected_state: 'failed', expected_epochs: { 0: 1, 1: 1 } },
       ],

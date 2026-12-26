@@ -34,6 +34,7 @@ export function AssemblyToolbar({
     running,
     blocked,
     awaitingSave,
+    failed,
     held,
     queued,
     lanePaused,
@@ -57,6 +58,7 @@ export function AssemblyToolbar({
       : '',
     blocked.length ? t('ws.queue.blockedCount', { count: blocked.length }) : '',
     awaitingSave.length ? t('ws.queue.saveCount', { count: awaitingSave.length }) : '',
+    failed.length ? t('ws.queue.failedCount', { count: failed.length }) : '',
     queued.length ? t('ws.queue.detail.queued', { count: queued.length }) : '',
     held.length ? t('ws.queue.detail.held', { count: held.length }) : '',
     lanePaused && queued.length && !(running.length - held.length)
@@ -113,7 +115,9 @@ export function AssemblyToolbar({
               ? t('ws.queue.reviewTitle')
               : title === 'idle' && awaitingSave.length
                 ? t('ws.queue.saveTitle')
-                : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
+                : title === 'idle' && failed.length
+                  ? t('ws.queue.failedTitle')
+                  : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
           </strong>
           <SetupRemaining />
         </div>

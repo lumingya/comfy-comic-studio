@@ -112,7 +112,7 @@ export function useAssemblyMenus(
             pageProgress(task.episode, task.recent),
           )[0]
         : undefined;
-    const showPrimary = a.canPause || a.canResume || a.queued || (!a.busy && (!save || a.canStart));
+    const showPrimary = a.canPause || a.canResume || a.queued || a.canStart;
     const id = task.album.id!;
     const index = taskIds.indexOf(id);
     const last = taskIds.length - 1;

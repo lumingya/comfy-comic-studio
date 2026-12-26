@@ -42,6 +42,8 @@ export function AssemblyTaskActions({
   const { album, episode, state } = task;
   const a = access(task);
   const reader = taskReaderPath(task);
+  const readFirst =
+    state === 'done' || (!!episode?.panels.length && task.adopted.size === episode.panels.length);
   const patch = usePatchSeries(album.id!);
   const clone = useCloneTask();
   const reason = cloneRestriction([task]);
@@ -118,7 +120,7 @@ export function AssemblyTaskActions({
           <Icon name="close" />
           {t('ws.queue.dequeue')}
         </button>
-      ) : state === 'done' ? (
+      ) : readFirst ? (
         <button
           key="read-primary"
           type="button"
@@ -129,7 +131,7 @@ export function AssemblyTaskActions({
           <Icon name="book" />
           {t('ws.queue.read')}
         </button>
-      ) : partialStart && !a.missingCount ? null : (
+      ) : (partialStart || task.ready) && !a.missingCount ? null : (
         <button
           key="start"
           type="button"
@@ -154,7 +156,7 @@ export function AssemblyTaskActions({
         <Icon name="image" sm />
         {t('ws.queue.candidates')}
       </button>
-      {state !== 'done' || a.busy || a.queued ? (
+      {!readFirst || a.busy || a.queued ? (
         <button
           type="button"
           className="btn ghost sm"

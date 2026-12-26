@@ -98,7 +98,14 @@ export function AssemblyTaskCard({
     unresolved?.jobId && unresolved.idx != null
       ? reviewPath(unresolved.jobId, unresolved.idx)
       : null;
-  const failure = state === 'done' ? null : failureSummary(pages, task.recent);
+  const failure = task.failuresSeen ? null : failureSummary(pages, task.recent);
+  const retained = panels.flatMap((panel, i) => {
+    const page = pages.get(panel.id);
+    return page?.state === 'failed' && page.asset ? [i + 1] : [];
+  });
+  const retainedOnly = !!failure && retained.length === failure.count;
+  const failureLink =
+    failure?.jobId && failure.idx != null ? reviewPath(failure.jobId, failure.idx) : null;
   const paused = task.jobs.filter((job) => isPaused(job) && job.state !== 'blocked');
   const pausedItems = paused.reduce(
     (sum, job) => sum + job.items.filter((item) => item.state === 'pending').length,
@@ -149,7 +156,13 @@ export function AssemblyTaskCard({
         : state;
   const rejected = panels.find((panel) => {
     const page = pages.get(panel.id);
-    return page?.error?.kind === 'content_filter' && page.state === 'failed' && !panel.locked;
+    return (
+      page?.error?.kind === 'content_filter' &&
+      page.state === 'failed' &&
+      page.jobId === failure?.jobId &&
+      page.idx === failure?.idx &&
+      !panel.locked
+    );
   });
   const settingsTab =
     category === 'workflow'
@@ -159,6 +172,7 @@ export function AssemblyTaskCard({
         : 'instances';
   const classes = [
     'production-card',
+    state === 'failed' ? 'has-failure' : '',
     state === 'running' ? 'is-running' : '',
     state === 'paused' ? 'is-held' : '',
     a.queued ? 'is-queued' : '',
@@ -212,7 +226,11 @@ export function AssemblyTaskCard({
             </button>
           )}
           <span className={`production-state state-${badge}`}>
-            {blocked ? t('jobs.states.blocked') : t(`ws.queue.state.${badge}`)}
+            {blocked
+              ? t('jobs.states.blocked')
+              : badge === 'failed' && retainedOnly
+                ? t('ws.queue.fail.retainedBadge')
+                : t(`ws.queue.state.${badge}`)}
           </span>
           {a.queued ? (
             <span className="production-flag flag-queued">
@@ -249,6 +267,9 @@ export function AssemblyTaskCard({
           </button>
         </div>
         <div className="production-count">
+          {retained.length > 0 && !task.failuresSeen ? (
+            <span className="production-count-adopted">{t('ws.queue.adopted')}</span>
+          ) : null}
           <b>{adopted.size}</b>
           <span>{t('ws.queue.ofFrames', { count: panels.length })}</span>
         </div>
@@ -287,7 +308,7 @@ export function AssemblyTaskCard({
           <button
             className="btn ghost sm"
             type="button"
-            onClick={() => navigate(`/jobs?job=${waiting[0].jobId}`)}
+            onClick={() => navigate(reviewPath(waiting[0].jobId!, waiting[0].idx!))}
           >
             {t('ws.queue.fail.details')}
           </button>
@@ -295,7 +316,10 @@ export function AssemblyTaskCard({
       )}
       <div className={`production-strip ${panels.length > 48 ? 'dense' : ''}`} aria-hidden="true">
         {panels.map((p) => (
-          <i key={p.id} className={`seg-${pageOf(p.id!).state}`} />
+          <i
+            key={p.id}
+            className={`seg-${task.failuresSeen && pageOf(p.id).state === 'failed' ? 'done' : pageOf(p.id).state}`}
+          />
         ))}
       </div>
       {notice ? (
@@ -393,15 +417,26 @@ export function AssemblyTaskCard({
         onDequeue={onDequeue}
         onRemove={onRemove}
       />
-      {failure && (!unresolved || failure.retries.length > 0) ? (
+      {failure ? (
         <div className="production-error-panel" role="alert" data-error-kind={category}>
           <p className="production-error-head">
-            <strong>{t(`ws.queue.fail.${category}`)}</strong>
-            {failure.count ? (
+            <strong>
+              {retainedOnly
+                ? t('ws.queue.fail.retainedTitle', { frames: sentFrames(retained) })
+                : t(`ws.queue.fail.${category}`)}
+            </strong>
+            {retainedOnly ? (
+              <span className="production-kept">{t('ws.queue.keptOriginal')}</span>
+            ) : (
               <span>{t('ws.queue.fail.count', { count: failure.count })}</span>
-            ) : null}
+            )}
           </p>
-          {failure.message ? <p className="production-error">{failure.message}</p> : null}
+          <p className="production-error">{failure.message || t('ws.queue.fail.noReason')}</p>
+          {retained.length > 0 && !retainedOnly ? (
+            <p className="production-retained-note">
+              {t('ws.queue.fail.retainedHint', { frames: sentFrames(retained) })}
+            </p>
+          ) : null}
           <div className="production-error-actions">
             {rejected && episode ? (
               <button
@@ -433,22 +468,31 @@ export function AssemblyTaskCard({
                 )}
               </button>
             )}
-            <button
-              type="button"
-              className="btn small ghost"
-              onClick={() => navigate(`/engine?tab=${settingsTab}`)}
-            >
-              <Icon name="settings" sm />
-              {t(`ws.queue.fail.${settingsTab}`)}
-            </button>
-            {failure.jobId ? (
+            {failureLink ? (
+              <button type="button" className="btn small" onClick={() => navigate(failureLink)}>
+                <Icon name="list" sm />
+                {t('ws.queue.fail.open')}
+              </button>
+            ) : null}
+            {!rejected && category !== 'other' ? (
               <button
                 type="button"
                 className="btn small ghost"
-                onClick={() => navigate(`/jobs?job=${failure.jobId}`)}
+                onClick={() => navigate(`/engine?tab=${settingsTab}`)}
               >
-                <Icon name="help" sm />
-                {t('ws.queue.fail.details')}
+                <Icon name="settings" sm />
+                {t(`ws.queue.fail.${settingsTab}`)}
+              </button>
+            ) : null}
+            {task.dismissFailure ? (
+              <button
+                type="button"
+                className="btn small ghost production-dismiss-failure"
+                disabled={checking || starting || render.isPending || retrying}
+                onClick={task.dismissFailure}
+              >
+                <Icon name="check" sm />
+                {t('ws.queue.fail.dismiss')}
               </button>
             ) : null}
           </div>
@@ -460,7 +504,7 @@ export function AssemblyTaskCard({
         panels={panels}
         pages={pages}
         openOnFailure={
-          !!failure ||
+          (!!failure && !retainedOnly) ||
           !!unresolved ||
           !!blocked ||
           !!sent.length ||

@@ -26,18 +26,36 @@ export function AssemblyTaskPages({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { album, episode, adopted } = task;
+  const [issuesOnly, setIssuesOnly] = useState(false);
   const [preview, setPreview] = useState<{ asset: string; n: number } | null>(null);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
+  const isIssue = (page: PageProgress) =>
+    ['failed', 'uncertain', 'canceledSent', 'savePending'].includes(page.state) ||
+    (page.state === 'paused' && !!page.error);
+  const issueCount = panels.filter((p) => isIssue(pageOf(p.id))).length;
+  const canFilter = issueCount > 0 && issueCount < panels.length && panels.length > 4;
   const isBusy = (id: string) =>
     ['running', 'queued', 'paused', 'held', 'uncertain', 'savePending'].includes(pageOf(id).state);
   return (
     <>
       <details className="production-pages" open={openOnFailure ? true : undefined}>
         <summary>{t('ws.queue.pages')}</summary>
+        {canFilter ? (
+          <label className="production-issues-only">
+            <input
+              type="checkbox"
+              checked={issuesOnly}
+              onChange={(event) => setIssuesOnly(event.target.checked)}
+            />
+            {t('ws.queue.issuesOnly', { count: issueCount })}
+          </label>
+        ) : null}
         <div className="production-page-list">
           {panels.map((p, i) => {
             const page = pageOf(p.id!);
             const st = page.state;
+            if (canFilter && issuesOnly && !isIssue(page)) return null;
+            const kept = st === 'failed' && !!page.asset;
             const saveLink =
               st === 'savePending' && page.jobId && page.idx != null
                 ? reviewPath(page.jobId, page.idx)
@@ -50,7 +68,7 @@ export function AssemblyTaskPages({
             const tailAgain = tail.some((x) => adopted.has(x.id!));
             const tailBusy = tail.some((x) => isBusy(x.id!));
             return (
-              <div className="production-page" key={p.id}>
+              <div className={`production-page${isIssue(page) ? ' has-issue' : ''}`} key={p.id}>
                 <div className="production-page-number">{String(i + 1).padStart(2, '0')}</div>
                 {page.asset ? (
                   <button
@@ -83,10 +101,15 @@ export function AssemblyTaskPages({
                             ? t('ws.queue.state.ready')
                             : st === 'standby' && p.has_candidate
                               ? t('composition.takeStatus.candidate')
-                              : t(`ws.queue.state.${st}`)}
+                              : kept
+                                ? t('ws.queue.fail.retainedBadge')
+                                : t(`ws.queue.state.${st}`)}
                       </strong>
                       {p.locked ? <small>{t('longform.locked')}</small> : null}
-                      {st !== 'savePending' && (
+                      {kept ? (
+                        <small className="production-kept">{t('ws.queue.keptOriginal')}</small>
+                      ) : null}
+                      {st !== 'savePending' && tries > 0 && !kept && (
                         <small>{t('ws.queue.tries', { count: tries })}</small>
                       )}
                     </span>
@@ -97,23 +120,23 @@ export function AssemblyTaskPages({
                       <span className="production-page-prompt">{p.prompt}</span>
                     </span>
                   </button>
-                  {page.error && st !== 'done' ? (
-                    <p className="production-error">{page.error.message}</p>
-                  ) : page.error ? (
-                    <p className="production-error-tail" title={page.error.message}>
-                      {t('ws.queue.keptOriginal')}
+                  {page.error?.message || st === 'failed' ? (
+                    <p className="production-error">
+                      {page.error?.message || t('ws.queue.fail.noReason')}
                     </p>
                   ) : null}
-                  {st === 'canceledSent' && page.jobId && (
-                    <button
-                      type="button"
-                      className="production-original-job"
-                      onClick={() => navigate(`/jobs?job=${page.jobId}`)}
-                    >
-                      <Icon name="list" sm />
-                      {t('ws.queue.originalJob')}
-                    </button>
-                  )}
+                  {(st === 'canceledSent' || st === 'failed' || st === 'uncertain') &&
+                    page.jobId &&
+                    page.idx != null && (
+                      <button
+                        type="button"
+                        className="production-original-job"
+                        onClick={() => navigate(reviewPath(page.jobId!, page.idx!))}
+                      >
+                        <Icon name="list" sm />
+                        {t('ws.queue.originalJob')}
+                      </button>
+                    )}
                 </div>
                 <div>
                   {saveLink ? (
@@ -142,16 +165,18 @@ export function AssemblyTaskPages({
                             ? t('ws.queue.rerunOne')
                             : t('ws.queue.runOne')}
                       </button>
-                      <button
-                        type="button"
-                        className="btn sm ghost"
-                        disabled={rerunning || tailBusy || p.locked || !tail.length}
-                        title={tailAgain ? t('ws.queue.rerunHint') : undefined}
-                        onClick={() => onRerun(tail.map((x) => x.id!))}
-                      >
-                        <Icon name="list" sm />
-                        {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
-                      </button>
+                      {!(canFilter && issuesOnly) && i < panels.length - 1 ? (
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          disabled={rerunning || tailBusy || p.locked || !tail.length}
+                          title={tailAgain ? t('ws.queue.rerunHint') : undefined}
+                          onClick={() => onRerun(tail.map((x) => x.id!))}
+                        >
+                          <Icon name="list" sm />
+                          {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
+                        </button>
+                      ) : null}
                     </>
                   )}
                 </div>

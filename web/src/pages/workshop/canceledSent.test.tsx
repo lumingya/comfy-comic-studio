@@ -99,7 +99,7 @@ it('skips a dispatched cancellation during fill and links its error to the origi
   expect(screen.getByRole('button', { name: '生成其余 1 幕' })).toBeEnabled();
   expect(screen.getByText('HTTP 502')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '查看原任务' }));
-  expect(screen.getByText('/jobs?job=job_sent')).toBeInTheDocument();
+  expect(screen.getByText('/jobs?job=job_sent&item=0')).toBeInTheDocument();
 });
 
 it('a failed sibling cannot bypass consent in either order, even with a previous image', () => {

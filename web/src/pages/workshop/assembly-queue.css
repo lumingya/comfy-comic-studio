@@ -136,6 +136,80 @@
   }
 }
 
+.production-card.has-failure {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+}
+
+.production-card .production-state.state-failed {
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+.production-card .production-error-panel {
+  padding: 12px 14px;
+  gap: 6px;
+}
+
+.production-card .production-error-head strong {
+  font-size: 0.9rem;
+}
+
+.production-card .production-kept,
+.production-card .production-retained-note {
+  font-size: 0.8125rem;
+  color: var(--accent);
+}
+
+.production-card .production-retained-note {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.production-issues-only {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  gap: 8px;
+  min-height: 38px;
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.production-issues-only input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-strong);
+}
+
+.production-card .production-page.has-issue {
+  border-inline-start: 3px solid var(--amber);
+  padding-inline-start: 10px;
+  background: color-mix(in srgb, var(--amber) 4%, transparent);
+}
+
+.production-card .production-page.has-issue:has(.page-failed) {
+  border-inline-start-color: var(--red);
+  background: color-mix(in srgb, var(--red) 4%, transparent);
+}
+
+.production-dismiss-failure {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 600px) {
+  .production-card .production-error-actions .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding-inline: 9px;
+    white-space: normal;
+  }
+
+  .production-card .production-error-panel {
+    padding: 10px;
+  }
+}
+
 .production-card .production-meta {
   align-items: center;
   gap: 4px 12px;
