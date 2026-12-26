@@ -1,20 +1,29 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ChevronRight, Copy, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Copy, Plus, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStripReport } from '../../api/canvas';
+import { ApiError } from '../../api/client';
 import { keys } from '../../api/keys';
 import type { Panel, Strip, StripReport } from '../../api/types';
 import { copyText } from '../../app/clipboard';
 import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
+import { useRestoreLine, type RestoredLine } from './canvasAssist';
 import type { CanvasSelection } from './canvasTools';
 
 type Target = NonNullable<CanvasSelection>;
 type Locate = (target: Target, box: readonly number[]) => void;
-type Canvas = { strip: Strip; panels: Panel[]; onLocate: Locate };
+type Canvas = {
+  strip: Strip;
+  panels: Panel[];
+  onLocate: Locate;
+  episodeId: string;
+  revision: number;
+  onRestore: (preview: RestoredLine) => void;
+};
 type Issue =
-  | { kind: 'missing'; panel: string; text: string }
+  | { kind: 'missing'; panel: string; text: string; occurrence: number }
   | { kind: 'face_hits'; ids: string[]; ratio: number }
   | { kind: 'overlaps' | 'order' | 'outside' | 'cut'; ids: string[] };
 
@@ -23,8 +32,12 @@ const PAGE = 25;
 // A stack of overlapping text can produce many pairs. Only build rows the user asked to see.
 function issues(report: StripReport, limit: number) {
   const rows: Issue[] = [];
+  const counts = new Map<string, number>();
   for (const { panel_id, text } of report.missing) {
-    rows.push({ kind: 'missing', panel: panel_id, text });
+    const key = JSON.stringify([panel_id, text]);
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    rows.push({ kind: 'missing', panel: panel_id, text, occurrence });
     if (rows.length === limit) return rows;
   }
   for (const { layer_id, ratio } of report.face_hits) {
@@ -43,6 +56,9 @@ function issues(report: StripReport, limit: number) {
 function IssueList({
   strip,
   panels,
+  episodeId,
+  revision,
+  onRestore,
   report,
   onLocate,
   onReload,
@@ -52,6 +68,7 @@ function IssueList({
 }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE);
+  const restore = useRestoreLine(episodeId);
   const numbers = new Map(panels.map((p, i) => [p.id, i + 1]));
   const layers = new Map(strip.lettering.map((layer, i) => [layer.id, { layer, n: i + 1 }]));
   const jump = (target: Target, text?: string) => {
@@ -103,19 +120,66 @@ function IssueList({
     <div className="strip-issues">
       {issues(report, limit).map((issue, i) => (
         <section key={i}>
-          <div className="row">
+          <div className="row strip-issue-head">
             <strong className="grow">{t(`canvas.problems.${issue.kind}`)}</strong>
             {issue.kind === 'missing' ? (
-              <button
-                className="btn sm ghost"
-                onClick={() =>
-                  void copyText(issue.text).then(() => toast(t('common.copied')), toastError)
-                }
-              >
-                <Copy size={14} /> {t('common.copy')}
-              </button>
+              <>
+                <button
+                  className="btn sm ghost"
+                  onClick={() =>
+                    void copyText(issue.text).then(() => toast(t('common.copied')), toastError)
+                  }
+                >
+                  <Copy size={14} /> {t('common.copy')}
+                </button>
+                {strip.panel_boxes[issue.panel] ? (
+                  <button
+                    className="btn sm"
+                    disabled={restore.isPending}
+                    onClick={() =>
+                      restore.mutate(
+                        {
+                          base_revision: revision,
+                          panel_id: issue.panel,
+                          text: issue.text,
+                          occurrence: issue.occurrence,
+                        },
+                        { onSuccess: onRestore },
+                      )
+                    }
+                  >
+                    <Plus size={14} /> {t('canvas.restoreLine')}
+                  </button>
+                ) : null}
+              </>
             ) : null}
           </div>
+          {issue.kind === 'missing' &&
+          restore.variables?.panel_id === issue.panel &&
+          restore.variables.text === issue.text &&
+          restore.variables.occurrence === issue.occurrence ? (
+            restore.isPending ? (
+              <span role="status" className="small">
+                {t('canvas.placingLine')}
+              </span>
+            ) : restore.isError ? (
+              <div role="alert" className="small">
+                {restore.error instanceof ApiError && restore.error.status === 409 ? (
+                  <button
+                    className="btn sm"
+                    onClick={() => {
+                      restore.reset();
+                      onReload();
+                    }}
+                  >
+                    <RefreshCw size={14} /> {t('canvas.refreshIssue')}
+                  </button>
+                ) : (
+                  t('canvas.restoreFailed')
+                )}
+              </div>
+            ) : null
+          ) : null}
           <div className="small soft">
             {t(`canvas.issueHint.${issue.kind}`, {
               percent: issue.kind === 'face_hits' ? Math.round(issue.ratio * 1000) / 10 : undefined,
@@ -135,13 +199,13 @@ function IssueList({
   );
 }
 
-export function ReadabilityBadge(props: Canvas & { episodeId: string; bust: string }) {
+export function ReadabilityBadge(props: Canvas & { seriesId: string; seriesRevision: number }) {
   const { t } = useTranslation();
-  const q = useStripReport(props.episodeId, props.bust);
+  const q = useStripReport(props.episodeId, `${props.revision}:${props.seriesRevision}`);
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const pending = useRef<Parameters<Locate> | null>(null);
+  const pending = useRef<(() => void) | null>(null);
   const r = q.data;
   if (q.isError)
     return (
@@ -183,22 +247,30 @@ export function ReadabilityBadge(props: Canvas & { episodeId: string; bust: stri
         description={t('canvas.reportInfo', { panels: r.panels, layers: r.layers })}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const location = pending.current;
+          const action = pending.current;
           pending.current = null;
-          if (location) props.onLocate(...location);
+          if (action) action();
           else trigger.current?.focus({ preventScroll: true });
         }}
       >
         <IssueList
+          key={`${props.revision}:${props.seriesRevision}`}
+          episodeId={props.episodeId}
+          revision={props.revision}
           strip={props.strip}
           panels={props.panels}
           report={r}
           onLocate={(...location) => {
-            pending.current = location;
+            pending.current = () => props.onLocate(...location);
+            setOpen(false);
+          }}
+          onRestore={(preview) => {
+            pending.current = () => props.onRestore(preview);
             setOpen(false);
           }}
           onReload={() => {
             void client.invalidateQueries({ queryKey: keys.episode(props.episodeId) });
+            void client.invalidateQueries({ queryKey: keys.series(props.seriesId) });
             void q.refetch();
           }}
         />

@@ -29,6 +29,7 @@ import { PanelInspector } from './PanelInspector';
 import { usePublishCreationContext } from '../../extensions/creationContext';
 import { ReadabilityBadge } from './CanvasReadability';
 import {
+  type CanvasSelection,
   alignLetters,
   newLayer,
   recoverLetter,
@@ -169,6 +170,14 @@ export default function CanvasTab() {
     inserting.current = true;
     change({ ...strip, lettering: [...strip.lettering, layer] });
     setSelection({ type: 'letter', id: layer.id });
+  };
+  const locate = (target: CanvasSelection, box: readonly number[]) => {
+    setSelection(target);
+    reveal(box);
+    if (inspector.current) {
+      inspector.current.scrollTop = 0;
+      inspector.current.focus({ preventScroll: true });
+    }
   };
 
   const autoLayout = (relayout: boolean) => {
@@ -342,16 +351,29 @@ export default function CanvasTab() {
             ) : (
               <ReadabilityBadge
                 episodeId={episode.id}
-                bust={String(history.baseRevision)}
+                revision={history.baseRevision}
+                seriesId={series.id}
+                seriesRevision={series.revision}
                 strip={visible}
                 panels={panels}
-                onLocate={(target, box) => {
-                  setSelection(target);
-                  reveal(box);
-                  if (inspector.current) {
-                    inspector.current.scrollTop = 0;
-                    inspector.current.focus({ preventScroll: true });
+                onLocate={locate}
+                onRestore={(preview) => {
+                  const current = history.snapshot();
+                  if (
+                    current.baseRevision !== preview.revision ||
+                    current.strip !== strip ||
+                    revision.current > preview.revision ||
+                    saving.current ||
+                    layingOut.current
+                  ) {
+                    toast(t('canvas.restoreStale'));
+                    return;
                   }
+                  const lettering = strip.lettering.slice();
+                  lettering.splice(preview.index, 0, preview.layer);
+                  change({ ...strip, lettering });
+                  locate({ type: 'letter', id: preview.layer.id }, preview.layer.box);
+                  if (preview.needs_adjustment) toast(t('canvas.restoreAdjust'));
                 }}
               />
             )}

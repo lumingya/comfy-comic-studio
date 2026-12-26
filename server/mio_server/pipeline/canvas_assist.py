@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import math
 
-from ..models import Episode, Strip
+from ..models import Episode, LetteringLayer, Series, Strip
 from . import layout as LY
+from . import lettering as LT
+from . import readability as RD
 from . import strip as SP
 from .face_geometry import detected_faces
 from .lettering_text import model_lettered_panels, visible_layers
@@ -42,6 +44,35 @@ def _validate(episode: Episode, strip: Strip, layer_ids: list[str]) -> None:
             raise ValueError("Lettering font size is outside the supported range")
         if len(layer.text) > 10000:
             raise ValueError("Lettering text is too long")
+
+
+def _nearest_box(proposal, panel, width, height, safe):
+    left, top = panel[0], panel[1]
+    right, bottom = panel[2] - width, panel[3] - height
+    if right < left or bottom < top:
+        return None
+    candidates = [(proposal[0], proposal[1])]
+    candidates.extend(
+        (left + (right - left) * x / 16, top + (bottom - top) * y / 16)
+        for y in range(17)
+        for x in range(17)
+    )
+    candidates.sort(key=lambda p: (p[0] - proposal[0]) ** 2 + (p[1] - proposal[1]) ** 2)
+    return next(
+        (
+            (x, y, x + width, y + height)
+            for x, y in candidates
+            if safe((x, y, x + width, y + height))
+        ),
+        None,
+    )
+
+
+def _move(layer: LetteringLayer, placed: tuple) -> None:
+    dx, dy = placed[0] - layer.box[0], placed[1] - layer.box[1]
+    layer.box = placed
+    if layer.tail_to:
+        layer.tail_to = layer.tail_to[0] + dx, layer.tail_to[1] + dy
 
 
 def avoid_lettering(
@@ -104,32 +135,102 @@ def avoid_lettering(
             strip.width,
             rtl=layer.vertical,
         )[0]
-        left, top = panel[0], panel[1]
-        right, bottom = panel[2] - width, panel[3] - height
-        if right < left or bottom < top:
-            unresolved.append(layer.id)
-            continue
-        candidates = [(proposal.box[0], proposal.box[1])]
-        candidates.extend(
-            (left + (right - left) * x / 16, top + (bottom - top) * y / 16)
-            for y in range(17)
-            for x in range(17)
-        )
-        candidates.sort(key=lambda p: (p[0] - proposal.box[0]) ** 2 + (p[1] - proposal.box[1]) ** 2)
-        placed = next(
-            (
-                (x, y, x + width, y + height)
-                for x, y in candidates
-                if safe((x, y, x + width, y + height))
-            ),
-            None,
-        )
+        placed = _nearest_box(proposal.box, panel, width, height, safe)
         if placed is None:
             unresolved.append(layer.id)
             continue
-        dx, dy = placed[0] - layer.box[0], placed[1] - layer.box[1]
-        layer.box = placed
-        if layer.tail_to:
-            layer.tail_to = layer.tail_to[0] + dx, layer.tail_to[1] + dy
+        _move(layer, placed)
         occupied[layer.id] = placed
     return output, unresolved
+
+
+def _insert_at(strip: Strip, line: RD.MissingLine, panels: list) -> int:
+    """Insert beside the closest dialogue without reordering unrelated or hidden layers."""
+    for neighbour, offset in ((line.following, 0), (line.previous, 1)):
+        if neighbour is not None:
+            return next(i for i, layer in enumerate(strip.lettering) if layer is neighbour) + offset
+    order = {p.id: i for i, p in enumerate(panels)}
+    return next(
+        (
+            i
+            for i, layer in enumerate(strip.lettering)
+            if order.get(layer.panel_id, -1) > order[line.panel.id]
+        ),
+        len(strip.lettering),
+    )
+
+
+def restore_line(
+    series: Series,
+    episode: Episode,
+    line: RD.MissingLine,
+    image_sizes: dict,
+    variant_id: str | None = None,
+) -> tuple[LetteringLayer, int, bool]:
+    """Propose exactly one layer on the saved geometry. Never replace the strip or the script."""
+    strip = episode.strip
+    panels = [p for p in episode.ordered_panels() if p.id in strip.panel_boxes]
+    pid = line.panel.id
+    box = strip.panel_boxes[pid]
+    by_panel, faces = detected_faces(episode, strip, image_sizes, variant_id=variant_id, padding=4)
+    visible = visible_layers(strip.lettering, model_lettered_panels(episode, variant_id))
+    obstacles = [layer.box for layer in visible] + faces
+    panel_faces = by_panel.get(pid) or LT.faces_for(line.panel, [])
+    vertical = strip.text_direction == "vertical"
+    spec = SP.dialogue_spec(line.dialogue, line.text, vertical)
+    style = LY.Style(width=strip.width)
+    fonts = SP._fonts(style)
+    bridge_to = None
+    if line.dialogue.bridge and line.dialogue.kind != "sfx":
+        i = next(i for i, p in enumerate(panels) if p.id == pid)
+        if i + 1 < len(panels):
+            bridge_to = panels[i + 1].id
+    if bridge_to:
+        placement = LT.place_bridge(
+            pid,
+            spec,
+            box,
+            strip.panel_boxes[bridge_to],
+            panel_faces,
+            obstacles,
+            style,
+            fonts,
+            strip.width,
+        )
+    else:
+        placement = LY.place_bubbles(
+            pid,
+            box,
+            [spec],
+            panel_faces,
+            None,
+            style,
+            fonts,
+            obstacles,
+            0,
+            strip.width,
+            rtl=vertical,
+        )[0]
+        if placement.kind == "sfx":
+            SP._fit_sfx(placement, style)
+    layer = SP._layer(placement, style, bridge_to)
+    layer.locked = True
+    left, top, right, bottom = layer.box
+    bounds = (0, top, strip.width, bottom) if bridge_to else box
+
+    def safe(candidate):
+        x0, y0, x1, y1 = candidate
+        return (
+            max(0, bounds[0]) <= x0 < x1 <= min(strip.width, bounds[2])
+            and max(0, bounds[1]) <= y0 < y1 <= min(strip.height, bounds[3])
+            and not any(LY._overlap(candidate, other) > 0 for other in obstacles)
+            and (not line.previous or (y0 + y1) / 2 >= line.previous.box[1] - 4)
+            and (
+                not line.following or y0 <= (line.following.box[1] + line.following.box[3]) / 2 + 4
+            )
+        )
+
+    placed = _nearest_box(layer.box, bounds, right - left, bottom - top, safe)
+    if placed is not None:
+        _move(layer, placed)
+    return layer, _insert_at(strip, line, panels), placed is None

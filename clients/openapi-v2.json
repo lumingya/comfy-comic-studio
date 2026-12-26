@@ -13153,6 +13153,79 @@
     "title": "RestoreApply",
     "type": "object"
    },
+   "RestoreLinePreview": {
+    "properties": {
+     "index": {
+      "description": "Insertion point in the complete saved lettering list.",
+      "title": "Index",
+      "type": "integer"
+     },
+     "layer": {
+      "$ref": "#/components/schemas/LetteringLayer-Output"
+     },
+     "needs_adjustment": {
+      "title": "Needs Adjustment",
+      "type": "boolean"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "revision",
+     "layer",
+     "index",
+     "needs_adjustment"
+    ],
+    "title": "RestoreLinePreview",
+    "type": "object"
+   },
+   "RestoreLineRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "base_revision": {
+      "minimum": 0.0,
+      "title": "Base Revision",
+      "type": "integer"
+     },
+     "occurrence": {
+      "default": 0,
+      "description": "Zero-based occurrence among identical missing lines in this panel.",
+      "minimum": 0.0,
+      "title": "Occurrence",
+      "type": "integer"
+     },
+     "panel_id": {
+      "title": "Panel Id",
+      "type": "string"
+     },
+     "text": {
+      "description": "Displayed text from the saved strip report.",
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     },
+     "variant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant Id"
+     }
+    },
+    "required": [
+     "base_revision",
+     "panel_id",
+     "text"
+    ],
+    "title": "RestoreLineRequest",
+    "type": "object"
+   },
    "RestorePage": {
     "additionalProperties": false,
     "properties": {
@@ -21964,6 +22037,70 @@
      "variant_id"
     ],
     "x-mio-operation": "GET /episodes/{episode_id}/strip/report"
+   }
+  },
+  "/episodes/{episode_id}/strip/restore-line": {
+   "post": {
+    "description": "Preview a missing dialogue layer with its original template and speaker. No writes.",
+    "operationId": "preview_missing_line",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RestoreLineRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RestoreLinePreview"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Preview Missing Line",
+    "tags": [
+     "canvas"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "body"
+    ],
+    "x-mio-operation": "POST /episodes/{episode_id}/strip/restore-line"
    }
   },
   "/episodes/{episode_id}/takes/{take_id}/adopt": {

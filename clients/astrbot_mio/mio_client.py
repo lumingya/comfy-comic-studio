@@ -902,6 +902,13 @@ class MioClient(_Base):
         """
         return self._request("POST", f"/episodes/{_q(episode_id)}/strip/avoid-lettering", json=body)
 
+    def preview_missing_line(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/strip/restore-line — Preview Missing Line.
+
+        Preview a missing dialogue layer with its original template and speaker. No writes.
+        """
+        return self._request("POST", f"/episodes/{_q(episode_id)}/strip/restore-line", json=body)
+
     def pacing_apply(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/pacing/apply — Pacing Apply."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/pacing/apply", json=body)

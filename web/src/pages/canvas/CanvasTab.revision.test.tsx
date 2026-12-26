@@ -116,6 +116,105 @@ it('selects either overlapping layer, recovers only the lost one and undoes in o
 });
 const conflict = () => new Response(JSON.stringify({ detail: 'episode changed' }), { status: 409 });
 const button = (key: string) => screen.getByRole('button', { name: i18n.t(key) });
+
+describe('restoring missing dialogue from the saved report', () => {
+  const reportPath = 'GET /api/episodes/ep_1/strip/report';
+  const previewPath = 'POST /api/episodes/ep_1/strip/restore-line';
+  const text = 'Hello Mio {name}';
+  const report = {
+    panels: 1,
+    layers: 1,
+    problems: 2,
+    missing: [
+      { panel_id: 'p0', text },
+      { panel_id: 'p0', text },
+    ],
+    face_hits: [],
+    overlaps: [],
+    order: [],
+    outside: [],
+    cut: [],
+  };
+  const layer = {
+    ...episode.strip.lettering[0],
+    id: 'returned',
+    text,
+    source_text: 'Hello {name} {{name}}',
+    locked: true,
+    box: [200, 700, 480, 900],
+  };
+  const preview = { revision: 3, index: 0, layer, needs_adjustment: false };
+  async function start() {
+    fireEvent.click(
+      await screen.findByRole('button', { name: i18n.t('canvas.problemsN', { count: 2 }) }),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('canvas.restoreLine') })[1]);
+  }
+
+  it('previews the right occurrence and adds one undoable layer without touching the script', async () => {
+    const { calls } = mount({ [reportPath]: report, [previewPath]: preview });
+    await start();
+    expect(await screen.findByDisplayValue(layer.source_text)).toBeVisible();
+    expect(strip()).toEqual({ ...episode.strip, lettering: [layer, ...episode.strip.lettering] });
+    const writes = calls.filter((call) => call.method !== 'GET');
+    expect(writes).toEqual([
+      {
+        method: 'POST',
+        url: '/api/episodes/ep_1/strip/restore-line',
+        body: { panel_id: 'p0', base_revision: 3, text, occurrence: 1 },
+      },
+    ]);
+    expect(save()).toBeEnabled();
+    fireEvent.click(button('canvas.undo'));
+    expect(strip()).toEqual(episode.strip);
+    expect(save()).toBeDisabled();
+    fireEvent.click(button('canvas.redo'));
+    expect(strip().lettering[0]).toEqual(layer);
+  });
+
+  it.each(['dismiss', 'revision'] as const)('ignores a late preview after %s', async (event) => {
+    let finish!: (value: unknown) => void;
+    const { receive, initial } = mount({
+      [reportPath]: report,
+      [previewPath]: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await start();
+    await screen.findByText(i18n.t('canvas.placingLine'));
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(screen.getAllByRole('button', { name: i18n.t('canvas.restoreLine') })[0]).toBeDisabled();
+    if (event === 'dismiss') fireEvent.click(button('common.close'));
+    else receive({ ...initial, revision: 4, strip: { ...initial.strip, width: 880 } });
+    await waitFor(() => expect(screen.queryByText(i18n.t('canvas.placingLine'))).toBeNull());
+    await act(async () => {
+      finish(preview);
+    });
+    expect(strip().lettering).toEqual(episode.strip.lettering);
+    expect(strip().width).toBe(event === 'revision' ? 880 : 800);
+    if (screen.queryByRole('dialog')) fireEvent.click(button('common.close'));
+    expect(save()).toBeDisabled();
+  });
+
+  it('keeps the line available to copy after a conflict and refreshes the saved report', async () => {
+    let refreshed = false;
+    mount({
+      [reportPath]: () => (refreshed ? { readable: true, problems: 0 } : report),
+      [previewPath]: () => {
+        refreshed = true;
+        return conflict();
+      },
+    });
+    await start();
+    const refresh = await screen.findByRole('button', { name: i18n.t('canvas.refreshIssue') });
+    expect(screen.getAllByRole('button', { name: i18n.t('common.copy') })).toHaveLength(2);
+    fireEvent.click(refresh);
+    expect(await screen.findByText(i18n.t('canvas.readable'))).toBeVisible();
+    expect(strip()).toEqual(episode.strip);
+    expect(save()).toBeDisabled();
+  });
+});
 const radio = (key: string) =>
   screen.getByRole('radio', {
     name: i18n.t('canvas.width') + ' · ' + i18n.t(key),

@@ -1042,6 +1042,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/strip/restore-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Missing Line
+         * @description Preview a missing dialogue layer with its original template and speaker. No writes.
+         */
+        post: operations["preview_missing_line_api_episodes__episode_id__strip_restore_line_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/pacing/apply": {
         parameters: {
             query?: never;
@@ -8166,6 +8186,39 @@ export interface components {
             /** Expected Archive Sha256 */
             expected_archive_sha256: string;
         };
+        /** RestoreLinePreview */
+        RestoreLinePreview: {
+            /** Revision */
+            revision: number;
+            layer: components["schemas"]["LetteringLayer-Output"];
+            /**
+             * Index
+             * @description Insertion point in the complete saved lettering list.
+             */
+            index: number;
+            /** Needs Adjustment */
+            needs_adjustment: boolean;
+        };
+        /** RestoreLineRequest */
+        RestoreLineRequest: {
+            /** Base Revision */
+            base_revision: number;
+            /** Panel Id */
+            panel_id: string;
+            /**
+             * Text
+             * @description Displayed text from the saved strip report.
+             */
+            text: string;
+            /**
+             * Occurrence
+             * @description Zero-based occurrence among identical missing lines in this panel.
+             * @default 0
+             */
+            occurrence?: number;
+            /** Variant Id */
+            variant_id?: string | null;
+        };
         /** RestorePage */
         RestorePage: {
             /** Items */
@@ -12556,6 +12609,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LetteringAvoidPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_missing_line_api_episodes__episode_id__strip_restore_line_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreLineRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreLinePreview"];
                 };
             };
             /** @description Validation Error */

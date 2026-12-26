@@ -12,7 +12,10 @@ Checks, all geometric and cheap enough to run after every layout:
 
 from __future__ import annotations
 
-from ..models import DialogueKind, Episode, Series, Strip
+from collections import defaultdict, deque
+from dataclasses import dataclass
+
+from ..models import Dialogue, DialogueKind, Episode, LetteringLayer, Panel, Series, Strip
 from . import layout as LY
 from . import strip as SP
 from . import variables as V
@@ -20,6 +23,55 @@ from .face_geometry import detected_faces
 from .lettering_text import model_lettered_panels, visible_layers
 
 FACE_LIMIT = 0.05
+
+
+@dataclass(frozen=True)
+class MissingLine:
+    panel: Panel
+    dialogue: Dialogue
+    text: str
+    previous: LetteringLayer | None
+    following: LetteringLayer | None
+
+
+def missing_lines(series: Series, episode: Episode, strip: Strip, variant_id: str | None = None):
+    """Match each visible layer once. Prefer the original speaker when lines repeat."""
+    embedded = model_lettered_panels(episode, variant_id)
+    by_panel = defaultdict(list)
+    for layer in visible_layers(strip.lettering, embedded):
+        by_panel[layer.panel_id].append(layer)
+    for panel in episode.ordered_panels():
+        if panel.id not in strip.panel_boxes or panel.id in embedded or not panel.dialogues:
+            continue
+        values = V.table(series, panel)
+        lines = [(d, V.display(d.text, values)) for d in panel.dialogues]
+        # Saved previews already contain literal braces. Never expand the preview again.
+        exact = defaultdict(deque)
+        for layer in by_panel[panel.id]:
+            exact[layer.text, layer.kind, layer.speaker_id].append(layer)
+        matches = {}
+        for i, (dialogue, text) in enumerate(lines):
+            speaker = None if dialogue.kind == DialogueKind.narration else dialogue.speaker_id
+            if found := exact[text, dialogue.kind, speaker]:
+                matches[i] = found.popleft()
+        # A change of balloon style or speaker should not make a visible line go missing.
+        used = {id(layer) for layer in matches.values()}
+        other = defaultdict(deque)
+        for layer in by_panel[panel.id]:
+            if id(layer) not in used:
+                other[layer.text].append(layer)
+        for i, (_, text) in enumerate(lines):
+            if i not in matches and other[text]:
+                matches[i] = other[text].popleft()
+        remaining = deque(matches[i] for i in sorted(matches))
+        previous = None
+        for i, (dialogue, text) in enumerate(lines):
+            if i in matches:
+                previous = remaining.popleft()
+            elif text.strip():
+                yield MissingLine(
+                    panel, dialogue, text, previous, remaining[0] if remaining else None
+                )
 
 
 def _face_coverage(box: tuple, faces: list[tuple]) -> float:
@@ -57,25 +109,10 @@ def report(
     )
     embedded = model_lettered_panels(episode, variant_id)
     layers = visible_layers(strip.lettering, embedded)
-    placed = {}
-    for layer in layers:
-        # Saved lettering is painted literally; only source dialogue uses variables.
-        placed.setdefault((layer.panel_id, layer.text), 0)
-        placed[(layer.panel_id, layer.text)] += 1
-    missing = []
-    for panel in episode.ordered_panels():
-        if panel.id not in strip.panel_boxes or panel.id in embedded:
-            continue
-        values = V.table(series, panel)
-        for d in panel.dialogues:
-            text = V.display(d.text, values)
-            if not text.strip():
-                continue
-            key = (panel.id, text)
-            if placed.get(key, 0) > 0:
-                placed[key] -= 1
-            else:
-                missing.append({"panel_id": panel.id, "text": text})
+    missing = [
+        {"panel_id": line.panel.id, "text": line.text}
+        for line in missing_lines(series, episode, strip, variant_id)
+    ]
     face_hits, overlaps, order, outside = [], [], [], []
     for i, layer in enumerate(layers):
         box = layer.box

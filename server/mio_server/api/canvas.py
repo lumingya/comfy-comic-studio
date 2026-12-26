@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import Episode, LetterStyle, PanelWidth, Strip
+from ..models import Episode, LetteringLayer, LetterStyle, PanelWidth, Strip
 from ..pipeline import canvas_assist as CA
 from ..pipeline import composition as CP
 from ..pipeline import pacing as PC
@@ -110,6 +110,27 @@ class LetteringAvoidPreview(BaseModel):
     unresolved: list[str]
 
 
+class RestoreLineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    base_revision: int = Field(ge=0)
+    panel_id: str
+    text: str = Field(min_length=1, description="Displayed text from the saved strip report.")
+    occurrence: int = Field(
+        default=0,
+        ge=0,
+        description="Zero-based occurrence among identical missing lines in this panel.",
+    )
+    variant_id: str | None = None
+
+
+class RestoreLinePreview(BaseModel):
+    revision: int
+    layer: LetteringLayer
+    index: int = Field(description="Insertion point in the complete saved lettering list.")
+    needs_adjustment: bool
+
+
 def _face_sizes(ctx, episode: Episode, strip: Strip, variant_id: str | None = None) -> dict:
     sizes = {}
     for panel_id in strip.panel_boxes:
@@ -138,6 +159,29 @@ def avoid_lettering(
         sizes = _face_sizes(ctx, ep, body.strip)
     strip, unresolved = CA.avoid_lettering(ep, body.strip, body.layer_ids, sizes)
     return LetteringAvoidPreview(revision=ep.revision, strip=strip, unresolved=unresolved)
+
+
+@router.post("/episodes/{episode_id}/strip/restore-line", response_model=RestoreLinePreview)
+def preview_missing_line(ctx: Ctx, episode_id: str, body: RestoreLineRequest) -> RestoreLinePreview:
+    """Preview a missing dialogue layer with its original template and speaker. No writes."""
+    with ctx.store.lock:
+        ep = ctx.store.get_episode(episode_id)
+        if ep.revision != body.base_revision:
+            raise Conflict("Episode changed; reload before restoring a line")
+        series = ctx.store.get_series(ep.series_id)
+        sizes = _face_sizes(ctx, ep, ep.strip, body.variant_id)
+    occurrence = body.occurrence
+    for line in RD.missing_lines(series, ep, ep.strip, body.variant_id):
+        if line.panel.id != body.panel_id or line.text != body.text:
+            continue
+        if occurrence:
+            occurrence -= 1
+            continue
+        layer, index, needs_adjustment = CA.restore_line(series, ep, line, sizes, body.variant_id)
+        return RestoreLinePreview(
+            revision=ep.revision, layer=layer, index=index, needs_adjustment=needs_adjustment
+        )
+    raise Conflict("The selected line is no longer missing; refresh the report")
 
 
 @router.post("/episodes/{episode_id}/pacing/apply", response_model=Episode)

@@ -33,3 +33,17 @@ export function useAvoidLettering(episodeId: string) {
     },
   });
 }
+
+export type RestoredLine = components['schemas']['RestoreLinePreview'];
+
+export function useRestoreLine(episodeId: string) {
+  return useMutation({
+    mutationFn: async (body: components['schemas']['RestoreLineRequest']) =>
+      data(
+        await api.POST('/api/episodes/{episode_id}/strip/restore-line', {
+          params: { path: { episode_id: episodeId } },
+          body,
+        }),
+      ),
+  });
+}

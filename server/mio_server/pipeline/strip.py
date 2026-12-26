@@ -113,6 +113,16 @@ def panel_geometry(
     return boxes, y + END_SPACE
 
 
+def dialogue_spec(dialogue, text: str, vertical: bool) -> dict:
+    return {
+        "kind": dialogue.kind.value,
+        "text": text,
+        "source_text": dialogue.text,
+        "speaker": None if dialogue.kind == DialogueKind.narration else dialogue.speaker_id,
+        "vertical": vertical and dialogue.kind != DialogueKind.sfx,
+    }
+
+
 def _specs(
     panel, names: dict, prev_loc, vertical: bool, values: dict
 ) -> tuple[list[dict], list[dict]]:
@@ -130,13 +140,7 @@ def _specs(
             }
         )
     for d in panel.dialogues:
-        spec = {
-            "kind": d.kind.value,
-            "text": V.display(d.text, values),
-            "source_text": d.text,
-            "speaker": None if d.kind == DialogueKind.narration else d.speaker_id,
-            "vertical": vertical and d.kind != DialogueKind.sfx,
-        }
+        spec = dialogue_spec(d, V.display(d.text, values), vertical)
         (bridges if d.bridge and d.kind != DialogueKind.sfx else specs).append(spec)
     return specs, bridges
 
