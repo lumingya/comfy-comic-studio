@@ -1,0 +1,175 @@
+.assist-generation .assist-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+}
+.assist-generation .assist-range {
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.assist-generation .input {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.assist-generation .input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.assist-generation small {
+  line-height: 1.55;
+  margin-block: 3px;
+}
+.assist-generation .assist-generation-preview {
+  padding-block: 9px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.assist-generation-preview b {
+  font-weight: 550;
+}
+.assist-generation .assist-schedule {
+  padding-block: 9px;
+  margin: 0;
+}
+.assist-retry-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.assist-code-title,
+.assist-code-items,
+.assist-code-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.assist-code-title {
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 8px;
+}
+.assist-code-title strong {
+  font-weight: 500;
+}
+.assist-code-title button {
+  color: var(--accent);
+}
+.assist-code-add {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.assist-generation .assist-code-add .input {
+  width: 78px;
+}
+.assist-generation .assist-code-items > .btn {
+  font: 14px var(--mono);
+  background: var(--button-active);
+  color: var(--accent);
+  border-radius: 24px;
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  padding: 6px 11px;
+  min-height: 34px;
+}
+.assist-generation .assist-code-add .btn {
+  min-height: 34px;
+}
+.assist-status-codes {
+  padding-block: 10px;
+}
+.assist-generation .assist-error,
+.assist-config-conflict {
+  color: var(--red);
+  font-size: 13px;
+}
+.assist-config-conflict {
+  flex: 1 1 320px;
+  align-self: center;
+}
+.assist-waiting-retry {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  color: var(--accent);
+  background: var(--button-active);
+  overflow-wrap: anywhere;
+}
+.assist-waiting-retry svg {
+  flex: none;
+}
+.assist-waiting-retry span {
+  display: block;
+  font-size: 13px;
+  color: var(--soft);
+}
+.assist-call-usage {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+.assist-compose-wrap .assist-context-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  padding: 5px 4px;
+  margin-bottom: 4px;
+  color: var(--accent);
+  align-items: center;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+}
+.assist-context-link span:last-child {
+  color: var(--soft);
+}
+@media (max-width: 660px) {
+  .assist-retry-limits {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .assist-retry-limits label + label {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 580px) {
+  .dialog .assist-config-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+  .dialog .assist-config-tabs .btn {
+    white-space: normal;
+    line-height: 1.25;
+    min-height: 38px;
+    padding: 4px;
+  }
+  .assist-generation .assist-choice {
+    width: 100%;
+  }
+  .assist-generation .assist-choice span {
+    min-height: 34px;
+  }
+  .assist-code-title .btn {
+    padding: 3px 0;
+  }
+  .assist-generation .assist-choice label {
+    min-width: min-content;
+  }
+  .assist-compose-wrap .assist-context-link {
+    gap: 0 6px;
+    min-height: 36px;
+  }
+  .assist-context-link span:last-child {
+    font-size: 11px;
+  }
+}
+@media (max-width: 400px) {
+  .assist-generation .assist-choice span {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}

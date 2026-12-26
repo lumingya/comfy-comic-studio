@@ -21,7 +21,7 @@ from ..core.storage import ConversationStore
 from .test_portable import released_extensions
 
 
-class AssistTests(ApiCase):
+class AssistCase(ApiCase):
     def setUp(self):
         self.enterContext(released_extensions())
         super().setUp()
@@ -60,6 +60,16 @@ class AssistTests(ApiCase):
                 },
             )
         )
+
+    def switch_channel(self):
+        route = "/api/ext/ai-assist/settings"
+        config = self.ok(self.client.get(route))
+        config.pop("storage_path")
+        config["active_channel_id"] = "second"
+        config["channels"].append(
+            {"id": "second", "model": "another", "base_url": "http://second/v1"}
+        )
+        self.ok(self.client.put(route, json=config))
 
     def conversation(self):
         return self.ok(self.client.post("/api/ext/ai-assist/conversations", json={}), 201)["id"]
@@ -101,6 +111,8 @@ class AssistTests(ApiCase):
             ],
         }
 
+
+class AssistTests(AssistCase):
     def test_builtin_disabled_masked_and_cannot_uninstall(self):
         self.ok(self.client.get("/api/ext/ai-assist/status"), 404)
         self.ok(self.client.post("/api/ext/ai-assist/conversations", json={}), 404)
@@ -315,16 +327,6 @@ class AssistTests(ApiCase):
         )
         self.assertEqual(len(self.ctx.store.list_series()), 1)
 
-    def switch_channel(self):
-        route = "/api/ext/ai-assist/settings"
-        config = self.ok(self.client.get(route))
-        config.pop("storage_path")
-        config["active_channel_id"] = "second"
-        config["channels"].append(
-            {"id": "second", "model": "another", "base_url": "http://second/v1"}
-        )
-        self.ok(self.client.put(route, json=config))
-
     def test_delayed_dispatch_and_approval_stay_on_the_accepted_channel(self):
         self.enable()
         service = self.ctx.extension_services["ai-assist"]
@@ -335,7 +337,7 @@ class AssistTests(ApiCase):
         messages = service._messages
 
         def delay(data):
-            if data["id"] == original and data["run"]["rounds"] == 1:
+            if data["id"] == original and data["messages"][-1]["role"] == "user":
                 ready.set()
                 release.wait(5)
             return messages(data)
@@ -351,6 +353,7 @@ class AssistTests(ApiCase):
             try:
                 self.send(original)
                 self.assertTrue(ready.wait(3))
+                self.assertEqual(service.get(original)["run"]["rounds"], 0)
                 self.switch_channel()
                 self.send(other)
                 self.assertEqual(self.settled(other)["run"]["status"], "completed")
@@ -422,12 +425,14 @@ class AssistTests(ApiCase):
             ("provider", "deepseek"),
         ):
             with self.subTest(field=field):
+                config["settings_revision"] = saved["settings_revision"]
                 config["channels"][0].update({field: value, "revision": revision})
                 saved = self.ok(self.client.put(route, json=config))
                 new_revision = saved["channels"][0]["revision"]
                 self.assertNotEqual(new_revision, revision)
                 revision = new_revision
-        self.ok(self.client.put(route, json={}))
+        cleared = self.ok(self.client.put(route, json={}))
+        config["settings_revision"] = cleared["settings_revision"]
         config["channels"][0]["revision"] = revision
         replacement = self.ok(self.client.put(route, json=config))
         self.assertNotEqual(replacement["channels"][0]["revision"], revision)
@@ -437,8 +442,12 @@ class AssistTests(ApiCase):
         store = self.ctx.extension_services["ai-assist"].store
         data = store.settings().model_dump()
         data["channels"][0].pop("revision")
+        data.pop("settings_revision")
+        data.pop("generation")
         (store.root / "config.json").write_text(json.dumps(data), encoding="utf-8")
         self.assertEqual(store.public_settings()["channels"][0]["revision"], "initial")
+        self.assertEqual(store.public_settings()["settings_revision"], "initial")
+        self.assertEqual(store.public_settings()["generation"]["retries"], 0)
         settings = store.settings()
         settings.mode = "page"
         saved = store.save_settings(settings)
@@ -776,11 +785,16 @@ class AssistTests(ApiCase):
         self.enable()
         cid = self.conversation()
         data = self.ctx.extension_services["ai-assist"].store.get(cid)
-        data["run"] = {"status": "running", "pending_calls": [{"status": "executing"}]}
+        data["run"] = {
+            "status": "running",
+            "pending_calls": [{"status": "executing"}],
+            "retry_pending": {"status": 429, "attempt": 1, "delay_seconds": 10},
+        }
         self.ctx.extension_services["ai-assist"].store.put(data)
         reopened = ConversationStore(self.ctx.extension_services["ai-assist"].store.root)
         restored = reopened.get(cid)
         self.assertEqual(restored["run"]["status"], "interrupted")
+        self.assertIsNone(restored["run"]["retry_pending"])
         self.assertEqual(restored["run"]["pending_calls"][0]["status"], "unknown")
 
     def test_safe_mode_skips_enabled_builtin(self):

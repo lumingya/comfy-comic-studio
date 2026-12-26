@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUp,
+  SlidersHorizontal,
+  TimerReset,
   Check,
   Copy,
   Download,
@@ -19,6 +21,7 @@ import { useNavigate } from './runtime';
 import {
   assistAttachmentUrl,
   defaultPreferences,
+  defaultGeneration,
   isAssistRunning,
   uploadAssistAttachment,
   useAssistAction,
@@ -37,6 +40,7 @@ import { confirm } from './runtime';
 import { Loading, Select, TextInput } from './ui';
 import { toastError } from './runtime';
 import { AssistSettings } from './AssistSettings';
+import { historySummary, retrySummary, sameGeneration } from './GenerationSettings';
 import { useAssistText } from './strings';
 
 type PendingSend = {
@@ -72,6 +76,8 @@ function readDraft(id: string | null): ComposerDraft {
                 attachment_ids: pending.payload?.attachment_ids ?? attachments.map((a) => a.id),
                 expected_channel_id: pending.payload?.expected_channel_id,
                 expected_channel_revision: pending.payload?.expected_channel_revision,
+                expected_generation: pending.payload?.expected_generation,
+                expected_last_message_id: pending.payload?.expected_last_message_id,
               },
             }
           : null,
@@ -202,6 +208,7 @@ export function AssistChat({
   const configAction = useAssistAction<Settings>();
   const request = useAssistRequest();
   const [showSettings, setShowSettings] = useState(false);
+  const [showGeneration, setShowGeneration] = useState(false);
   const [history, setHistory] = useState(false);
   const [search, setSearch] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -243,6 +250,23 @@ export function AssistChat({
     (original.expected_channel_id !== active?.id ||
       (!!original.expected_channel_revision &&
         original.expected_channel_revision !== active?.revision));
+  const generation = settings.data?.generation ?? defaultGeneration;
+  const generationChanged =
+    !!original?.expected_generation &&
+    !settings.isPending &&
+    !sameGeneration(original.expected_generation, generation);
+  const retryWait = current?.run.status === 'running' ? current.run.retry_pending : null;
+  const loadingHistory = !!(
+    settings.data?.generation &&
+    selected &&
+    (!current || conversation.isError)
+  );
+  const latestMessage = current?.messages.at(-1)?.id ?? '';
+  const contextChanged =
+    original?.expected_last_message_id !== undefined &&
+    !!current &&
+    original.expected_last_message_id !== latestMessage;
+  const changed = channelChanged || generationChanged || contextChanged;
   const showNext =
     active &&
     (running || unknown) &&
@@ -251,6 +275,7 @@ export function AssistChat({
   const canSend = !(
     action.isPending ||
     configAction.isPending ||
+    loadingHistory ||
     settings.isError ||
     running ||
     unknown ||
@@ -307,14 +332,30 @@ export function AssistChat({
     follow.current = true;
   };
   const submitPending = async (pending: PendingSend) => {
-    await action.mutateAsync({
+    const reply = await action.mutateAsync({
       path: `/conversations/${encodeURIComponent(pending.id)}/messages`,
       body: { ...pending.payload, idempotency_key: pending.key },
     });
+    if (
+      reply?.id !== pending.id ||
+      !reply.run?.status ||
+      !Array.isArray(reply.messages) ||
+      ((pending.payload.expected_generation || reply.run.request_key) &&
+        reply.run.request_key !== pending.key)
+    )
+      throw new Error(text('missingDraftReceipt'));
     delivered(pending);
     input.current?.focus();
   };
   const sendFailure = (error: unknown) => {
+    if (error instanceof ApiError && error.kind === 'assist_context_changed') {
+      void conversation.refetch();
+      return text('contextChanged');
+    }
+    if (error instanceof ApiError && error.kind === 'assist_generation_changed') {
+      void settings.refetch();
+      return text('generationChanged');
+    }
     if (error instanceof ApiError && error.kind === 'assist_channel_changed') {
       void settings.refetch();
       return text('channelChanged');
@@ -325,7 +366,10 @@ export function AssistChat({
     const pending = pendingSend.current;
     if (!pending || sending.current || recovering) return;
     if (mode !== 'check' && !notReceived) return;
-    if (mode === 'retry' && (channelChanged || !active?.model || settings.isError || running))
+    if (
+      mode === 'retry' &&
+      (loadingHistory || changed || !active?.model || settings.isError || running)
+    )
       return;
     const epoch = composerEpoch.current;
     sending.current = true;
@@ -356,6 +400,8 @@ export function AssistChat({
           // Bind older drafts to the destination shown at explicit retry time.
           pending.payload.expected_channel_id ??= active.id;
           pending.payload.expected_channel_revision ??= active.revision;
+          pending.payload.expected_generation ??= settings.data?.generation;
+          if (settings.data?.generation) pending.payload.expected_last_message_id ??= latestMessage;
           remember(pending.id, { text: draft, attachments, pending });
           setNotReceived(false);
           await submitPending(pending);
@@ -363,7 +409,9 @@ export function AssistChat({
       }
     } catch (error) {
       if (composerEpoch.current !== epoch) return;
-      setNotReceived(mode === 'retry' && error instanceof ApiError && error.status < 500);
+      setNotReceived(
+        mode === 'retry' && error instanceof ApiError && error.status < 500 && error.status !== 408,
+      );
       setSendError(sendFailure(error));
     } finally {
       if (composerEpoch.current === epoch) {
@@ -382,12 +430,15 @@ export function AssistChat({
       attachment_ids: attachments.map((a) => a.id),
       expected_channel_id: active.id,
       expected_channel_revision: active.revision,
+      expected_generation: settings.data?.generation,
+      expected_last_message_id: settings.data?.generation ? latestMessage : undefined,
     };
     try {
       let id = selected;
       if (!id) {
         const created = await action.mutateAsync({ path: '/conversations', body: {} });
         if (composerEpoch.current !== epoch) return;
+        if (!created?.id) throw new Error(text('requestUnknown'));
         id = created.id;
         select(id);
         writeSavedConversation(id);
@@ -400,7 +451,10 @@ export function AssistChat({
       await submitPending(pending);
     } catch (error) {
       if (composerEpoch.current !== epoch) return;
-      if (pendingSend.current && (!(error instanceof ApiError) || error.status >= 500)) {
+      if (
+        pendingSend.current &&
+        (!(error instanceof ApiError) || error.status >= 500 || error.status === 408)
+      ) {
         setUnknown(true);
       } else if (pendingSend.current) {
         remember(pendingSend.current.id, { text: draft, attachments, pending: null });
@@ -698,10 +752,37 @@ export function AssistChat({
                     </div>
                   ))
               : null}
-            {current?.run.status === 'running' ? (
+            {retryWait ? (
+              <div className="assist-waiting-retry" role="status">
+                <TimerReset size={17} />
+                <div>
+                  <strong>
+                    {text('waitingRetry')
+                      .replace('{status}', String(retryWait.status))
+                      .replace('{delay}', String(retryWait.delay_seconds))
+                      .replace('{attempt}', String(retryWait.attempt))}
+                  </strong>
+                  {current?.run.channel_id ? (
+                    <span>{channelLabel(current.run.channel_id)}</span>
+                  ) : null}
+                </div>
+              </div>
+            ) : current?.run.status === 'running' ? (
               <p className="assist-working" role="status">
                 {text('running')}
                 {current.run.channel_id ? ' · ' + channelLabel(current.run.channel_id) : null}
+              </p>
+            ) : null}
+            {current?.run.generation &&
+            current.run.rounds !== undefined &&
+            current.run.rounds > 0 ? (
+              <p className="assist-call-usage">
+                {text('callUsage')
+                  .replace('{used}', String(current.run.rounds))
+                  .replace('{limit}', String(current.run.generation.max_calls))}
+                {current.run.retries_used
+                  ? ' · ' + text('tried').replace('{n}', String(current.run.retries_used))
+                  : null}
               </p>
             ) : null}
             {current?.run.status === 'interrupted' ? (
@@ -748,7 +829,17 @@ export function AssistChat({
                   </div>
                 ) : null}
                 {notReceived ? (
-                  <p>{text(channelChanged ? 'editToChange' : 'editRequestHint')}</p>
+                  <p>
+                    {text(
+                      channelChanged
+                        ? 'editToChange'
+                        : generationChanged
+                          ? 'editGeneration'
+                          : contextChanged
+                            ? 'contextChanged'
+                            : 'editRequestHint',
+                    )}
+                  </p>
                 ) : null}
                 {sendError ? <p className="notice error">{sendError}</p> : null}
                 <div className="assist-recovery-actions">
@@ -763,7 +854,7 @@ export function AssistChat({
                   </button>
                   {notReceived ? (
                     <button
-                      className={`btn sm ${channelChanged ? 'primary' : ''}`}
+                      className={`btn sm ${changed ? 'primary' : ''}`}
                       disabled={recovering}
                       onClick={() => void recover('edit')}
                     >
@@ -771,7 +862,8 @@ export function AssistChat({
                     </button>
                   ) : null}
                   {notReceived &&
-                  !channelChanged &&
+                  !changed &&
+                  !loadingHistory &&
                   active?.model &&
                   !settings.isError &&
                   !running ? (
@@ -794,6 +886,25 @@ export function AssistChat({
               <p className="notice" role="status">
                 {text('storageWarning')}
               </p>
+            ) : null}
+            {!running &&
+            !unknown &&
+            settings.data?.generation &&
+            active &&
+            (!selected || current) ? (
+              <button
+                type="button"
+                className="assist-context-link btn ghost sm"
+                disabled={action.isPending || configAction.isPending || settings.isError}
+                onClick={() => setShowGeneration(true)}
+              >
+                <SlidersHorizontal size={14} />
+                <span>{text('generation')}</span>
+                <span>
+                  {historySummary(text, generation, current?.messages ?? [])} ·{' '}
+                  {retrySummary(text, generation)}
+                </span>
+              </button>
             ) : null}
             <form
               className="assist-composer"
@@ -904,7 +1015,14 @@ export function AssistChat({
                           method: 'PUT',
                           body: { ...body, active_channel_id: id },
                         },
-                        { onError: toastError },
+                        {
+                          onError: (error) =>
+                            toastError(
+                              error instanceof ApiError && error.kind === 'assist_settings_changed'
+                                ? text('refreshSettings')
+                                : error,
+                            ),
+                        },
                       );
                     }}
                   />
@@ -920,9 +1038,10 @@ export function AssistChat({
                 <span className="spacer" />
                 {running ? (
                   <button
-                    className="btn icon"
+                    className={retryWait ? 'btn sm' : 'btn icon'}
                     type="button"
-                    aria-label={text('stop')}
+                    aria-label={text(retryWait ? 'retryStopped' : 'stop')}
+                    disabled={action.isPending}
                     onClick={() =>
                       action.mutate(
                         { path: `/conversations/${selected}/stop`, body: {} },
@@ -931,6 +1050,7 @@ export function AssistChat({
                     }
                   >
                     <Square size={17} />
+                    {retryWait ? text('retryStopped') : null}
                   </button>
                 ) : (
                   <button
@@ -960,11 +1080,15 @@ export function AssistChat({
           </div>
         </div>
       </div>
-      {showSettings && settings.data ? (
+      {(showSettings || showGeneration) && settings.data ? (
         <AssistSettings
           settings={settings.data}
-          initialTab={active?.model ? 'preferences' : 'channels'}
-          onClose={() => setShowSettings(false)}
+          initialTab={showGeneration ? 'generation' : active?.model ? 'preferences' : 'channels'}
+          messages={running || unknown ? undefined : (current?.messages ?? [])}
+          onClose={() => {
+            setShowSettings(false);
+            setShowGeneration(false);
+          }}
           onModeChange={(mode) => {
             if (mode === 'page') navigate('/extensions/ai-assist');
             else if (!floating) navigate('/');

@@ -8,7 +8,7 @@ import json
 import re
 import threading
 
-from mio_server.extensions.public import MASK, JobConflict, NotFound, now_iso
+from mio_server.extensions.public import MASK, JobConflict, LLMError, NotFound, now_iso
 from PIL import Image
 
 from . import providers
@@ -28,6 +28,14 @@ SYSTEM = (
 
 class ChannelChanged(JobConflict):
     kind = "assist_channel_changed"
+
+
+class GenerationChanged(JobConflict):
+    kind = "assist_generation_changed"
+
+
+class ContextChanged(JobConflict):
+    kind = "assist_context_changed"
 
 
 class RequestWithdrawn(JobConflict):
@@ -105,6 +113,7 @@ class AIAssist:
             data["run"].update(
                 status="failed",
                 error_kind=ChannelChanged.kind,
+                retry_pending=None,
                 error="本轮使用的 AI 渠道已修改或删除，已停止。请检查操作记录，确认渠道后再发送。",
             )
             self.store.put(data)
@@ -243,6 +252,13 @@ class AIAssist:
             if conversation_id in self.workers or data["run"]["status"] == "waiting_approval":
                 raise JobConflict("当前对话尚未结束，请先处理待确认操作或停止")
             channel = self.channel(body.expected_channel_id, body.expected_channel_revision)
+            generation = self.store.settings().generation
+            if body.expected_generation is not None and body.expected_generation != generation:
+                raise GenerationChanged("对话的历史范围或调用设置已变更，请核对后重新发送。")
+            if body.expected_last_message_id is not None:
+                latest = data["messages"][-1]["id"] if data["messages"] else ""
+                if latest != body.expected_last_message_id:
+                    raise ContextChanged("这段对话已有新消息，请核对最新内容后再发送。")
             if not body.content.strip() and not body.attachment_ids:
                 raise ValueError("请输入消息或添加图片")
             for attachment_id in body.attachment_ids:
@@ -270,6 +286,9 @@ class AIAssist:
                 "scopes": list(scopes),
                 "pending_calls": [],
                 "rounds": 0,
+                "generation": generation.model_dump(),
+                "retry_pending": None,
+                "retries_used": 0,
                 "token_id": token_id,
             }
             self.store.put(data)
@@ -297,7 +316,9 @@ class AIAssist:
                 event.set()
             self._run_channels.pop(conversation_id, None)
             if data["run"]["status"] in {"running", "waiting_approval"}:
-                data["run"].update(status="stopped", error="已停止；已提交的操作请查看记录")
+                data["run"].update(
+                    status="stopped", retry_pending=None, error="已停止；已提交的操作请查看记录"
+                )
                 self.store.put(data)
             return self.public(data)
 
@@ -336,7 +357,15 @@ class AIAssist:
 
     def _messages(self, data):
         result = [{"role": "system", "content": SYSTEM}]
-        for message in data["messages"]:
+        generation = data["run"]["generation"]
+        messages = data["messages"]
+        # Keep complete user turns, including tool results and opaque provider state.
+        # Trim before opening any images. The saved transcript stays intact.
+        turns = [i for i, m in enumerate(messages) if m["role"] == "user"]
+        history = generation["history_turns"]
+        start = turns[-history - 1] if history is not None and len(turns) > history else 0
+        for index in range(start, len(messages)):
+            message = messages[index]
             value = {
                 key: message[key]
                 for key in (
@@ -348,9 +377,12 @@ class AIAssist:
                 )
                 if key in message
             }
-            if message.get("attachment_ids"):
+            attachments = message.get("attachment_ids")
+            if attachments and index < turns[-1] and not generation["history_images"]:
+                value["content"] = f"{value['content']}\n[已省略 {len(attachments)} 张历史图片]"
+            elif attachments:
                 parts = [{"type": "text", "text": value["content"]}]
-                for attachment_id in message["attachment_ids"]:
+                for attachment_id in attachments:
                     metadata, path = self.attachment(attachment_id)
                     parts.append(
                         {
@@ -388,6 +420,7 @@ class AIAssist:
                 if data["run"]["status"] == "running":
                     data["run"].update(
                         status="stopped" if stop.is_set() else "failed",
+                        retry_pending=None,
                         error=self.sanitize(str(exc))[:1000],
                     )
                     self.store.put(data)
@@ -399,12 +432,47 @@ class AIAssist:
                     self._run_channels.pop(conversation_id, None)
 
     def _chat(self, cid, messages, stop):
-        # The executor may have waited in a thread queue after preparing images.
-        # Resolve the pinned channel at dispatch without locking other chats during IO.
-        with self.lock:
-            if stop.is_set() or not (channel := self._run_channel(cid)):
+        # Only a model call with an explicit HTTP response can be retried. The
+        # previous tool results are part of the fixed input, never replayed here.
+        attempt = 0
+        while True:
+            with self.lock:
+                if stop.is_set() or not (channel := self._run_channel(cid)):
+                    return None
+                self.require_enabled()
+                data = self.store.get(cid)
+                self._effective_scopes(data)
+                run = data["run"]
+                generation = run["generation"]
+                run["rounds"] += 1
+                if attempt:
+                    run["retries_used"] += 1
+                    run["retry_pending"] = None
+                self.store.put(data)
+            try:
+                return self.chat(channel, messages, TOOLS, cancel=stop.is_set)
+            except LLMError as exc:
+                if (
+                    exc.status not in generation["retry_statuses"]
+                    or exc.sent is False
+                    or attempt >= generation["retries"]
+                    or run["rounds"] >= generation["max_calls"]
+                ):
+                    raise
+                delay = min(60, generation["retry_delay_seconds"] * 2**attempt)
+                attempt += 1
+                with self.lock:
+                    if stop.is_set() or not self._run_channel(cid):
+                        return None
+                    data = self.store.get(cid)
+                    data["run"]["retry_pending"] = {
+                        "attempt": attempt,
+                        "status": exc.status,
+                        "delay_seconds": delay,
+                    }
+                    self.store.put(data)
+            if stop.wait(delay):
                 return None
-        return self.chat(channel, messages, TOOLS, cancel=stop.is_set)
 
     async def _run(self, conversation_id, stop):
         while not stop.is_set():
@@ -426,14 +494,9 @@ class AIAssist:
                 if not await self._execute_call(conversation_id, todo, stop):
                     return
                 continue
-            with self.lock:
-                data = self.store.get(conversation_id)
-                if stop.is_set() or data["run"]["status"] != "running":
-                    return
-                if data["run"]["rounds"] >= 12:
-                    raise ValueError("本轮已达到 12 次调用，请检查结果后继续")
-                data["run"]["rounds"] += 1
-                self.store.put(data)
+            max_calls = data["run"]["generation"]["max_calls"]
+            if data["run"]["rounds"] >= max_calls:
+                raise ValueError(f"本轮已达到 {max_calls} 次模型调用上限，请检查操作记录后继续")
             result = await asyncio.to_thread(
                 self._chat, conversation_id, self._messages(data), stop
             )

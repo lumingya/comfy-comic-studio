@@ -27,7 +27,25 @@ export const defaultPreferences: ChatPreferences = {
   render_markdown: true,
   send_shortcut: 'enter',
 };
+export interface AssistGeneration {
+  history_turns: number | null;
+  history_images: boolean;
+  max_calls: number;
+  retries: number;
+  retry_delay_seconds: number;
+  retry_statuses: number[];
+}
+export const defaultGeneration: AssistGeneration = {
+  history_turns: null,
+  history_images: true,
+  max_calls: 12,
+  retries: 0,
+  retry_delay_seconds: 2,
+  retry_statuses: [429, 503],
+};
 export interface AssistSettings {
+  settings_revision?: string;
+  generation?: AssistGeneration;
   mode: 'floating' | 'page';
   preferences?: ChatPreferences;
   active_channel_id: string;
@@ -87,6 +105,10 @@ export interface AssistConversation {
     channel_id?: string;
     pending_calls?: AssistCall[];
     request_key?: string;
+    generation?: AssistGeneration;
+    rounds?: number;
+    retries_used?: number;
+    retry_pending?: { attempt: number; status: number; delay_seconds: number } | null;
   };
 }
 export interface AssistSendPayload {
@@ -94,6 +116,8 @@ export interface AssistSendPayload {
   attachment_ids: string[];
   expected_channel_id?: string;
   expected_channel_revision?: string;
+  expected_generation?: AssistGeneration;
+  expected_last_message_id?: string;
 }
 export interface AssistRequestReceipt {
   found: boolean;
@@ -183,7 +207,7 @@ export function useAssistRequest() {
         withdraw ? 'POST' : 'GET',
       ),
     onSuccess: (receipt, { id }) => {
-      if (receipt.found && receipt.conversation?.id === id)
+      if (receipt?.conversation?.id === id && Array.isArray(receipt.conversation.messages))
         qc.setQueryData([...assistKey, 'conversation', id], receipt.conversation);
     },
     retry: false,

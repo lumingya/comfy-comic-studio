@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistConversation, AssistSettings } from './api';
 import { mockFetch, renderWithProviders } from './test/utils';
 import { AssistChat } from './AssistChat';
-import { defaultPreferences } from './api';
+import { defaultGeneration, defaultPreferences } from './api';
 
 const settings: AssistSettings = {
   mode: 'floating',
@@ -86,6 +86,165 @@ afterEach(() => {
 });
 
 describe('AI assistant conversations', () => {
+  const withGeneration = {
+    ...settings,
+    settings_revision: 'first',
+    storage_path: 'local',
+    generation: defaultGeneration,
+  };
+  const postMessage = 'POST /api/ext/ai-assist/conversations/chat_1/messages';
+  it('previews the next turn and edits the retry schedule without sending a message', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    const chat = makeChat();
+    chat.messages[0].attachment_ids = ['a'];
+    let current: AssistSettings = withGeneration;
+    const calls = mockFetch({
+      ...baseRoutes(chat),
+      'GET /api/ext/ai-assist/settings': () => current,
+      'PUT /api/ext/ai-assist/settings': (body: unknown) => (current = body as AssistSettings),
+    });
+    renderWithProviders(<AssistChat />);
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: /上下文与重试.*历史 1 轮 · 旧图 1 张.*不自动重试/,
+      }),
+    );
+    const save = screen.getByRole('button', { name: '保存' });
+    await userEvent.click(screen.getByRole('radio', { name: '仅本轮' }));
+    expect(screen.getByText('下条消息 · 不带历史')).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: '最近几轮' }));
+    const setNumber = (name: string, value: string) =>
+      fireEvent.change(screen.getByRole('spinbutton', { name }), { target: { value } });
+    setNumber('带上最近几轮', '2');
+    await userEvent.click(screen.getByRole('switch', { name: /发送历史图片/ }));
+    await userEvent.click(screen.getByRole('switch', { name: /自动重试模型请求/ }));
+    setNumber('调用总上限', '1');
+    expect(save).toBeDisabled();
+    setNumber('调用总上限', '3');
+    setNumber('每次请求最多重试', '4');
+    setNumber('首次等待（秒）', '40');
+    expect(screen.getByText(/依次等待 40 → 60 秒/)).toBeVisible();
+    const input = screen.getByRole('textbox', { name: '添加状态码' });
+    for (const code of ['200', '429', '500']) {
+      fireEvent.change(input, { target: { value: code } });
+      expect(save).toBeDisabled();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(input).toHaveValue(code === '500' ? '' : code);
+    }
+    await userEvent.click(screen.getByRole('button', { name: '移除状态码 503' }));
+    await userEvent.click(save);
+    await screen.findByRole('button', { name: /上下文与重试.*旧图 0 张.*最多重试 2 次/ });
+    expect(current).toMatchObject({
+      settings_revision: 'first',
+      generation: {
+        history_images: false,
+        history_turns: 2,
+        retries: 4,
+        max_calls: 3,
+        retry_delay_seconds: 40,
+        retry_statuses: [429, 500],
+      },
+    });
+    expect(current).not.toHaveProperty('storage_path');
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it.each(['assist_generation_changed', 'assist_context_changed'])(
+    'keeps a draft editable when the preview changed (%s)',
+    async (kind) => {
+      localStorage.setItem('mio.assist.conversation', 'chat_1');
+      let changed = false;
+      const calls = mockFetch({
+        ...baseRoutes(),
+        'GET /api/ext/ai-assist/settings': () =>
+          changed
+            ? { ...settings, generation: { ...defaultGeneration, history_turns: 0 } }
+            : withGeneration,
+        'GET /api/ext/ai-assist/conversations/chat_1': () =>
+          changed
+            ? makeChat({
+                messages: [...makeChat().messages, { id: 'm3', role: 'user', content: '新增消息' }],
+              })
+            : makeChat(),
+        [postMessage]: () => {
+          changed = true;
+          return Response.json({ kind, detail: 'changed' }, { status: 409 });
+        },
+      });
+      renderWithProviders(<AssistChat />);
+      await screen.findByRole('button', { name: /上下文与重试/ });
+      fireEvent.change(compose(), { target: { value: '下一幕' } });
+      await userEvent.click(screen.getByRole('button', { name: '发送' }));
+      if (kind === 'assist_generation_changed') {
+        await screen.findByText(/上下文或重试设置已在别处改变/);
+        await screen.findByRole('button', { name: /上下文与重试.*不带历史/ });
+      } else {
+        await screen.findByText(/这段对话已有新消息/);
+        await screen.findByText('新增消息');
+      }
+      expect(compose()).toHaveValue('下一幕');
+      expect(compose()).not.toHaveAttribute('readonly');
+      const posts = calls.filter((c) => c.method === 'POST');
+      expect(posts).toHaveLength(1);
+      expect(posts[0].body).toMatchObject({
+        expected_generation: defaultGeneration,
+        expected_last_message_id: 'm2',
+      });
+    },
+  );
+
+  it.each([204, 408])(
+    'checks the receipt after HTTP %s and does not silently widen history on reload',
+    async (status) => {
+      localStorage.setItem('mio.assist.conversation', 'chat_1');
+      let config = { ...defaultGeneration, history_images: false };
+      const calls = mockFetch({
+        ...baseRoutes(),
+        'GET /api/ext/ai-assist/settings': () => ({ ...settings, generation: config }),
+        'GET /api/ext/ai-assist/conversations/chat_1/requests/*': unreceived,
+        [postMessage]: () => new Response(null, { status }),
+      });
+      const view = renderWithProviders(<AssistChat />);
+      await screen.findByRole('button', { name: /上下文与重试/ });
+      fireEvent.change(compose(), { target: { value: '待核对' } });
+      await userEvent.click(screen.getByRole('button', { name: '发送' }));
+      await screen.findByText(/发送结果尚未确认/);
+      view.unmount();
+      config = defaultGeneration;
+      renderWithProviders(<AssistChat />);
+      await userEvent.click(await screen.findByRole('button', { name: '查询原请求' }));
+      await screen.findByText(/请求设置已改变/);
+      expect(screen.getByRole('button', { name: '返回编辑' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: '按原内容重试' })).not.toBeInTheDocument();
+      expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    },
+  );
+  it('shows waiting retries, the frozen budget and a direct stop action', async () => {
+    localStorage.setItem('mio.assist.conversation', 'chat_1');
+    let current = makeChat({
+      run: {
+        id: 'run1',
+        status: 'running',
+        rounds: 3,
+        retries_used: 1,
+        generation: { ...defaultGeneration, max_calls: 6, retries: 2 },
+        retry_pending: { attempt: 2, status: 429, delay_seconds: 4 },
+      },
+    });
+    const calls = mockFetch({
+      ...baseRoutes(current),
+      'GET /api/ext/ai-assist/conversations/chat_1': () => current,
+      'POST /api/ext/ai-assist/conversations/chat_1/stop': () =>
+        (current = makeChat({ run: { id: 'run1', status: 'stopped' } })),
+    });
+    renderWithProviders(<AssistChat />);
+    await screen.findByText(/HTTP 429 · 等待 4 秒后第 2 次重试/);
+    expect(screen.getByText(/本轮已调用模型 3 \/ 6 次.*含重试 1 次/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '停止重试' }));
+    expect(await screen.findByText('已停止')).toBeVisible();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
   it('applies saved preferences to existing messages and the editor without losing drafts', async () => {
     localStorage.setItem('mio.assist.conversation', 'chat_1');
     let current = settings;

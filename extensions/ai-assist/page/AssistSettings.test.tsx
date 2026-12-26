@@ -300,6 +300,24 @@ describe('AI assistant configuration', () => {
     expect(screen.getByRole('combobox', { name: '显示方式' })).toHaveValue('page');
   });
 
+  it('keeps the changed draft visible after a settings conflict and prevents blind overwrites', async () => {
+    mockFetch({
+      'PUT /api/ext/ai-assist/settings': Response.json(
+        { kind: 'assist_settings_changed', detail: 'conflict' },
+        { status: 409 },
+      ),
+    });
+    const { onClose } = renderSettings();
+    await userEvent.click(screen.getByRole('tab', { name: '上下文与重试' }));
+    await userEvent.click(screen.getByRole('radio', { name: '仅本轮' }));
+    const save = screen.getByRole('button', { name: '保存' });
+    await userEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/另一窗口已修改设置/);
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '仅本轮' })).toBeChecked();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('keeps edits made during a successful save and submits them only on the next save', async () => {
     let finish!: (value: Settings) => void;
     const pending = new Promise<Settings>((resolve) => {
@@ -319,7 +337,11 @@ describe('AI assistant configuration', () => {
       target: { value: 'last-user-intent' },
     });
     await act(async () => {
-      finish({ ...saved, channels: [{ ...saved.channels[0], name: '先保存名称' }] });
+      finish({
+        ...saved,
+        settings_revision: 'after-save',
+        channels: [{ ...saved.channels[0], name: '先保存名称' }],
+      });
       await pending;
     });
     await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
@@ -331,6 +353,9 @@ describe('AI assistant configuration', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(calls.filter((c) => c.method === 'PUT')[1].body).toMatchObject({
+      settings_revision: 'after-save',
+    });
     expect((calls.filter((c) => c.method === 'PUT')[1].body as Settings).channels[0].model).toBe(
       'last-user-intent',
     );

@@ -16,7 +16,8 @@ from .models import (
     MessageRequest,
     NewConversation,
 )
-from .service import ChannelChanged, RequestWithdrawn
+from .service import ChannelChanged, ContextChanged, GenerationChanged, RequestWithdrawn
+from .storage import SettingsChanged
 
 
 def get_service(request: Request):
@@ -46,7 +47,10 @@ def ai_assist_settings(service: Service) -> dict:
 
 @router.put("/settings")
 def ai_assist_save_settings(service: Service, body: AssistSettings) -> dict:
-    return service.store.save_settings(body)
+    try:
+        return service.store.save_settings(body)
+    except SettingsChanged as exc:
+        return JSONResponse({"kind": exc.kind, "detail": str(exc)}, status_code=409)
 
 
 @router.post("/models")
@@ -111,7 +115,7 @@ def ai_assist_send_message(
     token = getattr(request.state, "api_token", None)
     try:
         return service.send(conversation_id, body, _scopes(request), token.id if token else "")
-    except (ChannelChanged, RequestWithdrawn) as exc:
+    except (ChannelChanged, ContextChanged, GenerationChanged, RequestWithdrawn) as exc:
         return JSONResponse({"kind": exc.kind, "detail": str(exc)}, status_code=409)
 
 

@@ -7,9 +7,13 @@ import threading
 import uuid
 from pathlib import Path
 
-from mio_server.extensions.public import MASK, NotFound, now_iso
+from mio_server.extensions.public import MASK, JobConflict, NotFound, now_iso
 
 from .models import CHANNEL_BINDING_FIELDS, AssistSettings
+
+
+class SettingsChanged(JobConflict):
+    kind = "assist_settings_changed"
 
 
 def uid(prefix=""):
@@ -42,6 +46,7 @@ class ConversationStore:
                 if data.get("run", {}).get("status") in ("running", "waiting_approval"):
                     data["run"].update(
                         status="interrupted",
+                        retry_pending=None,
                         error="上次运行已中断，请检查操作记录后继续",
                     )
                     for call in data["run"].get("pending_calls", []):
@@ -112,7 +117,12 @@ class ConversationStore:
 
     def save_settings(self, settings):
         with self.lock:
-            old = {c.id: c for c in self.settings().channels}
+            current = self.settings()
+            if settings.settings_revision is not None and settings.settings_revision != (
+                current.settings_revision or "initial"
+            ):
+                raise SettingsChanged("AI 辅助设置已在别处更新，请重新加载后再保存。")
+            old = {c.id: c for c in current.channels}
             for channel in settings.channels:
                 previous = old.get(channel.id)
                 if channel.api_key == MASK:
@@ -130,6 +140,7 @@ class ConversationStore:
                     for key in CHANNEL_BINDING_FIELDS
                 )
                 channel.revision = previous.revision if unchanged else uid()
+            settings.settings_revision = uid()
             write_json(self.root / "config.json", settings.model_dump())
             if self.on_settings_saved:
                 self.on_settings_saved(settings)
@@ -137,6 +148,7 @@ class ConversationStore:
 
     def public_settings(self):
         data = self.settings().model_dump()
+        data["settings_revision"] = data["settings_revision"] or "initial"
         for channel in data["channels"]:
             channel["api_key"] = MASK if channel["api_key"] else ""
         data["storage_path"] = str(self.directory.resolve())

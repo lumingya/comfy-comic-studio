@@ -3,6 +3,8 @@ import { Check, Download, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   discoverAssistModels,
+  defaultGeneration,
+  type AssistMessage,
   useAssistAction,
   useAssistTools,
   type AssistChannel,
@@ -10,10 +12,11 @@ import {
 } from './api';
 import { Field, Modal, Select, Switch, TextInput } from './ui';
 import { SecretInput } from './ui';
-import { toast } from './runtime';
+import { ApiError, toast } from './runtime';
 import { useAssistText } from './strings';
 import { assistOperationLabel } from './operationLabels';
 import { ChatPreferences } from './ChatPreferences';
+import { GenerationSettings, validGeneration } from './GenerationSettings';
 
 const defaults: Record<AssistChannel['provider'], string> = {
   openai: 'https://api.openai.com/v1',
@@ -23,15 +26,17 @@ const defaults: Record<AssistChannel['provider'], string> = {
 const connection = (channel: AssistChannel) =>
   JSON.stringify([channel.id, channel.provider, channel.base_url, channel.api_key]);
 const validTimeout = ({ timeout = 120 }: AssistChannel) => timeout >= 5 && timeout <= 600;
-const tabs = ['channels', 'preferences', 'permissions'] as const;
+const tabs = ['channels', 'preferences', 'generation', 'permissions'] as const;
 
 export function AssistSettings({
   settings,
   initialTab = 'channels',
+  messages,
   onClose,
   onModeChange,
 }: {
   settings: Settings;
+  messages?: AssistMessage[];
   initialTab?: (typeof tabs)[number];
   onClose: () => void;
   onModeChange: (mode: Settings['mode']) => void;
@@ -39,6 +44,11 @@ export function AssistSettings({
   const text = useAssistText();
   const { i18n } = useTranslation();
   const [draft, setDraft] = useState(settings);
+  const [code, setCode] = useState('');
+  const latestCode = useRef(code);
+  latestCode.current = code;
+  const [conflict, setConflict] = useState(false);
+  const revision = useRef(settings.settings_revision);
   const [savedDraft, setSavedDraft] = useState(settings);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
@@ -76,9 +86,18 @@ export function AssistSettings({
     }));
     setSelected(id);
   };
-  const dirty = JSON.stringify(savedDraft) !== JSON.stringify(draft);
+  const dirty = !!code.trim() || JSON.stringify(savedDraft) !== JSON.stringify(draft);
+  const valid = validGeneration(draft.generation ?? defaultGeneration, code);
+  const changeTab = (next: (typeof tabs)[number]) => {
+    setTab(next);
+    setError('');
+  };
   const submit = () => {
-    if (save.isPending) return;
+    if (save.isPending || conflict) return;
+    if (!valid) {
+      changeTab('generation');
+      return;
+    }
     const snapshot = draft;
     // An API-created provider can omit its name. Unrelated preference changes
     // should not require editing or normalizing those saved providers.
@@ -98,15 +117,20 @@ export function AssistSettings({
       setTab('channels');
       return;
     }
-    const { storage_path: _path, ...body } = { ...draft, channels };
+    const { storage_path: _path, ...body } = {
+      ...draft,
+      channels,
+      settings_revision: revision.current,
+    };
     submittedMode.current = snapshot.mode;
     setError('');
     save.mutate(
       { path: '/settings', method: 'PUT', body },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
+          revision.current = saved.settings_revision ?? revision.current;
           setSavedDraft(snapshot);
-          if (latestDraft.current !== snapshot) {
+          if (latestDraft.current !== snapshot || latestCode.current.trim()) {
             toast(text('savedWithChanges'));
             return;
           }
@@ -114,7 +138,10 @@ export function AssistSettings({
           onClose();
           if (snapshot.mode !== initialMode.current) onModeChange(snapshot.mode);
         },
-        onError: (e) => setError(e.message),
+        onError: (e) => {
+          if (e instanceof ApiError && e.kind === 'assist_settings_changed') setConflict(true);
+          else setError(e.message);
+        },
       },
     );
   };
@@ -126,10 +153,19 @@ export function AssistSettings({
       size="lg"
       footer={
         <>
+          {conflict ? (
+            <span className="assist-config-conflict" role="alert">
+              {text('changedElsewhere')}
+            </span>
+          ) : null}
           <button className="btn ghost" onClick={onClose} disabled={save.isPending}>
             {text('cancel')}
           </button>
-          <button className="btn primary" onClick={submit} disabled={!dirty || save.isPending}>
+          <button
+            className="btn primary"
+            onClick={submit}
+            disabled={!dirty || save.isPending || conflict || (!valid && tab === 'generation')}
+          >
             {text('save')}
           </button>
         </>
@@ -144,7 +180,7 @@ export function AssistSettings({
             role="tab"
             aria-selected={tab === key}
             disabled={modeSavePending}
-            onClick={() => setTab(key)}
+            onClick={() => changeTab(key)}
           >
             {text(key)}
           </button>
@@ -435,6 +471,15 @@ export function AssistSettings({
           </>
         ) : null}
         {tab === 'preferences' ? <ChatPreferences draft={draft} onChange={setDraft} /> : null}
+        {tab === 'generation' ? (
+          <GenerationSettings
+            value={draft.generation ?? defaultGeneration}
+            code={code}
+            setCode={setCode}
+            messages={messages}
+            onChange={(generation) => setDraft((prev) => ({ ...prev, generation }))}
+          />
+        ) : null}
       </fieldset>
     </Modal>
   );

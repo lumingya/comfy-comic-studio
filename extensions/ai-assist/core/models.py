@@ -1,9 +1,9 @@
 """Public AI assistant contracts; credentials are masked at the storage boundary."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from mio_server.extensions.public import Scope, StrictModel
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 CHANNEL_BINDING_FIELDS = ("provider", "base_url", "model", "api_key")
 
@@ -35,12 +35,32 @@ class ChatPreferences(StrictModel):
     send_shortcut: Literal["enter", "ctrl_enter", "button"] = "enter"
 
 
+class GenerationSettings(StrictModel):
+    """Limits for one user turn. The current turn always includes its own attachments."""
+
+    history_turns: Annotated[int, Field(strict=True, ge=0, le=100)] | None = None
+    history_images: bool = Field(default=True, strict=True)
+    max_calls: int = Field(default=12, strict=True, ge=1, le=12)
+    retries: int = Field(default=0, strict=True, ge=0, le=5)
+    retry_delay_seconds: int = Field(default=2, strict=True, ge=1, le=60)
+    retry_statuses: list[Annotated[int, Field(strict=True, ge=400, le=599)]] = Field(
+        default_factory=lambda: [429, 503], min_length=1, max_length=200
+    )
+
+    @field_validator("retry_statuses")
+    @classmethod
+    def unique_statuses(cls, statuses):
+        return list(dict.fromkeys(statuses))
+
+
 class AssistSettings(StrictModel):
+    settings_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     mode: Literal["floating", "page"] = "floating"
     active_channel_id: str = ""
     channels: list[Channel] = Field(default_factory=list, max_length=40)
     permissions: Permissions = Field(default_factory=Permissions)
     preferences: ChatPreferences = Field(default_factory=ChatPreferences)
+    generation: GenerationSettings = Field(default_factory=GenerationSettings)
 
     @model_validator(mode="after")
     def unique_channels(self):
@@ -62,6 +82,8 @@ class MessageRequest(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=128)
     expected_channel_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     expected_channel_revision: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    expected_generation: GenerationSettings | None = None
+    expected_last_message_id: str | None = Field(default=None, max_length=128)
 
 
 class ApprovalRequest(StrictModel):
