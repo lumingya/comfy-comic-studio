@@ -180,6 +180,7 @@ class RenderService(
             key: value
             for key, value in request.arguments.items()
             if key not in ("idempotency_key", "confirm_uncertain", "review_version")
+            and not (key == "expected_blank_ids" and value is None)
         }
         with self.engine.hold_operation():
             previous = self.engine.find_submission(idempotency_key) if idempotency_key else None

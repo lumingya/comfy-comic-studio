@@ -549,6 +549,8 @@ export const wsZh = {
     tries: '已生成 {{count}} 张',
     runOne: '单幕生成',
     runFrom: '从此幕往后生成',
+    tailCount: '{{count}} 幕',
+    inLaneHint: '这本画册正在排队。要单独生成或重跑分幕，先将它移出队列。',
     rerunOne: '单幕重跑',
     rerunFrom: '从此幕往后重跑',
     rerunHint: '新图保留为候选，采用后替换原图；没有采用图的分幕自动采用首张图',

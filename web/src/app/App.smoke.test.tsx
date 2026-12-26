@@ -841,6 +841,7 @@ describe('every route mounts with API data', () => {
     responses['GET /api/jobs'] = [];
     responses['GET /api/workshop/queue'] = { order: ['ser_1'], lane: [], notices: {} };
     responses['POST /api/episodes/ep_1/render'] = job;
+    responses['POST /api/episodes/ep_1/render-missing'] = { job_id: job.id, panel_ids: ['p1'] };
     mount('/workshop/assembly?task=ser_1');
     const button = await screen.findByRole('button', { name: action.button });
     await waitFor(() => expect(button).toBeEnabled());
@@ -851,17 +852,18 @@ describe('every route mounts with API data', () => {
       );
     }
     fireEvent.click(button);
-    await waitFor(() =>
-      expect(
-        calls.filter((call) => call.method === 'POST' && call.url.endsWith('/render')),
-      ).toHaveLength(1),
+    const renders = () =>
+      calls.filter((call) => call.method === 'POST' && call.url.includes('/render'));
+    await waitFor(() => expect(renders()).toHaveLength(1));
+    expect(renders()[0].url).toBe(
+      '/api/episodes/ep_1/' + (action.rerun ? 'render' : 'render-missing'),
     );
-    expect(
-      calls.find((call) => call.method === 'POST' && call.url.endsWith('/render'))?.body,
-    ).toEqual({
+    expect(renders()[0].body).toEqual({
       panel_ids: action.panelIds,
-      adopt_first: true,
-      qa: false,
+      ...(action.rerun
+        ? { adopt_first: true, qa: false }
+        : { series_id: series.id, candidates: null }),
+      ...(action.panelIds.length === 2 ? { expected_blank_ids: ['p1'] } : {}),
       idempotency_key: expect.any(String),
     });
   });

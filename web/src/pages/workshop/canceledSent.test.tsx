@@ -9,6 +9,7 @@ import { AssemblyTaskCard } from './AssemblyTaskCard';
 import { access, missingPanels, type Task } from './assemblyTasks';
 import { productionEpisode, renderItem, renderJob } from './productionFixtures.testdata';
 import { failureSummary, pageProgress } from './taskProgress';
+import { useTaskStarts } from './useTaskStarts';
 
 const sent = {
   ...renderItem(0, 'p0', 'canceled'),
@@ -47,8 +48,9 @@ function Location() {
   return <output>{pathname + search}</output>;
 }
 
-function mount() {
-  renderWithProviders(
+function Card() {
+  const { startTask } = useTaskStarts(false);
+  return (
     <>
       <Location />
       <AssemblyTaskCard
@@ -60,7 +62,7 @@ function mount() {
         drop={null}
         removing={false}
         onGripDown={vi.fn()}
-        onStart={vi.fn()}
+        onStart={(only) => void startTask(task, only)}
         onPause={vi.fn()}
         onResume={vi.fn()}
         onStop={vi.fn()}
@@ -68,8 +70,12 @@ function mount() {
         onRemove={vi.fn()}
       />
       <ConfirmHost />
-    </>,
+    </>
   );
+}
+
+function mount() {
+  renderWithProviders(<Card />);
 }
 
 function guardedRender(kind = 'canceled_after_send') {
@@ -137,6 +143,7 @@ it('needs explicit consent to resend a sequence and keeps its selection and idem
   expect(calls).toHaveLength(1);
   expect(calls[0].body).toMatchObject({
     panel_ids: ['p0', 'p1'],
+    expected_blank_ids: ['p1'],
     adopt_first: true,
     idempotency_key: expect.any(String),
   });
@@ -201,7 +208,7 @@ it('other conflicts never offer to override an active render', async () => {
 
 it('takes a stale single-frame render to the retained result without a resend option', async () => {
   const calls = mockFetch({
-    [`POST /api/episodes/${episode.id}/render`]: Response.json(
+    [`POST /api/episodes/${episode.id}/render-missing`]: Response.json(
       {
         kind: 'draft_delivery_conflict',
         review: { job_id: 'job_19', index: 3, state: 'failed', frame_number: 2 },

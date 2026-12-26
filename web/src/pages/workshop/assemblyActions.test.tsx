@@ -208,6 +208,28 @@ it('submits just the independent missing panel when another has a result to save
   });
 });
 
+it('fills only selected blanks alongside a running frame and respects a queued album', async () => {
+  const task = currentTask('album');
+  const active = renderJob('running', 'running', [renderItem(0, 'p0', 'running')]);
+  task.episode!.jobs = task.recent = task.jobs = [active];
+  task.state = 'running';
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render-missing': { job_id: 'new', panel_ids: ['p1'] },
+  });
+  const controls = globalControls({}, [task]);
+  await act(async () => controls.current.startTask(task));
+  await act(async () => controls.current.startTask({ ...task, position: 1 }, ['p1']));
+  expect(calls).toHaveLength(0);
+  await act(async () => controls.current.startTask(task, ['p0', 'p1']));
+  expect(calls).toHaveLength(1);
+  expect(calls[0].body).toEqual({
+    series_id: 'album',
+    panel_ids: ['p1'],
+    candidates: null,
+    idempotency_key: expect.any(String),
+  });
+});
+
 it('stops a stale start request at a save conflict even if the user opens the other job', async () => {
   const task = currentTask('album');
   const calls = mockFetch({

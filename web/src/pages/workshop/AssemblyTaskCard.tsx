@@ -114,10 +114,35 @@ export function AssemblyTaskCard({
   const pauseReason = paused.find((job) => job.error)?.error;
   const queueOnly = failure?.retries.every((group) => paused.some((job) => job.id === group.id));
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
-  /** Reruns add candidates; only frames without an adopted image adopt the first result. */
+  // Keep explicit reruns and blanks in one dependency graph, but never redraw a blank
+  // that another window has filled. A selection of only blanks shares the queue receipt.
   const rerun = (ids: string[]) => {
-    if (starting || retrying || render.isPending || !ids.length) return;
-    render.mutate({ panel_ids: ids, adopt_first: true }, { onError: (error) => retryError(error) });
+    if (starting || removing || retrying || render.isPending || checking || a.queued || !ids.length)
+      return;
+    const selected = new Set(ids);
+    const blank = panels
+      .filter((panel) => {
+        if (!selected.has(panel.id) || panel.asset_id || panel.has_candidate || panel.locked)
+          return false;
+        const page = pageOf(panel.id);
+        return (
+          page.state === 'standby' ||
+          (page.state === 'paused' && page.error?.kind === 'dependency_blocked')
+        );
+      })
+      .map((panel) => panel.id);
+    if (blank.length === ids.length) {
+      onStart(ids);
+      return;
+    }
+    render.mutate(
+      {
+        panel_ids: ids,
+        adopt_first: true,
+        ...(blank.length ? { expected_blank_ids: blank } : {}),
+      },
+      { onError: (error) => retryError(error) },
+    );
   };
   const retryFailed = async () => {
     if (
@@ -511,7 +536,7 @@ export function AssemblyTaskCard({
           !!saves.length ||
           [...pages.values()].some((p) => p.resumable)
         }
-        rerunning={starting || render.isPending || retrying || checking}
+        rerunning={starting || removing || render.isPending || retrying || checking || a.queued}
         onRerun={rerun}
       />
     </article>

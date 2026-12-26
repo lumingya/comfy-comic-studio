@@ -568,6 +568,9 @@ export const wsEn: Widen<typeof wsZh> = {
     tries: '{{count}} generated',
     runOne: 'Generate frame',
     runFrom: 'Generate from here',
+    tailCount: '{{count}} frames',
+    inLaneHint:
+      'This album is queued. Remove it from the queue to generate or rerun individual frames.',
     rerunOne: 'Rerun frame',
     rerunFrom: 'Rerun from here',
     rerunHint:

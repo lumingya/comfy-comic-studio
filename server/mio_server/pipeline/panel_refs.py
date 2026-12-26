@@ -11,7 +11,12 @@ from ..models import Episode
 from ..storage import NotFound
 from . import variables as V
 from .refs import RefChoice, select_references
-from .render_history import cancellation_identity, cancellation_sources, pending_draft_deliveries
+from .render_history import (
+    cancellation_identity,
+    cancellation_sources,
+    failed_draft_ids,
+    pending_draft_deliveries,
+)
 from .story import apply_variant
 
 PREFIX = "__panel_ref:"
@@ -175,13 +180,12 @@ def check_before_dispatch(store, ctx):
     episode_id, panel_id = meta["episode_id"], meta["panel_id"]
     variant_id = meta.get("variant_id")
     request = ctx.snapshot.get("render_request") or {}
+    conditional = bool(
+        request.get("only_missing") or panel_id in (request.get("expected_blank_ids") or ())
+    )
     # The editor offers "generate more" while an earlier submission is running.
     # Keep both explicit single-panel requests, but never duplicate an unknown outcome.
-    explicit = (
-        ctx.attempt == 1
-        and request.get("panel_ids") == [panel_id]
-        and not request.get("only_missing")
-    )
+    explicit = ctx.attempt == 1 and request.get("panel_ids") == [panel_id] and not conditional
     with ctx.engine.lock:
         # Another job may have failed to save after this one was queued or paused.
         # Siblings of this request are separate candidates explicitly requested together.
@@ -216,13 +220,25 @@ def check_before_dispatch(store, ctx):
             """SELECT j.id, i.idx, i.state FROM jobs j JOIN job_items i ON i.job_id = j.id
                WHERE j.owner = ? AND j.id != ? AND j.kind IN ('comfy.render', 'cloud.render')
                  AND (i.state = 'uncertain' OR (NOT ? AND i.state IN ('pending', 'running') AND
-                      j.created > (SELECT created FROM jobs WHERE id = ?)))
+                      (? OR j.created > (SELECT created FROM jobs WHERE id = ?))))
                  AND json_extract(i.input_json, '$.meta.panel_id') = ?
                  AND json_extract(i.input_json, '$.meta.variant_id') IS ?
                  AND json_extract(i.input_json, '$.meta.edit') IS NULL
                ORDER BY i.state = 'uncertain' DESC, j.created DESC, i.idx LIMIT 1""",
-            (episode_id, ctx.job_id, explicit, ctx.job_id, panel_id, variant_id),
+            (episode_id, ctx.job_id, explicit, conditional, ctx.job_id, panel_id, variant_id),
         ).fetchone()
+        if (
+            conditional
+            and not occupied
+            and panel_id
+            in failed_draft_ids(
+                ctx.engine, episode_id, panel_id=panel_id, exclude_job_id=ctx.job_id
+            )
+        ):
+            return {
+                "kind": "panel_occupied",
+                "message": "此幕在另一任务中生成失败，已跳过。请先核对失败原因。",
+            }
     if occupied:
         return {
             "kind": "panel_occupied",
@@ -247,7 +263,7 @@ def check_before_dispatch(store, ctx):
         take.panel_id == panel_id
         and take.variant_id == variant_id
         and take.job_id != ctx.job_id
-        and take.id not in guard["existing"]
+        and (conditional or take.id not in guard["existing"])
         and take.status != "rejected"
         for take in episode.takes
     ):

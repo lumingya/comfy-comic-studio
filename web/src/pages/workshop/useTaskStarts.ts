@@ -27,7 +27,10 @@ export function useTaskStarts(busy: boolean) {
   const startMany = async (tasks: Task[], only?: string[]) => {
     if (busy || submitting.current) return;
     const targets = tasks.flatMap((task) => {
-      if (!task.episode || !access(task).canStart) return [];
+      // A selected blank can run alongside a different frame. The server rechecks each
+      // selected ID for late arrivals. Whole-chapter starts still require an idle chapter.
+      const canSelect = only?.length && task.ready && !task.position;
+      if (!task.episode || (!canSelect && !access(task).canStart)) return [];
       const ids = missingPanels(task).filter((pid) => !only || only.includes(pid));
       return ids.length ? [{ task, episode: task.episode, ids }] : [];
     });

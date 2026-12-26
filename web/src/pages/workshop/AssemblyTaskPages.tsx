@@ -40,6 +40,9 @@ export function AssemblyTaskPages({
     <>
       <details className="production-pages" open={openOnFailure ? true : undefined}>
         <summary>{t('ws.queue.pages')}</summary>
+        {task.position > 0 ? (
+          <p className="production-lane-hint">{t('ws.queue.inLaneHint')}</p>
+        ) : null}
         {canFilter ? (
           <label className="production-issues-only">
             <input
@@ -63,9 +66,9 @@ export function AssemblyTaskPages({
             // Legacy canRerun: a scene the engine still owns (running, queued or held) is not rerun.
             const busy = isBusy(p.id!);
             const tries = p.tries;
-            const again = !!page.asset;
+            const again = !!page.asset || !!p.has_candidate;
             const tail = panels.slice(i).filter((x) => !x.locked);
-            const tailAgain = tail.some((x) => adopted.has(x.id!));
+            const tailAgain = tail.some((x) => adopted.has(x.id!) || x.has_candidate);
             const tailBusy = tail.some((x) => isBusy(x.id!));
             return (
               <div className={`production-page${isIssue(page) ? ' has-issue' : ''}`} key={p.id}>
@@ -165,16 +168,20 @@ export function AssemblyTaskPages({
                             ? t('ws.queue.rerunOne')
                             : t('ws.queue.runOne')}
                       </button>
-                      {!(canFilter && issuesOnly) && i < panels.length - 1 ? (
+                      {!(canFilter && issuesOnly) && !p.locked && tail.length > 1 ? (
                         <button
                           type="button"
                           className="btn sm ghost"
-                          disabled={rerunning || tailBusy || p.locked || !tail.length}
+                          disabled={rerunning || tailBusy}
+                          aria-description={t('ws.queue.tailCount', { count: tail.length })}
                           title={tailAgain ? t('ws.queue.rerunHint') : undefined}
                           onClick={() => onRerun(tail.map((x) => x.id!))}
                         >
                           <Icon name="list" sm />
                           {tailAgain ? t('ws.queue.rerunFrom') : t('ws.queue.runFrom')}
+                          <span className="production-tail-count" aria-hidden="true">
+                            {t('ws.queue.tailCount', { count: tail.length })}
+                          </span>
                         </button>
                       ) : null}
                     </>

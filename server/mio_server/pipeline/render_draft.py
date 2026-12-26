@@ -146,6 +146,7 @@ class DraftPlanningMixin:
         adopt_replace: bool = False,
         *,
         only_missing: bool = False,
+        expected_blank_ids: list[str] | None = None,
         confirm_uncertain: bool = False,
         review_version: str | None = None,
     ) -> dict | None:
@@ -154,6 +155,20 @@ class DraftPlanningMixin:
         profile = self.profile(profile_id, series)
         ordered = episode.ordered_panels()
         panels = [p for p in ordered if panel_ids is None or p.id in panel_ids]
+        if expected_blank_ids is not None:
+            expected = set(expected_blank_ids)
+            if (
+                not panel_ids
+                or not expected
+                or len(expected) != len(expected_blank_ids)
+                or any(not pid.strip() for pid in expected)
+                or not expected.issubset(panel_ids)
+                or (variant_ids and variant_ids != [None])
+                or only_missing
+            ):
+                raise RenderError("预期空白分幕必须是本次显式选择的基础分幕，且不能重复")
+            if len(panels) != len(set(panel_ids)):
+                raise JobItemChanged()
         if only_missing:
             # A worker may deliver between lane selection and this frozen draft.
             # Do not treat that new take as an explicitly requested redraw.

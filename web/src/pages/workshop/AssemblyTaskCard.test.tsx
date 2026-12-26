@@ -19,6 +19,7 @@ import {
   type Task,
 } from './assemblyTasks';
 import { useAssemblyInteraction } from './assemblyInteraction';
+import { useTaskStarts } from './useTaskStarts';
 
 const episode = productionEpisode();
 const task: Task = {
@@ -74,6 +75,57 @@ function mountCard(current: Task) {
   );
   return onStart;
 }
+
+it('routes an entire blank tail through the guarded fill and displays the actual selection size', () => {
+  const onStart = mountCard({ ...task, episode: productionEpisode([], false) });
+  const button = screen.getByRole('button', { name: '从此幕往后生成' });
+  expect(button).toHaveAccessibleDescription('2 幕');
+  fireEvent.click(button);
+  expect(onStart).toHaveBeenCalledExactlyOnceWith(['p0', 'p1']);
+});
+
+it('treats an undecided candidate as a rerun and stops a stale mixed tail without fallback', async () => {
+  const doc = productionEpisode([], false);
+  doc.panels[1].has_candidate = true;
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render': Response.json(
+      { kind: 'job_item_changed', detail: 'changed' },
+      { status: 409 },
+    ),
+  });
+  const onStart = mountCard({ ...task, episode: doc });
+  expect(screen.getByRole('button', { name: '单幕重跑' })).toBeEnabled();
+  const tail = screen.getByRole('button', { name: '从此幕往后重跑' });
+  fireEvent.click(tail);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  await waitFor(() => expect(tail).toBeEnabled());
+  expect(calls).toEqual([
+    {
+      method: 'POST',
+      url: '/api/episodes/ep_1/render',
+      body: {
+        panel_ids: ['p0', 'p1'],
+        expected_blank_ids: ['p0'],
+        adopt_first: true,
+        qa: false,
+        idempotency_key: expect.any(String),
+      },
+    },
+  ]);
+  expect(onStart).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('keeps single and multi-frame actions idle while an album is waiting in the lane', () => {
+  const onStart = mountCard({ ...task, adopted: new Set(['p0']), position: 2 });
+  expect(screen.getByText(/要单独生成或重跑分幕/)).toBeInTheDocument();
+  for (const name of ['单幕生成', '单幕重跑', '从此幕往后重跑']) {
+    const button = screen.getByRole('button', { name });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+  }
+  expect(onStart).not.toHaveBeenCalled();
+});
 
 it('requeues failures while paused and shows the new dispatch count without resuming', async () => {
   const paused = renderJob(
@@ -357,6 +409,7 @@ it('retries both original jobs once and keeps the button busy for the entire bat
 
 function Overview() {
   const { tasks, error, retry } = useAssemblyTasks(undefined);
+  const { startTask } = useTaskStarts(false);
   const current = tasks[0];
   if (error) return <QueryError error={error} onRetry={retry} />;
   if (!current?.ready) return <output>…</output>;
@@ -374,7 +427,7 @@ function Overview() {
         drop={null}
         removing={false}
         onGripDown={vi.fn()}
-        onStart={vi.fn()}
+        onStart={(only) => void startTask(current, only)}
         onPause={vi.fn()}
         onResume={vi.fn()}
         onStop={vi.fn()}
@@ -453,7 +506,7 @@ it('allows an explicit new child request after adoption, keeping the original fa
   const calls = mockFetch({
     'GET /api/series': [{ ...task.album, status: 'active' }],
     'GET /api/workshop/production': [current],
-    'POST /api/episodes/ep_1/render': job,
+    'POST /api/episodes/ep_1/render-missing': { job_id: job.id, panel_ids: ['p1'] },
   });
   renderWithProviders(<Overview />);
   expect(await screen.findByText('可继续生成')).toBeVisible();
@@ -465,8 +518,13 @@ it('allows an explicit new child request after adoption, keeping the original fa
     expect(calls.filter((c) => c.method === 'POST')).toEqual([
       {
         method: 'POST',
-        url: '/api/episodes/ep_1/render',
-        body: expect.objectContaining({ panel_ids: ['p1'], adopt_first: true }),
+        url: '/api/episodes/ep_1/render-missing',
+        body: {
+          series_id: task.album.id,
+          panel_ids: ['p1'],
+          candidates: null,
+          idempotency_key: expect.any(String),
+        },
       },
     ]),
   );

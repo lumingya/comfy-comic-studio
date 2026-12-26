@@ -175,6 +175,17 @@
 .production-original-job:hover {
   text-decoration: underline;
 }
+.production-lane-hint {
+  color: var(--muted);
+  margin: 10px 0 0;
+  font-size: 0.8125rem;
+}
+.production-tail-count {
+  padding-inline-start: 0.5em;
+  border-inline-start: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .production-page strong.page-standby {
   color: var(--muted);
 }

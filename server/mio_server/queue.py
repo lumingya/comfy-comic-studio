@@ -29,6 +29,8 @@ from .pipeline import panel_refs
 from .pipeline.render_history import (
     DraftDeliveryConflict,
     canceled_drafts,
+    failed_draft_ids,
+    missing_draft_ids,
     pending_draft_deliveries,
 )
 from .storage import NotFound
@@ -62,42 +64,6 @@ def default_window(store, series: Series) -> int | None:
     return None
 
 
-def missing_draft_ids(episode: Episode) -> list[str]:
-    """An undecided base candidate, including an older draft, awaits an author's choice."""
-    populated = {t.panel_id for t in episode.takes if not t.variant_id and t.status != "rejected"}
-    return [p.id for p in episode.ordered_panels() if not p.locked and p.id not in populated]
-
-
-def _failed_draft_ids(engine: JobEngine, episode_id: str) -> set[str]:
-    """Only an actual later result supersedes a failure, not an unsent cancellation or skip."""
-    # The ordinary case has no failed item. Avoid decoding a chapter's completed workflows.
-    if not engine.db.execute(
-        """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id
-           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
-             AND i.state = 'failed' LIMIT 1""",
-        (episode_id,),
-    ).fetchone():
-        return set()
-    rows = engine.db.execute(
-        """SELECT j.id, i.state, json_extract(i.input_json, '$.meta.panel_id') AS panel
-           FROM jobs j JOIN job_items i ON i.job_id = j.id
-           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
-             AND i.state IN ('failed', 'complete')
-             AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
-             AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
-             AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft') IN ('draft', 'shape')
-           ORDER BY i.updated DESC, j.created DESC, j.id, i.idx""",
-        (episode_id,),
-    )
-    latest = {}
-    failed = set()
-    for job, state, panel in rows:
-        # Sibling candidates belong to one request. Keep all its explicit failures visible.
-        if panel and latest.setdefault(panel, job) == job and state == "failed":
-            failed.add(panel)
-    return failed
-
-
 def fillable_draft_ids(
     engine: JobEngine, series: Series, episode: Episode, panels: list[Panel]
 ) -> set[str]:
@@ -106,7 +72,7 @@ def fillable_draft_ids(
     if not available:
         return available
     with engine.lock:
-        failed = _failed_draft_ids(engine, episode.id)
+        failed = failed_draft_ids(engine, episode.id)
         if failed & available:
             # A retained result has a specific recovery link. Do not silently filter it out.
             retained = pending_draft_deliveries(engine, episode.id)

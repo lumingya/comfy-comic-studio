@@ -7,6 +7,7 @@ import json
 
 from ..jobs import JobConflict, JobEngine
 from ..jobs.types import JobItemChanged
+from ..models import Episode
 
 
 class DraftRetryConflict(JobConflict):
@@ -46,6 +47,50 @@ class DraftDeliveryConflict(JobConflict):
             f"第 {frame_number} 幕已有结果等待保存，本次未提交。"
             f"请先到任务 {source['id']} 的第 {source['idx'] + 1} 项恢复结果，避免重复计费。"
         )
+
+
+def missing_draft_ids(episode: Episode) -> list[str]:
+    """An undecided base candidate, including an older draft, awaits an author's choice."""
+    populated = {t.panel_id for t in episode.takes if not t.variant_id and t.status != "rejected"}
+    return [p.id for p in episode.ordered_panels() if not p.locked and p.id not in populated]
+
+
+def failed_draft_ids(
+    engine: JobEngine,
+    episode_id: str,
+    *,
+    panel_id: str | None = None,
+    exclude_job_id: str | None = None,
+) -> set[str]:
+    """Only an actual later result supersedes a failure, not an unsent cancellation or skip."""
+    # The ordinary case has no failed item. Avoid decoding a chapter's completed workflows.
+    if not engine.db.execute(
+        """SELECT 1 FROM jobs j JOIN job_items i ON i.job_id = j.id
+           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+             AND i.state = 'failed' AND (? IS NULL OR j.id != ?)
+             AND (? IS NULL OR json_extract(i.input_json, '$.meta.panel_id') = ?) LIMIT 1""",
+        (episode_id, exclude_job_id, exclude_job_id, panel_id, panel_id),
+    ).fetchone():
+        return set()
+    rows = engine.db.execute(
+        """SELECT j.id, i.state, json_extract(i.input_json, '$.meta.panel_id') AS panel
+           FROM jobs j JOIN job_items i ON i.job_id = j.id
+           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+             AND i.state IN ('failed', 'complete') AND (? IS NULL OR j.id != ?)
+             AND (? IS NULL OR json_extract(i.input_json, '$.meta.panel_id') = ?)
+             AND coalesce(json_extract(i.input_json, '$.meta.variant_id'), '') = ''
+             AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+             AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft') IN ('draft', 'shape')
+           ORDER BY i.updated DESC, j.created DESC, j.id, i.idx""",
+        (episode_id, exclude_job_id, exclude_job_id, panel_id, panel_id),
+    )
+    latest = {}
+    failed = set()
+    for job, state, panel in rows:
+        # Sibling candidates belong to one request. Keep all its explicit failures visible.
+        if panel and latest.setdefault(panel, job) == job and state == "failed":
+            failed.add(panel)
+    return failed
 
 
 def pending_draft_deliveries(
@@ -179,13 +224,23 @@ def check_draft_submission(
     review_version: str | None,
 ):
     """Bind consent to the entire reviewed request, including its ordinary sibling panels."""
+    expected = set(intent.get("expected_blank_ids") or ())
     with engine.lock:
         retained = pending_draft_deliveries(engine, episode.id)
         canceled = cancellation_sources(engine, episode.id)
         # A second window may have already requeued this panel. Until that job finishes
         # the previous cancellation can still be the latest terminal event.
-        active = _active_drafts(engine, episode.id) if review_version is not None else {}
-    if not retained and not canceled and not confirm_uncertain and review_version is None:
+        active = (
+            _active_drafts(engine, episode.id) if expected or review_version is not None else {}
+        )
+        failed = failed_draft_ids(engine, episode.id) if expected else set()
+    if (
+        not expected
+        and not retained
+        and not canceled
+        and not confirm_uncertain
+        and review_version is None
+    ):
         return {}
     positions = {p.id: n for n, p in enumerate(episode.ordered_panels(), 1)}
     affected = set()
@@ -195,7 +250,7 @@ def check_draft_submission(
         position = positions[panel.id]
         if result := retained.get(key):
             raise DraftDeliveryConflict(position, result)
-        if key in active:
+        if key in active and (review_version is not None or panel.id in expected):
             raise JobItemChanged()
         source = canceled.get(key)
         if source:
@@ -210,6 +265,14 @@ def check_draft_submission(
                 cancellation_identity(source) if source else None,
             )
         )
+    # A mixed tail is one dependency graph. Never silently shorten it, or let a newly
+    # occupied blank become part of an explicit resend confirmation for another panel.
+    if expected and (
+        not expected.issubset(missing_draft_ids(episode))
+        or expected & failed
+        or any((panel_id, None) in canceled for panel_id in expected)
+    ):
+        raise JobItemChanged()
     if not affected:
         # A delivered, retried or resolved request can make the warning disappear entirely.
         if confirm_uncertain or review_version is not None:

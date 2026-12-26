@@ -91,9 +91,25 @@ describe('AssemblyTaskPages', () => {
       />,
     );
     const tails = screen.getAllByRole('button', { name: i18n.t('ws.queue.runFrom') });
-    expect(tails[1]).toBeDisabled();
+    expect(tails).toHaveLength(1);
+    expect(tails[0]).toHaveAccessibleDescription('2 幕');
     fireEvent.click(tails[0]);
     expect(onRerun).toHaveBeenCalledExactlyOnceWith(['p0', 'p2']);
+  });
+
+  it('does not offer a second single-frame action when the rest of the chapter is locked', () => {
+    renderWithProviders(
+      <AssemblyTaskPages
+        task={task}
+        panels={panels.map((p, i) => ({ ...p, locked: i > 0 }))}
+        pages={new Map()}
+        openOnFailure
+        rerunning={false}
+        onRerun={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: i18n.t('ws.queue.runFrom') })).toBeNull();
+    expect(screen.getAllByRole('button', { name: i18n.t('ws.queue.runOne') })[0]).toBeEnabled();
   });
 
   it('submits the complete tail when its panels are idle', () => {

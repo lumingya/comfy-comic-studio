@@ -25,6 +25,13 @@ router = APIRouter(tags=["production"])
 
 class RenderRequest(BaseModel):
     panel_ids: list[str] | None = None
+    expected_blank_ids: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        description="Base panels expected to still be empty, a distinct subset of panel_ids. "
+        "A stale selection rejects the entire request before submission. If another job "
+        "takes over later, that panel is skipped before dispatch.",
+    )
     profile_id: str | None = None
     candidates: int | None = Field(default=None, ge=1, le=16)
     variant_ids: list[str | None] | None = None
@@ -378,6 +385,7 @@ def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
         qa=body.qa,
         confirm_uncertain=body.confirm_uncertain,
         review_version=body.review_version,
+        expected_blank_ids=body.expected_blank_ids,
         adopt_first=body.adopt_first,
         adopt_replace=body.adopt_replace,
     )

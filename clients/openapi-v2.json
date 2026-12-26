@@ -12754,6 +12754,22 @@
       "title": "Confirm Uncertain",
       "type": "boolean"
      },
+     "expected_blank_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Base panels expected to still be empty, a distinct subset of panel_ids. A stale selection rejects the entire request before submission. If another job takes over later, that panel is skipped before dispatch.",
+      "title": "Expected Blank Ids"
+     },
      "idempotency_key": {
       "anyOf": [
        {

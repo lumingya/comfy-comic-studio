@@ -7986,6 +7986,11 @@ export interface components {
         RenderRequest: {
             /** Panel Ids */
             panel_ids?: string[] | null;
+            /**
+             * Expected Blank Ids
+             * @description Base panels expected to still be empty, a distinct subset of panel_ids. A stale selection rejects the entire request before submission. If another job takes over later, that panel is skipped before dispatch.
+             */
+            expected_blank_ids?: string[] | null;
             /** Profile Id */
             profile_id?: string | null;
             /** Candidates */

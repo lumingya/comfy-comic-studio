@@ -21,6 +21,8 @@ export interface RenderVars {
   variant_ids?: (string | null)[] | null;
   /** Queue flow: the first image of each panel without one goes straight into the album. */
   adopt_first?: boolean;
+  /** Base panels expected to remain empty for a mixed explicit rerun. */
+  expected_blank_ids?: string[] | null;
   /** 单幕重跑: the first new image replaces the album image (the old one stays a candidate). */
   adopt_replace?: boolean;
 }

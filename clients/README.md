@@ -131,6 +131,13 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 响应中的 `panel_ids` 是实际入队的分幕。全部跳过时 `job_id` 为 null，未创建任务。
 若提交后的响应丢失，用相同内容和键重试可取回已创建的任务。需要主动重绘时使用原有 `/render`。
 
+若一批请求既要重画又要补空白，用 `/render` 的 `panel_ids` 指定整批基础分幕，同时把预览时
+仍为空白的分幕放入 `expected_blank_ids`。例如第一幕要重画、第二幕还空着，传
+`{"panel_ids":["p1","p2"],"expected_blank_ids":["p2"],"adopt_first":true}`。
+这份空白清单必须非空、无重复且属于本次选择。提交前若第二幕已被占用，整批返回 409，
+请刷新任务与候选后重新选择。排队后才收到其他任务的图片时，派发前会跳过该幕。
+只补空白时直接用 `/render-missing`，以响应为准。
+
 如果 `/render` 返回 409 `canceled_after_send`，先按 `frame_numbers` 逐幕核对图像服务的记录。
 确认需要重发时，保留原请求内容和同一个 `idempotency_key`，追加 `confirm_uncertain: true`
 和这次响应给出的 `review_version`。若收到 409 `job_item_changed`，请停止重发，
