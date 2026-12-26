@@ -19,10 +19,12 @@ export function AssemblyToolbar({
   tasks,
   queue,
   actions,
+  selecting = false,
 }: {
   tasks: Task[];
   queue: QueueStatus | undefined;
   actions: AssemblyActions;
+  selecting?: boolean;
 }) {
   const { t } = useTranslation();
   const [clearing, setClearing] = useState(false);
@@ -118,47 +120,53 @@ export function AssemblyToolbar({
         <small>{detail}</small>
       </div>
       <div className="production-toolbar">
-        <div className="production-toolbar-group">
-          <button
-            type="button"
-            className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}
-            disabled={!sequenceable.length || act.isPending || busy}
-            title={
-              sequenceable.length
-                ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
-                : t('ws.queue.nothingSequence')
-            }
-            onClick={() => queueRun(sequenceable.map((x) => x.album.id!))}
-          >
-            <Icon name="list" />
-            {t('ws.queue.sequence')}
-          </button>
-          {canPause ? (
-            <button
-              type="button"
-              className="btn ghost"
-              title={t('ws.queue.menu.pauseAllHint')}
-              disabled={busy}
-              onClick={pauseAll}
-            >
-              <Icon name="pause" />
-              {t('ws.queue.pauseAll')}
-            </button>
-          ) : null}
-          {canResume ? (
-            <button
-              type="button"
-              className="btn ghost"
-              title={t('ws.queue.menu.resumeAllHint')}
-              disabled={busy}
-              onClick={resumeAll}
-            >
-              <Icon name="play" />
-              {t('ws.queue.resumeAll')}
-            </button>
-          ) : null}
-        </div>
-        <span className="production-toolbar-divider" aria-hidden="true" />
+        {!selecting || hasActiveControls ? (
+          <>
+            <div className="production-toolbar-group">
+              {!selecting ? (
+                <button
+                  type="button"
+                  className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}
+                  disabled={!sequenceable.length || act.isPending || busy}
+                  title={
+                    sequenceable.length
+                      ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
+                      : t('ws.queue.nothingSequence')
+                  }
+                  onClick={() => queueRun(sequenceable.map((x) => x.album.id!))}
+                >
+                  <Icon name="list" />
+                  {t('ws.queue.sequence')}
+                </button>
+              ) : null}
+              {canPause ? (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  title={t('ws.queue.menu.pauseAllHint')}
+                  disabled={busy}
+                  onClick={pauseAll}
+                >
+                  <Icon name="pause" />
+                  {t('ws.queue.pauseAll')}
+                </button>
+              ) : null}
+              {canResume ? (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  title={t('ws.queue.menu.resumeAllHint')}
+                  disabled={busy}
+                  onClick={resumeAll}
+                >
+                  <Icon name="play" />
+                  {t('ws.queue.resumeAll')}
+                </button>
+              ) : null}
+            </div>
+            <span className="production-toolbar-divider" aria-hidden="true" />
+          </>
+        ) : null}
         <div className="production-toolbar-group">
           <QueueSettings queue={queue} />
           <ActionMenu label={t('ws.queue.moreActions')} actions={overflowActions} />

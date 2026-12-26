@@ -26,10 +26,12 @@ export function useAssemblyMenus(
   const taskIds = tasks.map((task) => task.album.id!);
   const { sequenceable, canPause, canResume, canCancel } = assemblyQueueState(tasks, queue);
   const {
+    act,
     bulkBusy,
     controllingAll,
     byIds,
     startTask,
+    startMany,
     jobs,
     run,
     queueRun,
@@ -55,7 +57,7 @@ export function useAssemblyMenus(
         {
           label: t('ws.queue.sequence'),
           icon: <Icon name="list" sm />,
-          disabled: !sequenceable.length || controllingAll,
+          disabled: !sequenceable.length || controllingAll || bulkBusy || act.isPending,
           hint: sequenceable.length
             ? t('ws.queue.menu.sequenceHint', { count: sequenceable.length })
             : t('ws.queue.nothingSequence'),
@@ -139,12 +141,14 @@ export function useAssemblyMenus(
               onSelect: () => dequeue(task),
             }
           : {
-              label: save
-                ? t('ws.queue.startRemaining', { count: a.missingCount })
-                : t('ws.queue.start'),
+              label:
+                save ||
+                (a.canStart && a.missingCount + task.adopted.size < task.episode!.panels.length)
+                  ? t('ws.queue.startRemaining', { count: a.missingCount })
+                  : t('ws.queue.start'),
               icon: <Icon name="play" sm />,
               primary: true,
-              disabled: !a.canStart,
+              disabled: !a.canStart || bulkBusy || controllingAll || act.isPending,
               onSelect: () => void startTask(task),
             };
     const move = (to: 'up' | 'down' | 'first' | 'last') => () => reorder(shiftId(taskIds, id, to));
@@ -285,20 +289,15 @@ export function useAssemblyMenus(
     return [
       {
         items: [
-          ...entry(
-            'ws.queue.menu.startMany',
-            'play',
-            startable,
-            () => startable.forEach((x) => void startTask(x)),
-            {
-              primary: true,
-            },
-          ),
+          ...entry('ws.queue.menu.startMany', 'play', startable, () => void startMany(startable), {
+            primary: true,
+            disabled: bulkBusy || controllingAll || act.isPending,
+          }),
           ...entry(
             'ws.queue.menu.sequenceMany',
             'list',
             queueable,
-            () => queueRun(queueable.map((x) => x.album.id!)),
+            () => void actions.queueSelection(picked),
             {},
           ),
         ],
@@ -355,7 +354,7 @@ export function useAssemblyMenus(
     ];
   };
   const menuGroups = (p: MenuPayload): ContextGroup[] => {
-    if (!p.ids.length) return pageGroups();
+    if (!p.ids.length) return selection.ids.length ? selectionGroups(selection.ids) : pageGroups();
     if (p.ids.length > 1) return selectionGroups(p.ids);
     const task = byIds(p.ids)[0];
     return task ? taskGroups(task) : pageGroups();

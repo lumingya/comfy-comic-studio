@@ -19,7 +19,8 @@ import { useAssemblyInteraction } from './assemblyInteraction';
 import { useAssemblyMenus } from './assemblyMenus';
 import { AssemblyToolbar } from './AssemblyToolbar';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
-import { cloneRestriction } from './taskChapter';
+import { TaskSelection } from './TaskSelection';
+import { TaskStartReport } from './TaskStartReport';
 import './assembly-queue.css';
 
 export type { Task } from './assemblyTasks';
@@ -37,20 +38,24 @@ export default function AssemblyTab() {
   const profiles = useProfiles();
   const taskIds = useMemo(() => tasks.map((task) => task.album.id!), [tasks]);
   const selection = useSelection(taskIds);
+  const [picking, setPicking] = useState(false);
+  const selecting = picking || !!selection.ids.length;
+  const exitSelection = () => {
+    setPicking(false);
+    selection.clear();
+  };
   const menu = useContextMenu<MenuPayload>();
   const actions = useAssemblyActions(tasks, queue, selection);
   const {
     starting,
     bulkBusy,
     controllingAll,
-    byIds,
     startTask,
     jobs,
     run,
     dequeue,
     cancelTasks,
     removeTasks,
-    cloneTasks,
   } = actions;
   const { page, setPage, drag, desktop, onContextMenu, onGripDown } = useAssemblyInteraction(
     tasks,
@@ -59,9 +64,10 @@ export default function AssemblyTab() {
     menu,
     actions,
     params.get('task') ?? '',
+    picking,
+    exitSelection,
   );
   const menuGroups = useAssemblyMenus(tasks, queue, selection, actions, setOpen);
-  const cloneReason = cloneRestriction(byIds(selection.ids), selection.ids.length);
   const { globalConcurrency } = assemblyQueueState(tasks, queue);
   const profileOf = (album: SeriesCard) => {
     if (album.generation?.profile) return album.generation.profile as unknown as RenderProfile;
@@ -81,13 +87,42 @@ export default function AssemblyTab() {
     <WorkshopFrame
       tab="assembly"
       actions={
-        <button type="button" className="btn" onClick={() => setOpen(true)}>
-          <Icon name="plus" />
-          {t('ws.queue.new')}
-        </button>
+        <>
+          {tasks.length ? (
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={selecting}
+              onClick={selecting ? exitSelection : () => setPicking(true)}
+            >
+              <Icon name={selecting ? 'close' : 'check'} />
+              {t(selecting ? 'ws.queue.pickExit' : 'ws.queue.pick')}
+            </button>
+          ) : null}
+          <button type="button" className="btn" onClick={() => setOpen(true)}>
+            <Icon name="plus" />
+            {t('ws.queue.new')}
+          </button>
+        </>
       }
     >
-      <AssemblyToolbar tasks={tasks} queue={queue} actions={actions} />
+      <AssemblyToolbar
+        tasks={tasks}
+        queue={queue}
+        actions={actions}
+        selecting={selecting && !!tasks.length}
+      />
+      {(selecting || desktop.snapshot?.length) && tasks.length ? (
+        <TaskSelection
+          selection={selection}
+          total={tasks.length}
+          actions={actions}
+          snapshot={desktop.snapshot}
+        />
+      ) : null}
+      {actions.report.length ? (
+        <TaskStartReport report={actions.report} onClose={actions.closeReport} />
+      ) : null}
       {queue?.fault ? (
         <div className="eco-safety danger" role="alert">
           <Icon name="disk" />
@@ -117,37 +152,6 @@ export default function AssemblyTab() {
           onPointerDown={desktop.onPointerDown}
           onDragStartCapture={desktop.onDragStartCapture}
         >
-          {(desktop.snapshot ?? selection.ids).length ? (
-            <div className="selection-bar" role="status">
-              <span className="count">
-                {t('interaction.selected', { count: (desktop.snapshot ?? selection.ids).length })}
-              </span>
-              <button
-                type="button"
-                className="btn small"
-                disabled={bulkBusy || !!cloneReason}
-                title={t(cloneReason ?? 'ws.queue.cloneHint')}
-                onClick={() => void cloneTasks(selection.ids)}
-              >
-                {t('ws.queue.clone')}
-              </button>
-              <button
-                type="button"
-                className="btn small danger"
-                disabled={
-                  bulkBusy ||
-                  controllingAll ||
-                  byIds(selection.ids).some((task) => !task.ready || task.album.status !== 'draft')
-                }
-                onClick={() => void removeTasks(selection.ids)}
-              >
-                {t('common.delete')}
-              </button>
-              <button type="button" className="btn ghost small" onClick={selection.clear}>
-                {t('common.cancel')}
-              </button>
-            </div>
-          ) : null}
           {shown.map((task) => {
             const profile = profileOf(task.album);
             return (
@@ -155,6 +159,7 @@ export default function AssemblyTab() {
                 key={task.album.id}
                 task={task}
                 selected={selection.has(task.album.id!)}
+                onToggle={selecting ? () => selection.toggle(task.album.id!) : undefined}
                 context={menu.state?.payload.focusId === task.album.id}
                 profileName={profile?.name}
                 overrides={(profile?.draft ?? [])
@@ -172,7 +177,7 @@ export default function AssemblyTab() {
                 onStop={() => void cancelTasks([task])}
                 onDequeue={() => dequeue(task)}
                 onRemove={() => void removeTasks([task.album.id!])}
-                removing={bulkBusy || controllingAll}
+                removing={bulkBusy || controllingAll || actions.act.isPending}
               />
             );
           })}

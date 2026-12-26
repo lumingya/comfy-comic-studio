@@ -5,6 +5,7 @@ import { keys } from '../../api/keys';
 import type { SeriesCard } from '../../api/types';
 import type { ShelfSort } from '../../app/ui-store';
 import { AssemblyIntents } from '../workshop/assemblyIntent';
+import { fillMissing } from '../workshop/fillMissing';
 import { pageProgress, pendingSaves, type ProductionEpisode } from '../workshop/taskProgress';
 
 export { SHELF_SORTS, type ShelfSort } from '../../app/ui-store';
@@ -163,8 +164,6 @@ export function shelfDay(iso: string | undefined, language: string): string {
     .replace('/', '.');
 }
 
-const MISSING_BATCH_SIZE = 512;
-
 interface FrameReview {
   title: string;
   chapter: string;
@@ -252,37 +251,21 @@ export function useResumeSeries() {
           else onlyCandidates = false;
         }
         const missing = blankPanels(panels, pages);
-        for (let offset = 0; offset < missing.length; offset += MISSING_BATCH_SIZE) {
-          const body = { series_id, panel_ids: missing.slice(offset, offset + MISSING_BATCH_SIZE) };
-          const intent = `${episode.id}:${offset}`;
-          try {
-            const receipt = data(
-              await api.POST('/api/episodes/{episode_id}/render-missing', {
-                params: { path: { episode_id: episode.id } },
-                body: { ...body, idempotency_key: intents.current.keyFor(intent, body) },
-              }),
-            );
-            queued += receipt.panel_ids.length;
-            intents.current.clear(intent);
-          } catch (error) {
-            const review = error instanceof ApiError ? error.review : undefined;
-            if (review && 'frame_number' in review) {
-              // The server rejected this batch before submission. Never post a revised selection
-              // after the user has already approved a different set of frames.
-              reviews.push({
-                ...location,
-                frame: review.frame_number,
-                state: review.state === 'failed' ? 'savePending' : 'uncertain',
-                jobId: review.job_id,
-                idx: review.index,
-                interrupted: true,
-              });
-              break;
-            }
-            // A lost receipt may still have created a job. Reuse the key on an explicit retry.
-            failed(book, error, episode.title);
-            break;
-          }
+        const receipt = await fillMissing(intents.current, series_id, episode.id, missing, 'one');
+        queued += receipt.queued;
+        if (receipt.failure) {
+          const { error } = receipt.failure;
+          const review = error instanceof ApiError ? error.review : undefined;
+          if (review && 'frame_number' in review) {
+            reviews.push({
+              ...location,
+              frame: review.frame_number,
+              state: review.state === 'failed' ? 'savePending' : 'uncertain',
+              jobId: review.job_id,
+              idx: review.index,
+              interrupted: true,
+            });
+          } else failed(book, error, episode.title);
         }
       }
     }

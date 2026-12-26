@@ -43,6 +43,7 @@ function OverridesSummary({ parts }: { parts: OverridePart[] }) {
 export function AssemblyTaskCard({
   task,
   selected,
+  onToggle,
   context,
   profileName,
   overrides,
@@ -62,6 +63,7 @@ export function AssemblyTaskCard({
 }: {
   task: Task;
   selected?: boolean;
+  onToggle?: () => void;
   context?: boolean;
   profileName?: string;
   overrides: OverridePart[];
@@ -179,6 +181,7 @@ export function AssemblyTaskCard({
           className="production-card-title"
           onPointerDown={(event) => {
             if (
+              onToggle ||
               event.pointerType !== 'mouse' ||
               !(event.target instanceof Element) ||
               event.target.closest('input,textarea,select,button,a,[contenteditable]')
@@ -187,16 +190,27 @@ export function AssemblyTaskCard({
             onGripDown(event);
           }}
         >
-          <button
-            type="button"
-            className="production-grip"
-            tabIndex={-1}
-            aria-hidden="true"
-            title={t('ws.queue.grip')}
-            onPointerDown={onGripDown}
-          >
-            <Icon name="grip" />
-          </button>
+          {onToggle ? (
+            <label className="production-select-task">
+              <input
+                type="checkbox"
+                checked={!!selected}
+                onChange={onToggle}
+                aria-label={t('ws.queue.pickTask', { title: album.title })}
+              />
+            </label>
+          ) : (
+            <button
+              type="button"
+              className="production-grip"
+              tabIndex={-1}
+              aria-hidden="true"
+              title={t('ws.queue.grip')}
+              onPointerDown={onGripDown}
+            >
+              <Icon name="grip" />
+            </button>
+          )}
           <span className={`production-state state-${badge}`}>
             {blocked ? t('jobs.states.blocked') : t(`ws.queue.state.${badge}`)}
           </span>

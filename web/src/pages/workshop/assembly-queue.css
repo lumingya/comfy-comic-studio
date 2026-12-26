@@ -3,6 +3,139 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.production-select-task {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -5px;
+  cursor: pointer;
+}
+
+.production-select-task input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent-strong);
+}
+
+.production-card-title:has(.production-select-task) > h2 {
+  cursor: pointer;
+}
+
+.selection-bar.production-selection {
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin: 0 0 14px;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.production-pick-summary,
+.production-pick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.production-pick-summary {
+  gap: 14px;
+}
+
+.production-pick-summary > span {
+  display: grid;
+  gap: 2px;
+}
+
+.production-pick-summary small,
+.production-receipt p {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.production-receipt-summary,
+.production-receipt li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+
+.production-receipt-summary {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .production-receipt-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 14px;
+  }
+}
+
+.production-receipt-summary span,
+.production-receipt .warn-text {
+  color: var(--amber);
+}
+
+.production-receipt ul {
+  padding: 0;
+  list-style: none;
+  margin: 14px 0 0;
+}
+
+.production-receipt li {
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.production-receipt li:last-child {
+  padding-bottom: 0;
+}
+
+.production-receipt li span {
+  color: var(--accent);
+  flex: none;
+  font-size: 13px;
+}
+
+.production-receipt p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.production-receipt li a {
+  margin-top: 10px;
+}
+
+@media (max-width: 600px) {
+  .selection-bar.production-selection {
+    padding: 10px;
+  }
+
+  .production-pick-actions {
+    flex: 1 0 100%;
+    gap: 6px;
+  }
+
+  .production-pick-actions .btn {
+    min-height: 40px;
+  }
+
+  .production-pick-actions .btn:not(.icon) {
+    flex: 1 1 auto;
+    white-space: normal;
+    padding-inline: 8px;
+  }
+}
+
 .production-card .production-meta {
   align-items: center;
   gap: 4px 12px;

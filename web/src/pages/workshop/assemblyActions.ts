@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, data } from '../../api/client';
 import { useJobControl, type JobControl } from '../../api/jobs';
-import { useRenderEpisode } from '../../api/production';
 import { useCloneTask, useQueueAction } from '../../api/workshop';
 import { useTrashSeries } from '../../api/series';
 import type { QueueStatus } from '../../api/types';
 import type { Selection } from '../../app/selection';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import { useRetryError } from '../jobs/jobControls';
+import { useTaskStarts } from './useTaskStarts';
 import { cloneRestriction } from './taskChapter';
 import {
   access,
@@ -17,7 +16,6 @@ import {
   assemblyQueueState,
   canDispatch,
   isPaused,
-  missingPanels,
   type Task,
 } from './assemblyTasks';
 import { ACTIVE_JOB, type ProductionJob } from './taskProgress';
@@ -33,38 +31,15 @@ export function useAssemblyActions(
   const { t } = useTranslation();
   const act = useQueueAction();
   const control = useJobControl();
-  const renderEpisode = useRenderEpisode();
-  const retryError = useRetryError();
   const clone = useCloneTask();
   const trash = useTrashSeries();
-  const [starting, setStarting] = useState<Set<string>>(() => new Set());
-  const [bulkBusy, setBulkBusy] = useState(false);
+  const [editingTasks, setBulkBusy] = useState(false);
   const [controllingAll, setControllingAll] = useState(false);
+  const starts = useTaskStarts(editingTasks || controllingAll || act.isPending);
+  const bulkBusy = editingTasks || starts.starting.size > 0;
   const { queued, lanePaused } = assemblyQueueState(tasks, queue);
   const byIds = (ids: string[]) => tasks.filter((task) => ids.includes(task.album.id!));
   // ---------------------------------------------------------------- actions
-  const startTask = async (task: Task, only?: string[]) => {
-    const id = task.album.id!;
-    if (controllingAll || !task.episode || starting.has(id) || !access(task).canStart) return;
-    const missing = missingPanels(task).filter((pid) => !only || only.includes(pid));
-    if (!missing.length) return;
-    setStarting((s) => new Set(s).add(id));
-    try {
-      await renderEpisode.mutateAsync({
-        episodeId: task.episode.id!,
-        panel_ids: missing,
-        adopt_first: true,
-      });
-    } catch (e) {
-      await retryError(e);
-    } finally {
-      setStarting((s) => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-    }
-  };
   const applyControl = async (list: ProductionJob[], action: JobControl, lane?: QueueStatus) => {
     const laneJob = lane?.active_job;
     const ids = new Set(
@@ -100,7 +75,7 @@ export function useAssemblyActions(
     );
   const run = (p: Promise<unknown>) => void p.catch(toastError);
   const queueRun = (ids: string[]) => {
-    if (!ids.length || controllingAll) return;
+    if (!ids.length || controllingAll || bulkBusy || act.isPending) return;
     act.mutate(
       { action: 'start', ids },
       {
@@ -108,6 +83,24 @@ export function useAssemblyActions(
         onError: toastError,
       },
     );
+  };
+  const queueSelection = async (picked: Task[]) => {
+    const ready = picked.filter((task) => access(task).canQueue);
+    const skipped = picked.filter((task) => !ready.includes(task));
+    if (!ready.length) return;
+    if (
+      skipped.length &&
+      !(await confirm({
+        title: t('ws.queue.pickConfirm', { count: ready.length }),
+        description:
+          t('ws.queue.pickSequence') +
+          ' ' +
+          skipped.map((task) => task.album.title).join(t('ws.queue.frameSeparator')),
+        confirmLabel: t('ws.queue.menu.sequenceMany', { count: ready.length }),
+      }))
+    )
+      return;
+    queueRun(ready.map((task) => task.album.id!));
   };
   const dequeue = (task: Task) =>
     act.mutate(
@@ -239,14 +232,14 @@ export function useAssemblyActions(
 
   return {
     act,
-    starting,
+    ...starts,
     bulkBusy,
     controllingAll,
     byIds,
-    startTask,
     jobs,
     run,
     queueRun,
+    queueSelection,
     dequeue,
     reorder,
     pauseAll: () => controlAll('pause'),

@@ -194,17 +194,24 @@ it('submits just the independent missing panel when another has a result to save
   ]);
   task.episode!.jobs = task.recent = [save];
   task.state = 'savePending';
-  const calls = mockFetch({ 'POST /api/episodes/ep_1/render': {} });
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render-missing': { job_id: 'abc', panel_ids: ['p1'] },
+  });
   const controls = globalControls({}, [task]);
   await act(async () => controls.current.startTask(task));
   expect(calls).toHaveLength(1);
-  expect(calls[0].body).toMatchObject({ panel_ids: ['p1'], adopt_first: true });
+  expect(calls[0].body).toEqual({
+    series_id: 'album',
+    panel_ids: ['p1'],
+    candidates: null,
+    idempotency_key: expect.any(String),
+  });
 });
 
 it('stops a stale start request at a save conflict even if the user opens the other job', async () => {
   const task = currentTask('album');
   const calls = mockFetch({
-    'POST /api/episodes/ep_1/render': Response.json(
+    'POST /api/episodes/ep_1/render-missing': Response.json(
       {
         kind: 'draft_delivery_conflict',
         review: { job_id: 'job_19', index: 3, state: 'failed', frame_number: 1 },
@@ -225,6 +232,72 @@ it('stops a stale start request at a save conflict even if the user opens the ot
   expect(controls.current.starting.size).toBe(0);
 });
 
+it('never escalates a conditional start to resending a canceled request, even for a single frame', async () => {
+  const task = currentTask('album');
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render-missing': Response.json(
+      {
+        kind: 'canceled_after_send',
+        frame_numbers: [1],
+        review_version: 'old',
+        detail: '请核对原请求',
+      },
+      { status: 409 },
+    ),
+  });
+  const confirm = vi.spyOn(confirmations, 'confirm').mockResolvedValue(true);
+  const controls = globalControls({}, [task]);
+  await act(async () => controls.current.startTask(task, ['p0']));
+  expect(confirm).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(1);
+  expect(calls[0].body).toMatchObject({ panel_ids: ['p0'] });
+  expect(controls.current.report[0].failure?.error).toMatchObject({ message: '请核对原请求' });
+});
+
+it('keeps the key for a lost receipt and ignores overlapping clicks before a render', async () => {
+  const task = currentTask('album');
+  let attempt = 0;
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render-missing': () => {
+      if (++attempt === 1) throw new Error('lost');
+      return { job_id: 'ok', panel_ids: ['p0', 'p1'] };
+    },
+  });
+  const controls = globalControls({}, [task]);
+  await act(async () => {
+    await Promise.all([controls.current.startMany([task]), controls.current.startTask(task)]);
+  });
+  expect(calls).toHaveLength(1);
+  expect(controls.current.report[0].failure?.error).toMatchObject({ message: 'lost' });
+  act(() => controls.current.closeReport());
+  await act(async () => controls.current.startTask(task));
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toEqual(calls[0].body);
+  expect(controls.current.report).toHaveLength(0);
+});
+
+it('accounts for accepted and skipped frames, then stops the chapter on a missing batch receipt', async () => {
+  const task = currentTask('album');
+  const first = task.episode!.panels[0];
+  task.episode!.panels = Array.from({ length: 1025 }, (_, i) => ({
+    ...first,
+    id: 'p' + i,
+    order: i,
+  }));
+  const calls = mockFetch({
+    'POST /api/episodes/ep_1/render-missing': ({ panel_ids }: { panel_ids: string[] }) => {
+      if (panel_ids[0] !== 'p0') throw new Error('lost');
+      return { job_id: 'first', panel_ids: panel_ids.slice(1) };
+    },
+  });
+  const controls = globalControls({}, [task]);
+  await act(async () => controls.current.startTask(task));
+  expect(calls).toHaveLength(2);
+  const [result] = controls.current.report;
+  expect(result).toMatchObject({ queued: 511, skipped: ['p0'], failure: { remaining: 1 } });
+  expect(result.failure?.batch[0]).toBe('p512');
+  expect(result.failure?.batch).toHaveLength(512);
+});
 it.each(['pause', 'cancel'] as const)(
   'waits for the lane before %s and includes an unpolled active job once',
   async (action) => {

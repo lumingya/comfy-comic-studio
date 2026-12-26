@@ -421,6 +421,36 @@ export const wsEn: Widen<typeof wsZh> = {
     sentHint:
       'Filling gaps skips these frames. Check the image service’s records before choosing “Resend frame”.',
     startRemaining: 'Generate remaining frames ({{count}})',
+    pick: 'Select',
+    pickExit: 'Exit selection',
+    pickTask: 'Select “{{title}}”',
+    pickAll: 'Select all ({{count}})',
+    pickMore: 'More actions for selection',
+    pickHelp: 'Choose albums to generate or manage together',
+    pickNone: 'No empty frames are ready in these episodes',
+    pickReady: 'Ready to start · Albums {{count}} · Frames {{frames}}',
+    pickStart: 'Generate ({{count}})',
+    pickStartMany: 'Start {{count}} albums together',
+    pickSequence:
+      'Only eligible single-episode drafts can run in order. These albums will be skipped.',
+    pickConfirm: 'Generate {{count}} albums in list order?',
+    fill: {
+      title: 'Generation summary',
+      queued: 'Queued ({{count}})',
+      skips: 'Skipped ({{count}})',
+      rejected: 'Not submitted ({{count}})',
+      pending: 'Check ({{count}})',
+      skipHelp:
+        'Only empty frames with available references are queued. Expand frame progress to see existing images, failed attempts and missing references.',
+      skipped: 'Skipped · {{frames}}',
+      save: 'Frame {{n}} has an image waiting to be saved. This batch was not submitted.',
+      review: 'Check the previous result for frame {{n}}. This batch was not submitted.',
+      unknown:
+        'No receipt for {{frames}}. Check your jobs before trying again to avoid duplicate charges.',
+      refused: 'Could not queue {{frames}}.',
+      remaining: 'Later frames not submitted ({{count}})',
+      check: 'Check jobs',
+    },
     originalJob: 'Original task',
     resendOne: 'Resend frame…',
     reviewUnavailable:

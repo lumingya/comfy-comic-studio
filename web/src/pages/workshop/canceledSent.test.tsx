@@ -1,9 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useRenderEpisode } from '../../api/production';
 import { ConfirmHost } from '../../components/confirm';
-import { toastError, useToasts } from '../../components/toast';
+import { useToasts } from '../../components/toast';
 import { job, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
@@ -217,31 +216,5 @@ it('takes a stale single-frame render to the retained result without a resend op
   expect(screen.queryByRole('button', { name: '确认重发' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '查看关联任务' }));
   expect(await screen.findByText('/jobs?job=job_19&item=3')).toBeVisible();
-  expect(calls).toHaveLength(1);
-});
-
-it('a stale batch selection stops without opening a resend prompt', async () => {
-  const calls = guardedRender();
-  function Fill() {
-    const render = useRenderEpisode();
-    return (
-      <button
-        onClick={() =>
-          render.mutate({ episodeId: episode.id, panel_ids: ['p0'] }, { onError: toastError })
-        }
-      >
-        Fill
-      </button>
-    );
-  }
-  renderWithProviders(
-    <>
-      <Fill />
-      <ConfirmHost />
-    </>,
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Fill' }));
-  await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('避免重复付费'));
-  expect(screen.queryByRole('dialog')).toBeNull();
   expect(calls).toHaveLength(1);
 });

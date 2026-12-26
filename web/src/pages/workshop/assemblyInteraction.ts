@@ -28,6 +28,8 @@ export function useAssemblyInteraction(
   menu: ReturnType<typeof useContextMenu<DesktopContext>>,
   actions: AssemblyActions,
   requestedTask: string,
+  pinned = false,
+  onExit = selection.clear,
 ) {
   const [page, setPage] = useState<number | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -66,11 +68,11 @@ export function useAssemblyInteraction(
     itemAttribute: 'data-selection-id',
     selection,
     enabled: true,
-    pinned: false,
+    pinned,
     marqueeFromBlankOnly: true,
     escapeFromFields: true,
     contextOpen: !!menu.state,
-    onExit: selection.clear,
+    onExit,
     onOpen: () => {},
     onDelete: (ids) => {
       void removeTasks(ids);

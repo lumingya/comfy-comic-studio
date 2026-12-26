@@ -34,7 +34,7 @@ export function sentFrames(numbers: number[]) {
   });
 }
 
-async function submitRender(episodeId: string, vars: RenderVars, interactive: boolean) {
+async function submitRender(episodeId: string, vars: RenderVars) {
   const key = newKey();
   const send = async (reviewVersion?: string) =>
     data(
@@ -60,8 +60,6 @@ async function submitRender(episodeId: string, vars: RenderVars, interactive: bo
     const description = i18n.t('ws.queue.resendRisk', {
       frames: sentFrames(error.frameNumbers ?? []),
     });
-    // An automatic fill or a stale batch selection must never broaden its scope.
-    if (!interactive) throw new Error(description);
     if (!error.reviewVersion) throw new Error(i18n.t('ws.queue.reviewUnavailable'));
     const accepted = await confirm({
       title:
@@ -91,24 +89,13 @@ function useRefreshRender() {
 export function useRender(episodeId: string) {
   const refresh = useRefreshRender();
   return useMutation({
-    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars, true),
+    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars),
     retry: false,
     onSuccess: () => refresh(episodeId),
     onError: (error) => {
       if (isJobItemChanged(error) || (error instanceof ApiError && error.review))
         return refresh(episodeId);
     },
-  });
-}
-
-/** Start a render on any album's episode (装配队列 page and context-menu actions). */
-export function useRenderEpisode() {
-  const refresh = useRefreshRender();
-  return useMutation({
-    mutationFn: ({ episodeId, ...vars }: RenderVars & { episodeId: string }) =>
-      submitRender(episodeId, vars, false),
-    retry: false,
-    onSuccess: (_job, v) => refresh(v.episodeId),
   });
 }
 

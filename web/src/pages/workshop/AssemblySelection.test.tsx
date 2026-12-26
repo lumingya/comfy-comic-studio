@@ -1,0 +1,123 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ConfirmHost } from '../../components/confirm';
+import { series } from '../../test/fixtures';
+import { mockFetch, renderWithProviders } from '../../test/utils';
+import AssemblyTab from './AssemblyTab';
+import { productionEpisode } from './productionFixtures.testdata';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function mount() {
+  const albums = ['海岸来信', '雨后', '小镇日记', '春日列车'].map((title, i) => ({
+    ...series,
+    id: 's' + i,
+    title,
+    status: 'draft',
+    episode_count: 1,
+    panel_count: 2,
+    adopted_count: 0,
+  }));
+  const episodes = albums.map((album, i) => ({
+    ...productionEpisode([], false),
+    id: 'ep' + i,
+    series_id: album.id,
+  }));
+  episodes[0].panels[0].has_candidate = true;
+  const queue = { order: albums.map((a) => a.id), lane: [], notices: {}, concurrency: 3 };
+  const calls = mockFetch({
+    'GET /api/series': albums,
+    'GET /api/workshop/production': episodes,
+    'GET /api/workshop/queue': queue,
+    'GET /api/profiles': [],
+    'GET /api/settings': {},
+    'POST /api/workshop/queue/start': queue,
+    'POST /api/episodes/ep0/render-missing': { job_id: null, panel_ids: [] },
+    'POST /api/episodes/ep1/render-missing': () =>
+      Response.json(
+        {
+          kind: 'draft_delivery_conflict',
+          review: { job_id: 'original', index: 6, state: 'failed', frame_number: 1 },
+        },
+        { status: 409 },
+      ),
+    'POST /api/episodes/ep2/render-missing': () => {
+      throw new Error('服务中断');
+    },
+    'POST /api/episodes/ep3/render-missing': { job_id: 'new', panel_ids: ['p0', 'p1'] },
+  });
+  renderWithProviders(
+    <>
+      <AssemblyTab />
+      <ConfirmHost />
+    </>,
+    '/workshop/assembly',
+  );
+  return () => calls.filter((c) => c.method === 'POST');
+}
+const button = (name: string) => screen.getByRole('button', { name });
+const pick = async () => {
+  await screen.findByRole('button', { name: '生成其余 1 幕' });
+  fireEvent.click(button('多选'));
+  expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
+};
+
+it('selects on touch, excludes existing candidates and exits without dispatching', async () => {
+  const posts = mount();
+  await pick();
+  const first = screen.getByRole('checkbox', { name: '选择《海岸来信》' });
+  fireEvent.click(first);
+  expect(first).toBeChecked();
+  expect(button('生成 1 幕')).toBeEnabled();
+  fireEvent.click(screen.getByRole('heading', { name: '小镇日记' }));
+  expect(screen.getByRole('checkbox', { name: '选择《小镇日记》' })).toBeChecked();
+  expect(screen.getByText('2 本可生成 · 当前话共 3 幕')).toBeVisible();
+  expect(button('同时开始 2 本')).toBeEnabled();
+  fireEvent.click(button('退出多选'));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(button('按顺序开始生成')).toBeEnabled();
+  expect(posts()).toEqual([]);
+});
+
+it('shows all conflicting outcomes together, including the exact job item and unconfirmed receipts', async () => {
+  const posts = mount();
+  await pick();
+  fireEvent.click(button('全选 4 本'));
+  fireEvent.click(button('同时开始 4 本'));
+  const dialog = within(await screen.findByRole('dialog', { name: '生成任务提交结果' }));
+  expect(dialog.getByText('已跳过第 2 幕')).toBeVisible();
+  expect(dialog.getByText('未提交 2 幕')).toBeVisible();
+  expect(dialog.getByText('待核对 2 幕')).toBeVisible();
+  expect(dialog.getByText('服务中断')).toBeVisible();
+  expect(dialog.getByRole('link', { name: '查看关联任务' })).toHaveAttribute(
+    'href',
+    '/jobs?job=original&item=6',
+  );
+  expect(dialog.getByRole('link', { name: '去任务列表核对' })).toHaveAttribute('href', '/jobs');
+  expect(dialog.getByText('春日列车').closest('li')).toHaveTextContent('已排队 2 幕');
+  expect(posts()).toHaveLength(4);
+  expect(posts().find((c) => c.url === '/api/episodes/ep0/render-missing')?.body).toEqual({
+    series_id: 's0',
+    panel_ids: ['p1'],
+    candidates: null,
+    idempotency_key: expect.any(String),
+  });
+  expect(posts().every((c) => c.url.endsWith('/render-missing'))).toBe(true);
+});
+
+it('reviews excluded albums before starting the selected lane, leaving other eligible albums alone', async () => {
+  const posts = mount();
+  await pick();
+  fireEvent.click(button('全选 4 本'));
+  fireEvent.click(screen.getByRole('checkbox', { name: '选择《春日列车》' }));
+  fireEvent.click(button('顺次生成 2 本'));
+  const confirm = await screen.findByRole('dialog');
+  expect(confirm).toHaveTextContent('海岸来信');
+  expect(posts()).toEqual([]);
+  fireEvent.click(within(confirm).getByRole('button', { name: '顺次生成 2 本' }));
+  await waitFor(() =>
+    expect(posts()).toEqual([
+      { method: 'POST', url: '/api/workshop/queue/start', body: { album_ids: ['s1', 's2'] } },
+    ]),
+  );
+});

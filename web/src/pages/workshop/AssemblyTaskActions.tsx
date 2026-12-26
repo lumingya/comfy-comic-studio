@@ -138,7 +138,8 @@ export function AssemblyTaskActions({
           onClick={() => onStart()}
         >
           <Icon name="play" />
-          {partialStart
+          {partialStart ||
+          (a.canStart && a.missingCount + task.adopted.size < episode!.panels.length)
             ? t('ws.queue.startRemaining', { count: a.missingCount })
             : t('ws.queue.start')}
         </button>
