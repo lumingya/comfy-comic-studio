@@ -12721,6 +12721,50 @@
     "title": "RenderProfile",
     "type": "object"
    },
+   "RenderReceipt": {
+    "properties": {
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "RenderReceipt",
+    "type": "object"
+   },
+   "RenderReceiptRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "idempotency_key": {
+      "minLength": 1,
+      "title": "Idempotency Key",
+      "type": "string"
+     },
+     "operation": {
+      "default": "render",
+      "enum": [
+       "render",
+       "render-missing"
+      ],
+      "title": "Operation",
+      "type": "string"
+     }
+    },
+    "required": [
+     "idempotency_key"
+    ],
+    "title": "RenderReceiptRequest",
+    "type": "object"
+   },
    "RenderRequest": {
     "properties": {
      "adopt_first": {
@@ -21283,6 +21327,70 @@
      "body"
     ],
     "x-mio-operation": "POST /episodes/{episode_id}/render-missing"
+   }
+  },
+  "/episodes/{episode_id}/render-receipt": {
+   "post": {
+    "description": "Look up an existing render without dispatch. A null ID means no matching job was found.",
+    "operationId": "render_receipt",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "episode_id",
+      "required": true,
+      "schema": {
+       "title": "Episode Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenderReceiptRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RenderReceipt"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "summary": "Render Receipt",
+    "tags": [
+     "production"
+    ],
+    "x-mio-arguments": [
+     "ctx",
+     "episode_id",
+     "body"
+    ],
+    "x-mio-operation": "POST /episodes/{episode_id}/render-receipt"
    }
   },
   "/episodes/{episode_id}/render-status": {

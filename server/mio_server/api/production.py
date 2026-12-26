@@ -81,6 +81,16 @@ class MissingRenderReceipt(BaseModel):
     panel_ids: list[str]
 
 
+class RenderReceiptRequest(BaseModel, extra="forbid"):
+    # Match /render verbatim. Only the empty key is not persisted by the engine.
+    idempotency_key: str = Field(min_length=1)
+    operation: Literal["render", "render-missing"] = "render"
+
+
+class RenderReceipt(BaseModel):
+    job_id: str | None
+
+
 class FinalizeRequest(BaseModel):
     take_ids: list[str] | None = None
     profile_id: str | None = None
@@ -371,6 +381,24 @@ def render_status(ctx: Ctx, episode_id: str) -> list[ProductionJob]:
     """Base panel requests in progress or needing attention, without workflow or image data."""
     jobs, _ = _production_jobs(ctx, [episode_id])
     return [job for job in jobs.get(episode_id, []) if job.items]
+
+
+@router.post("/episodes/{episode_id}/render-receipt")
+def render_receipt(ctx: Ctx, episode_id: str, body: RenderReceiptRequest) -> RenderReceipt:
+    """Look up an existing render without dispatch. A null ID means no matching job was found."""
+    missing = body.operation == "render-missing"
+    key = f"missing:{body.idempotency_key}" if missing else body.idempotency_key
+    # Wait for in-progress planning to commit. A lookup can still precede an in-flight
+    # HTTP request or follow deletion, so a miss must never trigger a submission.
+    with ctx.engine.hold_operation(), ctx.engine.lock:
+        row = ctx.engine.db.execute(
+            """SELECT id FROM jobs
+               WHERE idempotency_key = ? AND owner = ? AND kind IN ('comfy.render', 'cloud.render')
+                 AND json_extract(snapshot_json, '$.render_request.episode_id') = owner
+                 AND json_type(snapshot_json, '$.render_request.only_missing') = ?""",
+            (key, episode_id, "true" if missing else "false"),
+        ).fetchone()
+    return RenderReceipt(job_id=row["id"] if row else None)
 
 
 @router.post("/episodes/{episode_id}/render")

@@ -46,7 +46,9 @@ RENDER_RE = re.compile(
 ADMIN_RE = re.compile(
     r"^/(settings|instances|webhooks|legacy|update|tokens|extensions|extension-market|ext|backups)(/|$)"
 )
-READ_POST_RE = re.compile(r"^/series/[^/]+/variables/(find|preview)$")
+READ_POST_RE = re.compile(
+    r"^/(series/[^/]+/variables/(find|preview)|episodes/[^/]+/render-receipt)$"
+)
 PANEL_REQUEST_RE = re.compile(r"^/extension-panels/[^/]+/[^/]+/requests$")
 
 

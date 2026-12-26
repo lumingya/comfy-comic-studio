@@ -131,6 +131,12 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 响应中的 `panel_ids` 是实际入队的分幕。全部跳过时 `job_id` 为 null，未创建任务。
 若提交后的响应丢失，用相同内容和键重试可取回已创建的任务。需要主动重绘时使用原有 `/render`。
 
+提交出图或补图后断线，先用 `read` 权限调用 `POST /api/v2/episodes/{id}/render-receipt`。
+传 `{"idempotency_key":"原请求的键","operation":"render"}`，补图时改为 `"render-missing"`。
+SDK 的对应方法为 `render_receipt(episode_id, body)`。这一步只查本话已创建的任务，不派发请求。
+拿到 `job_id` 后可到 `GET /api/v2/jobs/{job_id}` 核对进度。返回 `null` 时，原请求可能还在传输，
+或记录已删除。先核对任务和图像服务的记录，避免直接换键重发。
+
 若一批请求既要重画又要补空白，用 `/render` 的 `panel_ids` 指定整批基础分幕，同时把预览时
 仍为空白的分幕放入 `expected_blank_ids`。例如第一幕要重画、第二幕还空着，传
 `{"panel_ids":["p1","p2"],"expected_blank_ids":["p2"],"adopt_first":true}`。

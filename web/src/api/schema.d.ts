@@ -593,6 +593,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/episodes/{episode_id}/render-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Receipt
+         * @description Look up an existing render without dispatch. A null ID means no matching job was found.
+         */
+        post: operations["render_receipt_api_episodes__episode_id__render_receipt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/episodes/{episode_id}/render": {
         parameters: {
             query?: never;
@@ -7982,6 +8002,22 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** RenderReceipt */
+        RenderReceipt: {
+            /** Job Id */
+            job_id: string | null;
+        };
+        /** RenderReceiptRequest */
+        RenderReceiptRequest: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Operation
+             * @default render
+             * @enum {string}
+             */
+            operation?: "render" | "render-missing";
+        };
         /** RenderRequest */
         RenderRequest: {
             /** Panel Ids */
@@ -11682,6 +11718,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductionJob"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_receipt_api_episodes__episode_id__render_receipt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                episode_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderReceipt"];
                 };
             };
             /** @description Validation Error */

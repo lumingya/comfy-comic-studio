@@ -674,6 +674,13 @@ class MioClient(_Base):
         """
         return self._request("GET", f"/episodes/{_q(episode_id)}/render-status")
 
+    def render_receipt(self, episode_id: str, body: dict | list | None = None) -> Any:
+        """POST /episodes/{episode_id}/render-receipt — Render Receipt.
+
+        Look up an existing render without dispatch. A null ID means no matching job was found.
+        """
+        return self._request("POST", f"/episodes/{_q(episode_id)}/render-receipt", json=body)
+
     def render_episode(self, episode_id: str, body: dict | list | None = None) -> Any:
         """POST /episodes/{episode_id}/render — Render."""
         return self._request("POST", f"/episodes/{_q(episode_id)}/render", json=body)
