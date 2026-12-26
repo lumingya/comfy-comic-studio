@@ -1,0 +1,109 @@
+.production-card .production-strip .seg-receipt {
+  background: var(--amber);
+}
+.production-card .production-state.receipt-badge,
+.production-page .production-page-status .receipt-badge {
+  color: var(--amber);
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+
+.render-receipts {
+  flex: none;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 14px 18px 0;
+  border: 1px solid color-mix(in srgb, var(--amber) 49%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 5%, var(--panel));
+  color: var(--text);
+  scroll-margin-block: 16px;
+}
+.render-receipts li:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--amber) 6%, transparent);
+}
+.render-receipts h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--amber);
+  margin: 0;
+}
+.render-receipts h2 span {
+  min-width: 22px;
+  padding: 2px 6px;
+  text-align: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  font-size: 12px;
+}
+.render-receipts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(42dvh, 340px);
+  overflow-y: auto;
+}
+.render-receipts li,
+.receipt-summary > div,
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.render-receipts li {
+  justify-content: space-between;
+  padding-block: 12px;
+}
+.render-receipts li + li {
+  border-top: 1px solid var(--line);
+}
+.receipt-summary {
+  flex: 1 1 330px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.receipt-summary > div {
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.receipt-summary span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.receipt-summary p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--soft);
+  margin: 4px 0 0;
+}
+.render-receipts .is-found p {
+  color: var(--accent);
+}
+.receipt-actions .btn {
+  min-height: 34px;
+  height: auto;
+  white-space: normal;
+}
+@media (max-width: 640px) {
+  .render-receipts {
+    padding: 12px 12px 0;
+  }
+  .receipt-actions {
+    width: 100%;
+  }
+  .receipt-actions .btn {
+    min-height: 40px;
+    flex: 1 1 auto;
+  }
+}

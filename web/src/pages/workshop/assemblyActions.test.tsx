@@ -20,6 +20,7 @@ import type { ProductionJob } from './taskProgress';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  localStorage.removeItem('mio.unconfirmed-renders.v1');
   vi.unstubAllGlobals();
 });
 

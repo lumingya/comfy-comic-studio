@@ -251,7 +251,14 @@ export function useResumeSeries() {
           else onlyCandidates = false;
         }
         const missing = blankPanels(panels, pages);
-        const receipt = await fillMissing(intents.current, series_id, episode.id, missing, 'one');
+        const receipt = await fillMissing(
+          intents.current,
+          series_id,
+          episode.id,
+          missing,
+          'one',
+          panels,
+        );
         queued += receipt.queued;
         if (receipt.failure) {
           const { error } = receipt.failure;

@@ -16,7 +16,7 @@ export function useScriptRender(episode: Episode) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const reportError = useRetryError();
-  const render = useRender(episode.id);
+  const render = useRender(episode.id, episode.panels);
   const submitting = useRef(false);
   const [isPending, setPending] = useState(false);
 

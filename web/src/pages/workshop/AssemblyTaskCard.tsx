@@ -76,7 +76,7 @@ export function AssemblyTaskCard({
   const navigate = useNavigate();
   const { album, episode, adopted, state } = task;
   const a = access(task);
-  const render = useRender(episode?.id ?? '');
+  const render = useRender(episode?.id ?? '', episode?.panels);
   const patch = usePatchSeries(album.id!);
   const retry = useRetryJob();
   const retryError = useRetryError();
@@ -98,7 +98,7 @@ export function AssemblyTaskCard({
     unresolved?.jobId && unresolved.idx != null
       ? reviewPath(unresolved.jobId, unresolved.idx)
       : null;
-  const failure = task.failuresSeen ? null : failureSummary(pages, task.recent);
+  const failure = task.failuresSeen ? null : failureSummary(pages, task.recent, task.pendingPanels);
   const retained = panels.flatMap((panel, i) => {
     const page = pages.get(panel.id);
     return page?.state === 'failed' && page.asset ? [i + 1] : [];
@@ -250,13 +250,17 @@ export function AssemblyTaskCard({
               <Icon name="grip" />
             </button>
           )}
-          <span className={`production-state state-${badge}`}>
-            {blocked
-              ? t('jobs.states.blocked')
-              : badge === 'failed' && retainedOnly
-                ? t('ws.queue.fail.retainedBadge')
-                : t(`ws.queue.state.${badge}`)}
-          </span>
+          {task.pendingPanels?.size && (badge === 'done' || badge === 'standby') ? (
+            <span className="production-state receipt-badge">{t('ws.queue.receipt.pending')}</span>
+          ) : (
+            <span className={`production-state state-${badge}`}>
+              {blocked
+                ? t('jobs.states.blocked')
+                : badge === 'failed' && retainedOnly
+                  ? t('ws.queue.fail.retainedBadge')
+                  : t(`ws.queue.state.${badge}`)}
+            </span>
+          )}
           {a.queued ? (
             <span className="production-flag flag-queued">
               {t('ws.queue.queuedAt', { n: task.position })}
@@ -343,7 +347,7 @@ export function AssemblyTaskCard({
         {panels.map((p) => (
           <i
             key={p.id}
-            className={`seg-${task.failuresSeen && pageOf(p.id).state === 'failed' ? 'done' : pageOf(p.id).state}`}
+            className={`seg-${task.pendingPanels?.has(p.id) ? 'receipt' : task.failuresSeen && pageOf(p.id).state === 'failed' ? 'done' : pageOf(p.id).state}`}
           />
         ))}
       </div>
@@ -529,6 +533,7 @@ export function AssemblyTaskCard({
         panels={panels}
         pages={pages}
         openOnFailure={
+          !!task.pendingPanels?.size ||
           (!!failure && !retainedOnly) ||
           !!unresolved ||
           !!blocked ||

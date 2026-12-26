@@ -33,6 +33,7 @@ import { useStoryboardExport } from './ExportPicker';
 import { CreationKitImport } from './CreationKitImport';
 import { CheckpointDialog } from './CheckpointDialog';
 import { chapterReaderPath } from './taskChapter';
+import { RenderReceipts } from '../jobs/RenderReceipts';
 import { EpisodeOrganizeMenu } from '../longform/EpisodeOrganizeMenu';
 import { PromptSurface } from './PromptSurface';
 import { EpisodeExtensionMenu } from '../../extensions/hostSlots';
@@ -690,6 +691,10 @@ export function TaskDetail() {
           <EpisodeExtensionMenu episodeId={episode.data.id} />
         </div>
       </div>
+      <RenderReceipts
+        episodeId={episode.data.id}
+        titles={new Map([[episode.data.id, episode.data.title || series.data.title]])}
+      />
       <div className="workspace-body workshop-body">
         <Outlet
           key={`task-editor:${episode.data.id}`}

@@ -45,6 +45,7 @@ import {
 } from './WorksShelfParts';
 import { useWorksActions } from './worksActions';
 import { MissingFrameReport } from './MissingFrameReport';
+import { RenderReceipts } from '../jobs/RenderReceipts';
 import './works-copy.css';
 
 /** Legacy key: the one-line multi-select hint stays hidden once used or dismissed. */
@@ -327,6 +328,7 @@ export default function WorksPage() {
           ) : null}
         </div>
 
+        <RenderReceipts />
         <AlbumHtmlImport hideTrigger open={albumImportOpen} onOpenChange={setAlbumImportOpen} />
         <CollectionTabs
           index={collections.query.data}

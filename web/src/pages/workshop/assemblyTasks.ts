@@ -12,6 +12,7 @@ import {
 } from './taskProgress';
 import { orderByQueue } from './queueView';
 import { retainedFailureKey, useRetainedFailures } from './retainedFailures';
+import { useRenderReceipts } from '../../api/renderReceipts';
 
 export { isPaused };
 
@@ -39,6 +40,8 @@ export interface Task {
   ready: boolean;
   position: number;
   stopped: boolean;
+  hasUnconfirmedSubmission?: boolean;
+  pendingPanels?: ReadonlyMap<string, string>;
   chapters?: Chapter[];
   selectChapter?: (id: string) => void;
   dismissFailure?: () => void;
@@ -68,6 +71,7 @@ export function access(task: Task) {
   const canQueue =
     canStart &&
     task.album.status === 'draft' &&
+    !task.hasUnconfirmedSubmission &&
     (task.chapters?.length ?? task.album.episode_count) === 1 &&
     missing.length + task.adopted.size === task.episode?.panels.length;
   const dispatchable = task.jobs.filter(canDispatch);
@@ -122,6 +126,8 @@ const BATCH_SIZE = 100;
 export function useAssemblyTasks(queue: QueueStatus | undefined) {
   const list = useSeriesList();
   const { seen, dismiss } = useRetainedFailures();
+  const receipts = useRenderReceipts();
+  const unconfirmed = new Set(receipts.map((entry) => entry.episodeId));
   const albums = useMemo(
     () => (list.data ?? []).filter((s) => s.status === 'draft' || s.status === 'active'),
     [list.data],
@@ -169,15 +175,25 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
     const chapters = (bySeries.get(album.id) ?? []).map((episode) => chapterStatus(episode, seen));
     const live = chapters.find((chapter) => chapter.jobs.length);
     const attention = chapters.find((chapter) => chapter.needsAttention);
-    if (album.status === 'active' && !live && !attention) continue;
+    const pending = chapters.find(({ episode }) => unconfirmed.has(episode.id));
+    if (album.status === 'active' && !live && !attention && !pending) continue;
     const current =
       chapters.find(({ episode }) => episode.id === selection[album.id]) ??
       chapters.find(({ uncertain }) => uncertain) ??
       chapters.find(({ state }) => state === 'savePending') ??
       live ??
+      pending ??
       attention ??
       [...chapters].reverse().find(({ state }) => state !== 'done') ??
       chapters.at(-1);
+    const pendingPanels = new Map<string, string>();
+    if (pending && current) {
+      for (const entry of receipts) {
+        if (entry.episodeId !== current.episode.id) continue;
+        for (const panelId of entry.ids ?? current.episode.panels.map((p) => p.id))
+          pendingPanels.set(panelId, entry.key);
+      }
+    }
     const retainedKey = current?.retainedKey;
     const recent = current?.episode.jobs ?? [];
     const jobs = current?.jobs ?? [];
@@ -190,6 +206,8 @@ export function useAssemblyTasks(queue: QueueStatus | undefined) {
       adopted: current?.adopted ?? new Set<string>(),
       state,
       chapters,
+      hasUnconfirmedSubmission: !!pending,
+      pendingPanels,
       failuresSeen: current?.failuresSeen,
       dismissFailure:
         retainedKey && !current?.failuresSeen ? () => dismiss(retainedKey) : undefined,
@@ -246,6 +264,7 @@ export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined
       (task) =>
         task.album.status === 'draft' &&
         task.state === 'done' &&
+        !task.hasUnconfirmedSubmission &&
         !task.position &&
         task.ready &&
         (!task.chapters || task.chapters.every((x) => x.state === 'done')),

@@ -14,6 +14,7 @@ import {
   useSaveJobResult,
 } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
+import { acknowledgeJob } from '../../api/renderReceipts';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Loading, Progress } from '../../components/ui';
 import {
@@ -191,6 +192,9 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const retryError = useRetryError();
   const [params] = useSearchParams();
   const location = useLocation();
+  useEffect(() => {
+    if (params.get('job') === id && !job.isError && job.data?.id === id) acknowledgeJob(id);
+  }, [params, location.key, id, job.isError, job.data?.id]);
   const focusItem = params.get('job') === id ? params.get('item') : null;
   const [reviewKey, setReviewKey] = useState<string | null>(null);
   const [miss, setMiss] = useState(false);

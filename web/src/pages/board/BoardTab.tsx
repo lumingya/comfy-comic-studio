@@ -26,8 +26,8 @@ export default function BoardTab() {
   const { episode } = useEpisodeContext();
   const showRejected = useUI((state) => state.showRejected);
   const setShowRejected = useUI((state) => state.setShowRejected);
-  const { mutate: render, isPending } = useRender(episode.id);
-  const fill = useFillPanels(episode.series_id, episode.id);
+  const { mutate: render, isPending } = useRender(episode.id, episode.panels);
+  const fill = useFillPanels(episode.series_id, episode.id, episode.panels);
   const rendering = isPending || fill.isPending;
   const reportError = useRetryError();
   const { mutate: takeAction, mutateAsync: takeActionAsync } = useTakeAction(episode.id);

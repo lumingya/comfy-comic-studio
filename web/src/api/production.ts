@@ -3,6 +3,7 @@ import { confirm } from '../components/confirm';
 import i18n from '../i18n';
 import { api, ApiError, data } from './client';
 import { isJobItemChanged } from './jobs';
+import { trackSubmission, receiptUncertain } from './renderReceipts';
 import { keys } from './keys';
 import type { Episode, Job, Series, Strip } from './types';
 
@@ -36,20 +37,33 @@ export function sentFrames(numbers: number[]) {
   });
 }
 
-async function submitRender(episodeId: string, vars: RenderVars) {
+async function submitRender(
+  episodeId: string,
+  vars: RenderVars,
+  panels?: readonly { id: string; order: number }[],
+) {
   const key = newKey();
-  const send = async (reviewVersion?: string) =>
-    data(
-      await api.POST('/api/episodes/{episode_id}/render', {
-        params: ep(episodeId),
-        body: {
-          qa: false,
-          ...vars,
-          idempotency_key: key,
-          ...(reviewVersion ? { confirm_uncertain: true, review_version: reviewVersion } : {}),
-        },
-      }),
-    ) as unknown as Job;
+  const send = (reviewVersion?: string) =>
+    trackSubmission(
+      { operation: 'render', episodeId, key, ids: vars.panel_ids ?? null },
+      panels,
+      async () => {
+        const job = data(
+          await api.POST('/api/episodes/{episode_id}/render', {
+            params: ep(episodeId),
+            body: {
+              qa: false,
+              ...vars,
+              idempotency_key: key,
+              ...(reviewVersion ? { confirm_uncertain: true, review_version: reviewVersion } : {}),
+            },
+          }),
+        ) as unknown as Job;
+        if (typeof job?.id !== 'string' || !job.id.trim())
+          throw new Error(i18n.t('ws.queue.receipt.interrupted'));
+        return job;
+      },
+    );
   try {
     return await send();
   } catch (error) {
@@ -88,14 +102,18 @@ function useRefreshRender() {
     ]);
 }
 
-export function useRender(episodeId: string) {
+export function useRender(episodeId: string, panels?: readonly { id: string; order: number }[]) {
   const refresh = useRefreshRender();
   return useMutation({
-    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars),
+    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars, panels),
     retry: false,
     onSuccess: () => refresh(episodeId),
     onError: (error) => {
-      if (isJobItemChanged(error) || (error instanceof ApiError && error.review))
+      if (
+        isJobItemChanged(error) ||
+        (error instanceof ApiError && error.review) ||
+        (!(error instanceof CancelledError) && receiptUncertain(error))
+      )
         return refresh(episodeId);
     },
   });

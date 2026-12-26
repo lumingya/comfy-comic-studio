@@ -8,7 +8,11 @@ import { AssemblyIntents } from '../workshop/assemblyIntent';
 import { fillMissing } from '../workshop/fillMissing';
 
 /** Filling gaps must stay conditional even if only one panel is selected. */
-export function useFillPanels(seriesId: string, episodeId: string) {
+export function useFillPanels(
+  seriesId: string,
+  episodeId: string,
+  panels: readonly { id: string; order: number }[],
+) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const intents = useRef(new AssemblyIntents());
@@ -22,6 +26,7 @@ export function useFillPanels(seriesId: string, episodeId: string) {
         episodeId,
         ids,
         'configured',
+        panels,
       );
       if (failure) {
         if (queued) toast(t('classic.shelf.resumed', { count: queued }));

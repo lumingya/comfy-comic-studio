@@ -454,6 +454,36 @@ export const wsEn: Widen<typeof wsZh> = {
       remaining: 'Later frames not submitted ({{count}})',
       check: 'Check jobs',
     },
+    receipt: {
+      heading: 'Check generation receipts',
+      pending: 'Receipt pending',
+      review: 'Check submission',
+      blockedTail: 'Check the previous submission in this range first.',
+      generate: 'Generation',
+      fill: 'Fill blanks',
+      all: 'Whole episode',
+      count: '{{count}} selected frames',
+      waiting:
+        'No valid receipt arrived. The job may already exist. Checking will not generate images.',
+      inFlight: 'These frames are being submitted. Wait for the request to finish.',
+      checking: 'Checking your last submission…',
+      unknown:
+        'No match yet. The request may still be in transit or the job may have been removed. Check again later and review the provider’s records.',
+      unavailable: 'Could not check. Reconnect to the studio and try again. Nothing was resent.',
+      found: 'Found your job. Open it to see its progress, images or failure details.',
+      lookup: 'Find original job',
+      again: 'Check again',
+      open: 'Open original job',
+      chapter: 'View episode',
+      clear: 'Reviewed',
+      clearTitle: 'Have you checked this submission?',
+      clearHint:
+        'After removing the reminder you can generate these frames again. Check the jobs and provider records first to avoid duplicate charges. Removing the reminder will not cancel or rerun the job.',
+      clearConfirm: 'Remove reminder',
+      blocked: 'Nothing was resent. Check the previous submission for these frames first.',
+      interrupted:
+        'No generation receipt. Look up the original job before trying again to avoid duplicate charges.',
+    },
     originalJob: 'Original task',
     resendOne: 'Resend frame…',
     reviewUnavailable:

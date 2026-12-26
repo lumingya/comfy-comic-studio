@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
+import { reviewSubmission } from '../../api/renderReceipts';
 import { Icon } from '../../app/icons';
 import { Modal } from '../../components/ui';
 import { reviewPath } from '../jobs/jobControls';
@@ -32,7 +33,8 @@ export function AssemblyTaskPages({
   const isIssue = (page: PageProgress) =>
     ['failed', 'uncertain', 'canceledSent', 'savePending'].includes(page.state) ||
     (page.state === 'paused' && !!page.error);
-  const issueCount = panels.filter((p) => isIssue(pageOf(p.id))).length;
+  const needsReview = (id: string) => task.pendingPanels?.has(id) || isIssue(pageOf(id));
+  const issueCount = panels.filter((p) => needsReview(p.id)).length;
   const canFilter = issueCount > 0 && issueCount < panels.length && panels.length > 4;
   const isBusy = (id: string) =>
     ['running', 'queued', 'paused', 'held', 'uncertain', 'savePending'].includes(pageOf(id).state);
@@ -57,21 +59,26 @@ export function AssemblyTaskPages({
           {panels.map((p, i) => {
             const page = pageOf(p.id!);
             const st = page.state;
-            if (canFilter && issuesOnly && !isIssue(page)) return null;
-            const kept = st === 'failed' && !!page.asset;
+            if (canFilter && issuesOnly && !needsReview(p.id)) return null;
+            const pending = task.pendingPanels?.get(p.id);
+            const kept = (st === 'failed' || !!pending) && !!page.asset;
+            const showStatus = !pending || !['done', 'standby'].includes(st);
             const saveLink =
               st === 'savePending' && page.jobId && page.idx != null
                 ? reviewPath(page.jobId, page.idx)
                 : null;
             // Legacy canRerun: a scene the engine still owns (running, queued or held) is not rerun.
             const busy = isBusy(p.id!);
+            const pendingTail =
+              task.pendingPanels?.size &&
+              panels.slice(i).some((x) => !x.locked && task.pendingPanels?.has(x.id));
             const tries = p.tries;
             const again = !!page.asset || !!p.has_candidate;
             const tail = panels.slice(i).filter((x) => !x.locked);
             const tailAgain = tail.some((x) => adopted.has(x.id!) || x.has_candidate);
             const tailBusy = tail.some((x) => isBusy(x.id!));
             return (
-              <div className={`production-page${isIssue(page) ? ' has-issue' : ''}`} key={p.id}>
+              <div className={`production-page${needsReview(p.id) ? ' has-issue' : ''}`} key={p.id}>
                 <div className="production-page-number">{String(i + 1).padStart(2, '0')}</div>
                 {page.asset ? (
                   <button
@@ -97,22 +104,27 @@ export function AssemblyTaskPages({
                     }
                   >
                     <span className="production-page-status">
-                      <strong className={`page-${st}`}>
-                        {page.retryMessage && st === 'queued'
-                          ? t('jobs.waitingRetry')
-                          : page.resumable
-                            ? t('ws.queue.state.ready')
-                            : st === 'standby' && p.has_candidate
-                              ? t('composition.takeStatus.candidate')
-                              : kept
-                                ? t('ws.queue.fail.retainedBadge')
-                                : t(`ws.queue.state.${st}`)}
-                      </strong>
+                      {showStatus ? (
+                        <strong className={`page-${st}`}>
+                          {page.retryMessage && st === 'queued'
+                            ? t('jobs.waitingRetry')
+                            : page.resumable
+                              ? t('ws.queue.state.ready')
+                              : st === 'standby' && p.has_candidate
+                                ? t('composition.takeStatus.candidate')
+                                : kept || (!!pending && st === 'failed')
+                                  ? t('ws.queue.fail.retainedBadge')
+                                  : t(`ws.queue.state.${st}`)}
+                        </strong>
+                      ) : null}
+                      {pending ? (
+                        <small className="receipt-badge">{t('ws.queue.receipt.pending')}</small>
+                      ) : null}
                       {p.locked ? <small>{t('longform.locked')}</small> : null}
                       {kept ? (
                         <small className="production-kept">{t('ws.queue.keptOriginal')}</small>
                       ) : null}
-                      {st !== 'savePending' && tries > 0 && !kept && (
+                      {st !== 'savePending' && tries > 0 && !kept && !pending && (
                         <small>{t('ws.queue.tries', { count: tries })}</small>
                       )}
                     </span>
@@ -142,7 +154,16 @@ export function AssemblyTaskPages({
                     )}
                 </div>
                 <div>
-                  {saveLink ? (
+                  {pending ? (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => reviewSubmission(pending)}
+                    >
+                      <Icon name="list" sm />
+                      {t('ws.queue.receipt.review')}
+                    </button>
+                  ) : saveLink ? (
                     <button
                       type="button"
                       className="btn sm"
@@ -172,9 +193,15 @@ export function AssemblyTaskPages({
                         <button
                           type="button"
                           className="btn sm ghost"
-                          disabled={rerunning || tailBusy}
+                          disabled={rerunning || tailBusy || !!pendingTail}
                           aria-description={t('ws.queue.tailCount', { count: tail.length })}
-                          title={tailAgain ? t('ws.queue.rerunHint') : undefined}
+                          title={
+                            pendingTail
+                              ? t('ws.queue.receipt.blockedTail')
+                              : tailAgain
+                                ? t('ws.queue.rerunHint')
+                                : undefined
+                          }
                           onClick={() => onRerun(tail.map((x) => x.id!))}
                         >
                           <Icon name="list" sm />

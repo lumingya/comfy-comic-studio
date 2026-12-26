@@ -13,6 +13,7 @@ import { ContextMenu, useContextMenu, type ContextGroup } from '../../components
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Loading, Switch } from '../../components/ui';
 import { JobDetail } from './JobDetail';
+import { RenderReceipts } from './RenderReceipts';
 import {
   canRetryItem,
   confirmCancel,
@@ -158,6 +159,7 @@ export default function JobsPage() {
   return (
     <div className="page">
       <h1 className="sr-only">{t('jobs.heading')}</h1>
+      <RenderReceipts />
       <div className="page-toolbar">
         <Switch
           checked={activeOnly}

@@ -152,6 +152,7 @@ export function pendingSaves(
 export function failureSummary(
   pages: Map<string, PageProgress>,
   jobs: ProductionJob[],
+  pendingPanels?: ReadonlyMap<string, string>,
 ): FailureSummary | null {
   const failed = [...pages.values()].filter((p) => p.state === 'failed');
   if (!failed.length) return null;
@@ -162,7 +163,8 @@ export function failureSummary(
   const retries: FailureSummary['retries'] = [];
   for (const job of jobs) {
     const failedItems = job.items.filter((item) => {
-      if (item.state !== 'failed' || item.save_pending) return false;
+      if (item.state !== 'failed' || item.save_pending || pendingPanels?.has(item.panel_id))
+        return false;
       const page = pages.get(item.panel_id);
       // The chapter retry only fills failures without an adopted image. A rerun is explicit.
       return page?.jobId === job.id && page.state === 'failed' && !page.locked && !page.asset;

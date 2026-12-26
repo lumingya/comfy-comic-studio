@@ -50,7 +50,14 @@ export function useTaskStarts(busy: boolean) {
               .sort((a, b) => a.order - b.order)
               .map((panel, index) => [panel.id, index + 1] as const),
           ),
-          ...(await fillMissing(intents.current, task.album.id!, episode.id, ids, 'configured')),
+          ...(await fillMissing(
+            intents.current,
+            task.album.id!,
+            episode.id,
+            ids,
+            'configured',
+            episode.panels,
+          )),
         })),
       );
       await Promise.all([

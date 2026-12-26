@@ -4,9 +4,13 @@ import { ConfirmHost } from '../../components/confirm';
 import { series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import AssemblyTab from './AssemblyTab';
-import { productionEpisode } from './productionFixtures.testdata';
+import { productionEpisode, renderItem, renderJob } from './productionFixtures.testdata';
+import { failureSummary, pageProgress } from './taskProgress';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.removeItem('mio.unconfirmed-renders.v1');
+});
 
 function mount() {
   const albums = ['海岸来信', '雨后', '小镇日记', '春日列车'].map((title, i) => ({
@@ -61,6 +65,43 @@ const pick = async () => {
   fireEvent.click(button('多选'));
   expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
 };
+
+it('routes the affected frame to its receipt, blocks the overlapping tail and keeps unrelated frames available', async () => {
+  localStorage.setItem(
+    'mio.unconfirmed-renders.v1',
+    JSON.stringify([
+      {
+        episodeId: 'ep2',
+        key: 'receipt-2',
+        operation: 'render',
+        time: Date.now(),
+        ids: ['p1'],
+        frames: [2],
+      },
+    ]),
+  );
+  const posts = mount();
+  const article = (await screen.findByRole('heading', { name: '小镇日记' })).closest('article')!;
+  const local = within(article);
+  const lookup = local.getByRole('button', { name: '核对提交' });
+  expect(local.getByRole('button', { name: '从此幕往后生成' })).toBeDisabled();
+  expect(local.getByRole('button', { name: '单幕生成' })).toBeEnabled();
+  fireEvent.click(lookup);
+  expect(screen.getByRole('region', { name: '出图提交待核对' }).querySelector('li')).toHaveFocus();
+  expect(posts()).toEqual([]);
+});
+
+it('keeps an earlier failure visible but omits it from batch retry while a rerun is unconfirmed', () => {
+  const failed = renderJob('before', 'failed', [renderItem(0, 'p0', 'failed', 'HTTP 403')]);
+  const episode = productionEpisode([failed], false);
+  expect(
+    failureSummary(pageProgress(episode), episode.jobs, new Map([['p0', 'receipt']])),
+  ).toMatchObject({
+    message: 'HTTP 403',
+    count: 1,
+    retries: [],
+  });
+});
 
 it('selects on touch, excludes existing candidates and exits without dispatching', async () => {
   const posts = mount();

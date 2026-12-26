@@ -21,6 +21,7 @@ import { AssemblyToolbar } from './AssemblyToolbar';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
 import { TaskSelection } from './TaskSelection';
 import { TaskStartReport } from './TaskStartReport';
+import { RenderReceipts } from '../jobs/RenderReceipts';
 import './assembly-queue.css';
 
 export type { Task } from './assemblyTasks';
@@ -111,6 +112,18 @@ export default function AssemblyTab() {
         queue={queue}
         actions={actions}
         selecting={selecting && !!tasks.length}
+      />
+      <RenderReceipts
+        titles={
+          new Map(
+            tasks.flatMap(({ album, chapters }) =>
+              (chapters ?? []).map(
+                ({ episode }) =>
+                  [episode.id, [album.title, episode.title].filter(Boolean).join(' · ')] as const,
+              ),
+            ),
+          )
+        }
       />
       {(selecting || desktop.snapshot?.length) && tasks.length ? (
         <TaskSelection

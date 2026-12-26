@@ -1,13 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
+import { receiptUncertain as missingReceipt } from '../../api/renderReceipts';
 import { sentFrames } from '../../api/production';
 import { Modal } from '../../components/ui';
 import { reviewPath } from '../jobs/jobControls';
 import type { TaskReceipt } from './useTaskStarts';
-
-const missingReceipt = (error: unknown) =>
-  !(error instanceof ApiError) || error.status >= 500 || error.status === 408;
 
 export function TaskStartReport({
   report,
