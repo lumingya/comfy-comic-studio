@@ -184,6 +184,16 @@ def _production_jobs(
     latest = {
         (owner, panel): row["id"] for (owner, panel, _), row in latest_cancellations(rows).items()
     }
+    # An unsent cancellation or skip cannot clear a rejection. Keep failed siblings
+    # of the latest attempt even when another candidate completed more recently.
+    # A later dependency skip still matters if the previous attempt succeeded.
+    attempts = {}
+    for row in rows:
+        if row["state"] in ("canceled", "skipped"):
+            continue
+        key = row["owner"], row["panel_id"]
+        if attempts.setdefault(key, row["id"]) == row["id"] and row["state"] == "failed":
+            latest.setdefault(key, row["id"])
     jobs: dict[str, ProductionJob] = {}
     dependencies = {}
     for row in rows:

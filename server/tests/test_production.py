@@ -226,6 +226,83 @@ class ProductionOverviewTests(ApiCase):
         ]
         self.assertEqual(failures, [(jobs[1], 1)])
 
+    def test_unsent_cancellation_preserves_a_rejected_sibling_until_a_new_result(self):
+        def reject_first(ctx):
+            if ctx.job_id == original["id"] and ctx.idx == 0:
+                raise ExecError("上游拒绝", kind="rejected", sent=False)
+            return {"ok": True}
+
+        recorder = Recorder(reject_first)
+        self.engine.register("cloud.render", recorder)
+        original = self.engine.submit(
+            "cloud.render", [self.spec(1), self.spec(1)], owner=self.first.id, window=1
+        )
+        final = drain(self.engine, original["id"])
+        self.assertEqual([i["state"] for i in final["items"]], ["failed", "complete"])
+        queued = self.engine.submit("cloud.render", [self.spec(1)], owner=self.first.id)
+        [active] = self.overview()[0]["jobs"]
+        self.assertEqual((active["id"], active["items"][0]["state"]), (queued["id"], "pending"))
+        self.engine.cancel(queued["id"])
+        [prior] = self.overview()[0]["jobs"]
+        self.assertEqual(prior["id"], original["id"])
+        [failed] = prior["items"]
+        self.assertEqual((failed["idx"], failed["error"]["kind"]), (0, "rejected"))
+        self.assertEqual(recorder.calls, 2)
+        self.drain(self.engine.submit("cloud.render", [self.spec(1)], owner=self.first.id))
+        path = f"/api/episodes/{self.first.id}/render-status"
+        self.assertEqual(self.ok(self.client.get(path)), [])
+
+    def test_a_dependency_skip_cannot_make_a_failed_panel_available_to_fill(self):
+        def reject(ctx):
+            if ctx.input["n"] == 2:
+                return {"ok": True}
+            raise ExecError("上游拒绝", kind="rejected", sent=False)
+
+        self.engine.register("cloud.render", Recorder(reject))
+        original = self.engine.submit(
+            "cloud.render", [self.spec(1), self.spec(2)], owner=self.first.id
+        )
+        self.assertEqual(drain(self.engine, original["id"])["state"], "failed")
+        blocked = self.engine.submit(
+            "cloud.render",
+            [self.spec(0), self.spec(1, depends_on=(0,)), self.spec(2, depends_on=(0,))],
+            owner=self.first.id,
+        )
+        self.assertEqual(drain(self.engine, blocked["id"])["state"], "failed")
+        self.first.takes = [Take(panel_id="p0", asset_id="new", status="adopted")]
+        self.store.save_episode(self.first)
+        details = sorted(
+            (item["panel_id"], job["id"], item["error"]["kind"])
+            for job in self.overview()[0]["jobs"]
+            for item in job["items"]
+        )
+        self.assertEqual(
+            details,
+            [
+                ("p0", blocked["id"], "rejected"),
+                ("p1", original["id"], "rejected"),
+                ("p2", blocked["id"], "dependency_ready"),
+            ],
+        )
+
+    def test_newer_uncertain_and_sent_cancellation_take_precedence_over_a_rejection(self):
+        def fail(ctx):
+            if ctx.job_id == original["id"]:
+                raise ExecError("上游拒绝", kind="rejected", sent=False)
+            raise ExecError("等待核对", kind="connection_lost", sent=True)
+
+        self.engine.register("cloud.render", Recorder(fail))
+        original = self.engine.submit("cloud.render", [self.spec(1)], owner=self.first.id)
+        self.assertEqual(drain(self.engine, original["id"])["state"], "failed")
+        later = self.engine.submit("cloud.render", [self.spec(1)], owner=self.first.id)
+        self.assertEqual(drain(self.engine, later["id"])["state"], "blocked")
+        [uncertain] = self.overview()[0]["jobs"]
+        self.assertEqual(uncertain["items"][0]["state"], "uncertain")
+        self.engine.cancel(later["id"])
+        [review] = self.overview()[0]["jobs"]
+        self.assertEqual(review["id"], later["id"])
+        self.assertEqual(review["items"][0]["error"]["kind"], "canceled_after_send")
+
     def test_a_variant_still_queued_does_not_block_a_finished_base_render(self):
         self.engine.register("cloud.render", Recorder())
         job = self.engine.submit(
