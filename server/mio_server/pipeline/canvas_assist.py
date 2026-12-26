@@ -1,7 +1,7 @@
 """Pure, explicitly selected lettering placement over saved canvas geometry.
 
 The normal bubble placer proposes a position; exact existing dimensions, cropped face boxes
-and every other lettering layer then act as hard constraints. Nothing is persisted here.
+and other visible lettering layers then act as hard constraints. Nothing is persisted here.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from ..imaging import crop_box
 from ..models import Episode, Strip
 from . import layout as LY
 from . import strip as SP
+from .lettering_text import model_lettered_panels, visible_layers
 
 
 def _validate(episode: Episode, strip: Strip, layer_ids: list[str]) -> None:
@@ -100,14 +101,20 @@ def avoid_lettering(
     _validate(episode, strip, layer_ids)
     output = strip.model_copy(deep=True)
     by_panel, faces = _faces(episode, strip, image_sizes or {})
-    occupied = {layer.id: layer.box for layer in strip.lettering}
+    visible = visible_layers(strip.lettering, model_lettered_panels(episode))
+    occupied = {layer.id: layer.box for layer in visible}
     selected = set(layer_ids)
     unresolved = []
     for layer in output.lettering:
         if layer.id not in selected:
             continue
         panel = strip.panel_boxes.get(layer.panel_id or "")
-        if panel is None or layer.bridge_to or layer.kind not in ("speech", "thought"):
+        if (
+            layer.id not in occupied
+            or panel is None
+            or layer.bridge_to
+            or layer.kind not in ("speech", "thought")
+        ):
             unresolved.append(layer.id)
             continue
         obstacles = [box for key, box in occupied.items() if key != layer.id] + faces

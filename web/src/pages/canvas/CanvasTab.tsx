@@ -21,7 +21,7 @@ import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Empty, Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
-import { pickAdopted } from './adopted';
+import { pickAdopted, visibleStrip } from './adopted';
 import { LetterInspector } from './LetterInspector';
 import { PacingDialog } from './PacingDialog';
 import { PanelInspector } from './PanelInspector';
@@ -52,7 +52,19 @@ export default function CanvasTab() {
   const { strip, dirty, change } = history;
   const saving = useRef(false);
   const layingOut = useRef(false);
-  const [selection, setSelection] = useState<Selection>(null);
+  const [picked, setSelection] = useState<Selection>(null);
+  const visible = useMemo(() => visibleStrip(strip, episode.takes), [strip, episode.takes]);
+  const visibleIds = useMemo(
+    () => new Set(visible.lettering.map((l) => l.id)),
+    [visible.lettering],
+  );
+  const selectedIds = selectedLetterIds(picked).filter((id) => visibleIds.has(id));
+  const selection: Selection =
+    picked?.type !== 'letter'
+      ? picked
+      : selectedIds.length
+        ? { type: 'letter', id: selectedIds[0], ids: selectedIds }
+        : null;
   const { setViewport, visibleBox, scale, zoom, resetZoom, minScale } = useCanvasZoom(strip.width);
   const inspector = useRef<HTMLElement>(null);
   const inserting = useRef(false);
@@ -100,10 +112,7 @@ export default function CanvasTab() {
     revision: episode.revision,
   });
   const letter =
-    selection?.type === 'letter' ? strip.lettering.find((l) => l.id === selection.id) : undefined;
-  const selectedIds = selectedLetterIds(selection).filter((id) =>
-    strip.lettering.some((l) => l.id === id),
-  );
+    selection?.type === 'letter' ? visible.lettering.find((l) => l.id === selection.id) : undefined;
   const avoidSelected = () => {
     if (saving.current || layingOut.current || avoid.isPending) return;
     const snapshot = history.snapshot();
@@ -137,7 +146,7 @@ export default function CanvasTab() {
       lettering: strip.lettering.map((l) => (l.id === id ? { ...l, ...patch } : l)),
     });
   const addLayer = (kind: 'caption' | 'sfx') => {
-    const layer = newLayer(strip, kind, visibleBox(), panelId);
+    const layer = newLayer(visible, kind, visibleBox(), panelId);
     inserting.current = true;
     change({ ...strip, lettering: [...strip.lettering, layer] });
     setSelection({ type: 'letter', id: layer.id });
@@ -323,7 +332,7 @@ export default function CanvasTab() {
       <div className="canvas-body">
         <div ref={setViewport} className="canvas-scroll">
           <StripStage
-            strip={strip}
+            strip={visible}
             panels={panels}
             images={images}
             scale={scale}
@@ -356,7 +365,7 @@ export default function CanvasTab() {
                 }}
               />
               <LetterTools
-                strip={strip}
+                strip={visible}
                 selected={selectedIds}
                 onToggle={(id) => setSelection(toggleLetter(selection, id, true))}
                 onAlign={(alignment) => change(alignLetters(strip, selectedIds, alignment))}

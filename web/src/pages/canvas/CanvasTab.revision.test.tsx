@@ -126,6 +126,36 @@ describe('canvas zoom', () => {
 });
 
 describe('canvas revision ownership', () => {
+  it('saves the full original lettering even when only manual text is visible on the image', async () => {
+    const { initial, receive, calls } = mount({
+      'PUT /api/episodes/ep_1/strip': (draft: Strip) => draft,
+    });
+    const hidden = { ...initial.strip.lettering[0], source_text: '{greeting}', locked: true };
+    const withText = {
+      ...initial,
+      revision: 4,
+      strip: { ...initial.strip, lettering: [hidden] },
+      takes: initial.takes.map((take) => ({
+        ...take,
+        parameter_snapshot: { lettering_mode: 'model' },
+      })),
+    };
+    receive(withText);
+    expect(strip().lettering).toHaveLength(0);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: i18n.t('canvas.insert') }));
+    await user.click(screen.getByRole('menuitem', { name: i18n.t('canvas.addText') }));
+    expect(strip().lettering).toHaveLength(1);
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
+    fireEvent.click(save());
+    await waitFor(() => expect(calls.some((call) => call.method === 'PUT')).toBe(true));
+    const stored = calls.find((call) => call.method === 'PUT')!.body as Strip;
+    expect(stored.lettering).toEqual([hidden, strip().lettering[0]]);
+    await waitFor(() => expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull());
+    receive({ ...initial, revision: 6, strip: stored });
+    expect(strip().lettering).toEqual(stored.lettering);
+  });
+
   it('keeps a dirty draft on its original revision after a newer episode arrives', async () => {
     const { calls, receive, initial } = mount({
       'PUT /api/episodes/ep_1/strip': () =>

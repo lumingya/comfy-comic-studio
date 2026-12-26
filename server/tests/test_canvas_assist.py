@@ -59,6 +59,26 @@ def canvas():
 
 
 class CanvasAssistTests(unittest.TestCase):
+    def test_embedded_text_keeps_hidden_layers_out_of_placement_without_removing_them(self):
+        ep = canvas()
+        ep.takes[0].parameter_snapshot = {"lettering_mode": "model"}
+        hidden = ep.strip.lettering[1]
+        hidden.kind = ep.strip.lettering[0].kind
+        hidden.source_text = "printed in the image"
+        hidden.box = (0, 100, 800, 1100)
+        original = ep.strip.model_copy(deep=True)
+        preview, unresolved = CA.avoid_lettering(ep, ep.strip, ["bubble", hidden.id])
+        self.assertEqual(unresolved, [hidden.id])
+        self.assertNotEqual(preview.lettering[0].box, original.lettering[0].box)
+        self.assertEqual(preview.lettering[1], original.lettering[1])
+        self.assertEqual(ep.strip, original)
+
+        # A manual caption really does occupy the same area, even over a lettered image.
+        hidden.manual_text = True
+        preview, unresolved = CA.avoid_lettering(ep, ep.strip, ["bubble"])
+        self.assertEqual(unresolved, ["bubble"])
+        self.assertEqual(preview, ep.strip)
+
     def test_only_explicit_target_moves_without_covering_faces_or_other_layers(self):
         ep = canvas()
         before = ep.model_dump()
