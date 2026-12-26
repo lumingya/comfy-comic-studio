@@ -49,6 +49,23 @@ export const exportEn = {
   imageProfile: 'Image processing',
   done: 'File downloaded',
   started: 'Download started',
+  recovery: {
+    missing:
+      'The previous export job or file is gone. Export the current version with the settings shown here.',
+    unknown:
+      'No submission receipt yet. Retrying uses the same request to avoid creating a duplicate job.',
+    saved: 'Your previous file is ready. Export the current version to include later edits.',
+    frozen:
+      'The previous job uses the original content. Exporting the current version starts a new job.',
+    submit: 'Retry submission',
+    retry: 'Retry last export',
+    resume: 'Continue last export',
+    download: 'Download again',
+    downloading: 'Downloading…',
+    downloadInterrupted: 'Download interrupted. Check your connection and download again.',
+    interrupted: 'Connection interrupted. Check your network and the studio service.',
+    current: 'Export current version',
+  },
   missingFile:
     'No file received. The export is ready. Try downloading again or open the job details.',
   emptyFile: 'The file is empty. Please download it again.',

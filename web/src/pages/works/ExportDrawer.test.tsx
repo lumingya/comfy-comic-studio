@@ -36,6 +36,7 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getByLabelText('导出格式'), { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
+const recover = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 const edition: AlbumTemplateInfo = {
   id: 'export-color-issue',
@@ -757,8 +758,8 @@ it('keeps the selected format after an export error and retries the same endpoin
   run();
   expect(await screen.findByRole('alert')).toHaveTextContent('导出暂时失败');
   expect(screen.getByLabelText('导出格式')).toHaveValue('pdf');
-  expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
-  run();
+  expect(screen.queryByRole('button', { name: '导出当前版本' })).toBeNull();
+  recover('重试上次提交');
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
@@ -792,7 +793,7 @@ it.each(['html', 'source'])(
     run();
     fireEvent.click(await screen.findByRole('button', { name: '取消' }));
     await screen.findByRole('alert');
-    run();
+    recover('重试上次导出');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
       `/api/export/jobs/${format === 'source' ? 'source' : 'album'}`,
@@ -822,7 +823,8 @@ it('retries a failed task and downloads its result instead of rendering a new sn
   mount();
   run();
   expect(await screen.findByRole('alert')).toHaveTextContent('磁盘空间不足');
-  run();
+  expect(screen.getByText(/上次任务会使用提交时的内容/)).toBeVisible();
+  recover('重试上次导出');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
     '/api/export/jobs/album',
@@ -845,7 +847,8 @@ it('recovers a lost submission response using the same idempotency key', async (
   mount();
   run();
   expect(await screen.findByRole('alert')).toHaveTextContent('network interrupted');
-  run();
+  expect(screen.queryByRole('button', { name: '导出当前版本' })).toBeNull();
+  recover('重试上次提交');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   const posts = calls.filter((call) => call.method === 'POST');
   expect(posts).toHaveLength(2);
@@ -868,7 +871,7 @@ it('downloads a completed result again after a network failure without retrying 
   mount();
   run();
   expect(await screen.findByRole('alert')).toHaveTextContent('download interrupted');
-  run();
+  recover('重新下载');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   expect(calls.filter((call) => call.url.endsWith('/file'))).toHaveLength(2);
@@ -887,11 +890,139 @@ it('keeps the completed source for another download when the browser receives HT
   expect(await screen.findByRole('alert')).toHaveTextContent('未收到导出文件');
   expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   empty = false;
-  run();
+  recover('重新下载');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   expect(calls.filter((call) => call.url.endsWith('/file'))).toHaveLength(2);
+});
+
+it.each(['file', 'job'])(
+  'rebuilds a missing %s only on request and with a new key',
+  async (part) => {
+    const missing = () =>
+      Response.json({ kind: 'not_found', detail: '文件不存在，请重试导出任务' }, { status: 404 });
+    const next = { ...completed, id: 'job_new' };
+    let submitted = 0;
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/jobs/album': () => (++submitted === 1 ? completed : next),
+      'GET /api/jobs/job_export': part === 'job' ? missing : completed,
+      'GET /api/export/jobs/job_export/file': missing,
+      'GET /api/jobs/job_new': next,
+      'GET /api/export/jobs/job_new/file': attachment,
+    });
+    const view = mount();
+    expect(screen.getByText('第一话')).toBeVisible();
+    run();
+    expect(await screen.findByRole('alert')).toHaveTextContent('上次导出的任务或文件已不存在');
+    view.rerender({ open: false });
+    view.rerender({ open: true });
+    expect(screen.queryByRole('button', { name: '重新下载' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重试上次导出' })).toBeNull();
+    expect(submitted).toBe(1);
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+    recover('导出当前版本');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+    const posts = calls.filter(({ method }) => method === 'POST');
+    expect(posts.map(({ url }) => url)).toEqual([
+      '/api/export/jobs/album',
+      '/api/export/jobs/album',
+    ]);
+    expect(posts[0].body).not.toEqual(posts[1].body);
+    expect(calls.filter(({ url }) => url === '/api/export/jobs/job_export/file')).toHaveLength(
+      part === 'file' ? 1 : 0,
+    );
+    expect(calls.at(-1)?.url).toBe('/api/export/jobs/job_new/file');
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  },
+);
+
+it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])(
+  'offers download recovery or a fresh snapshot after a browser network error (%s)',
+  async (detail) => {
+    let count = 0;
+    const next = { ...completed, id: 'updated' };
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/jobs/source': () => (++count === 1 ? completed : next),
+      'GET /api/export/jobs/job_export/file': () => {
+        throw new TypeError(detail);
+      },
+      'GET /api/jobs/updated': next,
+      'GET /api/export/jobs/updated/file': attachment,
+    });
+    mount();
+    choose('source');
+    run();
+    expect(await screen.findByRole('alert')).toHaveTextContent('下载中断');
+    expect(screen.getByRole('button', { name: '重新下载' })).toBeEnabled();
+    expect(screen.queryByText('第一话')).toBeNull();
+    recover('导出当前版本');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+    const posts = calls.filter(({ method }) => method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(posts[0].body).not.toEqual(posts[1].body);
+    expect(calls.at(-1)?.url).toBe('/api/export/jobs/updated/file');
+  },
+);
+
+it('tracks a lost submission across template and format changes but never transfers source consent', async () => {
+  let lost = true;
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/jobs/album': () => {
+      if (lost) {
+        lost = false;
+        throw new TypeError('Failed to fetch');
+      }
+      return completed;
+    },
+  });
+  const view = mount();
+  const consent = () => screen.getByRole('checkbox', { name: /附带可回导资料/ });
+  fireEvent.click(consent());
+  run();
+  expect(await screen.findByRole('alert')).toHaveTextContent('连接中断');
+  expect(screen.getByRole('button', { name: '重试上次提交' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '暗房放映' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重试上次提交' })).toBeNull();
+  choose('pdf');
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  choose('html');
+  fireEvent.click(screen.getByRole('button', { name: '典藏画集' }));
+  expect(screen.getByRole('button', { name: '重试上次提交' })).toBeEnabled();
+  view.rerender({ open: false });
+  view.rerender({ open: true });
+  expect(consent()).not.toBeChecked();
+  expect(screen.queryByRole('button', { name: '重试上次提交' })).toBeNull();
+  expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
+  fireEvent.click(consent());
+  recover('重试上次提交');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter(({ method }) => method === 'POST');
+  expect(posts).toHaveLength(3);
+  expect(posts[0].body).toEqual(posts[2].body);
+  expect(posts[1].body).not.toHaveProperty('include_source_data');
+});
+
+it('does not misclassify a rejected submission or a server error as a missing file or browser failure', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/jobs/album': Response.json(
+      { kind: 'not_found', detail: 'Failed to fetch' },
+      { status: 404 },
+    ),
+  });
+  mount();
+  run();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Failed to fetch');
+  expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '导出当前版本' })).toBeNull();
+  expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
 });
 
 it('opens the full gallery and keeps the current choice visible when collapsed', () => {
@@ -974,7 +1105,7 @@ it('closes while an export runs and resumes waiting when reopened without cancel
   view.rerender({ open: false });
   state = 'completed';
   view.rerender({ open: true });
-  run();
+  recover('继续上次导出');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
   expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { raw } from '../../api/client';
+import { ApiError, raw } from '../../api/client';
 import {
   continueExport,
   submitExport,
@@ -23,12 +23,79 @@ import { AlbumExportOptions, PlatformExportOptions } from './ExportOptions';
 import { ExportPreviewDialog } from './ExportPreviewDialog';
 import { FORMATS, type Format, type PresentationDrawerProps } from './exportTypes';
 import './export-drawer.css';
+import './export-recovery.css';
 
 // The kit uses selection order. A refreshed directory may no longer contain every checked ID.
 function availableKitIds(ids: string[], items: readonly { id: string }[] | undefined) {
   if (!items || !ids.length) return ids;
   const available = new Set(items.map((item) => item.id));
   return ids.filter((id) => available.has(id));
+}
+
+interface ExportTicket {
+  key: string;
+  job?: Job;
+  missing?: boolean;
+}
+
+interface ExportRequest {
+  kind: ExportKind;
+  body: object;
+  name: string;
+}
+
+// Recovery and submission must agree on every option, including consent to attach source data.
+function exportRequest(props: PresentationDrawerProps, format: Format): ExportRequest | null {
+  const { draft: d, episodeId: ep } = props;
+  const name = props.title || 'album';
+  if (format === 'source')
+    return { kind: 'source', body: { series_id: props.seriesId }, name: `${name}.mio.zip` };
+  if (format === 'kit' || !ep) return null;
+  const title = props.title.slice(0, 120);
+  const template = props.infos.find((item) => item.id === props.look);
+  if (format === 'html')
+    return {
+      kind: 'album',
+      body: {
+        ...albumBody(
+          { episodeId: ep, templateId: props.look, lettered: props.lettered, template },
+          d,
+        ),
+        title,
+        image_profile: d.profile,
+      },
+      name: `${name}.html`,
+    };
+  if (format === 'zip' || format === 'pdf')
+    return {
+      kind: 'portable',
+      body: {
+        episode_ids: [ep],
+        format,
+        lettered: template?.edition ? true : props.lettered,
+        title,
+        ...(template?.edition
+          ? { template_id: props.look, image_profile: 'auto' }
+          : {
+              show_captions: d.captions,
+              deduplicate_captions: d.deduplicateCaptions,
+              image_profile: d.profile,
+            }),
+      },
+      name: `${name}.${format}`,
+    };
+  const slices = format === 'slices';
+  const quality = QUALITIES[d.quality];
+  return {
+    kind: 'strip',
+    body: {
+      episode_id: ep,
+      fmt: format,
+      preset: slices ? d.preset : 'webtoon',
+      quality: slices || quality ? quality : null,
+    },
+    name,
+  };
 }
 
 export function PresentationDrawer(props: PresentationDrawerProps) {
@@ -39,10 +106,31 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const [format, setFormat] = useState<Format>('html');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const [failure, setFailure] = useState('');
-  const [exportJob, setExportJob] = useState<Job | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
+  const [tickets, setTickets] = useState<Record<string, ExportTicket>>({});
   const [canceling, setCanceling] = useState(false);
-  const ticket = useRef<{ signature: string; key: string; id?: string } | null>(null);
+  const request = exportRequest(props, format);
+  const signature = JSON.stringify(request && [request.kind, request.body]);
+  const matching = tickets[signature];
+  const saveTicket = (ticket: ExportTicket | null) => {
+    setTickets((previous) => {
+      const next = { ...previous };
+      if (ticket) next[signature] = ticket;
+      else delete next[signature];
+      return next;
+    });
+  };
+  const exportJob = matching?.job;
+  const recover = !busy && matching && !matching.missing;
+  const ready = exportJob?.state === 'completed';
+  const retry = exportJob?.state === 'failed' || exportJob?.state === 'canceled';
+  const recoveringLabel = !exportJob ? 'submit' : ready ? 'download' : retry ? 'retry' : 'resume';
+  const networkError =
+    failure instanceof TypeError &&
+    /^(Failed to fetch|Load failed|NetworkError(?: when attempting to fetch resource)?)[.]?$/i.test(
+      failure.message,
+    );
+  const chapterTitle = props.episodes.find((item) => item.id === props.episodeId)?.title;
   const waiting = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const progress = useLive((state) =>
@@ -87,19 +175,18 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     setEpisodes(null);
     setPresets([]);
     setKitTitle(null);
-    setStatus('');
-    setFailure('');
   }, [props.seriesId]);
+  useEffect(() => {
+    setTickets({});
+  }, [props.seriesId, props.episodeId, props.title]);
   useEffect(() => {
     waiting.current?.abort();
     waiting.current = null;
-    ticket.current = null;
-    setExportJob(null);
     setBusy(false);
     setCanceling(false);
     setStatus('');
-    setFailure('');
-  }, [props.seriesId, props.episodeId, props.title]);
+    setFailure(null);
+  }, [props.seriesId, props.episodeId, props.title, signature]);
   useEffect(() => {
     if (!props.open) {
       waiting.current?.abort();
@@ -107,19 +194,17 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       setBusy(false);
       setCanceling(false);
       // Reopen on the full template gallery, unless an export can still be resumed.
-      if (!ticket.current) {
+      if (!matching) {
         setFormat('html');
         setStatus('');
-        setFailure('');
+        setFailure(null);
       }
     }
   }, [props.open]);
   const choose = (value: Format) => {
     setFormat(value);
     setStatus('');
-    setFailure('');
-    ticket.current = null;
-    setExportJob(null);
+    setFailure(null);
   };
   const toggle = (ids: string[], id: string) =>
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
@@ -127,7 +212,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     setEpisodes(episodes);
     setPresets(presets);
     setStatus('');
-    setFailure('');
+    setFailure(null);
   };
   const disabled =
     busy ||
@@ -138,54 +223,41 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       : format === 'kit'
         ? !kitReady || !selectedEpisodes.length
         : !props.episodeId);
-  const background = async (kind: ExportKind, body: unknown, name: string, signal: AbortSignal) => {
-    const signature = JSON.stringify([kind, body]);
-    if (ticket.current?.signature !== signature) {
-      ticket.current = { signature, key: `export-${crypto.randomUUID()}` };
-      setExportJob(null);
-    }
-    const current = ticket.current;
-    const job = current.id
-      ? await continueExport(current.id, signal)
-      : await submitExport(kind, body, current.key, signal);
-    current.id = job.id;
+  const background = async (plan: ExportRequest, fresh: boolean, signal: AbortSignal) => {
+    const current: ExportTicket =
+      matching && !matching.missing && !fresh ? matching : { key: `export-${crypto.randomUUID()}` };
+    saveTicket(current);
+    const job = current.job
+      ? await continueExport(current.job.id, signal)
+      : await submitExport(plan.kind, plan.body, current.key, signal);
     signal.throwIfAborted();
-    setExportJob(job);
-    return waitForExport(job.id, name, setExportJob, signal);
+    const remember = (job: Job) => saveTicket({ ...current, job });
+    remember(job);
+    return waitForExport(job.id, plan.name, remember, signal);
   };
   const cancel = async () => {
     if (!exportJob || canceling) return;
-    const currentId = exportJob.id;
+    const active = waiting.current;
     setCanceling(true);
     try {
       await raw(`/api/jobs/${exportJob.id}/cancel`, { method: 'POST' });
     } catch (error) {
-      if (ticket.current?.id === currentId) toastError(error);
+      if (waiting.current === active) toastError(error);
     } finally {
-      if (ticket.current?.id === currentId) setCanceling(false);
+      if (waiting.current === active) setCanceling(false);
     }
   };
-  const run = async () => {
-    if (disabled || waiting.current) return;
+  const run = async (fresh = false) => {
+    if (waiting.current || (disabled && (fresh || !recover || !exportJob))) return;
     const controller = new AbortController();
     waiting.current = controller;
     setCanceling(false);
     setBusy(true);
     setStatus('');
-    setFailure('');
+    setFailure(null);
     try {
-      const ep = props.episodeId!;
-      const name = props.title || 'album';
-      const title = props.title.slice(0, 120);
       let result: Response;
-      if (format === 'source')
-        result = await background(
-          'source',
-          { series_id: props.seriesId },
-          `${name}.mio.zip`,
-          controller.signal,
-        );
-      else if (format === 'kit') {
+      if (format === 'kit') {
         if (kitChanged) updateKit(episodeSelection && selectedEpisodes, selectedPresets);
         result = await exportCreationKit(
           {
@@ -196,56 +268,12 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           },
           controller.signal,
         );
-      } else if (format === 'html')
-        result = await background(
-          'album',
-          {
-            ...albumBody(
-              { episodeId: ep, templateId: props.look, lettered: props.lettered, template },
-              d,
-            ),
-            title,
-            image_profile: d.profile,
-          },
-          `${name}.html`,
-          controller.signal,
-        );
-      else if (format === 'zip' || format === 'pdf')
-        result = await background(
-          'portable',
-          {
-            episode_ids: [ep],
-            format,
-            lettered: edition ? true : props.lettered,
-            title,
-            ...(edition
-              ? { template_id: props.look, image_profile: 'auto' }
-              : {
-                  show_captions: d.captions,
-                  deduplicate_captions: d.deduplicateCaptions,
-                  image_profile: d.profile,
-                }),
-          },
-          `${name}.${format}`,
-          controller.signal,
-        );
-      else {
-        const quality = QUALITIES[d.quality];
-        result = await background(
-          'strip',
-          {
-            episode_id: ep,
-            fmt: format,
-            preset: slices ? d.preset : 'webtoon',
-            quality: slices || quality ? quality : null,
-          },
-          name,
-          controller.signal,
-        );
+      } else {
+        if (!request) return;
+        result = await background(request, fresh, controller.signal);
       }
       if (!controller.signal.aborted) {
-        ticket.current = null;
-        setExportJob(null);
+        saveTicket(null);
         setStatus(
           [t(format === 'kit' ? 'exportUi.done' : 'exportUi.started'), report(result)]
             .filter(Boolean)
@@ -254,10 +282,24 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error ? error.message : String(error);
-      setFailure(
-        ['canceled', 'blocked', 'paused'].includes(message) ? t(`jobs.states.${message}`) : message,
-      );
+      if (
+        request &&
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408
+      ) {
+        setTickets((old) => {
+          // A rejected POST never returned a job. Only a known job or file can be gone.
+          const ticket = old[signature];
+          const next = { ...old };
+          if (!ticket?.job) delete next[signature];
+          else if (error.status === 404 && error.kind === 'not_found')
+            next[signature] = { ...ticket, missing: true };
+          return next;
+        });
+      }
+      setFailure(error instanceof Error ? error : new Error(String(error)));
     } finally {
       if (mounted.current && waiting.current === controller) {
         waiting.current = null;
@@ -311,18 +353,18 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           {format !== 'kit' ? (
             <p className="export-scope">
               {t(format === 'source' ? 'exportUi.wholeWork' : 'exportUi.scope')}
+              {format !== 'source' && chapterTitle ? <strong>{chapterTitle}</strong> : null}
             </p>
           ) : null}
           <AlbumExportOptions
             {...props}
-            onLook={(id) => {
-              choose(format);
-              props.onLook(id);
-            }}
             format={format}
             onPreview={() => setTrialReading(true)}
             onStudio={() => setStudio(true)}
-            onOrderSaved={() => choose(format)}
+            onOrderSaved={() => {
+              choose(format);
+              saveTicket(null);
+            }}
           />
           <PlatformExportOptions format={format} draft={d} onDraft={props.onDraft} />
           {format === 'kit' ? (
@@ -381,32 +423,82 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         </fieldset>
       </div>
       <footer className="export-drawer-footer">
-        {busy && exportJob ? (
+        {busy && exportJob && ['running', 'queued'].includes(exportJob.state) ? (
           <div className="row">
             <span role="status">
               {t(`jobs.states.${exportJob.state}`)}
               {progress !== undefined ? ` · ${Math.round(progress * 100)}%` : ''}
             </span>
-            <button className="btn" disabled={canceling} onClick={() => void cancel()}>
+            <button
+              type="button"
+              className="btn"
+              disabled={canceling}
+              onClick={() => void cancel()}
+            >
               {t('common.cancel')}
             </button>
           </div>
         ) : null}
-        {failure ? (
+        {matching?.missing ? (
+          <p role="alert" className="export-lost-file">
+            {t('exportUi.recovery.missing')}
+          </p>
+        ) : failure ? (
           <p className="notice error" role="alert">
-            {failure}
+            {networkError
+              ? t(ready ? 'exportUi.recovery.downloadInterrupted' : 'exportUi.recovery.interrupted')
+              : ['canceled', 'blocked', 'paused'].includes(failure.message)
+                ? t(`jobs.states.${failure.message}`)
+                : failure.message}
           </p>
         ) : null}
         {kitHint || status ? <p role="status">{kitHint || status}</p> : null}
-        <button
-          type="button"
-          className="btn primary"
-          disabled={disabled}
-          onClick={() => void run()}
-        >
-          <Icon name="download" sm />
-          {busy ? t('reader.exporting') : t('common.export')}
-        </button>
+        {recover ? (
+          <>
+            <p className="export-recovery-hint">
+              {t(
+                !exportJob
+                  ? 'exportUi.recovery.unknown'
+                  : ready
+                    ? 'exportUi.recovery.saved'
+                    : 'exportUi.recovery.frozen',
+              )}
+            </p>
+            <div className="export-recovery-actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!exportJob && disabled}
+                onClick={() => void run()}
+              >
+                <Icon name={ready ? 'download' : 'refresh'} sm />
+                {t(`exportUi.recovery.${recoveringLabel}`)}
+              </button>
+              {exportJob ? (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={disabled}
+                  onClick={() => void run(true)}
+                >
+                  {t('exportUi.recovery.current')}
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={disabled}
+            onClick={() => void run()}
+          >
+            <Icon name="download" sm />
+            {busy
+              ? t(ready ? 'exportUi.recovery.downloading' : 'reader.exporting')
+              : t(matching?.missing ? 'exportUi.recovery.current' : 'common.export')}
+          </button>
+        )}
       </footer>
       {studio ? (
         <TemplateStudio

@@ -1,0 +1,38 @@
+.export-scope {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.export-scope strong {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.export-drawer-footer {
+  max-height: 50%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.export-drawer-footer .export-lost-file,
+.export-drawer-footer .export-recovery-hint {
+  max-height: none;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.export-drawer-footer .export-lost-file {
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--amber);
+}
+.export-recovery-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.export-recovery-actions .btn {
+  flex: 1 1 max-content;
+  min-height: 38px;
+  height: auto;
+  white-space: normal;
+}
