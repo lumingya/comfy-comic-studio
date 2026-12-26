@@ -8001,10 +8001,15 @@ export interface components {
             qa?: boolean;
             /**
              * Confirm Uncertain
-             * @description Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first to avoid duplicate charges.
+             * @description Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first, then include review_version.
              * @default false
              */
             confirm_uncertain?: boolean;
+            /**
+             * Review Version
+             * @description Version from the canceled_after_send response. Repeat the same request and idempotency key with confirm_uncertain=true and this version after review.
+             */
+            review_version?: string | null;
             /**
              * Adopt First
              * @description Adopt the first image of each panel that has no adopted image yet (the queue's one-click flow: images go straight into the album).

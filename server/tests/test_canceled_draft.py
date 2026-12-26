@@ -43,6 +43,17 @@ class CanceledDraftTests(ApiCase):
         self.assertEqual(drain(self.engine, job["id"])["state"], "blocked")
         return self.engine.cancel(job["id"])
 
+    def reviewed(self, body):
+        warning = self.ok(self.client.post("/api" + self.path, json=body), 409)
+        self.assertEqual(warning["kind"], "canceled_after_send")
+        return {**body, "confirm_uncertain": True, "review_version": warning["review_version"]}
+
+    def assert_stale(self, body):
+        before = [job["id"] for job in self.engine.list(owner=self.eid)]
+        response = self.ok(self.client.post("/api" + self.path, json=body), 409)
+        self.assertEqual(response["kind"], "job_item_changed")
+        self.assertEqual([job["id"] for job in self.engine.list(owner=self.eid)], before)
+
     def test_new_request_needs_consent_but_original_receipt_replays_on_both_apis(self):
         body = {"panel_ids": ["p1"], "candidates": 1, "idempotency_key": "first"}
         with patch.object(FakeClient, "mode", "timeout"):
@@ -56,6 +67,7 @@ class CanceledDraftTests(ApiCase):
         ]
         headers = {"Authorization": f"Bearer {token}"}
         fresh = {**body, "idempotency_key": "fresh"}
+        versions = set()
         for prefix, auth in (("/api", {}), ("/api/v2", headers)):
             response = self.client.post(prefix + self.path, json=fresh, headers=auth)
             self.assertEqual(response.status_code, 409)
@@ -64,23 +76,103 @@ class CanceledDraftTests(ApiCase):
             self.assertIn("第2幕", response.json()["detail"])
             self.assertIn("重复计费", response.json()["detail"])
             self.assertIn("confirm_uncertain=true", response.json()["detail"])
+            versions.add(response.json()["review_version"])
+        self.assertEqual(len(versions), 1)
+        reviewed = self.reviewed({**fresh, "confirm_uncertain": True})
+        self.assertIn(reviewed["review_version"], versions)
+        self.assertTrue(reviewed["review_version"])
+        self.reviewed({**fresh, "review_version": reviewed["review_version"]})
         self.assertEqual(len(self.engine.list(owner=self.eid)), 1)
         self.assertEqual(len(FakeClient.graphs), 1)
-        approved = self.ok(
-            self.client.post(
-                "/api/v2" + self.path, json={**fresh, "confirm_uncertain": True}, headers=headers
-            )
-        )
+        approved = self.ok(self.client.post("/api/v2" + self.path, json=reviewed, headers=headers))
         self.assertNotIn("confirm_uncertain", approved["snapshot"]["render_request"])
+        self.assertNotIn("review_version", approved["snapshot"]["render_request"])
         self.assertEqual(
             self.ok(self.client.post("/api" + self.path, json=fresh))["id"], approved["id"]
         )
         self.drain(approved)
         self.assertEqual(len(FakeClient.graphs), 2)
+        # A lost receipt must still replay even though the reviewed state has now changed.
+        self.assertEqual(
+            self.ok(self.client.post("/api" + self.path, json=reviewed))["id"], approved["id"]
+        )
         after = self.ok(
             self.client.post("/api" + self.path, json={**fresh, "idempotency_key": "after"})
         )
         self.assertNotEqual(approved["id"], after["id"])
+
+    def test_second_window_has_already_submitted_or_canceled_a_new_request(self):
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p0"}}))
+        body = {"panel_ids": ["p0"], "candidates": 1}
+        stale = self.reviewed({**body, "idempotency_key": "first-window"})
+        current = self.reviewed({**body, "idempotency_key": "second-window"})
+        job = self.ok(self.client.post("/api" + self.path, json=current))
+        self.engine.pause(job["id"])
+        self.assert_stale(stale)
+        self.engine.resume(job["id"])
+        with patch.object(FakeClient, "mode", "timeout"):
+            self.assertEqual(drain(self.engine, job["id"])["state"], "blocked")
+        self.assert_stale(stale)
+        self.engine.cancel(job["id"])
+        self.assert_stale(stale)
+        self.assertEqual(len(FakeClient.graphs), 1)
+
+    def test_same_item_retried_and_canceled_at_a_new_epoch_requires_new_review(self):
+        original = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p0"}}))
+        body = {"panel_ids": ["p0"], "candidates": 1}
+        stale = self.reviewed(body)
+        self.engine.retry(original["id"], indexes=[0], confirm_uncertain=True)
+        self.assertEqual(drain(self.engine, original["id"])["state"], "blocked")
+        current = self.engine.cancel(original["id"])
+        self.assertGreater(current["items"][0]["epoch"], original["items"][0]["epoch"])
+        self.assert_stale(stale)
+        renewed = self.reviewed(body)
+        self.assertNotEqual(renewed["review_version"], stale["review_version"])
+        self.drain(self.ok(self.client.post("/api" + self.path, json=renewed)))
+        self.assertEqual(len(FakeClient.graphs), 1)
+
+    def test_reviewed_cancellation_that_disappeared_is_not_a_fresh_generation(self):
+        original = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p0"}}))
+        stale = self.reviewed({"panel_ids": ["p0"]})
+        self.engine.retry(original["id"], indexes=[0], confirm_uncertain=True)
+        self.assertEqual(drain(self.engine, original["id"])["state"], "blocked")
+        self.engine.resolve(original["id"], 0, "failed")
+        self.assert_stale(stale)
+        self.assertEqual(FakeClient.graphs, [])
+
+    def test_review_covers_all_selected_frames_versions_and_request_parameters(self):
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p0"}}))
+        body = {"panel_ids": ["p0", "p1"], "candidates": 1, "idempotency_key": "chosen"}
+        reviewed = self.reviewed(body)
+        for change in (
+            {"panel_ids": ["p0"]},
+            {"panel_ids": ["p1", "p0"]},
+            {"variant_ids": [None, "winter"]},
+            {"candidates": 2},
+            {"idempotency_key": "unrelated"},
+        ):
+            with self.subTest(change=change):
+                self.assert_stale({**reviewed, **change})
+        episode = self.ctx.store.get_episode(self.eid)
+        episode.panels[1].overrides.raw_prompt = "a different scene"
+        self.ctx.store.save_episode(episode)
+        self.assert_stale(reviewed)
+        edited = self.reviewed(body)
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
+        self.assert_stale(edited)
+        self.assertEqual(FakeClient.graphs, [])
+
+    def test_active_work_in_an_unselected_variant_does_not_invalidate_review(self):
+        self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p0"}}))
+        reviewed = self.reviewed({"panel_ids": ["p0"], "candidates": 1})
+        variant = self.ok(
+            self.client.post(
+                "/api" + self.path, json={"panel_ids": ["p0"], "variant_ids": ["winter"]}
+            )
+        )
+        self.engine.pause(variant["id"])
+        self.drain(self.ok(self.client.post("/api" + self.path, json=reviewed)))
+        self.assertEqual(len(FakeClient.graphs), 1)
 
     def test_lane_skips_sent_cancellation_and_leaves_unsent_panel_available(self):
         stopped = self.cancel_unknown(
@@ -253,16 +345,14 @@ class CanceledDraftTests(ApiCase):
         )
         self.assertEqual(view[0]["jobs"][0]["id"], other["id"])
         self.assertEqual(view[0]["jobs"][0]["items"][0]["error"]["kind"], "canceled_after_send")
-        approved = self.ok(
-            self.client.post("/api" + self.path, json={**body, "confirm_uncertain": True})
-        )
+        approved = self.ok(self.client.post("/api" + self.path, json=self.reviewed(body)))
         self.engine.cancel(approved["id"])
         self.assertEqual(self.client.post("/api" + self.path, json=body).status_code, 409)
         self.assertEqual(FakeClient.graphs, [])
 
     def test_consent_for_one_cancellation_does_not_cover_a_subsequent_one(self):
         self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))
-        body = {"panel_ids": ["p1"], "candidates": 1, "confirm_uncertain": True}
+        body = self.reviewed({"panel_ids": ["p1"], "candidates": 1})
         held = self.ok(self.client.post("/api" + self.path, json=body))
         self.engine.pause(held["id"])
         next_cancel = self.cancel_unknown(ItemSpec({"meta": {"panel_id": "p1"}}))

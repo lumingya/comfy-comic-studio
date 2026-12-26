@@ -17,6 +17,7 @@ export class ApiError extends Error {
     readonly kind: string = 'error',
     readonly frameNumbers?: number[],
     readonly review?: DraftReview,
+    readonly reviewVersion?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -36,10 +37,17 @@ async function toError(response: Response): Promise<ApiError> {
   let kind = 'error';
   let frames: number[] | undefined;
   let review: DraftReview | undefined;
+  let reviewVersion: string | undefined;
   try {
     const body = await response.clone().json();
     detail = body?.detail ?? detail;
     kind = body?.kind ?? (response.status === 422 ? 'invalid' : kind);
+    if (
+      kind === 'canceled_after_send' &&
+      typeof body?.review_version === 'string' &&
+      body.review_version.trim()
+    )
+      reviewVersion = body.review_version;
     if (Array.isArray(body?.frame_numbers))
       frames = body.frame_numbers.filter((n: number) => Number.isSafeInteger(n) && n > 0);
     const source = body?.review;
@@ -70,6 +78,7 @@ async function toError(response: Response): Promise<ApiError> {
     kind,
     frames,
     review,
+    reviewVersion,
   );
 }
 

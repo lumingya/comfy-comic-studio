@@ -409,6 +409,8 @@ export const wsZh = {
     startRemaining: '生成其余 {{count}} 幕',
     originalJob: '查看原任务',
     resendOne: '重发此幕…',
+    reviewUnavailable:
+      '未取得这次取消的核对记录，已停止重发。请重新打开原任务，核对图像服务的记录。',
     confirmResendTitle: '确认生成所选 {{count}} 幕？',
     confirmResendOne: '确认重发这一幕？',
     confirmResendAll: '确认重新生成整话？',

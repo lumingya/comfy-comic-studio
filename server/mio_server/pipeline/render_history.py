@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 from ..jobs import JobConflict, JobEngine
+from ..jobs.types import JobItemChanged
 
 
 class DraftRetryConflict(JobConflict):
@@ -83,11 +85,13 @@ def pending_draft_deliveries(
 class CanceledAfterSend(JobConflict):
     """A new render needs explicit consent to risk a second upstream charge."""
 
-    def __init__(self, frame_numbers: list[int]):
+    def __init__(self, frame_numbers: list[int], review_version: str):
         self.frame_numbers = frame_numbers
+        self.review_version = review_version
         super().__init__(
             f"第{'、'.join(map(str, frame_numbers))}幕的请求发出后已取消。上游可能仍在处理，"
-            "重新生成可能重复计费。请先核对上游记录，确认重发时设置 confirm_uncertain=true。"
+            "重新生成可能重复计费。请先核对上游记录，确认重发时在原请求中加入 "
+            "confirm_uncertain=true 和本次返回的 review_version。"
         )
 
 
@@ -147,6 +151,79 @@ def cancellation_identity(row) -> list:
     return [row["id"], row["idx"], row["epoch"]]
 
 
+def _active_drafts(engine: JobEngine, episode_id: str, *, exclude_job_id: str | None = None):
+    """Read under the same engine lock as the associated cancellation history."""
+    rows = engine.db.execute(
+        """SELECT j.id, i.idx, i.state, json_extract(i.input_json, '$.meta.panel_id') AS panel,
+                  nullif(json_extract(i.input_json, '$.meta.variant_id'), '') AS variant
+           FROM jobs j JOIN job_items i ON i.job_id = j.id
+           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render')
+             AND (? IS NULL OR j.id != ?) AND i.state IN ('pending', 'running', 'uncertain')
+             AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
+             AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft') IN ('draft', 'shape')
+           ORDER BY i.state = 'uncertain', i.updated""",
+        (episode_id, exclude_job_id, exclude_job_id),
+    )
+    return {(row["panel"], row["variant"]): row for row in rows}
+
+
+def check_draft_submission(
+    engine: JobEngine,
+    series,
+    episode,
+    selected,
+    *,
+    intent: dict,
+    idempotency_key: str | None,
+    confirm_uncertain: bool,
+    review_version: str | None,
+):
+    """Bind consent to the entire reviewed request, including its ordinary sibling panels."""
+    with engine.lock:
+        retained = pending_draft_deliveries(engine, episode.id)
+        canceled = cancellation_sources(engine, episode.id)
+        # A second window may have already requeued this panel. Until that job finishes
+        # the previous cancellation can still be the latest terminal event.
+        active = _active_drafts(engine, episode.id) if review_version is not None else {}
+    if not retained and not canceled and not confirm_uncertain and review_version is None:
+        return {}
+    positions = {p.id: n for n, p in enumerate(episode.ordered_panels(), 1)}
+    affected = set()
+    selection = []
+    for variant, panel, profile in selected:
+        key = panel.id, variant.id if variant else None
+        position = positions[panel.id]
+        if result := retained.get(key):
+            raise DraftDeliveryConflict(position, result)
+        if key in active:
+            raise JobItemChanged()
+        source = canceled.get(key)
+        if source:
+            affected.add(position)
+        selection.append(
+            (
+                position,
+                key,
+                profile.id,
+                profile.updated_at,
+                profile.candidates,
+                cancellation_identity(source) if source else None,
+            )
+        )
+    if not affected:
+        # A delivered, retried or resolved request can make the warning disappear entirely.
+        if confirm_uncertain or review_version is not None:
+            raise JobItemChanged()
+        return {}
+    payload = [intent, idempotency_key, series.id, series.revision, episode.revision, selection]
+    version = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    if review_version is not None and review_version != version:
+        raise JobItemChanged()
+    if not confirm_uncertain or review_version is None or intent["only_missing"]:
+        raise CanceledAfterSend(sorted(affected), version)
+    return canceled
+
+
 def check_draft_retry(engine: JobEngine, job: dict, indexes: list[int]) -> None:
     """Check the entire selection before any reset can change which job appears newest."""
     if job["kind"] not in ("comfy.render", "cloud.render") or not job["owner"]:
@@ -164,18 +241,7 @@ def check_draft_retry(engine: JobEngine, job: dict, indexes: list[int]) -> None:
     if not targets:
         return
     sources = cancellation_sources(engine, job["owner"])
-    for row in engine.db.execute(
-        """SELECT j.id, i.idx, i.state, json_extract(i.input_json, '$.meta.panel_id') AS panel,
-                  nullif(json_extract(i.input_json, '$.meta.variant_id'), '') AS variant
-           FROM jobs j JOIN job_items i ON i.job_id = j.id
-           WHERE j.owner = ? AND j.kind IN ('comfy.render', 'cloud.render') AND j.id != ?
-             AND i.state IN ('pending', 'running', 'uncertain')
-             AND coalesce(json_extract(i.input_json, '$.meta.edit'), 0) IN (0, '')
-             AND coalesce(json_extract(i.input_json, '$.meta.stage'), 'draft') IN ('draft', 'shape')
-           ORDER BY i.state = 'uncertain', i.updated""",
-        (job["owner"], job["id"]),
-    ):
-        sources[row["panel"], row["variant"]] = row
+    sources.update(_active_drafts(engine, job["owner"], exclude_job_id=job["id"]))
     sources.update(pending_draft_deliveries(engine, job["owner"], exclude_job_id=job["id"]))
     for idx, panel, variant in targets:
         source = sources.get((panel, variant))

@@ -78,9 +78,17 @@ function guardedRender(kind = 'canceled_after_send') {
     [`POST /api/episodes/${episode.id}/render`]: (body: { confirm_uncertain?: boolean }) =>
       body.confirm_uncertain
         ? job
-        : new Response(JSON.stringify({ kind, frame_numbers: [1], detail: 'conflict' }), {
-            status: 409,
-          }),
+        : new Response(
+            JSON.stringify({
+              kind,
+              frame_numbers: [1],
+              review_version: 'canceled-v1',
+              detail: 'conflict',
+            }),
+            {
+              status: 409,
+            },
+          ),
   });
 }
 
@@ -135,8 +143,53 @@ it('needs explicit consent to resend a sequence and keeps its selection and idem
   });
   fireEvent.click(screen.getByRole('button', { name: '确认重发' }));
   await waitFor(() => expect(calls).toHaveLength(2));
-  expect(calls[1].body).toEqual({ ...(calls[0].body as object), confirm_uncertain: true });
+  expect(calls[0].body).not.toHaveProperty('review_version');
+  expect(calls[1].body).toEqual({
+    ...(calls[0].body as object),
+    confirm_uncertain: true,
+    review_version: 'canceled-v1',
+  });
 });
+
+it('does not re-prompt or resend when another window has already changed the reviewed request', async () => {
+  const calls = mockFetch({
+    [`POST /api/episodes/${episode.id}/render`]: (body: { confirm_uncertain?: boolean }) =>
+      Response.json(
+        body.confirm_uncertain
+          ? { kind: 'job_item_changed', detail: 'changed' }
+          : { kind: 'canceled_after_send', frame_numbers: [1], review_version: 'first-version' },
+        { status: 409 },
+      ),
+  });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: '重发此幕…' }));
+  fireEvent.click(await screen.findByRole('button', { name: '确认重发' }));
+  await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('请求已更新'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toEqual({
+    ...(calls[0].body as object),
+    confirm_uncertain: true,
+    review_version: 'first-version',
+  });
+});
+
+it.each([undefined, '   ', 123])(
+  'stops without confirmation for an invalid review version %s',
+  async (version) => {
+    const calls = mockFetch({
+      [`POST /api/episodes/${episode.id}/render`]: Response.json(
+        { kind: 'canceled_after_send', frame_numbers: [1], review_version: version },
+        { status: 409 },
+      ),
+    });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: '重发此幕…' }));
+    await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('已停止重发'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls).toHaveLength(1);
+  },
+);
 
 it('other conflicts never offer to override an active render', async () => {
   const calls = guardedRender('conflict');

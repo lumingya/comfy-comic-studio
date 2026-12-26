@@ -34,7 +34,12 @@ class RenderRequest(BaseModel):
         default=False,
         strict=True,
         description="Confirm a new generation after a previous request for these panels "
-        "was canceled after send. Check provider history first to avoid duplicate charges.",
+        "was canceled after send. Check provider history first, then include review_version.",
+    )
+    review_version: str | None = Field(
+        default=None,
+        description="Version from the canceled_after_send response. Repeat the same request "
+        "and idempotency key with confirm_uncertain=true and this version after review.",
     )
     adopt_first: bool = Field(
         default=False,
@@ -362,6 +367,7 @@ def render(ctx: Ctx, episode_id: str, body: RenderRequest) -> dict:
         idempotency_key=body.idempotency_key,
         qa=body.qa,
         confirm_uncertain=body.confirm_uncertain,
+        review_version=body.review_version,
         adopt_first=body.adopt_first,
         adopt_replace=body.adopt_replace,
     )

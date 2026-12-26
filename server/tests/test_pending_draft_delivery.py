@@ -64,6 +64,7 @@ class PendingDraftDeliveryTests(ApiCase):
         self.assertEqual(saved["items"][0]["state"], "complete")
         self.assertEqual(len(self.ctx.store.get_episode(self.eid).takes), 1)
         self.assertEqual(len(FakeClient.graphs), 1)
+        fresh.pop("confirm_uncertain")
         self.drain(self.ok(self.client.post("/api" + self.path, json=fresh)))
         self.assertEqual(len(FakeClient.graphs), 3)
 
@@ -138,8 +139,9 @@ class PendingDraftDeliveryTests(ApiCase):
         self.assertEqual(self.client.post("/api" + self.path, json={}).status_code, 409)
         self.engine.cancel(job["id"])
         self.assertEqual(self.engine.deliveries(job["id"])[0]["state"], "discarded")
-        self.assertEqual(self.client.post("/api" + self.path, json={}).status_code, 409)
-        retry = {"panel_ids": ["p1"], "confirm_uncertain": True}
+        body = {"panel_ids": ["p1"]}
+        warning = self.ok(self.client.post("/api" + self.path, json=body), 409)
+        retry = {**body, "confirm_uncertain": True, "review_version": warning["review_version"]}
         self.drain(self.ok(self.client.post("/api" + self.path, json=retry)))
 
     def test_only_terminal_publications_block_as_existing_results(self):

@@ -128,6 +128,11 @@ NovelAI 返回明确标记的内置参考目录，ComfyUI 返回节点公开的�
 响应中的 `panel_ids` 是实际入队的分幕。全部跳过时 `job_id` 为 null，未创建任务。
 若提交后的响应丢失，用相同内容和键重试可取回已创建的任务。需要主动重绘时使用原有 `/render`。
 
+如果 `/render` 返回 409 `canceled_after_send`，先按 `frame_numbers` 逐幕核对图像服务的记录。
+确认需要重发时，保留原请求内容和同一个 `idempotency_key`，追加 `confirm_uncertain: true`
+和这次响应给出的 `review_version`。若收到 409 `job_item_changed`，请停止重发，
+重新读取剧本和任务进度。旧确认无法用于已修改的分幕、另一轮取消或其他选择范围。
+
 令牌签发、吊销、扩展安装 / 启用 / 停用 / 删除及主题操作均可通过 v2 完成。
 首次令牌通过本机 `/api/tokens` 或设置页创建；后续由 `admin` 令牌调用 `/api/v2/tokens` 管理。
 安装扩展只保存为停用状态；读取 `/api/v2/extensions` 的摘要并明确提交到启用接口后才加载。

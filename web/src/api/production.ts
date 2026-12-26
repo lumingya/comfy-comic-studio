@@ -2,6 +2,7 @@ import { CancelledError, useMutation, useQuery, useQueryClient } from '@tanstack
 import { confirm } from '../components/confirm';
 import i18n from '../i18n';
 import { api, ApiError, data } from './client';
+import { isJobItemChanged } from './jobs';
 import { keys } from './keys';
 import type { Episode, Job, Series, Strip } from './types';
 
@@ -35,7 +36,7 @@ export function sentFrames(numbers: number[]) {
 
 async function submitRender(episodeId: string, vars: RenderVars, interactive: boolean) {
   const key = newKey();
-  const send = async (confirmed = false) =>
+  const send = async (reviewVersion?: string) =>
     data(
       await api.POST('/api/episodes/{episode_id}/render', {
         params: ep(episodeId),
@@ -43,7 +44,7 @@ async function submitRender(episodeId: string, vars: RenderVars, interactive: bo
           qa: false,
           ...vars,
           idempotency_key: key,
-          ...(confirmed ? { confirm_uncertain: true } : {}),
+          ...(reviewVersion ? { confirm_uncertain: true, review_version: reviewVersion } : {}),
         },
       }),
     ) as unknown as Job;
@@ -61,6 +62,7 @@ async function submitRender(episodeId: string, vars: RenderVars, interactive: bo
     });
     // An automatic fill or a stale batch selection must never broaden its scope.
     if (!interactive) throw new Error(description);
+    if (!error.reviewVersion) throw new Error(i18n.t('ws.queue.reviewUnavailable'));
     const accepted = await confirm({
       title:
         vars.panel_ids?.length === 1
@@ -73,7 +75,7 @@ async function submitRender(episodeId: string, vars: RenderVars, interactive: bo
       danger: true,
     });
     if (!accepted) throw new CancelledError({ silent: true });
-    return send(true);
+    return send(error.reviewVersion);
   }
 }
 
@@ -92,6 +94,10 @@ export function useRender(episodeId: string) {
     mutationFn: (vars: RenderVars) => submitRender(episodeId, vars, true),
     retry: false,
     onSuccess: () => refresh(episodeId),
+    onError: (error) => {
+      if (isJobItemChanged(error) || (error instanceof ApiError && error.review))
+        return refresh(episodeId);
+    },
   });
 }
 

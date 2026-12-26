@@ -188,6 +188,7 @@ def _handler(code: int, kind: str, *, headers: dict[str, str] | None = None):
         content = {"detail": str(exc), "kind": kind}
         if isinstance(exc, CanceledAfterSend):
             content["frame_numbers"] = exc.frame_numbers
+            content["review_version"] = exc.review_version
         if isinstance(exc, (DraftRetryConflict, DraftDeliveryConflict)):
             content["review"] = exc.review
         if isinstance(getattr(exc, "code", None), str):

@@ -12750,7 +12750,7 @@
      },
      "confirm_uncertain": {
       "default": false,
-      "description": "Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first to avoid duplicate charges.",
+      "description": "Confirm a new generation after a previous request for these panels was canceled after send. Check provider history first, then include review_version.",
       "title": "Confirm Uncertain",
       "type": "boolean"
      },
@@ -12794,6 +12794,18 @@
       "default": false,
       "title": "Qa",
       "type": "boolean"
+     },
+     "review_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Version from the canceled_after_send response. Repeat the same request and idempotency key with confirm_uncertain=true and this version after review.",
+      "title": "Review Version"
      },
      "variant_ids": {
       "anyOf": [

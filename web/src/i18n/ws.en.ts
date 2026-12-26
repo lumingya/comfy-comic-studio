@@ -423,6 +423,8 @@ export const wsEn: Widen<typeof wsZh> = {
     startRemaining: 'Generate remaining frames ({{count}})',
     originalJob: 'Original task',
     resendOne: 'Resend frame…',
+    reviewUnavailable:
+      'The canceled request could not be verified. Nothing was resent. Reopen the original job and check the provider’s records.',
     confirmResendTitle: 'Generate the selection ({{count}} frames)?',
     confirmResendOne: 'Generate this frame again?',
     confirmResendAll: 'Generate the whole chapter again?',

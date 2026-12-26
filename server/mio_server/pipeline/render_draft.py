@@ -7,6 +7,7 @@ stage compiler and cloud route. Candidate selection remains explicit in the resu
 from __future__ import annotations
 
 from ..jobs import COMFY, ItemSpec
+from ..jobs.types import JobItemChanged
 from ..models import Episode, Series
 from ..queue import default_window, missing_draft_ids
 from ..render_models import RenderProfile
@@ -17,12 +18,7 @@ from .node_overrides import node_overrides
 from .refs import reference_values
 from .render_composition import KEY as COMPOSITION
 from .render_edits import RenderError
-from .render_history import (
-    CanceledAfterSend,
-    DraftDeliveryConflict,
-    cancellation_sources,
-    pending_draft_deliveries,
-)
+from .render_history import check_draft_submission
 
 
 class DraftPlanningMixin:
@@ -151,6 +147,7 @@ class DraftPlanningMixin:
         *,
         only_missing: bool = False,
         confirm_uncertain: bool = False,
+        review_version: str | None = None,
     ) -> dict | None:
         episode = self.store.get_episode(episode_id)
         series = self.store.get_series(episode.series_id)
@@ -165,25 +162,15 @@ class DraftPlanningMixin:
             if not panels:
                 return None
         if not panels:
+            if review_version is not None:
+                raise JobItemChanged()
             raise RenderError("没有要出图的格")
-        variants = self._variants(series, variant_ids)
-        positions = {p.id: n for n, p in enumerate(ordered, 1)}
-        # Consent to resend a canceled request never covers an existing result.
-        retained = pending_draft_deliveries(self.engine, episode_id)
-        if retained:
-            for panel in panels:
-                for variant in variants:
-                    if source := retained.get((panel.id, variant.id if variant else None)):
-                        raise DraftDeliveryConflict(positions[panel.id], source)
-        canceled = cancellation_sources(self.engine, episode_id)
-        if canceled and (not confirm_uncertain or only_missing):
-            affected = [
-                positions[panel.id]
-                for panel in panels
-                if any((panel.id, v.id if v else None) in canceled for v in variants)
-            ]
-            if affected:
-                raise CanceledAfterSend(affected)
+        try:
+            variants = self._variants(series, variant_ids)
+        except RenderError:
+            if review_version is not None:
+                raise JobItemChanged() from None
+            raise
         selected = [
             (
                 variant,
@@ -197,6 +184,16 @@ class DraftPlanningMixin:
             for variant in variants
             for panel in panels
         ]
+        canceled = check_draft_submission(
+            self.engine,
+            series,
+            episode,
+            selected,
+            intent=self._local.render_request,
+            idempotency_key=idempotency_key,
+            confirm_uncertain=confirm_uncertain,
+            review_version=review_version,
+        )
         references, dependencies = {}, {}
         try:
             for variant in variants:
