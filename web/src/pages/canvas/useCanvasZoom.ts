@@ -47,6 +47,12 @@ export function useCanvasZoom(width: number) {
   return {
     setViewport,
     visibleBox: () => canvasWindow(viewport, scale),
+    reveal: ([left, top, right, bottom]: readonly number[]) => {
+      if (!viewport) return;
+      const size = canvasSize(viewport);
+      viewport.scrollLeft = Math.max(0, ((left + right) * scale - size.width) / 2);
+      viewport.scrollTop = Math.max(0, ((top + bottom) * scale - size.height) / 2);
+    },
     scale,
     minScale,
     zoom: (step: number) =>

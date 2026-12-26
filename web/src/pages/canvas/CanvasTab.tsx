@@ -31,6 +31,7 @@ import { ReadabilityBadge } from './CanvasReadability';
 import {
   alignLetters,
   newLayer,
+  recoverLetter,
   selectedLetterIds,
   syncLetterStyle,
   toggleLetter,
@@ -67,7 +68,9 @@ export default function CanvasTab() {
       : selectedIds.length
         ? { type: 'letter', id: selectedIds[0], ids: selectedIds }
         : null;
-  const { setViewport, visibleBox, scale, zoom, resetZoom, minScale } = useCanvasZoom(strip.width);
+  const { setViewport, visibleBox, reveal, scale, zoom, resetZoom, minScale } = useCanvasZoom(
+    strip.width,
+  );
   const inspector = useRef<HTMLElement>(null);
   const inserting = useRef(false);
   const [pacing, setPacing] = useState(false);
@@ -128,6 +131,7 @@ export default function CanvasTab() {
   });
   const letter =
     selection?.type === 'letter' ? visible.lettering.find((l) => l.id === selection.id) : undefined;
+  const recovered = letter && recoverLetter(strip, letter);
   const avoidSelected = () => {
     if (saving.current || layingOut.current || avoid.isPending) return;
     const snapshot = history.snapshot();
@@ -336,7 +340,20 @@ export default function CanvasTab() {
             ) : dirty ? (
               <span className="small">{t('canvas.unsaved')}</span>
             ) : (
-              <ReadabilityBadge episodeId={episode.id} bust={String(episode.revision)} />
+              <ReadabilityBadge
+                episodeId={episode.id}
+                bust={String(history.baseRevision)}
+                strip={visible}
+                panels={panels}
+                onLocate={(target, box) => {
+                  setSelection(target);
+                  reveal(box);
+                  if (inspector.current) {
+                    inspector.current.scrollTop = 0;
+                    inspector.current.focus({ preventScroll: true });
+                  }
+                }}
+              />
             )}
           </div>
           <button
@@ -371,9 +388,28 @@ export default function CanvasTab() {
             onLetter={(id, patch) => editLetter(id, { ...patch, locked: true })}
           />
         </div>
-        <aside ref={inspector} className="canvas-inspector card">
+        <aside
+          ref={inspector}
+          className="canvas-inspector card"
+          tabIndex={-1}
+          aria-label={t('canvas.properties')}
+        >
           {letter ? (
             <>
+              {recovered ? (
+                <button
+                  className="btn sm strip-recover"
+                  onClick={() => {
+                    editLetter(letter.id, recovered);
+                    reveal(recovered.box);
+                  }}
+                >
+                  {letter.box[2] - letter.box[0] > strip.width ||
+                  letter.box[3] - letter.box[1] > strip.height
+                    ? t('canvas.shrinkIntoView')
+                    : t('canvas.moveIntoView')}
+                </button>
+              ) : null}
               <LetterInspector
                 letter={letter}
                 series={series}

@@ -839,9 +839,31 @@ const en: Widen<Dict> = {
     readableHint:
       'All lines placed, no faces covered, no overlaps, reading order kept, no bubble cut by slices',
     problemsN: '{{count}} readability issues',
+    problemsN_one: '{{count}} readability issue',
+    issueCount: '{{count}} issues',
+    issueCount_one: '{{count}} issue',
+    checking: 'Checking…',
+    reportRetry: 'Could not check the layout. Retry',
+    reportInfo:
+      'Saved layout · Panels: {{panels}} · Text layers: {{layers}}. Select a line to find it on the canvas.',
+    atPanel: 'Panel {{n}}',
+    properties: 'Canvas properties',
+    moveIntoView: 'Move onto canvas',
+    shrinkIntoView: 'Shrink text box to fit the canvas',
+    refreshIssue: 'Item unavailable. Reload',
+    moreIssues: 'Show {{count}} more',
+    issueHint: {
+      missing: 'Select the line to find its panel.',
+      face_hits:
+        'About {{percent}}% of this text box overlaps a face. Move the text or try automatic bubble placement.',
+      overlaps: 'Select one line and drag it to a clear spot.',
+      order: 'The second line appears higher on the canvas. Check which line should come first.',
+      outside: 'Select the text, then move it back onto the canvas.',
+      cut: 'A default slice boundary crosses this text box. Try moving the text up or down.',
+    },
     problems: {
       missing: 'Line not lettered',
-      face_hits: 'Bubble covers a face',
+      face_hits: 'Text covers a face',
       overlaps: 'Text overlaps',
       order: 'Reading order reversed',
       outside: 'Outside the canvas',

@@ -238,6 +238,54 @@
   display: none;
 }
 
+.btn.strip-issue-trigger,
+.btn.strip-recover {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
+  white-space: normal;
+}
+
+.strip-recover {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.strip-issues,
+.strip-issues section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.strip-issues {
+  gap: 16px;
+  line-height: 1.5;
+}
+
+.strip-issues section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.btn.strip-issue-jump {
+  justify-content: space-between;
+  padding: 9px 12px;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.strip-issue-jump .small {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.strip-issue-jump svg {
+  flex: none;
+  color: var(--soft);
+}
+
 .letter-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -354,6 +402,7 @@
 }
 
 @media (max-width: 370px) {
+  .strip-view .strip-issue-trigger svg:last-child,
   .strip-tools .menu-trigger > svg:first-child,
   .strip-view .btn.primary svg {
     display: none;

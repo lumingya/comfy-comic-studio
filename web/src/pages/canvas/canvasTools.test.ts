@@ -5,6 +5,7 @@ import {
   alignLetters,
   LETTER_ALIGNMENTS,
   newLayer,
+  recoverLetter,
   selectedLetterIds,
   syncLetterStyle,
   toggleLetter,
@@ -35,6 +36,32 @@ function canvas(): Strip {
     ],
   } as Strip;
 }
+
+describe('bringing lettering back onto the canvas', () => {
+  const strip = canvas();
+  const layer = strip.lettering[0];
+  it('leaves all four edges and fully visible text alone', () => {
+    expect(recoverLetter(strip, layer)).toBeNull();
+    expect(recoverLetter(strip, { ...layer, box: [0, 0, strip.width, strip.height] })).toBeNull();
+  });
+  it('moves a lost bubble and its tail together without reformatting the text', () => {
+    const lost = { ...layer, box: [830, 900, 1030, 980], tail_to: [910, 1020] } as typeof layer;
+    expect(recoverLetter(strip, lost)).toEqual({
+      ...lost,
+      locked: true,
+      box: [588, 900, 788, 980],
+      tail_to: [668, 1020],
+    });
+    expect(lost.box[0]).toBe(830);
+  });
+  it('shrinks only an oversized axis and leaves as much margin as fits on the other', () => {
+    const almost = { ...layer, box: [-10, 600, 780, 2300], tail_to: null } as typeof layer;
+    expect(recoverLetter(strip, almost)).toMatchObject({ box: [5, 0, 795, 1500], tail_to: null });
+    expect(recoverLetter(strip, { ...layer, box: [-20, -90, 60, 20] })?.box).toEqual([
+      12, 12, 92, 122,
+    ]);
+  });
+});
 
 describe('inserting text in the visible part of a strip', () => {
   const strip: Strip = {

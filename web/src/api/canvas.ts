@@ -23,10 +23,13 @@ export function useSfxPresets() {
 export function useStripReport(episodeId: string, bust: string) {
   return useQuery({
     queryKey: [...keys.stripReport(episodeId), bust],
-    queryFn: async () =>
+    retry: false,
+    queryFn: async ({ signal }) =>
       data(
         await api.GET('/api/episodes/{episode_id}/strip/report', {
           params: ep(episodeId),
+          cache: 'no-store',
+          signal,
         }),
       ) as unknown as StripReport,
   });

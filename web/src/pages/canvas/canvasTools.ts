@@ -84,6 +84,27 @@ export function syncLetterStyle(strip: Strip, ids: string[], source: LetteringLa
   };
 }
 
+/** Move only the overflowing axes. Keep the box at its size whenever it fits. */
+export function recoverLetter(strip: Strip, layer: LetteringLayer): LetteringLayer | null {
+  const [left, top, right, bottom] = layer.box;
+  if (left >= 0 && right <= strip.width && top >= 0 && bottom <= strip.height) return null;
+  function fit(start: number, end: number, bound: number) {
+    if (start >= 0 && end <= bound) return [start, end];
+    const size = Math.min(end - start, bound);
+    const inset = Math.min(12, Math.floor((bound - size) / 2));
+    const next = start < 0 ? inset : bound - size - inset;
+    return [next, next + size];
+  }
+  const [x0, x1] = fit(left, right, strip.width);
+  const [y0, y1] = fit(top, bottom, strip.height);
+  return {
+    ...layer,
+    locked: true,
+    box: [x0, y0, x1, y1],
+    tail_to: layer.tail_to ? [layer.tail_to[0] + x0 - left, layer.tail_to[1] + y0 - top] : null,
+  };
+}
+
 type Box = readonly number[];
 
 function intersection(a: Box, b: Box) {

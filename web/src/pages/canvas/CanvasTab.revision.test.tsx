@@ -67,6 +67,53 @@ function mount(routes: Record<string, unknown> = {}) {
 const width = () => screen.getByLabelText(i18n.t('canvas.width'));
 const save = () => screen.getByRole('button', { name: i18n.t('common.save') });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
+
+it('selects either overlapping layer, recovers only the lost one and undoes in one step', async () => {
+  const { initial, receive, calls } = mount({
+    'GET /api/episodes/ep_1/strip/report': {
+      panels: 1,
+      layers: 2,
+      problems: 3,
+      missing: [],
+      face_hits: [],
+      cut: [],
+      order: [['letter_1', 'lost']],
+      overlaps: [['letter_1', 'lost']],
+      outside: ['lost'],
+    },
+  });
+  const first = initial.strip.lettering[0];
+  const lost = {
+    ...first,
+    id: 'lost',
+    text: '风铃响了两声。',
+    box: [640, 180, 880, 280],
+  } as typeof first;
+  receive({ ...initial, revision: 4, strip: { ...initial.strip, lettering: [first, lost] } });
+  const open = async () =>
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: i18n.t('canvas.problemsN', { count: 3 }),
+      }),
+    );
+  await open();
+  expect(screen.getByText(i18n.t('canvas.problems.order'))).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: /欢迎光临/ })[0]);
+  expect(await screen.findByDisplayValue(first.text)).toBeVisible();
+  expect(screen.queryByText(i18n.t('canvas.moveIntoView'))).toBeNull();
+  await open();
+  fireEvent.click(screen.getAllByRole('button', { name: /风铃响了两声/ })[0]);
+  const recover = await screen.findByRole('button', { name: i18n.t('canvas.moveIntoView') });
+  expect(save()).toBeDisabled();
+  fireEvent.click(recover);
+  expect(strip().lettering).toEqual([first, { ...lost, locked: true, box: [548, 180, 788, 280] }]);
+  expect(save()).toBeEnabled();
+  expect(recover).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.undo') }));
+  expect(strip().lettering).toEqual([first, lost]);
+  expect(save()).toBeDisabled();
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+});
 const conflict = () => new Response(JSON.stringify({ detail: 'episode changed' }), { status: 409 });
 const button = (key: string) => screen.getByRole('button', { name: i18n.t(key) });
 const radio = (key: string) =>

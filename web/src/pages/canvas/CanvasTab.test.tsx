@@ -54,6 +54,92 @@ async function choose(menu: string, action: string) {
   await user.click(screen.getByRole('menuitem', { name: action }));
 }
 
+describe('saved layout readability', () => {
+  const route = 'GET /api/episodes/ep_1/strip/report';
+  const issueButton = (count: number) =>
+    screen.findByRole('button', {
+      name: i18n.t('canvas.problemsN', { count }),
+    });
+  it('locates a panel and a lettering layer without creating an edit or stealing typing focus', async () => {
+    const calls = mount({
+      [route]: {
+        ...report,
+        problems: 2,
+        panels: 1,
+        layers: 1,
+        missing: [{ panel_id: 'p0', text: '这封信给你。' }],
+        face_hits: [{ layer_id: 'letter_1', ratio: 0.481 }],
+      },
+    });
+    const viewport = document.querySelector<HTMLElement>('.canvas-scroll')!;
+    viewport.style.padding = '24px';
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 252 },
+      clientHeight: { value: 228 },
+    });
+    fireEvent.click(await issueButton(2));
+    const copy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: copy },
+    });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.copy') }));
+    expect(copy).toHaveBeenCalledWith('这封信给你。');
+    Reflect.deleteProperty(navigator, 'clipboard');
+    fireEvent.click(screen.getByRole('button', { name: /这封信给你/ }));
+    expect(await screen.findByRole('heading', { name: i18n.t('canvas.crop') })).toBeVisible();
+    expect(viewport.scrollTop).toBeCloseTo(332.1);
+    fireEvent.click(await issueButton(2));
+    expect(screen.getByText(/48.1%/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /欢迎光临/ }));
+    expect(await screen.findByDisplayValue('欢迎光临')).not.toHaveFocus();
+    expect(viewport.scrollTop).toBeCloseTo(72);
+    expect(viewport.scrollLeft).toBeCloseTo(270);
+    expect(screen.getByRole('complementary', { name: i18n.t('canvas.properties') })).toHaveFocus();
+    expect(screen.getByRole('button', { name: i18n.t('canvas.undo') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: i18n.t('common.save') })).toBeDisabled();
+    expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+  });
+
+  it('paginates long reports, reloads missing targets and restores focus on dismissal', async () => {
+    let stale = true;
+    mount({
+      [route]: () =>
+        stale
+          ? { ...report, problems: 1, outside: ['not-in-this-draft'] }
+          : { ...report, problems: 26, cut: Array(26).fill('letter_1') },
+    });
+    fireEvent.click(await issueButton(1));
+    stale = false;
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.refreshIssue') }));
+    await waitFor(() => expect(screen.getAllByText('欢迎光临')).toHaveLength(25));
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('canvas.moreIssues', { count: 1 }) }),
+    );
+    expect(screen.getAllByText('欢迎光临')).toHaveLength(26);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.close') }));
+    const trigger = await issueButton(26);
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('can retry an offline check, and hides the saved count as soon as a draft changes', async () => {
+    let offline = true;
+    mount({
+      [route]: () => {
+        if (offline) throw new Error('offline');
+        return { ...report, problems: 1, cut: ['letter_1'] };
+      },
+    });
+    const retry = await screen.findByRole('button', { name: i18n.t('canvas.reportRetry') });
+    offline = false;
+    fireEvent.click(retry);
+    const trigger = await issueButton(1);
+    fireEvent.change(screen.getByLabelText(i18n.t('canvas.width')), { target: { value: '950' } });
+    expect(trigger).not.toBeInTheDocument();
+    expect(screen.getByText(i18n.t('canvas.unsaved'))).toBeVisible();
+  });
+});
+
 describe('canvas save and layout ordering', () => {
   it('inserts at the current scroll position, selects the placeholder and leaves other layers alone', async () => {
     const calls = mount();
