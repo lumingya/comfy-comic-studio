@@ -25,6 +25,7 @@ from PIL import Image  # noqa: E402
 from mio_server.models import LetterStyle  # noqa: E402
 from mio_server.pipeline import backdrop, vertical  # noqa: E402
 from mio_server.pipeline.lettering import glyph_layout  # noqa: E402
+from mio_server.pipeline.strip_titles import title_lines  # noqa: E402
 
 VERTICAL_TEXTS = [
     "你好，世界。",
@@ -53,6 +54,18 @@ def advance(ch: str, size: int) -> float:
 
 
 def build() -> dict:
+    headings = []
+    for width, text in (
+        (800, "雨停以后，信会抵达"),
+        (320, "雨停以后，信会抵达"),
+        (800, "第十二话　从山那边寄来的信，终于抵达了雨后小镇的最后一站"),
+        (320, "第一封信\n来自未来的小镇。"),
+        (480, "Letters from the mountains, all the way back to you"),
+        (320, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"),
+        (320, "海岸的彼端。" * 25),
+    ):
+        lines, size = title_lines(text, width, lambda s: sum(advance(c, 40) for c in s))
+        headings.append({"width": width, "text": text, "lines": lines, "size": size})
     vert = []
     for text in VERTICAL_TEXTS:
         for max_chars in (3, 5):
@@ -93,6 +106,7 @@ def build() -> dict:
     ]
     specs = ["", "transparent", "#fff", "#1b1f2e", "#000>#fff", "#12345", "red", "#000>"]
     return {
+        "headings": headings,
         "vertical": vert,
         "sfx": sfx,
         "track": {**TRACK, "colors": colors},

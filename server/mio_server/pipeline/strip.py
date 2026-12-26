@@ -23,9 +23,7 @@ from . import layout as LY
 from . import lettering as LT
 from . import variables as V
 from .lettering_text import manual_layer, model_lettered_panels, visible_layers
-
-TITLE_SPACE = 170
-END_SPACE = 220
+from .strip_titles import END_SPACE, TITLE_SPACE, draw_titles
 
 
 def for_layout(episode: Episode, variant_id: str | None = None) -> Episode:
@@ -359,30 +357,17 @@ def render(
             draw.rectangle(box, outline="black", width=3)
     for layer in visible_layers(strip.lettering, model_lettered_panels(episode)):
         LT.draw_layer(canvas, draw, layer, fonts, style)
-    if (
-        not strip.rasterized
-        and series.title
-        and TITLE_SPACE <= (min((b[1] for b in strip.panel_boxes.values()), default=TITLE_SPACE))
-    ):
-        tw = fonts["title"].getlength(episode.title or series.title)
-        ty = (TITLE_SPACE - style.title_size) / 2 - 10
-        draw.text(
-            ((strip.width - tw) / 2, ty),
-            episode.title or series.title,
-            font=fonts["title"],
-            fill=BD.ink_for(BD.color_at(canvas, round(ty))),
-        )
-    end = "— 完 —"
-    ew = fonts["text"].getlength(end)
-    ey = strip.height - END_SPACE / 2 - style.font_size / 2
-    dark = BD.ink_for(BD.color_at(canvas, round(ey))) == "white"
-    if not strip.rasterized:
-        draw.text(
-            ((strip.width - ew) / 2, ey),
-            end,
-            font=fonts["text"],
-            fill=(200, 200, 200) if dark else (90, 90, 90),
-        )
+    draw_titles(
+        draw,
+        series,
+        episode,
+        strip,
+        fonts,
+        style,
+        lambda y: BD.ink_for(BD.color_at(canvas, round(y))),
+        (0, 0),
+        canvas.height,
+    )
     return canvas
 
 

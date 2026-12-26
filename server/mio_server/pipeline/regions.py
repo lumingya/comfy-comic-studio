@@ -22,6 +22,7 @@ from . import lettering as LT
 from . import strip as SP
 from .lettering_text import resolve_lettering
 from .story import variant_series
+from .strip_titles import draw_titles
 
 _panel_lettering_owner: ContextVar[object | None] = ContextVar(
     "mio_panel_lettering_owner", default=None
@@ -248,38 +249,17 @@ class RenderSnapshot:
                 ) as row:
                     return BD.ink_for(row.getpixel((0, 0)))
 
-            if (
-                _decorations
-                and not self.strip.rasterized
-                and self.series.title
-                and SP.TITLE_SPACE
-                <= min((b[1] for b in self.strip.panel_boxes.values()), default=SP.TITLE_SPACE)
-            ):
-                ty = (SP.TITLE_SPACE - self.style.title_size) / 2 - 10
-                if y0 <= ty + self.style.title_size * 2 and y1 > ty:
-                    title = self.episode.title or self.series.title
-                    tw = self.fonts["title"].getlength(title)
-                    draw.text(
-                        ((self.strip.width - tw) / 2 - x0, ty - y0),
-                        title,
-                        font=self.fonts["title"],
-                        fill=ink(ty),
-                    )
-            ey = self.strip.height - SP.END_SPACE / 2 - self.style.font_size / 2
-            if (
-                _decorations
-                and not self.strip.rasterized
-                and y0 <= ey + self.style.font_size * 2
-                and y1 > ey
-            ):
-                end = "— 完 —"
-                ew = self.fonts["text"].getlength(end)
-                dark = ink(ey) == "white"
-                draw.text(
-                    ((self.strip.width - ew) / 2 - x0, ey - y0),
-                    end,
-                    font=self.fonts["text"],
-                    fill=(200, 200, 200) if dark else (90, 90, 90),
+            if _decorations:
+                draw_titles(
+                    draw,
+                    self.series,
+                    self.episode,
+                    self.strip,
+                    self.fonts,
+                    self.style,
+                    ink,
+                    (x0, y0),
+                    canvas.height,
                 )
             # Match PIL.crop for hand-positioned panels extending outside the strip canvas.
             if x0 < 0:

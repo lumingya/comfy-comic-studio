@@ -5,10 +5,35 @@
 import { describe, expect, it } from 'vitest';
 import { parseStops, sample, trackBands, colorAt, validSpec, type RGB } from './backdrop';
 import parity from './parity.json';
-import { glyphLayout } from './sfx';
+import { advance, glyphLayout } from './sfx';
+import { stripTitle, titleLines } from './titleLayout';
+import { episode } from '../../test/fixtures';
 import { blockSize, cellCenters, columns, glyphs } from './vertical';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0; // + 0 folds -0 into 0
+
+describe('strip titles', () => {
+  it.each(parity.headings)(
+    'fits $text at $width px like the compositor',
+    ({ text, width, lines, size }) => {
+      const result = titleLines(text, width, (s) =>
+        Array.from(s).reduce((total, c) => total + advance(c, 40), 0),
+      );
+      expect(result).toEqual({ lines, size });
+    },
+  );
+
+  it('omits the automatic title for imported bands or artwork in the title area', () => {
+    const strip = episode.strip;
+    expect(stripTitle(strip, 'Book', 'Chapter')).toBe('Chapter');
+    expect(stripTitle(strip, 'Book', '')).toBe('Book');
+    expect(stripTitle(strip, '', 'Chapter')).toBe('');
+    expect(stripTitle({ ...strip, rasterized: true }, 'Book', 'Chapter')).toBe('');
+    expect(
+      stripTitle({ ...strip, panel_boxes: { p: [0, 169, 100, 500] } }, 'Book', 'Chapter'),
+    ).toBe('');
+  });
+});
 
 describe('vertical text', () => {
   it.each(parity.vertical.map((c) => [`${c.text} / ${c.max}`, c] as const))('%s', (_, c) => {

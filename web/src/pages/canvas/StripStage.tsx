@@ -5,6 +5,7 @@ import type { LetteringLayer, Panel, Strip } from '../../api/types';
 import { colorAt, konvaStops, trackBands } from './backdrop';
 import { Letter, TailHandle } from './Letter';
 import { PanelImage } from './PanelImage';
+import { StripDecorations } from './StripDecorations';
 import { selectedLetterIds, toggleLetter, type CanvasSelection } from './canvasTools';
 import { canvasSize } from './canvasViewport';
 
@@ -52,6 +53,8 @@ function useCanvasWindow(track: RefObject<HTMLDivElement | null>, height: number
 
 export function StripStage(props: {
   strip: Strip;
+  episodeTitle: string;
+  seriesTitle: string;
   panels: Panel[];
   images: Record<string, string>;
   scale: number;
@@ -175,6 +178,14 @@ export function StripStage(props: {
                     />
                   ),
               )}
+              <StripDecorations
+                strip={strip}
+                bands={bands}
+                start={start}
+                end={end}
+                seriesTitle={props.seriesTitle}
+                episodeTitle={props.episodeTitle}
+              />
               {selectedIds.length === 1 &&
               selected?.tail_to &&
               (selected.kind === 'speech' || selected.kind === 'thought') ? (

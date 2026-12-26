@@ -9,7 +9,7 @@ type Pt = [number, number];
 
 /** Server `layout.Style` defaults, so the canvas previews at export size. */
 export const FONT = { text: 27, caption: 22, sfx: 43, gap: 7 };
-const FAMILY = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
+export const FAMILY = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
 
 export function fontSize(layer: LetteringLayer): number {
   if (layer.font_size) return layer.font_size;

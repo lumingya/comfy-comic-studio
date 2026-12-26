@@ -333,6 +333,8 @@ export default function CanvasTab() {
         <div ref={setViewport} className="canvas-scroll">
           <StripStage
             strip={visible}
+            episodeTitle={episode.title}
+            seriesTitle={series.title}
             panels={panels}
             images={images}
             scale={scale}
