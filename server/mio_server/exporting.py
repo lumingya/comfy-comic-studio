@@ -23,6 +23,7 @@ from .album import templates as T
 from .album.build import episode_book
 from .album.readers import AlbumReader
 from .album.render import AlbumOptions
+from .export_names import download_filename
 from .fs_paths import regular_path_metadata
 from .jobs import ItemSpec, JobConflict
 from .jobs.types import canonical
@@ -400,11 +401,9 @@ class ExportService:
                 write_series(
                     snapshot, self.ctx.assets, path, checkpoint=checkpoint, progress=progress
                 )
-                mime, filename, headers = (
-                    "application/zip",
-                    f"{snapshot['series'][0]['title'] or snapshot['series'][0]['id']}.mio.zip",
-                    {},
-                )
+                series = snapshot["series"][0]
+                filename = download_filename(series["title"], ".mio.zip", fallback=series["id"])
+                mime, headers = "application/zip", {}
             elif kind == "strip":
                 mime, filename = self._strip(ctx, snapshot, path, checkpoint, progress)
                 headers = {}
@@ -515,7 +514,6 @@ class ExportService:
         stats = M.Stats(profile)
         episodes = [ctx.store.get_episode(eid) for eid in opts["episode_ids"]]
         title = opts.get("title") or episodes[0].title
-        safe = re.sub(r"[^\w-]", "_", title)[:60] or "album"
         total = sum(len(ep.panels) for ep in episodes)
         done = 0
 
@@ -607,7 +605,7 @@ class ExportService:
                 )
             mime = "application/zip"
         progress(done, done)
-        return mime, f"{safe}.{fmt}", {"X-Mio-Export": stats.header()}
+        return mime, download_filename(title, f".{fmt}"), {"X-Mio-Export": stats.header()}
 
     @staticmethod
     def _album(ctx, snapshot, path, checkpoint, progress):
@@ -674,7 +672,8 @@ class ExportService:
                     encoding="utf-8",
                 )
         title = opts.get("title") or books[0].title
-        return "text/html", f"{title}_{tpl.id}.html", {"X-Mio-Export": stats.header()}
+        filename = download_filename(title, f"_{tpl.id}.html")
+        return "text/html", filename, {"X-Mio-Export": stats.header()}
 
     def result(self, job_id):
         self._job_folder(job_id)

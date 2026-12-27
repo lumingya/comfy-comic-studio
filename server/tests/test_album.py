@@ -7,6 +7,7 @@ import re
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote
 
 from PIL import Image
 
@@ -334,11 +335,16 @@ class AlbumApiTests(ApiCase):
     def test_export_album_lettered_and_raw(self):
         _, ep = self.make_episode()
         ep = adopt_two_frames(self, ep)
-        body = {"episode_ids": [ep["id"]], "template_id": "export-monograph", "title": "雨夜合集"}
+        title = "雨夜合集" * 25 + " · 最后一卷"
+        body = {"episode_ids": [ep["id"]], "template_id": "export-monograph", "title": title}
         res = self.ok(self.client.post("/api/export/album", json=body))
         self.assertIn("text/html", res.headers["content-type"])
-        self.assertIn("filename*=UTF-8''", res.headers["content-disposition"])
+        name = unquote(res.headers["content-disposition"].split("filename*=UTF-8''")[1])
+        self.assertLessEqual(len(name.encode()), 220)
+        self.assertTrue(name.startswith("雨夜合集"))
+        self.assertTrue(name.endswith("最后一卷_export-monograph.html"))
         doc = res.text
+        self.assertIn(title, doc)
         panels = len(ep["panels"])
         steps = metadata(doc)["books"][0]["album"]["steps"]
         self.assertEqual(len(steps), panels)

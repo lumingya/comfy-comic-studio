@@ -6,6 +6,7 @@ import re
 import zipfile
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 from PIL import Image, ImageChops
 
@@ -96,7 +97,9 @@ class ExportIntegrityTests(ApiCase):
                 expected,
             )
             options = {**self.opts, "format": "pdf", "title": "风铃 (下卷)"}
-            pdf = self.ok(self.client.post("/api/export/portable", json=options)).content
+            result = self.ok(self.client.post("/api/export/portable", json=options))
+            self.assertIn("风铃 (下卷).pdf", unquote(result.headers["content-disposition"]))
+            pdf = result.content
             self.assertIn(options["title"].encode("utf-16-be").hex().encode(), pdf)
             self.assert_joined(self.pdf_images(pdf), expected)
 

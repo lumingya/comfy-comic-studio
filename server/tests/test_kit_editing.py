@@ -117,7 +117,7 @@ class KitEditingTests(ApiCase):
             ("第一话/尾声：风铃?", "第一话_尾声：风铃_"),
             ("NUL", "_NUL"),
             ("...", "creation-kit"),
-            ("邮局" * 60, "邮局" * 33),
+            ("邮局" * 59 + "下卷", "邮局" * 22 + "…局" + "邮局" * 9 + "下卷"),
         ):
             with self.subTest(title=title):
                 body = {"series_id": self.kit.id, "episode_ids": [self.board.id], "title": title}

@@ -86,9 +86,7 @@ class SourceExportTests(ApiCase):
             )
         download = self.client.get(f"/api/export/jobs/{job['id']}/file")
         self.assertEqual(download.status_code, 200)
-        self.assertIn(
-            self.series.title + ".mio.zip", unquote(download.headers["content-disposition"])
-        )
+        self.assertIn("源文件 _雨_.mio.zip", unquote(download.headers["content-disposition"]))
         again = self.client.get(f"/api/export/jobs/{job['id']}/file")
         self.assertEqual(again.content, download.content)
         self.assertEqual(again.headers["etag"], download.headers["etag"])
@@ -98,9 +96,14 @@ class SourceExportTests(ApiCase):
         self.assertEqual(restored.panels[0].description, "Original frame")
 
     def test_empty_work_does_not_require_images_or_an_episode(self):
-        empty = self.ctx.store.create_series(Series(title="Empty work"))
+        title = "雨后书店" * 24 + "/上卷"
+        empty = self.ctx.store.create_series(Series(title=title))
         job = self.drain(self.submit("empty", empty.id))
+        _, info = self.ctx.exports.result(job["id"])
+        self.assertTrue(info["filename"].endswith("_上卷.mio.zip"))
+        self.assertLessEqual(len(info["filename"].encode()), 220)
         with self.archive(job) as archive:
+            self.assertEqual(json.loads(archive.read("series.json"))["title"], title)
             manifest = json.loads(archive.read("manifest.json"))
             self.assertEqual(
                 manifest["counts"], {"episodes": 0, "assets": 0, "workflows": 0, "profiles": 0}

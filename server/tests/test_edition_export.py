@@ -7,6 +7,7 @@ import json
 import zipfile
 from html.parser import HTMLParser
 from unittest.mock import patch
+from urllib.parse import unquote
 
 from PIL import Image
 
@@ -132,6 +133,9 @@ class EditionExportTests(ApiCase):
         expected = list(map(fingerprint, offline.pages))
         options = {**self.body, "format": "pdf", "title": "纸上黄昏 📮"}
         pdf = self.ok(self.client.post("/api/export/portable", json=options))
+        self.assertIn(
+            f"纸上黄昏 📮_{self.template_id}.pdf", unquote(pdf.headers["content-disposition"])
+        )
         self.assertIn(options["title"].encode("utf-16-be").hex().encode(), pdf.content)
         self.assertEqual(list(pdf_images(pdf.content)), expected)
         package = self.ok(self.client.post("/api/export/portable", json=self.body))

@@ -361,7 +361,7 @@ print(saved)
 
 ### 创作套装
 
-`POST /creation-kits/export` 按 `series_id/episode_ids/preset_ids/title` 导出 `.mio-kit.zip`。下载时优先读取 `Content-Disposition` 的 UTF-8 `filename*`。文件名采用套装标题，未指定标题时采用作品名。路径分隔符会替换成下划线，过长的标题会截短，包内标题完整保留。
+`POST /creation-kits/export` 按 `series_id/episode_ids/preset_ids/title` 导出 `.mio-kit.zip`。下载时优先读取 `Content-Disposition` 的 UTF-8 `filename*`。文件名采用套装标题，未指定标题时采用作品名。路径分隔符会替换成下划线，过长的标题会省略中段，包内标题完整保留。
 `POST /creation-kits/inspect` 接受原始 zip，只读返回内容与外部服务依赖。
 `POST /creation-kits/import` 接收 `archive_base64`、`idempotency_key` 和 `profiles` 目标映射。
 每个源配置必须明确选择 `instances` / `cloud_channel`，或明确 `{"unbound":true}` 延后绑定。
@@ -528,6 +528,7 @@ python clients/python/generate.py --check  # CI 用：不一致时失败
 此参数默认关闭。模型已画字的图保留图内文字，回导后有独立配文时沿用该配文。
 未指定分页模板时，`portable` 的 `show_captions: false` 会省略 ZIP 阅读页的独立配文，并将 `manifest.json` 中每张图的 `caption` 留空。PDF 和整页 PNG 没有独立配文。所有格式都会保留已画进图片的文字。
 `portable` 导出 PDF 时，阅读器的文档属性会显示请求中的 `title`。省略标题或仅传空白字符时，文档标题留空。逐图、条漫分页和模板分页都遵守此规则。
+画册 HTML、PDF、图片 ZIP、作品包和套装的建议下载名会保留书名首尾、模板标识和扩展名。超过长度限制时，服务端用 `…` 省略书名中段，整个文件名最多 220 个 UTF-8 字节。书架批量下载另加序号和来源前缀。
 需要继续编辑原稿时，请导出 `.mio.zip` 作品包。
 
 ### 从离线 HTML 导入阅读页

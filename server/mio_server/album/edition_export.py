@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import html
 import json
-import re
 import tempfile
 import zipfile
 from pathlib import Path
 
+from ..export_names import download_filename
 from ..pipeline.file_export import write_pdf
 from . import media
 from .build import Page, episode_book
@@ -152,5 +152,5 @@ def write_edition(ctx, snapshot, path, checkpoint, progress):
             stats.output_bytes = 0
             _write_zip(path, title, template, books, pages(), stats)
             mime = "application/zip"
-    safe = re.sub(r"[^\w-]", "_", title)[:60] or "album"
-    return mime, f"{safe}_{template.id}.{fmt}", {"X-Mio-Export": stats.header()}
+    filename = download_filename(title, f"_{template.id}.{fmt}")
+    return mime, filename, {"X-Mio-Export": stats.header()}
