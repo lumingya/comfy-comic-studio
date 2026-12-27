@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { relativeTime, shortDateTime } from './format';
+import { limitTitle, relativeTime, shortDateTime } from './format';
+
+describe('limitTitle', () => {
+  it.each([
+    ['雨', 1, '雨'],
+    ['雨📮', 2, '雨📮'],
+    ['雨📮风', 2, '雨📮'],
+    ['雨e\u0301风', 2, '雨'],
+    ['雨e\u0301风', 3, '雨e\u0301'],
+    ['雨👩‍👩‍👧‍👦风', 6, '雨'],
+    ['雨👩‍👩‍👧‍👦风', 8, '雨👩‍👩‍👧‍👦'],
+    ['雨🇨🇳风', 2, '雨'],
+  ] as const)('fits %s within %i code points', (title, max, expected) => {
+    expect(limitTitle(title, max)).toBe(expected);
+  });
+});
 
 const now = Date.parse('2026-09-26T12:00:00Z');
 const ago = (s: number) => new Date(now - s * 1000).toISOString();

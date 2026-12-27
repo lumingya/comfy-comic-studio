@@ -542,6 +542,25 @@ it.each(['html', 'pdf', 'zip'])(
   },
 );
 
+it('keeps the 120th character intact for both edition preview and portable export', async () => {
+  const title = '海'.repeat(119) + '📮';
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<article>Sheet 1</article>'),
+  });
+  mount({ ...editionProps, title: title + '尾声' });
+  choose('pdf');
+  fireEvent.click(screen.getByRole('button', { name: fixed.title }));
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter((call) => call.method === 'POST');
+  expect(posts.map((call) => call.url)).toEqual(['/api/export/album', '/api/export/jobs/portable']);
+  for (const post of posts) expect(post.body).toMatchObject({ title });
+});
+
 it('exports slices with the chosen platform and quality', async () => {
   const calls = mockFetch({ ...routes(), 'GET /api/episodes/ep_1/export': {} });
   const { onPlatform } = mount();

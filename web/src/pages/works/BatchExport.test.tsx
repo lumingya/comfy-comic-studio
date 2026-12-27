@@ -49,10 +49,15 @@ function pendingResponse() {
 const downloads: string[] = [];
 const retry = (count: number) =>
   fireEvent.click(screen.getByRole('button', { name: `重试失败的 ${count} 本` }));
-const mount = (selectedBooks = books) => {
+const mount = (selectedBooks = books, collectionTitle = '画册集') => {
   const close = vi.fn();
   renderWithProviders(
-    <ExportBooks books={selectedBooks} open collectionTitle="画册集" onOpenChange={close} />,
+    <ExportBooks
+      books={selectedBooks}
+      open
+      collectionTitle={collectionTitle}
+      onOpenChange={close}
+    />,
   );
   return close;
 };
@@ -75,6 +80,17 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   useToasts.getState().items.forEach((item) => useToasts.getState().dismiss(item.id));
+});
+
+it('does not cut through a multi-code-point character in the default collection title', async () => {
+  const calls = mockFetch({ ...routes(), 'POST /api/export/album': htmlFile });
+  const title = '白'.repeat(119);
+  const close = mount(books, title + '👩‍👩‍👧‍👦合影');
+  await screen.findByRole('option', { name: '典藏画集' });
+  expect(screen.getByLabelText('合集标题')).toHaveValue(title);
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ title });
 });
 
 it.each(['html', 'pdf', 'zip'])(

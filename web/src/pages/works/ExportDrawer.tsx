@@ -12,6 +12,7 @@ import type { Job } from '../../api/types';
 import { exportCreationKit } from '../../api/creationKits';
 import { ConceptHint } from '../../components/ConceptHint';
 import { useSeries } from '../../api/series';
+import { limitTitle } from '../../app/format';
 import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
 import { toastError } from '../../components/toast';
@@ -51,7 +52,7 @@ function exportRequest(props: PresentationDrawerProps, format: Format): ExportRe
   if (format === 'source')
     return { kind: 'source', body: { series_id: props.seriesId }, name: `${name}.mio.zip` };
   if (format === 'kit' || !ep) return null;
-  const title = props.title.slice(0, 120);
+  const title = limitTitle(props.title, 120);
   const template = props.infos.find((item) => item.id === props.look);
   if (format === 'html')
     return {

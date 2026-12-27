@@ -11,6 +11,7 @@ import { Field, Modal, Select, TextInput } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
+import { limitTitle } from '../../app/format';
 import { AlbumCaptionOptions, AlbumSourceDataOption } from './ExportOptions';
 import { exportControls, readLook, saveLook } from './edition';
 import { albumOrigin } from './shelf';
@@ -160,7 +161,7 @@ export function ExportBooks(props: {
   const [format, setFormat] = useState<BatchFormat>('html');
   const seriesId = props.books.length === 1 ? props.books[0].id : undefined;
   const [picked, setTemplateId] = useState(() => lastLook(seriesId));
-  const [title, setTitle] = useState(props.collectionTitle.slice(0, 120));
+  const [title, setTitle] = useState(() => limitTitle(props.collectionTitle, 120));
   // Legacy: the signature field starts from 设置 → 工作室's default album signature.
   const fallback = useSettings().data?.signature ?? '';
   const [signature, setSignature] = useState<string | null>(null);

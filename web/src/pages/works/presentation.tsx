@@ -6,6 +6,7 @@ import type { AlbumPresentation } from '../../api/open';
 import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
 import { browserStorage } from '../../app/browserStorage';
+import { limitTitle } from '../../app/format';
 import { exportControls } from './edition';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
 
@@ -115,7 +116,9 @@ export function albumBody(
     deduplicate_captions: d.deduplicateCaptions,
     show_prompts: controls.prompts && d.prompts,
     include_source_data: d.includeSourceData === true,
-    ...(p.template?.edition || p.template?.reader ? { title: p.title?.slice(0, 120) } : {}),
+    ...(p.template?.edition || p.template?.reader
+      ? { title: p.title && limitTitle(p.title, 120) }
+      : {}),
     ...(controls.theme_color ? { theme_color: d.themeColor } : {}),
     ...(controls.border ? { border: d.border } : {}),
     ...(controls.signature ? { signature: d.signature } : {}),
