@@ -23,9 +23,9 @@ if __package__ in (None, ""):
 from PIL import Image  # noqa: E402
 
 from mio_server.imaging import crop_box  # noqa: E402
-from mio_server.models import LetterStyle  # noqa: E402
-from mio_server.pipeline import backdrop, vertical  # noqa: E402
-from mio_server.pipeline.lettering import glyph_layout  # noqa: E402
+from mio_server.models import LetteringLayer, LetterStyle  # noqa: E402
+from mio_server.pipeline import backdrop, layout, vertical  # noqa: E402
+from mio_server.pipeline.lettering import glyph_layout, layer_lines  # noqa: E402
 from mio_server.pipeline.strip_titles import title_lines  # noqa: E402
 
 VERTICAL_TEXTS = [
@@ -52,6 +52,58 @@ TRACK = {
 def advance(ch: str, size: int) -> float:
     """Same estimate as ``advance`` in sfx.ts (CJK square, Latin 0.6 em)."""
     return size * 0.6 if ord(ch) <= 0x24F else size
+
+
+def lettering_samples() -> list[dict]:
+    """Use a fixed font metric so no installed font is needed on either side."""
+    rows = []
+    letter = "如果能在大雨停下来之前把信寄出去，你就能在春天抵达以前听见那棵树上风铃的声音。"
+    for kind, text, size, upright, strip_width, box in (
+        ("speech", "她听见了。", 27, False, 800, None),
+        ("speech", "她的名字叫 Olivia，明天要搭 Midnight Express 去海边。", 22, False, 320, None),
+        ("thought", "海报上写着：FindingTheMoonlightThroughTheLeaves。", 22, False, 320, None),
+        ("speech", "今晚，不要忘了。\n第二班车，九点四十。", 27, False, 320, None),
+        ("speech", letter, 18, False, 320, None),
+        ("narration", letter, 27, False, 320, None),
+        ("caption", "从街道的尽头，传来了欢呼声。", 22, False, 320, None),
+        ("speech", letter * 2, 18, True, 320, None),
+        ("thought", "\n".join("海岸灯火风雨雷电雪霜月光"), 10, True, 320, None),
+        ("narration", "等一下！！真的吗？！", 27, True, 800, None),
+        ("speech", "别忘了带伞。\r\n\n不用等我了。", 22, False, 800, (146, 150)),
+        ("thought", "夏天" + "！" * 26, 18, False, 320, (168, 170)),
+        ("narration", "一阵风吹过，车站的风铃又响了起来。", 27, True, 800, (200, 182)),
+    ):
+        style = layout.Style(width=strip_width)
+        font = SimpleNamespace(size=size, getlength=lambda s, z=size: sum(advance(c, z) for c in s))
+        spec = {"kind": kind, "text": text, "vertical": upright}
+        if box is None:
+            limit = strip_width - 24 if strip_width == 320 else None
+            _, w, h, _ = layout.measure_text(spec, style, font, limit)
+        else:
+            w, h = box
+        layer = LetteringLayer(
+            text=text,
+            source_text=text,
+            manual_text=bool(box),
+            kind=kind,
+            box=(3, 11, w + 3, h + 11),
+            vertical=upright,
+        )
+        lines, _ = layer_lines(layer, font, style)
+        rows.append(
+            {
+                "kind": kind,
+                "text": text,
+                "size": size,
+                "vertical": upright,
+                "stripWidth": strip_width,
+                "generated": box is None,
+                "w": w,
+                "h": h,
+                "lines": lines,
+            }
+        )
+    return rows
 
 
 def build() -> dict:
@@ -120,6 +172,7 @@ def build() -> dict:
     return {
         "crops": crops,
         "headings": headings,
+        "lettering": lettering_samples(),
         "vertical": vert,
         "sfx": sfx,
         "track": {**TRACK, "colors": colors},

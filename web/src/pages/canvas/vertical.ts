@@ -107,10 +107,16 @@ export function columns(text: string, maxChars: number): string[][] {
   return cols;
 }
 
+/** Python's round() chooses the even neighbour at exactly half a pixel. */
+function cellStep(size: number) {
+  const distance = size * 1.05;
+  return distance % 2 === 0.5 ? Math.floor(distance) : Math.round(distance);
+}
+
 export function blockSize(cols: string[][], fontSize: number, colGap: number): [number, number] {
   if (!cols.length) return [0, 0];
   const w = cols.length * fontSize + (cols.length - 1) * colGap;
-  const h = Math.max(...cols.map((c) => c.length)) * Math.round(fontSize * 1.05);
+  const h = cols.reduce((depth, col) => Math.max(depth, col.length), 0) * cellStep(fontSize);
   return [w, h];
 }
 
@@ -122,7 +128,7 @@ export function cellCenters(
   colGap: number,
 ): { ch: string; x: number; y: number }[] {
   const [w, h] = blockSize(cols, fontSize, colGap);
-  const step = Math.round(fontSize * 1.05);
+  const step = cellStep(fontSize);
   const out: { ch: string; x: number; y: number }[] = [];
   cols.forEach((col, k) => {
     const x = center[0] + w / 2 - fontSize / 2 - k * (fontSize + colGap);

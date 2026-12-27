@@ -167,6 +167,228 @@
    "size": 16
   }
  ],
+ "lettering": [
+  {
+   "kind": "speech",
+   "text": "她听见了。",
+   "size": 27,
+   "vertical": false,
+   "stripWidth": 800,
+   "generated": true,
+   "w": 145,
+   "h": 104,
+   "lines": [
+    "她听",
+    "见了。"
+   ]
+  },
+  {
+   "kind": "speech",
+   "text": "她的名字叫 Olivia，明天要搭 Midnight Express 去海边。",
+   "size": 22,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 208,
+   "h": 195,
+   "lines": [
+    "她的名字叫",
+    "Olivia，明天",
+    "要搭 Midnight",
+    "Express",
+    "去海边。"
+   ]
+  },
+  {
+   "kind": "thought",
+   "text": "海报上写着：FindingTheMoonlightThroughTheLeaves。",
+   "size": 22,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 231,
+   "h": 195,
+   "lines": [
+    "海报上写着：",
+    "FindingTh",
+    "eMoonligh",
+    "tThroughT",
+    "heLeaves。"
+   ]
+  },
+  {
+   "kind": "speech",
+   "text": "今晚，不要忘了。\n第二班车，九点四十。",
+   "size": 27,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 234,
+   "h": 185,
+   "lines": [
+    "今晚，不",
+    "要忘了。",
+    "第二班车，",
+    "九点四十。"
+   ]
+  },
+  {
+   "kind": "speech",
+   "text": "如果能在大雨停下来之前把信寄出去，你就能在春天抵达以前听见那棵树上风铃的声音。",
+   "size": 18,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 243,
+   "h": 172,
+   "lines": [
+    "如果能在大雨停下",
+    "来之前把信寄出去，",
+    "你就能在春天抵",
+    "达以前听见那棵",
+    "树上风铃的声音。"
+   ]
+  },
+  {
+   "kind": "narration",
+   "text": "如果能在大雨停下来之前把信寄出去，你就能在春天抵达以前听见那棵树上风铃的声音。",
+   "size": 27,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 283,
+   "h": 193,
+   "lines": [
+    "如果能在大雨停下",
+    "来之前把信寄出去，",
+    "你就能在春天抵",
+    "达以前听见那棵",
+    "树上风铃的声音。"
+   ]
+  },
+  {
+   "kind": "caption",
+   "text": "从街道的尽头，传来了欢呼声。",
+   "size": 22,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 270,
+   "h": 69,
+   "lines": [
+    "从街道的尽头，传来了欢",
+    "呼声。"
+   ]
+  },
+  {
+   "kind": "speech",
+   "text": "如果能在大雨停下来之前把信寄出去，你就能在春天抵达以前听见那棵树上风铃的声音。如果能在大雨停下来之前把信寄出去，你就能在春天抵达以前听见那棵树上风铃的声音。",
+   "size": 18,
+   "vertical": true,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 272,
+   "h": 351,
+   "lines": [
+    "如果能在大雨停下来之前把",
+    "信寄出去︐你就能在春天抵",
+    "达以前听见那棵树上风铃的",
+    "声音︒如果能在大雨停下来",
+    "之前把信寄出去︐你就能在",
+    "春天抵达以前听见那棵树上",
+    "风铃的声音︒"
+   ]
+  },
+  {
+   "kind": "thought",
+   "text": "海\n岸\n灯\n火\n风\n雨\n雷\n电\n雪\n霜\n月\n光",
+   "size": 10,
+   "vertical": true,
+   "stripWidth": 320,
+   "generated": true,
+   "w": 296,
+   "h": 43,
+   "lines": [
+    "海",
+    "岸",
+    "灯",
+    "火",
+    "风",
+    "雨",
+    "雷",
+    "电",
+    "雪",
+    "霜",
+    "月",
+    "光"
+   ]
+  },
+  {
+   "kind": "narration",
+   "text": "等一下！！真的吗？！",
+   "size": 27,
+   "vertical": true,
+   "stripWidth": 800,
+   "generated": true,
+   "w": 97,
+   "h": 152,
+   "lines": [
+    "等一下‼",
+    "真的吗⁈"
+   ]
+  },
+  {
+   "kind": "speech",
+   "text": "别忘了带伞。\r\n\n不用等我了。",
+   "size": 22,
+   "vertical": false,
+   "stripWidth": 800,
+   "generated": false,
+   "w": 146,
+   "h": 150,
+   "lines": [
+    "别忘了带",
+    "伞。",
+    "",
+    "不用等我",
+    "了。"
+   ]
+  },
+  {
+   "kind": "thought",
+   "text": "夏天！！！！！！！！！！！！！！！！！！！！！！！！！！",
+   "size": 18,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": false,
+   "w": 168,
+   "h": 170,
+   "lines": [
+    "夏",
+    "天！！！！！",
+    "！！！！！！",
+    "！！！！！！",
+    "！！！！！！",
+    "！！！"
+   ]
+  },
+  {
+   "kind": "narration",
+   "text": "一阵风吹过，车站的风铃又响了起来。",
+   "size": 27,
+   "vertical": true,
+   "stripWidth": 800,
+   "generated": false,
+   "w": 200,
+   "h": 182,
+   "lines": [
+    "一阵风吹过︐",
+    "车站的风",
+    "铃又响了起",
+    "来︒"
+   ]
+  }
+ ],
  "vertical": [
   {
    "text": "你好，世界。",

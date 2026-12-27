@@ -1,8 +1,10 @@
 import type Konva from 'konva';
+import { useMemo } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
-import { cellCenters, columns } from './vertical';
+import { cellCenters } from './vertical';
+import { letterRows } from './letterRows';
 import { commitTransform } from './canvasTransform';
 
 type Box = [number, number, number, number];
@@ -92,50 +94,96 @@ function seam(w: number, h: number, tip: Pt): Partial<Konva.LineConfig> {
   return { points: inner };
 }
 
-function Words(props: { layer: LetteringLayer; w: number; h: number }) {
-  const { layer, w, h } = props;
+function wordBaseline(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  vertical: boolean,
+  bold: boolean,
+) {
+  const ascent = ctx.measureText('国').fontBoundingBoxAscent;
+  ctx.textBaseline = 'middle';
+  const metrics = ctx.measureText('国');
+  if (!Number.isFinite(ascent)) return Math.round(size * (vertical ? 0.13 : 0.18));
+  if (vertical)
+    return Math.ceil((metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2);
+  // The compositor rounds the ascent up. Measure it at a large em before rounding
+  // so that the browser's own pixel snapping isn't applied a second time.
+  const offset = ascent - metrics.fontBoundingBoxAscent;
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `${bold ? 'bold ' : ''}1000px ${FAMILY}`;
+  const top = Math.ceil((ctx.measureText('国').fontBoundingBoxAscent * size) / 1000);
+  // Keep the half pixel for boxes with an odd height and an even line count.
+  return top - size * (0.5 + 0.12) - offset;
+}
+
+function Words(props: { layer: LetteringLayer; w: number; h: number; stripWidth: number }) {
+  const { layer, w, h, stripWidth } = props;
+  const { kind, text } = layer;
   const size = fontSize(layer);
-  const color = layer.kind === 'caption' ? '#fff' : '#111';
-  const bold = layer.kind === 'caption';
-  if (layer.vertical && layer.kind !== 'caption') {
-    const cols = columns(layer.text, Math.max(2, Math.floor((h - 40) / (size * 1.05))));
+  const bold = kind === 'caption';
+  const vertical = layer.vertical && !bold;
+  const generated = layer.source_text != null && !layer.manual_text;
+  const { rows, width, baseline } = useMemo(() => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `${bold ? 'bold ' : ''}${size}px ${FAMILY}`;
+    // Match the compositor's 1/64 px glyph advances before rounding to pixel positions.
+    const advances = new Map<string, number>();
+    const measure = (s: string) => {
+      let length = 0;
+      for (const ch of s) {
+        if (!advances.has(ch)) {
+          const advance = Math.round(ctx.measureText(ch).width * 64) / 64;
+          advances.set(ch, Math.round(advance));
+        }
+        length += advances.get(ch)!;
+      }
+      return length;
+    };
+    const rows = letterRows(
+      { kind, text, vertical, generated, size, gap: FONT.gap, w, h, stripWidth },
+      measure,
+    );
+    // No second browser wrap, even when a hand-sized box is smaller than its contents.
+    const width = vertical
+      ? w
+      : rows.reduce((max, row) => Math.max(max, Math.ceil(ctx.measureText(row).width) + 2), w);
+    return { rows, width, baseline: wordBaseline(ctx, size, vertical, bold) };
+  }, [bold, size, text, kind, generated, vertical, w, h, stripWidth]);
+  const common = {
+    align: 'center',
+    fontSize: size,
+    fontFamily: FAMILY,
+    fill: bold ? '#fff' : '#000',
+    wrap: 'none',
+    listening: false,
+  };
+  if (vertical) {
+    const cols = rows.map((col) => Array.from(col));
     return (
       <>
         {cellCenters(cols, [w / 2, h / 2], size, FONT.gap).map((c, i) => (
           <Text
             key={i}
+            {...common}
             text={c.ch}
-            x={c.x - size / 2}
-            y={c.y - size / 2}
-            width={size}
-            height={size}
-            align="center"
-            verticalAlign="middle"
-            fontSize={size}
-            fontFamily={FAMILY}
-            fill={color}
-            listening={false}
+            x={c.x - size}
+            width={size * 2}
+            y={c.y - size / 2 + baseline}
           />
         ))}
       </>
     );
   }
-  const bubble = layer.kind === 'speech' || layer.kind === 'thought';
-  const padX = bubble ? w * 0.14 : 12;
+  const stride = size + FONT.gap;
   return (
     <Text
-      text={layer.text}
-      x={padX}
-      width={Math.max(20, w - padX * 2)}
-      height={h}
-      align="center"
-      verticalAlign="middle"
-      lineHeight={(size + FONT.gap) / size}
-      fontSize={size}
-      fontFamily={FAMILY}
+      {...common}
+      text={rows.join('\n')}
+      x={(w - width) / 2}
+      width={width}
+      y={(h - rows.length * stride) / 2 + baseline}
+      lineHeight={stride / size}
       fontStyle={bold ? 'bold' : 'normal'}
-      fill={color}
-      listening={false}
     />
   );
 }
@@ -181,6 +229,7 @@ export function Sfx(props: { layer: LetteringLayer }) {
 
 export function Letter(props: {
   layer: LetteringLayer;
+  stripWidth: number;
   selected: boolean;
   onSelect: (event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void;
   onChange: (patch: Partial<LetteringLayer>) => void;
@@ -259,7 +308,7 @@ export function Letter(props: {
       }}
     >
       <Bubble layer={layer} w={w} h={h} />
-      <Words layer={layer} w={w} h={h} />
+      <Words layer={layer} w={w} h={h} stripWidth={props.stripWidth} />
       {props.selected ? (
         <Rect width={w} height={h} stroke="#3f7550" strokeWidth={2} dash={[4, 4]} />
       ) : null}

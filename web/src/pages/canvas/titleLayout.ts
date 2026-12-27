@@ -1,10 +1,10 @@
 import type { Strip } from '../../api/types';
+import { NO_LINE_START } from './letterRows';
 
 export const TITLE_SPACE = 170;
 export const END_SPACE = 220;
 export const END_MARK = '— 完 —';
 export const TITLE_SIZE = 40;
-const NO_START = new Set('，。！？、；：…」』）》〉】,.!?;:)]}~—');
 const SIZES = [
   [40, 1],
   [36, 1],
@@ -54,7 +54,9 @@ export function titleLines(text: string, width: number, measure: (s: string) => 
     for (const token of parts) {
       if (token === '\n' || (line.length && used + length(token) > limit)) {
         const carry =
-          NO_START.has(token) && line.length > 1 && length(line.at(-1)!) + length(token) <= limit
+          NO_LINE_START.has(token) &&
+          line.length > 1 &&
+          length(line.at(-1)!) + length(token) <= limit
             ? [line.pop()!]
             : [];
         lines.push(line.join('').trim());

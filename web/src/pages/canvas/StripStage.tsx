@@ -170,6 +170,7 @@ export function StripStage(props: {
                     <Letter
                       key={l.id}
                       layer={l}
+                      stripWidth={strip.width}
                       selected={selectedIds.includes(l.id)}
                       onSelect={(e) =>
                         props.onSelect(

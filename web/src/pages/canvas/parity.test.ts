@@ -3,6 +3,8 @@
  * Python modules (`server/tests/test_web_parity.py --write`) and checked on both sides.
  */
 import { describe, expect, it } from 'vitest';
+import type { DialogueKind } from '../../api/types';
+import { letterRows, wrapRows } from './letterRows';
 import {
   parseStops,
   sample,
@@ -55,7 +57,34 @@ describe('strip titles', () => {
   });
 });
 
+describe('dialogue and caption rows', () => {
+  it.each(parity.lettering)('matches $kind in $w × $h at $size px', ({ lines, kind, ...box }) => {
+    const measure = (s: string) =>
+      Array.from(s).reduce((total, c) => total + advance(c, box.size), 0);
+    expect(letterRows({ ...box, kind: kind as DialogueKind, gap: 7 }, measure)).toEqual(lines);
+  });
+
+  it('uses the resized box even if a layer still has its original text', () => {
+    const box = { ...parity.lettering[0], kind: 'speech' as const, w: 300, gap: 7 };
+    expect(letterRows(box, (s) => s.length * box.size)).toEqual([box.text]);
+  });
+
+  it('bounds balancing for long paragraphs and never splits a surrogate pair', () => {
+    const text = '海🌊风。'.repeat(300);
+    const rows = wrapRows(text, 22, 125, (s) => Array.from(s).length * 22, 1.7);
+    expect(rows.join('')).toBe(text);
+    expect(rows.every((row) => Array.from(row).length <= 5 && !/[\ud800-\udfff]/u.test(row))).toBe(
+      true,
+    );
+    expect(wrapRows(' \r\n ', 22, 200, () => 0)).toEqual([]);
+  });
+});
+
 describe('vertical text', () => {
+  it('keeps a half-pixel advance from accumulating down a column', () => {
+    expect(blockSize([Array.from('海岸灯火风雨雷电雪霜月光')], 10, 7)).toEqual([10, 120]);
+  });
+
   it.each(parity.vertical.map((c) => [`${c.text} / ${c.max}`, c] as const))('%s', (_, c) => {
     expect(glyphs(c.text)).toEqual(c.glyphs);
     const cols = columns(c.text, c.max);
