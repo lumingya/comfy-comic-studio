@@ -93,6 +93,19 @@ it('does not cut through a multi-code-point character in the default collection 
   expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ title });
 });
 
+it('keeps the final character of a custom collection title and signature in the HTML request', async () => {
+  const calls = mockFetch({ ...routes(), 'POST /api/export/album': htmlFile });
+  const close = mount();
+  await screen.findByRole('option', { name: '典藏画集' });
+  const title = '春'.repeat(119) + '📮';
+  const signature = '海'.repeat(118) + '👋🏽';
+  fireEvent.change(screen.getByLabelText('合集标题'), { target: { value: title + '尾' } });
+  fireEvent.change(screen.getByLabelText('创作者签名'), { target: { value: signature + '尾' } });
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ title, signature });
+});
+
 it.each(['html', 'pdf', 'zip'])(
   'exports only the chosen %s format with all selected episodes',
   async (format) => {

@@ -12,7 +12,8 @@ import { QueryError } from '../../app/errors';
 import { ConceptHint } from '../../components/ConceptHint';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import { Field, Select, TextInput, NumberInput } from '../../components/ui';
+import { TitleInput } from '../../components/TitleInput';
+import { Field, Select, NumberInput } from '../../components/ui';
 import { PROFILES, QUALITIES, type ExportDraft, type Profile, type Quality } from './presentation';
 import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
@@ -231,11 +232,7 @@ export function AlbumExportOptions(
           ) : null}
           {controls.signature ? (
             <Field label={t('reader.signature')}>
-              <TextInput
-                value={d.signature}
-                maxLength={120}
-                onChange={(signature) => onDraft({ signature })}
-              />
+              <TitleInput value={d.signature} onChange={(signature) => onDraft({ signature })} />
             </Field>
           ) : null}
           {controls.prompts ? (

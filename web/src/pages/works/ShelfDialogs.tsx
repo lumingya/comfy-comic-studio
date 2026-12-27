@@ -7,6 +7,7 @@ import { exportCreationKit } from '../../api/creationKits';
 import { listEpisodeDirectory } from '../../api/episodeDirectory';
 import type { SeriesCard } from '../../api/types';
 import { toast, toastError } from '../../components/toast';
+import { TitleInput } from '../../components/TitleInput';
 import { Field, Modal, Select, TextInput } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
@@ -475,11 +476,11 @@ export function ExportBooks(props: {
         {!individual ? (
           <>
             <Field label={t('classic.shelf.exportName')}>
-              <TextInput value={title} maxLength={120} onChange={setTitle} />
+              <TitleInput value={title} onChange={setTitle} />
             </Field>
             {format === 'html' && controls.signature ? (
               <Field label={t('reader.signature')}>
-                <TextInput value={signature ?? fallback} maxLength={120} onChange={setSignature} />
+                <TitleInput value={signature ?? fallback} onChange={setSignature} />
               </Field>
             ) : null}
             {!fullPages ? (

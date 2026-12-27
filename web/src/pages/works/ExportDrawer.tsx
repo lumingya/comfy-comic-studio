@@ -16,7 +16,8 @@ import { limitTitle } from '../../app/format';
 import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
 import { toastError } from '../../components/toast';
-import { Field, Select, TextInput } from '../../components/ui';
+import { TitleInput } from '../../components/TitleInput';
+import { Field, Select } from '../../components/ui';
 import { albumBody, QUALITIES, useReport } from './presentation';
 import { TemplateStudio } from './TemplateStudio';
 import { useEpisodeDirectory } from '../../api/episodeDirectory';
@@ -376,12 +377,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           {format === 'kit' ? (
             <>
               <Field label={t('exportUi.kitName')}>
-                <TextInput
-                  value={kitTitle}
-                  placeholder={props.title}
-                  maxLength={120}
-                  onChange={setKitTitle}
-                />
+                <TitleInput value={kitTitle} placeholder={props.title} onChange={setKitTitle} />
               </Field>
               <fieldset className="export-content">
                 <legend>{t('exportUi.episodes')}</legend>

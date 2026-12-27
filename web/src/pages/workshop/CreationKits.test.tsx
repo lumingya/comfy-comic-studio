@@ -511,7 +511,9 @@ it('exports selected storyboards and presets through the kit API without creatin
   await userEvent.click(screen.getByLabelText('Second'));
   expect(screen.getByLabelText('套装名称')).toHaveValue('');
   expect(screen.getByLabelText('套装名称')).toHaveAttribute('placeholder', fullTitle);
-  await userEvent.type(screen.getByLabelText('套装名称'), 'Selected kit');
+  const user = userEvent.setup();
+  await user.click(screen.getByLabelText('套装名称'));
+  await user.paste(fullTitle);
   await userEvent.click(screen.getByRole('button', { name: '导出创作套装' }));
   await waitFor(() =>
     expect(calls.some((call) => call.url === '/api/creation-kits/export')).toBe(true),
@@ -524,7 +526,7 @@ it('exports selected storyboards and presets through the kit API without creatin
         series_id: 'source',
         episode_ids: ['first', 'second'],
         preset_ids: ['B'],
-        title: 'Selected kit',
+        title: '春'.repeat(119) + '📮',
       },
     },
   ]);

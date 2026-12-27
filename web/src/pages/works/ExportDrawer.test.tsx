@@ -321,6 +321,25 @@ it('uses the template author’s controls for its card, trial and download after
   }
 });
 
+it('uses the same complete edited signature in the trial and the offline download', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<main>Album</main>'),
+  });
+  mount();
+  fireEvent.click(screen.getByText('更多设置'));
+  const signature = '雨'.repeat(119) + '🎐';
+  fireEvent.change(screen.getByLabelText('创作者签名'), { target: { value: signature + '尾' } });
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter((call) => call.method === 'POST');
+  expect(posts).toHaveLength(2);
+  for (const { body } of posts) expect(body).toMatchObject({ signature });
+});
+
 it('previews the saved order only on layouts that allow it, appending newly illustrated scenes', () => {
   mockFetch(routes());
   const saved = { ep_1: ['removed', 'panel-3'] };
@@ -709,7 +728,8 @@ it('includes only selected storyboards and presets in a creation kit, including 
   expect(screen.getByRole('button', { name: '导出' })).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox', { name: '第二话' }));
   fireEvent.click(await screen.findByRole('checkbox', { name: '林夏' }));
-  fireEvent.change(screen.getByLabelText('套装名称'), { target: { value: '海风创作套装' } });
+  const kitTitle = '海风'.repeat(59) + '集📮';
+  fireEvent.change(screen.getByLabelText('套装名称'), { target: { value: kitTitle + '尾' } });
   expect(screen.queryByRole('group', { name: '画册版式' })).toBeNull();
   expect(screen.queryByLabelText(/^图片处理/)).toBeNull();
   run();
@@ -722,7 +742,7 @@ it('includes only selected storyboards and presets in a creation kit, including 
         series_id: 'ser_1',
         episode_ids: ['ep_2'],
         preset_ids: ['pre_1'],
-        title: '海风创作套装',
+        title: kitTitle,
       },
     },
   ]);

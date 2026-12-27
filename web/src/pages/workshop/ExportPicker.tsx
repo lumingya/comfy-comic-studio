@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
-import { Field, Select, TextInput } from '../../components/ui';
+import { TitleInput } from '../../components/TitleInput';
+import { Field, Select } from '../../components/ui';
 import { useSeries } from '../../api/series';
 import { exportCreationKit } from '../../api/creationKits';
 import { QueryError } from '../../app/errors';
@@ -174,8 +175,7 @@ export function ExportPicker({
         {exportingKit ? (
           <fieldset disabled={busy}>
             <Field label={t('kits.title')}>
-              <TextInput
-                maxLength={120}
+              <TitleInput
                 value={kitTitle}
                 placeholder={source.data?.title}
                 onChange={setKitTitle}
