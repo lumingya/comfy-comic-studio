@@ -601,6 +601,44 @@ describe('saved reading composition', () => {
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(document.querySelector('#page-position')).toHaveTextContent('119 / 120');
+    fireEvent.wheel(root, { deltaY: -600 });
+    root.scrollTop = 225 * 115;
+    fireEvent.scroll(root);
+    await waitFor(() => expect(position).toHaveTextContent('116 / 120'));
+    anchorReads = 0;
+    root.scrollTop = root.scrollHeight - root.clientHeight - 0.5;
+    fireEvent.scroll(root);
+    fireEvent(root, new Event('scrollend'));
+    await waitFor(() => expect(position).toHaveTextContent('120 / 120'));
+    expect(anchorReads).toBeLessThanOrEqual(1);
+    expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(position).toHaveTextContent('119 / 120');
+  });
+
+  it('follows the visible order of hand-placed panels, even at the end of a saved strip', async () => {
+    metadata = {
+      ...geometry,
+      panel_boxes: { p0: [0, 3500, 800, 3900], p1: [0, 800, 800, 2100] },
+    };
+    mount('continuous');
+    await screen.findByAltText('保存后的条漫，包含裁切、留白与嵌字');
+    const root = document.getElementById('reader-canvas')!;
+    Object.defineProperties(root, { scrollHeight: { value: 4000 }, clientHeight: { value: 900 } });
+    for (const anchor of root.querySelectorAll<HTMLElement>('[data-page-anchor]')) {
+      const y = parseFloat(anchor.style.top) * 40;
+      vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, y - root.scrollTop, 1, 1),
+      );
+    }
+    const position = document.querySelector('#page-position')!;
+    fireEvent.touchStart(root);
+    root.scrollTop = 2400;
+    fireEvent.scroll(root);
+    await waitFor(() => expect(position).toHaveTextContent('02 / 02'));
+    root.scrollTop = 3100;
+    fireEvent.scroll(root);
+    await waitFor(() => expect(position).toHaveTextContent('01 / 02'));
   });
 
   it('retries a failed chapter list without presenting it as an empty album', async () => {

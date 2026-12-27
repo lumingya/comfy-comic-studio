@@ -235,15 +235,26 @@ export function useReaderController() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         if (scrollingTo.current !== null) return;
-        const top = root.getBoundingClientRect().top;
-        const line = top + 1; // fractional scroll offsets are rounded by the browser
+        const maxScroll = root.scrollHeight - root.clientHeight;
+        if (maxScroll <= 1) return;
+        // A short final panel can never reach the top. At the manual scroll
+        // limit count every anchor, including the last panel on screen.
+        const atEnd = root.scrollTop >= maxScroll - 1;
+        const line = atEnd ? Infinity : root.getBoundingClientRect().top + 1;
         const anchors = root.querySelectorAll<HTMLElement>('[data-page-anchor]');
         let index = 0;
         if (anchors[0]?.classList.contains('reader-strip-anchor')) {
           // Hand-placed panels can overlap or appear above earlier panels.
+          let nearest = -Infinity;
           for (const el of anchors) {
-            if (el.getBoundingClientRect().top <= line) index = Number(el.dataset.pageAnchor);
+            const top = el.getBoundingClientRect().top;
+            if (top <= line && top >= nearest) {
+              nearest = top;
+              index = Number(el.dataset.pageAnchor);
+            }
           }
+        } else if (atEnd && anchors.length) {
+          index = Number(anchors[anchors.length - 1].dataset.pageAnchor);
         } else {
           // Stages and ordinary mobile rows flow top to bottom. A long chapter
           // only needs a handful of layout reads per scroll frame.
