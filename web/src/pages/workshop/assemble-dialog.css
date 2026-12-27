@@ -98,6 +98,7 @@
 }
 
 #modal.assembly-designer .designer-step-head h3 {
+  width: fit-content;
   margin: 0 0 6px;
   font-size: 1.125rem;
   letter-spacing: 0;

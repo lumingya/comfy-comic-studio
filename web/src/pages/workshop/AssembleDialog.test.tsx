@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssembleVars, AssemblyPreview, Preset } from '../../api/workshop';
 import { configProfile, configSettings, configurationRoutes } from '../../test/configuration';
@@ -74,6 +75,26 @@ async function mount() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('assembly image service selection', () => {
+  it('focuses each new step without carrying Enter over to the start button', async () => {
+    const calls = mockFetch({ ...routes(), 'POST /api/workshop/assemble/preview': preview });
+    const user = userEvent.setup();
+    await mount();
+    expect(screen.getByRole('heading', { name: '选择预设' })).toHaveFocus();
+    screen.getByRole('button', { name: '下一步' }).focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(screen.getByRole('heading', { name: '确认生成' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '开始生成' })).toBeEnabled();
+    await user.tab();
+    expect(screen.getByLabelText('画册名称')).toHaveFocus();
+    await screen.findByRole('button', { name: /第 1 幕.*weather/ });
+    expect(screen.getByLabelText('画册名称')).toHaveFocus();
+    expect(calls.some((call) => call.url.endsWith('/assemble'))).toBe(false);
+    await user.click(screen.getByRole('button', { name: '上一步' }));
+    expect(screen.getByRole('heading', { name: '选择预设' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '上一步' }));
+    expect(screen.getByRole('heading', { name: '选择故事与生成环境' })).toHaveFocus();
+  });
+
   it('reviews a storyboard directly when the workshop has no presets', async () => {
     const calls = mockFetch({
       ...routes(),
@@ -82,6 +103,7 @@ describe('assembly image service selection', () => {
     });
     await mount();
     expect(screen.getByText('第 2 / 2 步')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '确认生成' })).toHaveFocus();
     expect(screen.getByLabelText('画册名称')).toHaveValue('Story');
     expect(screen.queryByText('预设')).toBeNull();
     await waitFor(() =>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCreationKits } from '../../api/creationKits';
@@ -31,6 +31,24 @@ const STEPS = ['story', 'presets', 'name'] as const;
 const displayName = (p: Preset) =>
   p.entries.find((e) => e.key === 'character_display_name')?.value.trim() ||
   p.title.split('·')[0].trim();
+
+/** Keep the toolbar, then the step list, whenever the first field still fits. */
+function revealStep(heading: HTMLElement) {
+  const body = heading.closest('.modal-body');
+  const steps = body?.querySelector('.assembly-stepper');
+  const field = heading.closest('.designer-step')?.querySelector('input, select, button');
+  if (!body || !steps || !field) return;
+  const top = body.getBoundingClientRect().top - body.scrollTop;
+  const bottom = field.getBoundingClientRect().bottom + 10;
+  if (bottom - top <= body.clientHeight) {
+    body.scrollTop = 0;
+    return;
+  }
+  const stepsTop = steps.getBoundingClientRect().top - 10;
+  const start =
+    bottom - stepsTop <= body.clientHeight ? stepsTop : heading.getBoundingClientRect().top - 10;
+  body.scrollTop = start - top;
+}
 
 /** Storyboard, optional presets, and frozen generation settings form one task. */
 export default function AssembleDialog({
@@ -66,7 +84,8 @@ export default function AssembleDialog({
   const services = useGenerationServices(generation);
   const collection = services.settings.data?.collection_title || t('classic.shelf.defaultTitle');
   const routeRef = useRef<HTMLSelectElement>(null);
-  const focusRoute = useRef(false);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusAfterStep = useRef<'heading' | 'service' | null>(null);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [variables, setVariables] = useState<Record<string, string>>({});
@@ -109,11 +128,21 @@ export default function AssembleDialog({
           ? t('ws.generation.reviewUnavailable')
           : null
       : null;
-  useEffect(() => {
-    if (!focusRoute.current || !routeRef.current || routeRef.current.disabled) return;
-    focusRoute.current = false;
-    routeRef.current.focus();
-    routeRef.current.scrollIntoView?.({ block: 'center' });
+  const changeStep = (target: typeof stage, focus: 'heading' | 'service' = 'heading') => {
+    focusAfterStep.current = focus;
+    setStage(target);
+  };
+  // Move focus only on explicit navigation. A reused Next button can otherwise
+  // keep focus as it becomes Start, and long steps can inherit the old scroll.
+  useLayoutEffect(() => {
+    const focus = focusAfterStep.current;
+    if (!focus || busy) return;
+    const target = focus === 'service' ? routeRef.current : stepHeading.current;
+    if (!target || (focus === 'service' && services.loading)) return;
+    focusAfterStep.current = null;
+    target.focus({ preventScroll: true });
+    if (focus === 'service') target.scrollIntoView?.({ block: 'center' });
+    else revealStep(target);
   }, [stage, services.loading, busy]);
   const generationRequest = {
     generation,
@@ -363,7 +392,9 @@ export default function AssembleDialog({
             {steps[step] === 'story' ? (
               <section className="designer-step" data-step="0">
                 <header className="designer-step-head">
-                  <h3>{t('ws.assemble.storyTitle')}</h3>
+                  <h3 ref={stepHeading} tabIndex={-1}>
+                    {t('ws.assemble.storyTitle')}
+                  </h3>
                 </header>
                 <div className="designer-story-settings">
                   <section className="designer-card">
@@ -413,7 +444,9 @@ export default function AssembleDialog({
             ) : steps[step] === 'presets' ? (
               <section className="designer-step" data-step="1">
                 <header className="designer-step-head">
-                  <h3>{t('ws.assemble.presetsTitle')}</h3>
+                  <h3 ref={stepHeading} tabIndex={-1}>
+                    {t('ws.assemble.presetsTitle')}
+                  </h3>
                   <p>{t('ws.assemble.presetsLede')}</p>
                 </header>
                 <AssemblePresets
@@ -436,7 +469,9 @@ export default function AssembleDialog({
             ) : (
               <section className="designer-step" data-step="2">
                 <header className="designer-step-head">
-                  <h3>{t('ws.assemble.nameTitle')}</h3>
+                  <h3 ref={stepHeading} tabIndex={-1}>
+                    {t('ws.assemble.nameTitle')}
+                  </h3>
                 </header>
                 <div className="designer-columns designer-naming">
                   <div className="designer-main">
@@ -526,10 +561,7 @@ export default function AssembleDialog({
               type="button"
               className="btn ghost"
               disabled={busy}
-              onClick={() => {
-                focusRoute.current = true;
-                setStage('story');
-              }}
+              onClick={() => changeStep('story', 'service')}
             >
               {t('ws.generation.changeRoute')}
             </button>
@@ -552,7 +584,7 @@ export default function AssembleDialog({
             type="button"
             className="btn"
             disabled={busy}
-            onClick={() => setStage(steps[step - 1])}
+            onClick={() => changeStep(steps[step - 1])}
           >
             <Icon name="arrow" className="is-back" />
             {t('ws.assemble.prev')}
@@ -588,7 +620,7 @@ export default function AssembleDialog({
             type="button"
             className="btn primary"
             disabled={!source || !storyReady || !serviceReady}
-            onClick={() => setStage(steps[step + 1])}
+            onClick={() => changeStep(steps[step + 1])}
           >
             <Icon name="arrow" />
             {t('ws.assemble.next')}
