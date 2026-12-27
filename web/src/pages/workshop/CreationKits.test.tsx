@@ -204,6 +204,42 @@ const assemblyRoutes = () =>
 const next = () => fireEvent.click(screen.getByRole('button', { name: '下一步' }));
 
 describe('kit assembly source', () => {
+  it('only offers a preset step for sources with available presets', async () => {
+    const emptyKit = { ...kit, presets: [] };
+    const calls = mockFetch({
+      ...assemblyRoutes(),
+      'GET /api/creation-kits': [emptyKit],
+      'GET /api/series/kit_new': emptyKit,
+      'POST /api/creation-kits/kit_new/preview': { ...assemblyReport, preset_ids: [] },
+    });
+    renderWithProviders(
+      <AssembleDialog onClose={vi.fn()} />,
+      '/workshop/assembly?new=1&kit=kit_new',
+    );
+    await screen.findByText('此方案尚未绑定出图服务');
+    await waitFor(() => expect(screen.getByRole('button', { name: '下一步' })).toBeEnabled());
+    next();
+    expect(screen.getByText('第 2 / 2 步')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稍后生成' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '开始生成' })).toBeDisabled();
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith('/kit_new/preview'))?.body).toMatchObject({
+        preset_ids: [],
+      }),
+    );
+    fireEvent.change(screen.getByLabelText('分镜来源'), { target: { value: '' } });
+    await screen.findByRole('option', { name: /Workshop story/ });
+    await waitFor(() => expect(screen.getByLabelText('出图工作流或云端服务')).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('出图工作流或云端服务'), {
+      target: { value: 'workflow:wf_demo' },
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: '下一步' })).toBeEnabled());
+    expect(screen.getByText('第 1 / 3 步')).toBeInTheDocument();
+    next();
+    expect(screen.getByRole('heading', { name: '选择预设' })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: /workshop_preset/ })).not.toBeChecked();
+  });
+
   it('reuses an imported kit with server preview and its own profile, including pending configuration', async () => {
     const calls = mockFetch({
       ...assemblyRoutes(),

@@ -62,7 +62,7 @@ export default function AssembleDialog({
   const startLabel = t(
     submission === 'start' ? 'config.workflow.trial.pending' : 'ws.generation.start',
   );
-  const [step, setStep] = useState(0);
+  const [stage, setStage] = useState<(typeof STEPS)[number]>('story');
   const [story, setStory] = useState(initialStory ?? '');
   const [generation, setGeneration] = useState<GenerationOptions>();
   const [slotOverrides, setSlotOverrides] = useState<LoraSlotOverrides>();
@@ -72,6 +72,9 @@ export default function AssembleDialog({
   const [variables, setVariables] = useState<Record<string, string>>({});
   const intents = useRef(new AssemblyIntents());
   const presets = source?.presets ?? [];
+  const steps = STEPS.filter((key) => key !== 'presets' || presets.length > 0);
+  const step = Math.max(0, steps.indexOf(stage));
+  const reviewing = steps[step] === 'name';
   const items = boards.data ?? [];
   const storyId = story ? items.find((item) => item.id === story)?.id : items[0]?.id;
   const board = items.find((b) => b.id === storyId);
@@ -118,7 +121,7 @@ export default function AssembleDialog({
     setTitle(null);
     setVariables({});
     setDesign(EMPTY_DESIGN);
-    setStep(0);
+    setStage('story');
     intents.current = new AssemblyIntents();
     assemble.reset();
   };
@@ -331,7 +334,7 @@ export default function AssembleDialog({
         ) : (
           <div className="designer-workbench">
             <ol className="assembly-stepper" aria-label={t('ws.assemble.steps')}>
-              {STEPS.map((s, i) => (
+              {steps.map((s, i) => (
                 <li
                   key={s}
                   className={i === step ? 'active' : i < step ? 'done' : ''}
@@ -342,7 +345,7 @@ export default function AssembleDialog({
                 </li>
               ))}
             </ol>
-            {step === 0 ? (
+            {steps[step] === 'story' ? (
               <section className="designer-step" data-step="0">
                 <header className="designer-step-head">
                   <h3>{t('ws.assemble.storyTitle')}</h3>
@@ -392,7 +395,7 @@ export default function AssembleDialog({
                   {environment}
                 </div>
               </section>
-            ) : step === 1 ? (
+            ) : steps[step] === 'presets' ? (
               <section className="designer-step" data-step="1">
                 <header className="designer-step-head">
                   <h3>{t('ws.assemble.presetsTitle')}</h3>
@@ -475,18 +478,20 @@ export default function AssembleDialog({
                           </dd>
                         </div>
                         <GenerationSummary value={generation} slotOverrides={slotOverrides} />
-                        <div className="designer-summary-row is-chips">
-                          <dt>{t('ws.assemble.presets')}</dt>
-                          <dd>
-                            {ordered.map((p, index) => (
-                              <span className="designer-summary-chip" key={p.id}>
-                                <span>
-                                  {index + 1}. {p.title}
+                        {ordered.length > 0 ? (
+                          <div className="designer-summary-row is-chips">
+                            <dt>{t('ws.assemble.presets')}</dt>
+                            <dd>
+                              {ordered.map((p, index) => (
+                                <span className="designer-summary-chip" key={p.id}>
+                                  <span>
+                                    {index + 1}. {p.title}
+                                  </span>
                                 </span>
-                              </span>
-                            ))}
-                          </dd>
-                        </div>
+                              ))}
+                            </dd>
+                          </div>
+                        ) : null}
                       </dl>
                     </section>
                   </aside>
@@ -503,19 +508,24 @@ export default function AssembleDialog({
                 stories: design.stories.length,
                 edges: design.edges.length,
               })
-            : t('ws.assemble.stepOf', { n: step + 1, total: STEPS.length })}
+            : t('ws.assemble.stepOf', { n: step + 1, total: steps.length })}
         </span>
         <span className="grow" />
         <button type="button" className="btn ghost" disabled={busy} onClick={close}>
           {t('ws.cancel')}
         </button>
         {mode === 'wizard' && step > 0 ? (
-          <button type="button" className="btn" disabled={busy} onClick={() => setStep(step - 1)}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => setStage(steps[step - 1])}
+          >
             <Icon name="arrow" className="is-back" />
             {t('ws.assemble.prev')}
           </button>
         ) : null}
-        {mode === 'canvas' || step === STEPS.length - 1 ? (
+        {mode === 'canvas' || reviewing ? (
           <button
             type="button"
             className="btn"
@@ -539,12 +549,12 @@ export default function AssembleDialog({
             {startLabel}
           </button>
         ) : null}
-        {mode === 'canvas' ? null : step < STEPS.length - 1 ? (
+        {mode === 'canvas' ? null : !reviewing ? (
           <button
             type="button"
             className="btn primary"
             disabled={!source || !storyReady || !serviceReady}
-            onClick={() => setStep(step + 1)}
+            onClick={() => setStage(steps[step + 1])}
           >
             <Icon name="arrow" />
             {t('ws.assemble.next')}

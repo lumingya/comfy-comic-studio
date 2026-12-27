@@ -74,6 +74,30 @@ async function mount() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('assembly image service selection', () => {
+  it('reviews a storyboard directly when the workshop has no presets', async () => {
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/workshop': { ...series, id: 'ws', presets: [] },
+      'POST /api/workshop/assemble/preview': preview,
+    });
+    await mount();
+    expect(screen.getByText('第 2 / 2 步')).toBeInTheDocument();
+    expect(screen.getByLabelText('画册名称')).toHaveValue('Story');
+    expect(screen.queryByText('预设')).toBeNull();
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith('/assemble/preview'))?.body).toMatchObject({
+        storyboard_id: 'sb',
+        preset_ids: [],
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+    expect(screen.getByText('第 1 / 2 步')).toBeInTheDocument();
+    expect(screen.getByLabelText('出图工作流或云端服务')).toHaveValue('workflow:wf_demo');
+    expect(screen.queryByRole('button', { name: '上一步' })).toBeNull();
+    next();
+    expect(screen.getByLabelText('画册名称')).toHaveValue('Story');
+  });
+
   it('keeps the last complete character in both wizard and canvas album names', async () => {
     const expected = 'Story'.repeat(23) + '末班渡轮📮';
     const calls = mockFetch({
