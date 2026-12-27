@@ -526,7 +526,7 @@ python clients/python/generate.py --check  # CI 用：不一致时失败
 
 `deduplicate_captions: true` 按同格已完整嵌入的文字逐句去重，保留其他对白与旁白。拟声字不参与匹配。
 此参数默认关闭。模型已画字的图保留图内文字，回导后有独立配文时沿用该配文。
-`portable` 的 `show_captions` 只控制未指定模板时 ZIP 阅读页的独立配文。PDF 和整页 PNG 保留图内文字。
+未指定分页模板时，`portable` 的 `show_captions: false` 会省略 ZIP 阅读页的独立配文，并将 `manifest.json` 中每张图的 `caption` 留空。PDF 和整页 PNG 没有独立配文。所有格式都会保留已画进图片的文字。
 需要继续编辑原稿时，请导出 `.mio.zip` 作品包。
 
 ### 从离线 HTML 导入阅读页

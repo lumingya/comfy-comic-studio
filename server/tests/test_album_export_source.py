@@ -8,6 +8,7 @@ import json
 import re
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -380,6 +381,34 @@ class AlbumSourceExportApiTests(ApiCase):
                         )
                     )
                     self.assertTrue(archive.content.startswith(b"PK"))
+
+    def test_plain_zip_uses_the_same_caption_setting_for_reader_and_manifest(self):
+        for lettered in (False, True):
+            originals = None
+            for show in (None, True, False):
+                with self.subTest(lettered=lettered, show=show):
+                    options = {"episode_ids": [self.episode.id], "lettered": lettered}
+                    if show is not None:
+                        options["show_captions"] = show
+                    response = self.ok(self.client.post("/api/export/portable", json=options))
+                    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+                        manifest = archive.read("manifest.json").decode()
+                        reader = archive.read("index.html").decode()
+                        files = json.loads(manifest)["books"][0]["files"]
+                        images = {f["name"]: archive.read(f["name"]) for f in files}
+                    self.assertEqual(len(files), 1 if lettered else 2)
+                    if originals is None:
+                        originals = images
+                    self.assertEqual(images, originals)
+                    if show is False:
+                        self.assertEqual([f["caption"] for f in files], [""] * len(files))
+                        self.assertNotIn("<figcaption>", reader)
+                        self.assertNotIn("full caption", manifest + reader)
+                    else:
+                        self.assertEqual(reader.count("<figcaption>"), len(files))
+                        for doc in (reader, manifest):
+                            self.assertIn("First full caption", doc)
+                            self.assertIn("Second full caption", doc)
 
     def test_opt_in_hidden_deduplicated_projection_compiles_each_panel_once(self):
         with mock.patch.object(build, "compile_panel", wraps=build.compile_panel) as compiled:

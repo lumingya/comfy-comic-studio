@@ -566,15 +566,17 @@ class ExportService:
                 "books": [{"title": ep.title, "files": []} for ep in episodes],
             }
             figures = [[] for _ in episodes]
+            include_captions = opts.get("show_captions", True)
             with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
                 for n, i, page in pages():
                     folder = f"images/{n:02d}" if len(episodes) > 1 else "images"
                     name = f"{folder}/{i:03d}.{M.ext_of(page.mime)}"
                     archive.writestr(name, page.data)
+                    caption = page.caption if include_captions else ""
                     manifest["books"][n - 1]["files"].append(
                         {
                             "name": name,
-                            "caption": page.caption,
+                            "caption": caption,
                             **(
                                 {"sourceRegion": list(page.source_region)}
                                 if page.source_region
@@ -584,13 +586,9 @@ class ExportService:
                     )
                     if page.composition:
                         manifest["books"][n - 1]["composition"] = page.composition
-                    caption = (
-                        f"<figcaption>{html.escape(page.caption)}</figcaption>"
-                        if opts.get("show_captions", True)
-                        else ""
-                    )
+                    label = f"<figcaption>{html.escape(caption)}</figcaption>" if caption else ""
                     figures[n - 1].append(
-                        f'<figure><img loading="lazy" src="{name}" alt="{html.escape(page.name)}">{caption}</figure>'
+                        f'<figure><img loading="lazy" src="{name}" alt="{html.escape(page.name)}">{label}</figure>'
                     )
                 archive.writestr(
                     "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2)

@@ -10669,7 +10669,7 @@
      },
      "show_captions": {
       "default": true,
-      "description": "ZIP reader captions only; PDF contains one image per page",
+      "description": "Include separate captions in the ZIP reader and manifest when no page template is selected. Text drawn into images is preserved.",
       "title": "Show Captions",
       "type": "boolean"
      },
@@ -10770,7 +10770,7 @@
      },
      "show_captions": {
       "default": true,
-      "description": "ZIP reader captions only; PDF contains one image per page",
+      "description": "Include separate captions in the ZIP reader and manifest when no page template is selected. Text drawn into images is preserved.",
       "title": "Show Captions",
       "type": "boolean"
      },

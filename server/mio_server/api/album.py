@@ -72,7 +72,9 @@ class PortableExport(BaseModel):
         "export complete adopted originals without additional framing",
     )
     show_captions: bool = Field(
-        default=True, description="ZIP reader captions only; PDF contains one image per page"
+        default=True,
+        description="Include separate captions in the ZIP reader and manifest when no page "
+        "template is selected. Text drawn into images is preserved.",
     )
     deduplicate_captions: bool = Field(
         default=False, description="Omit dialogue lines already fully visible in a lettered panel"

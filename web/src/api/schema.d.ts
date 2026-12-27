@@ -7152,7 +7152,7 @@ export interface components {
             lettered?: boolean;
             /**
              * Show Captions
-             * @description ZIP reader captions only; PDF contains one image per page
+             * @description Include separate captions in the ZIP reader and manifest when no page template is selected. Text drawn into images is preserved.
              * @default true
              */
             show_captions?: boolean;
@@ -7199,7 +7199,7 @@ export interface components {
             lettered?: boolean;
             /**
              * Show Captions
-             * @description ZIP reader captions only; PDF contains one image per page
+             * @description Include separate captions in the ZIP reader and manifest when no page template is selected. Text drawn into images is preserved.
              * @default true
              */
             show_captions?: boolean;
