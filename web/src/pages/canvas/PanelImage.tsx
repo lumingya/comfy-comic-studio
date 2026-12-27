@@ -1,7 +1,5 @@
 import { Group, Image as KImage, Rect } from 'react-konva';
-import { assetUrl } from '../../api/client';
 import type { Panel } from '../../api/types';
-import { useImage } from './useImage';
 import { css, type RGB } from './backdrop';
 import { cropFor, framingFor, previewCrop } from './crop';
 
@@ -57,14 +55,14 @@ export function PanelImage(props: {
   id: string;
   box: Box;
   panel: Panel | undefined;
-  assetId: string | undefined;
+  image: HTMLImageElement | undefined;
   crop: Box | undefined;
   selected: boolean;
   edge: { top: RGB; bottom: RGB };
   onSelect: () => void;
   onChange: (box: Box, crop?: Box) => void;
 }) {
-  const image = useImage(props.assetId ? assetUrl(props.assetId, 1200) : null);
+  const { image } = props;
   const [x0, y0, x1, y1] = props.box;
   const w = x1 - x0;
   const h = y1 - y0;
@@ -75,22 +73,22 @@ export function PanelImage(props: {
       id={`panel-${props.id}`}
       x={x0}
       y={y0}
-      draggable
+      draggable={!!image}
       onMouseDown={props.onSelect}
       onTap={props.onSelect}
       onDragEnd={(e) =>
-        props.onChange([e.target.x(), e.target.y(), e.target.x() + w, e.target.y() + h])
+        image && props.onChange([e.target.x(), e.target.y(), e.target.x() + w, e.target.y() + h])
       }
       onTransformEnd={(e) => {
+        if (!image) return;
         const n = e.target;
         const nw = Math.max(40, w * n.scaleX());
         const nh = Math.max(40, h * n.scaleY());
         n.scale({ x: 1, y: 1 });
         const box: Box = [n.x(), n.y(), n.x() + nw, n.y() + nh];
-        const crop =
-          image && props.crop
-            ? cropFor(image, box, framingFor(image, props.box, props.crop))
-            : undefined;
+        const crop = props.crop
+          ? cropFor(image, box, framingFor(image, props.box, props.crop))
+          : undefined;
         props.onChange(box, crop);
       }}
     >

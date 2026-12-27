@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { assetUrl } from '../../api/client';
+import { RefreshCw } from 'lucide-react';
 import { Field } from '../../components/ui';
 import { cropFor, framingFor, previewCrop, type Box, type Framing } from './crop';
 import { useImage } from './useImage';
@@ -13,15 +13,40 @@ export function PanelInspector(props: {
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const image = useImage(props.assetId ? assetUrl(props.assetId, 1200) : null);
-  const framing = image ? framingFor(image, props.box, props.crop) : { zoom: 1, x: 0.5, y: 0.5 };
-  const region = image && previewCrop(image, props.box, props.crop);
+  const query = useImage(props.assetId);
+  const image = query.data;
+  if (!image)
+    return (
+      <div className="col" style={{ gap: 12 }}>
+        <h2 style={{ margin: 0 }}>{t('canvas.crop')}</h2>
+        <p role="status" className="small soft">
+          {t(
+            !props.assetId
+              ? 'canvas.panelWithoutArt'
+              : query.isError
+                ? 'canvas.panelLoadFailed'
+                : 'canvas.cropLoading',
+          )}
+        </p>
+        {props.assetId && query.isError ? (
+          <button className="btn" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw size={15} /> {t('canvas.retryImage')}
+          </button>
+        ) : null}
+        <button className="btn ghost" onClick={props.onBack}>
+          {t('canvas.strip')}
+        </button>
+        <HostSlotButtons />
+      </div>
+    );
+  const framing = framingFor(image, props.box, props.crop);
+  const region = previewCrop(image, props.box, props.crop);
   const canMove = {
     x: region && region.width < image.width - 1e-6,
     y: region && region.height < image.height - 1e-6,
   };
   const edit = (patch: Partial<Framing>) => {
-    if (image) props.onCrop(cropFor(image, props.box, { ...framing, ...patch }));
+    props.onCrop(cropFor(image, props.box, { ...framing, ...patch }));
   };
   return (
     <div className="col" style={{ gap: 12 }}>
@@ -35,7 +60,6 @@ export function PanelInspector(props: {
           max={8}
           step={0.01}
           value={framing.zoom}
-          disabled={!image}
           onChange={(e) => edit({ zoom: Number(e.target.value) })}
         />
       </Field>
@@ -52,10 +76,7 @@ export function PanelInspector(props: {
           />
         </Field>
       ))}
-      {!image ? <p role="status">{t('canvas.cropLoading')}</p> : null}
-      {image && (!canMove.x || !canMove.y) ? (
-        <p className="small muted">{t('canvas.cropAtEdge')}</p>
-      ) : null}
+      {!canMove.x || !canMove.y ? <p className="small muted">{t('canvas.cropAtEdge')}</p> : null}
       <button className="btn" disabled={!props.crop} onClick={() => props.onCrop(undefined)}>
         {t('canvas.cropReset')}
       </button>

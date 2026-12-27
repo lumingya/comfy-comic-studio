@@ -185,6 +185,31 @@
   top: 0;
 }
 
+.canvas-image-state {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 10px;
+  padding-inline: 4px;
+  font-size: 13px;
+  color: #39433d;
+  pointer-events: none;
+}
+
+.canvas-image-state > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.canvas-image-state .btn {
+  pointer-events: auto;
+  background: var(--bg);
+  border-color: var(--line-strong);
+}
+
 .canvas-scroll canvas {
   box-shadow: var(--shadow);
 }

@@ -11,7 +11,7 @@ import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import CanvasTab from './CanvasTab';
 vi.mock('../episode/EpisodePage', () => ({ useEpisodeContext: () => ({ episode, series }) }));
-vi.mock('./useImage', () => ({ useImage: () => ({ width: 1600, height: 900 }) }));
+vi.mock('./useImage', () => ({ useImage: () => ({ data: { width: 1600, height: 900 } }) }));
 vi.mock('./StripStage', () => ({
   StripStage: (props: ComponentProps<typeof StripStage>) => (
     <div>
