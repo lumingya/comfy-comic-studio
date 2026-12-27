@@ -141,7 +141,7 @@ const lastLook = (seriesId: string | undefined) => {
 
 type BatchFormat = 'html' | 'pdf' | 'zip' | 'source' | 'kit';
 const BATCH_FORMATS: BatchFormat[] = ['html', 'pdf', 'zip', 'source', 'kit'];
-type BookResult = { state: 'saving' | 'done' } | { state: 'failed'; message: string };
+type BookResult = { state: 'done' } | { state: 'failed'; message: string };
 
 /** All batch export choices share one entry point and one explicit download action. */
 export function ExportBooks(props: {
@@ -159,7 +159,18 @@ export function ExportBooks(props: {
   // Legacy: the signature field starts from 设置 → 工作室's default album signature.
   const fallback = useSettings().data?.signature ?? '';
   const [signature, setSignature] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const running = useRef<AbortController | null>(null);
+  const [phase, setPhase] = useState<'ready' | 'busy' | 'stopped'>('ready');
+  const [saving, setSaving] = useState<string | null>(null);
+  const busy = phase === 'busy';
+  const stopped = phase === 'stopped';
+  useEffect(() => () => running.current?.abort(), []);
+  const stopDownload = () => {
+    running.current?.abort();
+    running.current = null;
+    setSaving(null);
+    setPhase('stopped');
+  };
   const [includePresets, setIncludePresets] = useState(true);
   const [includeSourceData, setIncludeSourceData] = useState(false);
   useEffect(() => {
@@ -192,6 +203,7 @@ export function ExportBooks(props: {
   const included = props.books.length - skipped;
   const actionLabel = () => {
     if (busy) return t('classic.shelf.exporting');
+    if (stopped && individual) return t('exportUi.batchContinue', { count: included - completed });
     if (failed) return t('exportUi.retryFailed', { count: failed });
     if (!included) return t('common.refresh');
     if (skipped) return t('exportUi.batchRemaining', { count: included });
@@ -232,21 +244,26 @@ export function ExportBooks(props: {
     );
     return [position, albumOrigin(book, t)].filter(Boolean).join(' · ') + ' · ';
   };
-  const exportBook = async (book: SeriesCard, index: number) => {
+  const exportBook = async (book: SeriesCard, index: number, signal: AbortSignal) => {
     const prefix = filePrefix(book, index);
     if (format === 'source') {
-      await download(`/api/series/${book.id}/bundle`, {
-        fallback: `${book.title}.mio.zip`,
-        prefix,
-      });
+      await download(
+        `/api/series/${book.id}/bundle`,
+        {
+          fallback: `${book.title}.mio.zip`,
+          prefix,
+        },
+        signal,
+      );
       return;
     }
-    const episodes = await listEpisodeDirectory(book.id!);
+    const episodes = await listEpisodeDirectory(book.id!, signal);
     if (!episodes.length) throw new Error(t('exportUi.noEpisodes'));
     const source = includePresets
       ? data(
           await api.GET('/api/series/{series_id}', {
             params: { path: { series_id: book.id! } },
+            signal,
           }),
         )
       : undefined;
@@ -257,13 +274,16 @@ export function ExportBooks(props: {
         preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
         title: book.title.slice(0, 120),
       },
-      undefined,
+      signal,
       prefix,
     );
   };
   const run = async () => {
-    if (busy || !props.books.length) return;
-    setBusy(true);
+    if (running.current || !props.books.length) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    running.current = controller;
+    setPhase('busy');
     setError('');
     try {
       if (individual) {
@@ -271,22 +291,26 @@ export function ExportBooks(props: {
         for (const [index, book] of props.books.entries()) {
           const id = book.id!;
           if (batch.get(id)?.state === 'done') continue;
-          batch.set(id, { state: 'saving' });
-          setResults(new Map(batch));
+          setSaving(id);
           try {
-            await exportBook(book, index);
+            await exportBook(book, index, signal);
+            if (signal.aborted) return;
             batch.set(id, { state: 'done' });
           } catch (e) {
+            if (signal.aborted) return;
             batch.set(id, {
               state: 'failed',
               message: e instanceof Error ? e.message : String(e),
             });
           }
+          setResults(new Map(batch));
         }
-        setResults(batch);
         if ([...batch.values()].some((item) => item.state === 'failed')) return;
       } else {
-        const pages = await Promise.all(props.books.map((book) => listEpisodeDirectory(book.id!)));
+        const pages = await Promise.all(
+          props.books.map((book) => listEpisodeDirectory(book.id!, signal)),
+        );
+        if (signal.aborted) return;
         // The shelf can be stale. Review changed membership, even if the total stayed the same.
         if (pages.some((page, i) => (page.length === 0) !== emptyBooks.has(props.books[i].id))) {
           const empty = props.books.filter((_, i) => !pages[i].length);
@@ -328,15 +352,22 @@ export function ExportBooks(props: {
               }
             : { ...options, format },
           `${title.trim() || props.collectionTitle}.${format}`,
+          signal,
         );
       }
+      if (signal.aborted) return;
       toast(t('classic.shelf.exportDone', { count: included }));
       props.onOpenChange(false);
     } catch (e) {
+      if (signal.aborted) return;
       setError(e instanceof Error ? e.message : String(e));
       toastError(e);
     } finally {
-      setBusy(false);
+      if (!signal.aborted) {
+        running.current = null;
+        setSaving(null);
+        setPhase('ready');
+      }
     }
   };
   return (
@@ -359,10 +390,9 @@ export function ExportBooks(props: {
           <button
             type="button"
             className="btn"
-            disabled={busy}
-            onClick={() => props.onOpenChange(false)}
+            onClick={busy ? stopDownload : () => props.onOpenChange(false)}
           >
-            {t('common.cancel')}
+            {t(busy ? 'exportUi.stopDownload' : 'common.cancel')}
           </button>
           <button
             type="button"
@@ -385,6 +415,7 @@ export function ExportBooks(props: {
             value={format}
             onChange={(value) => {
               setFormat(value);
+              setPhase('ready');
               setResults(new Map());
               setError('');
             }}
@@ -446,6 +477,7 @@ export function ExportBooks(props: {
               checked={includePresets}
               onChange={(event) => {
                 setIncludePresets(event.target.checked);
+                setPhase('ready');
                 setResults(new Map());
                 setError('');
               }}
@@ -459,19 +491,22 @@ export function ExportBooks(props: {
           {error || t('classic.shelf.exportEmpty')}
         </p>
       ) : null}
-      {results.size ? (
+      {stopped || saving || results.size ? (
         <p role="status" className="small muted">
-          {t('exportUi.partial', { done: completed, total: props.books.length })}
+          {stopped ? t('exportUi.downloadStopped') + ' ' : null}
+          {individual
+            ? t('exportUi.partial', { done: completed, total: props.books.length })
+            : null}
         </p>
       ) : null}
       <ul
         className="book-export-list"
         ref={exportList}
         data-numbered={numbered || undefined}
-        data-progress={results.size > 0 || undefined}
+        data-progress={!!saving || results.size > 0 || undefined}
       >
         {props.books.map((b, index) => {
-          const result = results.get(b.id!);
+          const result = saving === b.id ? { state: 'saving' as const } : results.get(b.id!);
           const omitted = !individual && emptyBooks.has(b.id);
           return (
             <li key={b.id} data-state={result?.state} data-skipped={omitted || undefined}>

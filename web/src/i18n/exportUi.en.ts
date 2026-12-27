@@ -49,6 +49,10 @@ export const exportEn = {
   noChaptersSkipped: 'Skipped, no episodes yet',
   batchCombined: 'Combined into one file.',
   batchSeparate: 'One file per album.',
+  stopDownload: 'Stop download',
+  downloadStopped: 'Download stopped.',
+  batchContinue: 'Resume ({{count}} left)',
+  batchContinue_one: 'Resume ({{count}} left)',
   includePresets: 'Include character and style presets',
   includeSourceData: 'Include importable data (full prompts and hidden dialogue)',
   sourceDataWarning:

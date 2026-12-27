@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SeriesCard } from '../../api/types';
 import { series } from '../../test/fixtures';
@@ -30,6 +30,14 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
+const stop = () => fireEvent.click(screen.getByRole('button', { name: '停止下载' }));
+function pendingResponse() {
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { pending, resolve };
+}
 const downloads: string[] = [];
 const retry = (count: number) =>
   fireEvent.click(screen.getByRole('button', { name: `重试失败的 ${count} 本` }));
@@ -414,6 +422,78 @@ it('leaves a single download unnumbered', async () => {
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   expect(downloads).toEqual(['第一本.mio.zip']);
 });
+
+it('stops mid-batch, preserves completed downloads and ignores a late response after resume', async () => {
+  const old = pendingResponse();
+  const current = pendingResponse();
+  let attempts = 0;
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/bundle': {},
+    'GET /api/series/b/bundle': () => (++attempts === 1 ? old.pending : current.pending),
+    'GET /api/series/c/bundle': {},
+  });
+  const close = mount([...books, { ...books[0], id: 'c', title: '第三本' }]);
+  choose('source');
+  run();
+  await waitFor(() => expect(attempts).toBe(1));
+  stop();
+  expect(screen.getByRole('status')).toHaveTextContent('已停止下载。 已导出 1 / 3 本。');
+  expect(screen.queryByText('导出中…')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(downloads).toEqual(['01 · 第一本.mio.zip']);
+  expect(calls.some((c) => c.url === '/api/series/c/bundle')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '继续导出 2 本' }));
+  await waitFor(() => expect(attempts).toBe(2));
+  await act(async () => old.resolve(new Response('late')));
+  expect(screen.getByRole('button', { name: '停止下载' })).toBeEnabled();
+  expect(downloads).toHaveLength(1);
+  expect(close).not.toHaveBeenCalled();
+  await act(async () => current.resolve(new Response('current')));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(downloads).toEqual(['01 · 第一本.mio.zip', '02 · 第二本.mio.zip', '03 · 第三本.mio.zip']);
+  expect(calls.filter((c) => c.url === '/api/series/a/bundle')).toHaveLength(1);
+});
+
+it('can stop a pending kit lookup and change the selection without a late export', async () => {
+  const presets = pendingResponse();
+  const calls = mockFetch({ ...routes(), 'GET /api/series/a': () => presets.pending });
+  mount();
+  choose('kit');
+  run();
+  await waitFor(() => expect(calls.some((c) => c.url === '/api/series/a')).toBe(true));
+  stop();
+  fireEvent.click(screen.getByRole('checkbox', { name: '包含角色与画风预设' }));
+  await act(async () => presets.resolve(Response.json({ presets: [] })));
+  expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(calls.some((c) => c.method === 'POST' || c.url.includes('/series/b/'))).toBe(false);
+});
+
+it.each(['html', 'zip', 'pdf'])(
+  'keeps a stopped %s merge open and discards the old file',
+  async (format) => {
+    const file = pendingResponse();
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/album': () => file.pending,
+      'POST /api/export/portable': () => file.pending,
+    });
+    const close = mount();
+    await screen.findByRole('option', { name: edition.title });
+    choose(format);
+    run();
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    stop();
+    await act(async () => file.resolve(new Response('late')));
+    expect(screen.getByRole('status')).toHaveTextContent('已停止下载。');
+    expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(downloads).toHaveLength(0);
+  },
+);
 
 it('downloads source bundles directly and retries only unfinished albums after a partial failure', async () => {
   let attempts = 0;
