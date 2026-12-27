@@ -648,6 +648,28 @@ it('aborts waiting for editable source when the drawer unmounts without cancelin
   expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/cancel'))).toBe(false);
 });
 
+it('uses the full source title after clearing a custom kit name', async () => {
+  const title = '风'.repeat(119) + '📮尾声';
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/ser_1': { title, presets: [] },
+    'GET /api/series/ser_1/episodes': { items: [{ id: 'ep_1', title: '第一话' }], total: 1 },
+    'POST /api/creation-kits/export': attachment,
+  });
+  mount({ title });
+  choose('kit');
+  await screen.findByLabelText('第一话');
+  const name = screen.getByLabelText('套装名称');
+  expect(name).toHaveAttribute('placeholder', title);
+  fireEvent.change(name, { target: { value: '别名' } });
+  fireEvent.change(name, { target: { value: '' } });
+  run();
+  await screen.findByText('文件已下载');
+  const sent = calls.find((call) => call.url === '/api/creation-kits/export');
+  expect(sent?.body).toMatchObject({ series_id: 'ser_1' });
+  expect(sent?.body).not.toHaveProperty('title');
+});
+
 it('includes only selected storyboards and presets in a creation kit, including later pages', async () => {
   let page = 0;
   const calls = mockFetch({
@@ -732,7 +754,6 @@ it('removes missing kit items after a refresh and preserves the remaining select
       series_id: 'ser_1',
       episode_ids: ['ep_3', 'ep_1'],
       preset_ids: ['pre_3', 'pre_2'],
-      title: '海风来信',
     },
   ]);
 });

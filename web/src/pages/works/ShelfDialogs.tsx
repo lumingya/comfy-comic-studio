@@ -286,7 +286,6 @@ export function ExportBooks(props: {
         series_id: book.id!,
         episode_ids: episodes.map((episode) => episode.id!),
         preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
-        title: book.title.slice(0, 120),
       },
       signal,
       prefix,

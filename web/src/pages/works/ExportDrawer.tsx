@@ -148,7 +148,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   }, []);
   const [studio, setStudio] = useState(false);
   const [trialReading, setTrialReading] = useState(false);
-  const [kitTitle, setKitTitle] = useState<string | null>(null);
+  const [kitTitle, setKitTitle] = useState('');
   const [episodeSelection, setEpisodes] = useState<string[] | null>(null);
   const [presetSelection, setPresets] = useState<string[]>([]);
   const source = useSeries(props.open && format === 'kit' ? props.seriesId : undefined);
@@ -177,7 +177,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   useEffect(() => {
     setEpisodes(null);
     setPresets([]);
-    setKitTitle(null);
+    setKitTitle('');
   }, [props.seriesId]);
   useEffect(() => {
     setTickets({});
@@ -267,7 +267,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             series_id: props.seriesId!,
             episode_ids: selectedEpisodes,
             preset_ids: selectedPresets,
-            title: (kitTitle ?? props.title.slice(0, 120)).trim(),
+            title: kitTitle.trim() || undefined,
           },
           controller.signal,
         );
@@ -376,7 +376,8 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             <>
               <Field label={t('exportUi.kitName')}>
                 <TextInput
-                  value={kitTitle ?? props.title.slice(0, 120)}
+                  value={kitTitle}
+                  placeholder={props.title}
                   maxLength={120}
                   onChange={setKitTitle}
                 />

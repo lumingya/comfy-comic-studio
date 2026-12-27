@@ -46,7 +46,7 @@ export function ExportPicker({
   );
   const [busy, setBusy] = useState(false);
   const [format, setFormat] = useState(kit?.only ? 'kit' : 'json');
-  const [kitTitle, setKitTitle] = useState<string | null>(null);
+  const [kitTitle, setKitTitle] = useState('');
   const [presets, setPresets] = useState<string[]>([]);
   const exportingKit = !!kit && format === 'kit';
   const source = useSeries(exportingKit ? kit.seriesId : undefined);
@@ -70,7 +70,7 @@ export function ExportPicker({
           series_id: kit.seriesId,
           episode_ids: ids,
           preset_ids: presets,
-          title: (kitTitle ?? source.data?.title ?? '').trim(),
+          title: kitTitle.trim() || undefined,
         });
       } else await onExport(ids);
       onClose();
@@ -176,7 +176,8 @@ export function ExportPicker({
             <Field label={t('kits.title')}>
               <TextInput
                 maxLength={120}
-                value={kitTitle ?? source.data?.title ?? ''}
+                value={kitTitle}
+                placeholder={source.data?.title}
                 onChange={setKitTitle}
               />
             </Field>

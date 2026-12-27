@@ -417,7 +417,7 @@ it.each(['source', 'kit'])(
     expect(downloads).toEqual(['01 · HTML 回导 · 雨_信' + suffix, '02 · 雨_信' + suffix]);
     if (format === 'kit') {
       for (const call of calls.filter((call) => call.method === 'POST')) {
-        expect(call.body).toHaveProperty('title', '雨/信');
+        expect(call.body).not.toHaveProperty('title');
       }
     }
   },
@@ -682,7 +682,7 @@ it('exports a separate creation kit for each album, including its presets and al
         : { items: [{ id: 'ep-a2' }], total: 2 },
     'POST /api/creation-kits/export': zipFile,
   });
-  const close = mount();
+  const close = mount([{ ...books[0], title: '信'.repeat(119) + '📮尾声' }, books[1]]);
   choose('kit');
   expect(screen.getAllByRole('combobox')).toHaveLength(1);
   run();
@@ -698,12 +698,11 @@ it('exports a separate creation kit for each album, including its presets and al
         series_id: 'a',
         episode_ids: ['ep-a', 'ep-a2'],
         preset_ids: ['preset-a'],
-        title: '第一本',
       },
     },
     {
       url: '/api/creation-kits/export',
-      body: { series_id: 'b', episode_ids: ['ep-b'], preset_ids: ['preset-b'], title: '第二本' },
+      body: { series_id: 'b', episode_ids: ['ep-b'], preset_ids: ['preset-b'] },
     },
   ]);
 });

@@ -348,9 +348,15 @@ describe('kit assembly source', () => {
 });
 
 it('exports selected storyboards and presets through the kit API without creating documents', async () => {
+  const fullTitle = '春'.repeat(119) + '📮返程';
   const calls = mockFetch(
     configurationRoutes({
-      'GET /api/series/source': { ...series, id: 'source', presets: [preset('A'), preset('B')] },
+      'GET /api/series/source': {
+        ...series,
+        id: 'source',
+        title: fullTitle,
+        presets: [preset('A'), preset('B')],
+      },
       'POST /api/creation-kits/export': new Response('archive', {
         headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment' },
       }),
@@ -381,7 +387,8 @@ it('exports selected storyboards and presets through the kit API without creatin
   await userEvent.selectOptions(screen.getByLabelText('导出格式'), 'kit');
   await userEvent.click(await screen.findByLabelText('B'));
   await userEvent.click(screen.getByLabelText('Second'));
-  await userEvent.clear(screen.getByLabelText('套装名称'));
+  expect(screen.getByLabelText('套装名称')).toHaveValue('');
+  expect(screen.getByLabelText('套装名称')).toHaveAttribute('placeholder', fullTitle);
   await userEvent.type(screen.getByLabelText('套装名称'), 'Selected kit');
   await userEvent.click(screen.getByRole('button', { name: '导出创作套装' }));
   await waitFor(() =>
