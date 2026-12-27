@@ -10,6 +10,7 @@ import {
 import { Field, Select, Switch, TextArea } from '../../components/ui';
 import { CanvasNumberField } from './CanvasFields';
 import { DEFAULT_STYLE, EFFECTS } from './sfx';
+import { supportsVertical } from './vertical';
 
 function Color(props: { label: string; value: string; onChange: (v: string) => void }) {
   return (
@@ -158,11 +159,13 @@ export function LetterInspector(props: {
           automatic
           onChange={(font_size) => edit({ font_size })}
         />
-        <Switch
-          checked={letter.vertical}
-          onChange={(vertical) => edit({ vertical })}
-          label={t('canvas.vertical')}
-        />
+        {supportsVertical(letter.kind) ? (
+          <Switch
+            checked={letter.vertical}
+            onChange={(vertical) => edit({ vertical })}
+            label={t('canvas.vertical')}
+          />
+        ) : null}
       </div>
       {bubble ? (
         <button

@@ -1,4 +1,6 @@
+import { shallow } from 'zustand/vanilla/shallow';
 import { DEFAULT_STYLE } from './sfx';
+import { supportsVertical } from './vertical';
 import type { LetteringLayer, Strip } from '../../api/types';
 
 export type CanvasSelection =
@@ -68,19 +70,32 @@ export function alignLetters(strip: Strip, ids: string[], alignment: LetterAlign
 }
 
 export function syncLetterStyle(strip: Strip, ids: string[], source: LetteringLayer): Strip {
+  const selected = new Set(ids);
   return {
     ...strip,
-    lettering: strip.lettering.map((layer) =>
-      !ids.includes(layer.id) || layer.id === source.id
-        ? layer
-        : {
-            ...layer,
-            font_size: source.font_size,
-            vertical: source.vertical,
-            style: source.style ? { ...source.style } : null,
-            locked: true,
-          },
-    ),
+    lettering: strip.lettering.map((layer) => {
+      if (!selected.has(layer.id) || layer.id === source.id) return layer;
+      // Kind changes retain settings the current layer doesn't use. Only sync
+      // properties that are visible on both sides, and don't lock a no-op.
+      const vertical =
+        supportsVertical(source.kind) && supportsVertical(layer.kind)
+          ? source.vertical
+          : layer.vertical;
+      const style = source.kind === 'sfx' && layer.kind === 'sfx' ? source.style : layer.style;
+      if (
+        layer.font_size === source.font_size &&
+        layer.vertical === vertical &&
+        shallow(layer.style, style)
+      )
+        return layer;
+      return {
+        ...layer,
+        font_size: source.font_size,
+        vertical,
+        style: style ? { ...style } : null,
+        locked: true,
+      };
+    }),
   };
 }
 

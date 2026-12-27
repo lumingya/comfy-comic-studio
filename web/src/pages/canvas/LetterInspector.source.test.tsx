@@ -8,7 +8,7 @@ import { mockFetch, renderWithProviders } from '../../test/utils';
 import { LetterInspector, SfxEditor } from './LetterInspector';
 import { DEFAULT_STYLE } from './sfx';
 
-function mount(sourceText: string | null) {
+function mount(sourceText: string | null, patch: Partial<LetteringLayer> = {}) {
   const initial: LetteringLayer = {
     ...episode.strip.lettering[0],
     text: 'Hello Ada',
@@ -16,6 +16,7 @@ function mount(sourceText: string | null) {
     source_location_id: 'loc',
     box: [10, 20, 110, 80],
     locked: false,
+    ...patch,
   };
   const onEdit = vi.fn();
   function Editor() {
@@ -37,6 +38,18 @@ function mount(sourceText: string | null) {
 }
 
 describe('letter inspector source text', () => {
+  it('omits the inactive vertical switch on a caption without changing its saved direction', () => {
+    const edit = mount(null, { kind: 'caption', vertical: true });
+    expect(screen.queryByRole('switch', { name: i18n.t('canvas.vertical') })).toBeNull();
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the vertical switch active for thought bubbles', () => {
+    const edit = mount(null, { kind: 'thought', vertical: false });
+    fireEvent.click(screen.getByRole('switch', { name: i18n.t('canvas.vertical') }));
+    expect(edit).toHaveBeenCalledExactlyOnceWith({ vertical: true, locked: true });
+  });
+
   it.each([
     { source: 'Hello {character}', expected: 'Hello {character}' },
     { source: '', expected: '' },

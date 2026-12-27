@@ -3,6 +3,11 @@
  * Keep the tables in sync; both test suites pin the same samples.
  */
 
+import type { DialogueKind } from '../../api/types';
+
+/** Captions are horizontal in both preview and export, even after a kind change. */
+export const supportsVertical = (kind: DialogueKind) => kind !== 'caption';
+
 export const VERTICAL_FORMS: Record<string, string> = {
   '，': '︐',
   ',': '︐',

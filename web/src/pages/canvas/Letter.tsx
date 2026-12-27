@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
-import { cellCenters } from './vertical';
+import { cellCenters, supportsVertical } from './vertical';
 import { letterRows } from './letterRows';
 import { commitDrag, commitTransform } from './canvasTransform';
 
@@ -121,7 +121,7 @@ function Words(props: { layer: LetteringLayer; w: number; h: number; stripWidth:
   const { kind, text } = layer;
   const size = fontSize(layer);
   const bold = kind === 'caption';
-  const vertical = layer.vertical && !bold;
+  const vertical = layer.vertical && supportsVertical(kind);
   const generated = layer.source_text != null && !layer.manual_text;
   const { rows, width, baseline } = useMemo(() => {
     const ctx = document.createElement('canvas').getContext('2d')!;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { episode } from '../../test/fixtures';
 import type { Strip } from '../../api/types';
+import { DEFAULT_STYLE } from './sfx';
 import {
   alignLetters,
   LETTER_ALIGNMENTS,
@@ -154,5 +155,47 @@ describe('explicit lettering tools', () => {
     });
     expect(output.lettering[0]).toBe(source);
     expect(output.lettering[2]).toBe(strip.lettering[2]);
+  });
+
+  it('syncs only the size from captions, keeping direction and custom SFX colors', () => {
+    const strip = canvas();
+    const [bubble, caption, sound] = strip.lettering;
+    caption.vertical = false;
+    sound.kind = 'sfx';
+    sound.style = { ...DEFAULT_STYLE, fill: '#177681', rotation: 12 };
+    const ids = strip.lettering.map((l) => l.id);
+    const output = syncLetterStyle(strip, ids, caption);
+    expect(output.lettering[0]).toEqual({ ...bubble, font_size: 40, locked: true });
+    expect(output.lettering[2]).toEqual({ ...sound, font_size: 40, locked: true });
+    expect(syncLetterStyle(strip, ids, sound).lettering[1]).toEqual({
+      ...caption,
+      font_size: 24,
+      locked: true,
+    });
+  });
+
+  it('copies SFX styles between sound effects and skips matching unlocked layers', () => {
+    const strip = canvas();
+    const [first, caption, last] = strip.lettering;
+    first.kind = last.kind = 'sfx';
+    first.style = { ...DEFAULT_STYLE, rotation: 29 };
+    last.style = { ...DEFAULT_STYLE };
+    last.vertical = false;
+    caption.font_size = first.font_size;
+    caption.vertical = false;
+    const ids = strip.lettering.map((l) => l.id);
+    const output = syncLetterStyle(strip, ids, first);
+    expect(output.lettering[1]).toBe(caption);
+    expect(output.lettering[2]).toEqual({
+      ...last,
+      style: first.style,
+      vertical: true,
+      locked: true,
+    });
+    expect(output.lettering[2].style).not.toBe(first.style);
+    const { rotation, ...rest } = first.style;
+    last.style = { rotation, ...rest };
+    last.vertical = true;
+    expect(syncLetterStyle(strip, ids, first).lettering[2]).toBe(last);
   });
 });
