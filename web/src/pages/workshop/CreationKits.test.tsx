@@ -24,7 +24,7 @@ const kitReport: KitInspection = {
 };
 const fail = () => new Response(JSON.stringify({ detail: 'offline' }), { status: 503 });
 
-function kitFetch(extra: Record<string, unknown> = {}) {
+function kitFetch(extra: Record<string, unknown> = {}, report = kitReport) {
   const calls = mockFetch(configurationRoutes(extra));
   const dispatch = globalThis.fetch;
   const inspections: Request[] = [];
@@ -32,7 +32,7 @@ function kitFetch(extra: Record<string, unknown> = {}) {
     const request = input instanceof Request ? input : new Request(String(input), init);
     if (new URL(request.url).pathname === '/api/creation-kits/inspect') {
       inspections.push(request);
-      return new Response(JSON.stringify(kitReport), {
+      return new Response(JSON.stringify(report), {
         headers: { 'content-type': 'application/json' },
       });
     }
@@ -60,14 +60,30 @@ describe('creation kit import', () => {
     await userEvent.upload(input, file());
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('1 份分镜 · 1 份预设 · 2 个引用素材');
-    expect(
-      within(dialog).getByText('查看分镜、预设与工作流').closest('details'),
-    ).not.toHaveAttribute('open');
+    expect(within(dialog).getByText('查看套装明细').closest('details')).not.toHaveAttribute('open');
     expect(within(dialog).getByRole('button', { name: '确认导入' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(inspections).toHaveLength(1);
     expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0);
+  });
+
+  it('keeps a long kit name out of the fixed header and exposes the full title in details', async () => {
+    const title = '雨停以后，信会抵达' + '沿河的老邮局'.repeat(12) + ' · 📮完结篇';
+    kitFetch({}, { ...kitReport, title, presets: [], workflows: [] });
+    renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole('dialog', { name: '导入创作套装' });
+    const summary = await within(dialog).findByTitle(title);
+    expect(summary.querySelector('[aria-hidden]')?.textContent).toMatch(/^雨停以后.*….*📮完结篇$/);
+    expect(summary.querySelector('.sr-only')).toHaveTextContent(title);
+    const label = within(dialog).getByText('查看套装明细');
+    await userEvent.click(label);
+    const details = within(label.closest('details')!);
+    expect(details.getByText(title)).toBeVisible();
+    expect(details.getByText(/Rainy street · 2 幕/)).toBeVisible();
+    expect(details.queryByText('随包预设')).toBeNull();
+    expect(details.queryByText('工作流')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: '确认导入' })).toBeDisabled();
   });
 
   it('requires both local and cloud bindings for a hybrid profile and excludes disabled instances', async () => {

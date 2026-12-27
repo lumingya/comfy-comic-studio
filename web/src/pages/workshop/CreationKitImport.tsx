@@ -12,6 +12,7 @@ import {
 } from '../../api/creationKits';
 import { useInstances, useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
+import { compactTitle } from '../../app/format';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Field, Loading, Modal, Select, type MenuAction } from '../../components/ui';
@@ -134,6 +135,8 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
   const archive = useRef<Promise<string> | null>(null);
   const intents = useRef(new AssemblyIntents());
   const report = inspection.data;
+  const name = report?.title || file.name;
+  const shortName = compactTitle(name, 'summary');
   const local = (instances.data?.instances ?? []).filter((instance) => instance.enabled);
   const channels = settings.data?.image_channels ?? [];
   const destinations: Record<string, ProfileDestination> = {};
@@ -190,8 +193,9 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
     <Modal
       open
       size="lg"
-      title={t('kits.inspectTitle', { name: report?.title ?? file.name })}
+      title={t('kits.import')}
       description={t('kits.inspectHint')}
+      closeDisabled={busy}
       onOpenChange={(open) => {
         if (!open && !busy) onClose();
       }}
@@ -212,40 +216,61 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
       }
     >
       <div className="creation-kit-form">
+        <div className="creation-kit-summary">
+          <strong title={name}>
+            <span aria-hidden="true">{shortName}</span>
+            <span className="sr-only">{name}</span>
+          </strong>
+          {report ? (
+            <span className="small muted">
+              {t('kits.summary', {
+                episodes: report.episodes.length,
+                presets: report.presets.length,
+                assets: report.asset_count,
+              })}
+            </span>
+          ) : null}
+        </div>
         {inspection.isPending ? (
           <Loading />
         ) : inspection.isError ? (
           <QueryError error={inspection.error} onRetry={inspection.refetch} />
         ) : report ? (
           <>
-            <p>
-              {t('kits.summary', {
-                episodes: report.episodes.length,
-                presets: report.presets.length,
-                assets: report.asset_count,
-              })}
-            </p>
             <Advanced title={t('kits.contents')}>
-              <strong>{t('kits.episodes')}</strong>
-              <ul>
-                {report.episodes.map((episode) => (
-                  <li key={episode.id}>
-                    {episode.title} · {t('kits.frames', { count: episode.panels })}
-                  </li>
-                ))}
-              </ul>
-              <strong>{t('kits.presets')}</strong>
-              <ul>
-                {report.presets.map((preset) => (
-                  <li key={preset.id}>{preset.title}</li>
-                ))}
-              </ul>
-              <strong>{t('kits.workflows')}</strong>
-              <ul>
-                {report.workflows.map((workflow) => (
-                  <li key={workflow.id}>{workflow.name}</li>
-                ))}
-              </ul>
+              {shortName !== name ? <strong>{name}</strong> : null}
+              {report.episodes.length ? (
+                <>
+                  <strong>{t('kits.episodes')}</strong>
+                  <ul>
+                    {report.episodes.map((episode) => (
+                      <li key={episode.id}>
+                        {episode.title} · {t('kits.frames', { count: episode.panels })}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {report.presets.length ? (
+                <>
+                  <strong>{t('kits.presets')}</strong>
+                  <ul>
+                    {report.presets.map((preset) => (
+                      <li key={preset.id}>{preset.title}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {report.workflows.length ? (
+                <>
+                  <strong>{t('kits.workflows')}</strong>
+                  <ul>
+                    {report.workflows.map((workflow) => (
+                      <li key={workflow.id}>{workflow.name}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
               {report.warnings.map((warning, i) => (
                 <p className="small muted" key={i}>
                   {warning}

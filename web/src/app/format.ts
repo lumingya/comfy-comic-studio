@@ -7,6 +7,33 @@ export function limitTitle(value: string, limit: number) {
   return value.slice(0, segments.containing(prefix.length)?.index ?? prefix.length);
 }
 
+/** Reserve room for version, volume and copy labels in a compact display name. */
+export function compactTitle(name: string, size: 'card' | 'summary' = 'card'): string {
+  if (name.length <= 16) return name;
+  const width = (part: string) => (part.codePointAt(0)! >= 0x2e80 ? 2 : 1);
+  const letters =
+    typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter().segment(name), (part) => part.segment)
+      : Array.from(name);
+  if (letters.reduce((sum, part) => sum + width(part), 0) <= 32) return name;
+  const edge = (fromEnd: boolean) => {
+    let remaining = size === 'summary' ? 15 : 9;
+    let count = 0;
+    while (count < letters.length) {
+      const part = letters[fromEnd ? letters.length - 1 - count : count];
+      remaining -= width(part);
+      if (remaining < 0) break;
+      count++;
+    }
+    const text = (fromEnd ? letters.slice(-count) : letters.slice(0, count)).join('').trim();
+    const next = letters[fromEnd ? letters.length - count - 1 : count];
+    if (!/^[a-z]/i.test(next)) return text;
+    const whole = text.replace(fromEnd ? /^[a-z]+\s+/i : /\s+[a-z]+$/i, '');
+    return whole.length >= 4 ? whole : text;
+  };
+  return `${edge(false)}…${edge(true)}`;
+}
+
 /** "9/26 22:41" for a unix timestamp in seconds, in the UI language. */
 export function shortDateTime(seconds: number, locale: string): string {
   return new Date(seconds * 1000).toLocaleString(locale, {

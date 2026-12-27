@@ -11,6 +11,13 @@
   gap: 10px;
 }
 
+.creation-kit-summary {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
 .creation-kit-form,
 .workshop-export-sheet {
   overflow-wrap: anywhere;
