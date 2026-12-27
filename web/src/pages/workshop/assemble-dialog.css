@@ -306,6 +306,27 @@
   min-height: 38px;
 }
 
+#modal.assembly-designer .designer-service-notice {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+#modal.assembly-designer .designer-service-notice .btn {
+  flex: none;
+  min-height: 36px;
+  padding-inline: 8px;
+  color: var(--accent);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .generation-settings {
   display: grid;
   min-width: 0;
@@ -417,5 +438,35 @@
 
   #modal.assembly-designer > .designer-footer > .btn.primary:nth-child(5) {
     grid-column: 1 / -1;
+  }
+}
+
+#modal.assembly-designer > .designer-footer:has(> .designer-service-notice) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 6px;
+  padding-block: 6px;
+}
+
+#modal.assembly-designer > .designer-footer:has(> .designer-service-notice) > .grow {
+  display: none;
+}
+
+#modal.assembly-designer > .designer-footer:has(> .designer-service-notice) > .btn {
+  padding-inline: 7px;
+  white-space: normal;
+}
+
+@media (min-width: 490px) {
+  #modal.assembly-designer > .designer-footer:has(> .designer-service-notice) {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.3fr);
+  }
+}
+
+@media (max-height: 440px) {
+  #modal.assembly-designer > .modal-head,
+  #modal.assembly-designer > .designer-footer {
+    min-height: 0;
+    padding-block: 6px;
   }
 }

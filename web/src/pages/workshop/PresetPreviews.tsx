@@ -13,7 +13,7 @@ import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
 import { AssemblyIntents } from './assemblyIntent';
-import { GenerationSettings, generationKey } from './GenerationSettings';
+import { GenerationSettings, useGenerationServices } from './GenerationSettings';
 
 /** One 独立试绘 result on the preset page: cover (or a waiting placeholder), title, delete. */
 export function PreviewFigure({
@@ -76,7 +76,7 @@ export function PreviewDialog({
   const preview = usePreviewPreset(kitId);
   const [prompt, setPrompt] = useState('');
   const [generation, setGeneration] = useState<GenerationOptions>();
-  const [readyToStart, setReadyToStart] = useState(false);
+  const services = useGenerationServices(generation);
   const [busy, setBusy] = useState(false);
   const created = useRef<{ key: string; series: Series } | null>(null);
   const intents = useRef(new AssemblyIntents());
@@ -126,7 +126,7 @@ export function PreviewDialog({
             type="submit"
             form="preset-preview-form"
             className="btn primary"
-            disabled={!prompt.trim() || !generationKey(generation) || !readyToStart || busy}
+            disabled={!prompt.trim() || !services.ready || busy}
           >
             <Icon name="plus" />
             {t(busy ? 'config.workflow.trial.pending' : 'ws.generation.start')}
@@ -162,9 +162,8 @@ export function PreviewDialog({
         <GenerationSettings
           id="preset-preview-generation"
           sourceDefaults={sourceDefaults}
-          value={generation}
+          services={services}
           onChange={setGeneration}
-          onReadyChange={setReadyToStart}
           disabled={busy}
           onConfigure={onClose}
         />

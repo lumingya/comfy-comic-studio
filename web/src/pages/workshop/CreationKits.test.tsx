@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KitImport, KitInspection } from '../../api/creationKits';
+import { keys } from '../../api/keys';
 import type { AssemblyPreview } from '../../api/workshop';
 import { configInstance, configProfile, configurationRoutes } from '../../test/configuration';
 import { episode, series } from '../../test/fixtures';
@@ -220,6 +222,9 @@ describe('kit assembly source', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '下一步' })).toBeEnabled());
     next();
     expect(screen.getByText('第 2 / 2 步')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '开始生成' })).toHaveAccessibleDescription(
+      '服务未绑定，可稍后生成。',
+    );
     expect(screen.getByRole('button', { name: '稍后生成' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '开始生成' })).toBeDisabled();
     await waitFor(() =>
@@ -238,6 +243,71 @@ describe('kit assembly source', () => {
     next();
     expect(screen.getByRole('heading', { name: '选择预设' })).toBeVisible();
     expect(screen.getByRole('checkbox', { name: /workshop_preset/ })).not.toBeChecked();
+  });
+
+  it('returns to the service picker without losing the reviewed title or selected presets', async () => {
+    const calls = mockFetch(assemblyRoutes());
+    const user = userEvent.setup();
+    renderWithProviders(
+      <AssembleDialog onClose={vi.fn()} />,
+      '/workshop/assembly?new=1&kit=kit_new',
+    );
+    await screen.findByText('此方案尚未绑定出图服务');
+    next();
+    fireEvent.click(screen.getByRole('checkbox', { name: /kit_preset/ }));
+    next();
+    fireEvent.change(screen.getByLabelText('画册名称'), { target: { value: '雨后的站台' } });
+    const changeRoute = screen.getByRole('button', { name: '更换服务' });
+    changeRoute.focus();
+    await user.keyboard('{Enter}');
+    const picker = screen.getByLabelText('出图工作流或云端服务');
+    expect(picker).toHaveFocus();
+    await user.selectOptions(picker, 'workflow:wf_demo');
+    next();
+    expect(screen.getByRole('checkbox', { name: /kit_preset/ })).toBeChecked();
+    next();
+    expect(screen.getByLabelText('画册名称')).toHaveValue('雨后的站台');
+    expect(screen.queryByRole('button', { name: '更换服务' })).toBeNull();
+    expect(screen.getByRole('button', { name: '开始生成' })).toBeEnabled();
+    expect(calls.some((call) => call.url.endsWith('/assemble'))).toBe(false);
+  });
+
+  it('tracks binding changes and distinguishes a removed service while reviewing', async () => {
+    mockFetch(assemblyRoutes());
+    function RefreshProfiles() {
+      const client = useQueryClient();
+      return (
+        <>
+          <button
+            onClick={() =>
+              client.setQueryData(keys.profiles, [{ ...configProfile, id: 'kit_profile' }])
+            }
+          >
+            Bind profile
+          </button>
+          <button onClick={() => client.setQueryData(keys.profiles, [])}>Remove profile</button>
+        </>
+      );
+    }
+    renderWithProviders(
+      <>
+        <AssembleDialog onClose={vi.fn()} />
+        <RefreshProfiles />
+      </>,
+      '/workshop/assembly?new=1&kit=kit_new',
+    );
+    await screen.findByText('此方案尚未绑定出图服务');
+    next();
+    next();
+    const start = screen.getByRole('button', { name: '开始生成' });
+    expect(start).toBeDisabled();
+    fireEvent.click(screen.getByText('Bind profile'));
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(screen.queryByRole('button', { name: '更换服务' })).toBeNull();
+    fireEvent.click(screen.getByText('Remove profile'));
+    await screen.findByText('所选出图服务暂不可用。');
+    expect(start).toBeDisabled();
+    expect(screen.queryByText('服务未绑定，可稍后生成。')).toBeNull();
   });
 
   it('reuses an imported kit with server preview and its own profile, including pending configuration', async () => {

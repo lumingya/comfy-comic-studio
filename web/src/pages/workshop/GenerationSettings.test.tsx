@@ -5,7 +5,7 @@ import type { GenerationOptions } from '../../api/workshop';
 import { configurationRoutes, configSettings } from '../../test/configuration';
 import { series, episode } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
-import { GenerationSettings, generationValid } from './GenerationSettings';
+import { GenerationSettings, generationValid, useGenerationServices } from './GenerationSettings';
 import PresetsTab from './PresetsTab';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -28,7 +28,11 @@ describe('generation controls', () => {
       const [value, setValue] = useState<GenerationOptions>();
       return (
         <>
-          <GenerationSettings value={value} onChange={setValue} sourceDefaults={defaults} />
+          <GenerationSettings
+            services={useGenerationServices(value)}
+            onChange={setValue}
+            sourceDefaults={defaults}
+          />
           <output data-testid="submitted">{JSON.stringify(value)}</output>
         </>
       );
@@ -60,7 +64,7 @@ describe('generation controls', () => {
       });
       return (
         <>
-          <GenerationSettings value={value} onChange={setValue} />
+          <GenerationSettings services={useGenerationServices(value)} onChange={setValue} />
           <button disabled={!generationValid(value)}>Submit</button>
         </>
       );

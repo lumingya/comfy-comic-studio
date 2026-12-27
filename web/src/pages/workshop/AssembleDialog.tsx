@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useCreationKits } from '../../api/creationKits';
 import { useSeries } from '../../api/series';
 import { useEpisodeDirectory } from '../../api/episodeDirectory';
-import { useSettings } from '../../api/system';
 import type { LoraSlotOverrides } from '../../api/workflowLoras';
 import {
   useAssemble,
@@ -23,7 +22,7 @@ import { AssemblyCanvas, EMPTY_DESIGN, canvasTasks, type CanvasDesign } from './
 import { AssemblyReview } from './AssemblyReview';
 import { AssemblyIntents } from './assemblyIntent';
 import { AssemblePresets } from './AssemblePresets';
-import { GenerationSettings, GenerationSummary, generationValid } from './GenerationSettings';
+import { GenerationSettings, GenerationSummary, useGenerationServices } from './GenerationSettings';
 import { workshopHref } from './workshopSource';
 import './creation-kits.css';
 import './assemble-dialog.css';
@@ -51,8 +50,6 @@ export default function AssembleDialog({
   const source = kitId ? (kit.data?.kind === 'kit' ? kit.data : undefined) : ws.data;
   const sourcePending = kitId ? kit.isPending : ws.isPending;
   const boards = useEpisodeDirectory(source?.id);
-  const settings = useSettings();
-  const collection = settings.data?.collection_title || t('classic.shelf.defaultTitle');
   const assemble = useAssemble(kitId || undefined);
   const queue = useQueueAction();
   const [mode, setMode] = useState<'wizard' | 'canvas'>('wizard');
@@ -66,7 +63,10 @@ export default function AssembleDialog({
   const [story, setStory] = useState(initialStory ?? '');
   const [generation, setGeneration] = useState<GenerationOptions>();
   const [slotOverrides, setSlotOverrides] = useState<LoraSlotOverrides>();
-  const [readyToStart, setReadyToStart] = useState(false);
+  const services = useGenerationServices(generation);
+  const collection = services.settings.data?.collection_title || t('classic.shelf.defaultTitle');
+  const routeRef = useRef<HTMLSelectElement>(null);
+  const focusRoute = useRef(false);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [variables, setVariables] = useState<Record<string, string>>({});
@@ -99,7 +99,22 @@ export default function AssembleDialog({
   const first = presets.find((p) => p.id === picked[0]);
   const defaultTitle = [board?.title, first ? displayName(first) : ''].filter(Boolean).join(' · ');
   const name = title ?? limitTitle(defaultTitle, 120);
-  const serviceReady = generationValid(generation);
+  const serviceReady = services.valid;
+  const readyToStart = services.ready && !sourcePending;
+  const serviceNotice =
+    mode === 'wizard' && reviewing && serviceReady && !services.loading
+      ? services.pendingBinding
+        ? t('ws.generation.reviewBinding')
+        : !services.exists
+          ? t('ws.generation.reviewUnavailable')
+          : null
+      : null;
+  useEffect(() => {
+    if (!focusRoute.current || !routeRef.current || routeRef.current.disabled) return;
+    focusRoute.current = false;
+    routeRef.current.focus();
+    routeRef.current.scrollIntoView?.({ block: 'center' });
+  }, [stage, services.loading, busy]);
   const generationRequest = {
     generation,
     ...(generation?.workflow_id && slotOverrides ? { slot_overrides: slotOverrides } : {}),
@@ -214,7 +229,8 @@ export default function AssembleDialog({
   const environment = (
     <section className="designer-card designer-environment">
       <GenerationSettings
-        value={generation}
+        services={services}
+        routeRef={routeRef}
         onChange={(next) => {
           if (next.workflow_id !== generation?.workflow_id) setSlotOverrides(undefined);
           setGeneration(next);
@@ -223,7 +239,6 @@ export default function AssembleDialog({
         defaultProfile={source?.default_profile_id}
         sourceDefaults={source?.generation_defaults}
         waiting={sourcePending}
-        onReadyChange={setReadyToStart}
         disabled={busy}
         onConfigure={close}
       />
@@ -477,7 +492,7 @@ export default function AssembleDialog({
                             <span>{collection}</span>
                           </dd>
                         </div>
-                        <GenerationSummary value={generation} slotOverrides={slotOverrides} />
+                        <GenerationSummary services={services} slotOverrides={slotOverrides} />
                         {ordered.length > 0 ? (
                           <div className="designer-summary-row is-chips">
                             <dt>{t('ws.assemble.presets')}</dt>
@@ -502,7 +517,25 @@ export default function AssembleDialog({
         )}
       </div>
       <div className="modal-footer designer-footer">
-        <span className="designer-footer-hint">
+        {serviceNotice ? (
+          <div className="designer-service-notice">
+            <span id="designer-service-reason" role="status">
+              {serviceNotice}
+            </span>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busy}
+              onClick={() => {
+                focusRoute.current = true;
+                setStage('story');
+              }}
+            >
+              {t('ws.generation.changeRoute')}
+            </button>
+          </div>
+        ) : null}
+        <span className={serviceNotice ? 'sr-only' : 'designer-footer-hint'}>
           {mode === 'canvas'
             ? t('ws.canvas.footer', {
                 stories: design.stories.length,
@@ -529,6 +562,7 @@ export default function AssembleDialog({
           <button
             type="button"
             className="btn"
+            aria-describedby={serviceNotice ? 'designer-service-reason' : undefined}
             disabled={
               !source || !serviceReady || busy || (mode === 'canvas' ? !canvasReady : !storyReady)
             }
@@ -563,6 +597,7 @@ export default function AssembleDialog({
           <button
             type="button"
             className="btn primary"
+            aria-describedby={serviceNotice ? 'designer-service-reason' : undefined}
             disabled={
               !source ||
               !storyReady ||

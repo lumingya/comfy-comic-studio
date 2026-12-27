@@ -6,7 +6,7 @@ import type { AppSettings, ImageChannel } from '../../api/types';
 import { configSettings, configurationRoutes } from '../../test/configuration';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import * as confirmation from '../../components/confirm';
-import { GenerationSettings } from '../workshop/GenerationSettings';
+import { GenerationSettings, useGenerationServices } from '../workshop/GenerationSettings';
 import { ChannelsSection } from './ChannelsSection';
 import { GeneralSection } from './GeneralSection';
 
@@ -131,10 +131,13 @@ it.each([false, true])(
       }),
     );
     const onChange = vi.fn();
+    function ServicePicker() {
+      return <GenerationSettings services={useGenerationServices(undefined)} onChange={onChange} />;
+    }
     renderWithProviders(
       <>
         <ChannelsSection />
-        <GenerationSettings value={undefined} onChange={onChange} />
+        <ServicePicker />
       </>,
     );
     const user = userEvent.setup();

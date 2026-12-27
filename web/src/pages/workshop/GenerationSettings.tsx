@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useProfiles, useSettings, useWorkflows } from '../../api/system';
@@ -28,22 +28,51 @@ export function generationValid(value: GenerationOptions | undefined) {
   );
 }
 
-export function GenerationSummary({
-  value,
-  slotOverrides,
-}: {
-  value: GenerationOptions | undefined;
-  slotOverrides?: LoraSlotOverrides;
-}) {
-  const { t } = useTranslation();
+/** Keep the selected service live while the wizard is on presets or review. */
+export function useGenerationServices(value: GenerationOptions | undefined) {
   const workflows = useWorkflows();
   const profiles = useProfiles();
   const settings = useSettings();
-  const name = value?.workflow_id
-    ? workflows.data?.find((item) => item.id === value.workflow_id)?.name
-    : value?.cloud_channel_id
-      ? settings.data?.image_channels?.find((item) => item.id === value.cloud_channel_id)?.label
-      : profiles.data?.find((item) => item.id === value?.profile_id)?.name;
+  const channels = settings.data?.image_channels ?? [];
+  const workflow = value?.workflow_id
+    ? workflows.data?.find((item) => item.id === value.workflow_id)
+    : undefined;
+  const channel = value?.cloud_channel_id
+    ? channels.find((item) => item.id === value.cloud_channel_id)
+    : undefined;
+  const profile = value?.profile_id
+    ? profiles.data?.find((item) => item.id === value.profile_id)
+    : undefined;
+  const exists = !!(workflow || channel || profile);
+  const name = workflow?.name || channel?.label || profile?.name;
+  const loading = settings.isPending || workflows.isPending || profiles.isPending;
+  const pendingBinding = !!profile?.binding_required;
+  const valid = generationValid(value);
+  return {
+    value,
+    workflows,
+    profiles,
+    settings,
+    channels,
+    exists,
+    name,
+    loading,
+    pendingBinding,
+    valid,
+    ready: exists && valid && !pendingBinding && !loading,
+  };
+}
+
+type GenerationServices = ReturnType<typeof useGenerationServices>;
+
+export function GenerationSummary({
+  services: { value, name },
+  slotOverrides,
+}: {
+  services: GenerationServices;
+  slotOverrides?: LoraSlotOverrides;
+}) {
+  const { t } = useTranslation();
   return (
     <>
       <div className="designer-summary-row">
@@ -74,24 +103,24 @@ export function GenerationSummary({
 
 /** Shared task controls. Preferences seed new tasks; the submitted values are a snapshot. */
 export function GenerationSettings({
-  value,
+  services,
   onChange,
   defaultProfile,
   sourceDefaults,
   disabled,
   waiting = false,
-  onReadyChange,
+  routeRef,
   onConfigure,
   id = 'generation',
   lora,
 }: {
-  value: GenerationOptions | undefined;
+  services: GenerationServices;
   onChange: (value: GenerationOptions) => void;
   defaultProfile?: string | null;
   sourceDefaults?: Series['generation_defaults'];
   disabled?: boolean;
   waiting?: boolean;
-  onReadyChange?: (ready: boolean) => void;
+  routeRef?: Ref<HTMLSelectElement>;
   onConfigure?: () => void;
   id?: string;
   lora?: {
@@ -100,10 +129,8 @@ export function GenerationSettings({
   };
 }) {
   const { t } = useTranslation();
-  const workflows = useWorkflows();
-  const profiles = useProfiles();
-  const settings = useSettings();
-  const channels = settings.data?.image_channels ?? [];
+  const { value, workflows, profiles, settings, channels, exists, loading, pendingBinding, valid } =
+    services;
   const selected = generationKey(value);
   const defaults = settings.data?.generation_defaults ?? {};
   const pick = (key: string) => {
@@ -127,30 +154,12 @@ export function GenerationSettings({
       ? `profile:${defaultProfile}`
       : '';
   useEffect(() => {
-    if (
-      !waiting &&
-      !selected &&
-      initial &&
-      !settings.isPending &&
-      !workflows.isPending &&
-      !profiles.isPending
-    ) {
+    if (!waiting && !selected && initial && !loading) {
       pick(initial);
     }
   });
-  const exists = value?.workflow_id
-    ? workflows.data?.some((w) => w.id === value.workflow_id)
-    : value?.cloud_channel_id
-      ? channels.some((channel) => channel.id === value.cloud_channel_id)
-      : profiles.data?.some((p) => p.id === value?.profile_id);
   const sized = value?.width != null || value?.height != null;
-  const loading = settings.isPending || workflows.isPending || profiles.isPending;
   const [showLora, setShowLora] = useState(false);
-  const pendingBinding = !!profiles.data?.find((p) => p.id === value?.profile_id)?.binding_required;
-  const valid = generationValid(value);
-  useEffect(() => {
-    onReadyChange?.(!!exists && valid && !pendingBinding && !loading && !waiting);
-  }, [exists, valid, pendingBinding, loading, waiting, onReadyChange]);
   return (
     <div className="generation-settings">
       <div className="field">
@@ -158,6 +167,7 @@ export function GenerationSettings({
           {t('ws.generation.route')}
         </label>
         <select
+          ref={routeRef}
           className="input"
           id={`${id}-route`}
           value={selected}
