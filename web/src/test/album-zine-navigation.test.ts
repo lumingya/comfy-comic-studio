@@ -155,6 +155,74 @@ describe('offline Zine reading direction and explicit navigation', () => {
     expect(progress.value).toBe(3);
   });
 
+  it('points out the selected sheet at a shared scroll position without stealing focus', () => {
+    const { child, doc, get, key, scroll } = mount({ zine: false, layout: 'edition' });
+    const cue = () => get('.mio-page-cue');
+    key('End');
+    expect(child.scrollY).toBe(100);
+    expect(cue()).toHaveAttribute('aria-hidden', 'true');
+    expect(cue().style.top).toBe('345px');
+    scroll();
+    expect(cue().style.top).toBe('345px');
+    const previous = get<HTMLButtonElement>('[aria-label="上一页"]');
+    previous.focus();
+    previous.click();
+    expect(child.scrollY).toBe(100);
+    expect(doc.activeElement).toBe(previous);
+    expect(doc.querySelectorAll('.mio-page-cue')).toHaveLength(1);
+    expect(cue().style.top).toBe('245px');
+    scroll(75);
+    expect(cue()).toBeNull();
+  });
+
+  it('marks the right contact print in a shared row and clears the cue in the lightbox', () => {
+    const { child, get, key } = mount({ zine: false, layout: 'contact' });
+    const second = get('figure:nth-child(2)');
+    second.getBoundingClientRect = () => new DOMRect(124, 100 - child.scrollY, 100, 90);
+    key('ArrowRight');
+    expect(get('.mio-page-cue').style.left).toBe('124px');
+    key('ArrowLeft');
+    expect(get('.mio-page-cue').style.left).toBe('0px');
+    key('ArrowRight');
+    expect(get('.mio-page-cue').style.left).toBe('124px');
+    expect(get('.mio-page-cue').style.width).toBe('100px');
+    second.click();
+    expect(get('.cc-lightbox')).not.toHaveAttribute('hidden');
+    expect(get('.mio-page-cue')).toBeNull();
+  });
+
+  it('leaves a normal full-page scroll unmarked', () => {
+    const { child, get, key } = mount({ zine: false, layout: 'gallery' });
+    get('figure:first-child').getBoundingClientRect = () => new DOMRect(0, -child.scrollY, 310, 90);
+    get('figure:nth-child(2)').getBoundingClientRect = () =>
+      new DOMRect(0, 100 - child.scrollY, 310, 90);
+    key('ArrowRight');
+    expect(child.scrollY).toBe(100);
+    expect(get('.mio-page-cue')).toBeNull();
+  });
+
+  it('shows the cue for a directory jump but clears it on reflow, restore and paged turns', () => {
+    const { child, key, get, restore } = mount({ embedded: true, zine: false });
+    key('g');
+    get<HTMLButtonElement>('.mio-thumbnails button:last-child').click();
+    expect(get('.mio-page-cue').style.top).toBe('345px');
+    key('g');
+    expect(get('.mio-page-cue')).toBeNull();
+    key('Escape');
+    key('ArrowLeft');
+    expect(get('.mio-page-cue')).toBeTruthy();
+    Object.defineProperty(child, 'innerWidth', { value: 390 });
+    child.dispatchEvent(new Event('resize'));
+    expect(get('.mio-page-cue')).toBeNull();
+    key('End');
+    restore({ mode: 'template', frame: 2, framePoint: 'start' });
+    expect(get('.mio-page-cue')).toBeNull();
+    key('End');
+    get<HTMLButtonElement>('[aria-label^="切换版式"]').click();
+    key('ArrowLeft');
+    expect(get('.mio-page-cue')).toBeNull();
+  });
+
   it('follows a chosen last page on reflow after the browser clamped its scroll position', () => {
     const { child, get, key, scroll } = mount({ embedded: true, zine: false });
     const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});

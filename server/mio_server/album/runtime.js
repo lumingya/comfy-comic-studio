@@ -13,6 +13,8 @@
   let idleTimer;
   let scrollFrame;
   let navigationAnchor;
+  let cueTimer;
+  let pageCue;
   let framePoint;
   let viewportWidth = window.innerWidth;
   let viewportHeight = window.innerHeight;
@@ -51,7 +53,39 @@
   function rememberScroll() {
     navigationAnchor = { frame: current, y: window.scrollY };
   }
+  function clearPageCue() {
+    if (!pageCue) return;
+    window.clearTimeout(cueTimer);
+    pageCue.remove();
+    pageCue = null;
+  }
+  // Several pages may share a row or the final scroll position. Briefly
+  // mark the requested page without adding space or modifying its artwork.
+  function indicatePage(rect, moved) {
+    const top = rect.top - moved;
+    if (top <= 1 && Math.abs(moved) > Math.min(64, rect.height / 4)) {
+      const sharedRow = [frames[current - 1], frames[current + 1]].some(
+        (frame) =>
+          frame && Math.abs(frame.panel.getBoundingClientRect().top - top) <= 1,
+      );
+      if (!sharedRow) return;
+    }
+    const left = Math.max(0, rect.left);
+    const right = Math.min(window.innerWidth, rect.right);
+    const start = Math.max(0, top);
+    const end = Math.min(window.innerHeight, top + rect.height);
+    if (!(right - left >= 24 && end - start >= 24)) return;
+    pageCue = element("div", "mio-page-cue");
+    pageCue.setAttribute("aria-hidden", "true");
+    pageCue.style.left = left + "px";
+    pageCue.style.top = (start + end) / 2 + "px";
+    pageCue.style.width = right - left + "px";
+    pageCue.style.height = Math.min(124, (end - start) * 0.42) + "px";
+    body.append(pageCue);
+    cueTimer = window.setTimeout(clearPageCue, 1500);
+  }
   function reframe() {
+    clearPageCue();
     if (isPaged() || framePoint === undefined) return false;
     const { top, height } = frames[current].panel.getBoundingClientRect();
     if (!(height > 0)) return false;
@@ -229,6 +263,7 @@
     else if (tray.hidden) turn(direction);
   }
   function show(animate, direction = 1) {
+    clearPageCue();
     const paged = isPaged();
     const columns = perPage();
     const { entry, first, end } = spread();
@@ -279,6 +314,8 @@
   const artworkTrigger =
     "[data-ag-view],[data-mio-zoom],img[role=button],[data-cc-frame][role=button]";
   function go(index, animate = true) {
+    clearPageCue();
+    const before = current;
     const direction = index < current ? -1 : 1;
     current = clamp(index, frames.length);
     const active = document.activeElement;
@@ -301,10 +338,14 @@
     }
     const target = isPaged() ? entry.pages : panel;
     // Jump to the art without interpolating over large albums or skipping hidden spreads.
+    const rect = target.getBoundingClientRect();
+    const y = window.scrollY;
     window.scrollTo({
-      top: target.getBoundingClientRect().top + window.scrollY,
+      top: rect.top + y,
       behavior: "instant",
     });
+    if (animate && !isPaged() && before !== current)
+      indicatePage(rect, window.scrollY - y);
     // A final/short panel cannot always reach the scroll marker. Retain an explicit
     // selection at its actual clamped position, until the reader scrolls elsewhere.
     framePoint = isPaged() ? undefined : "start";
@@ -340,6 +381,7 @@
     go(current, false);
   }
   function toggleTray(open) {
+    if (open) clearPageCue();
     if (open && !thumbnails.children.length) {
       thumbnails.append(
         ...frames.map(({ image, entry }, index) => {
@@ -434,7 +476,10 @@
     if (reframe()) report();
   });
   document.addEventListener("pointermove", wake, { passive: true });
-  document.addEventListener("focusin", wake);
+  document.addEventListener("focusin", (event) => {
+    if (pageCue && event.target.closest?.(".cc-lightbox")) clearPageCue();
+    wake();
+  });
   window.addEventListener(
     "scroll",
     () => {
@@ -446,7 +491,10 @@
           const anchored =
             navigationAnchor?.frame === current &&
             Math.abs(window.scrollY - navigationAnchor.y) <= 1;
-          if (!anchored) navigationAnchor = null;
+          if (!anchored) {
+            navigationAnchor = null;
+            clearPageCue();
+          }
           const marker = readingLine();
           const { top, bottom } = frames[current].panel.getBoundingClientRect();
           // Adjacent panels on a contact sheet share a row. Keep the selected panel in that row.
