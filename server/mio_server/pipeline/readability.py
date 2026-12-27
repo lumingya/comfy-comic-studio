@@ -13,6 +13,7 @@ Checks, all geometric and cheap enough to run after every layout:
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
@@ -96,6 +97,25 @@ def _face_coverage(box: tuple, faces: list[tuple]) -> float:
     return area
 
 
+def _overlaps(layers: list[LetteringLayer]) -> list[list[str]]:
+    """Compare only layers sharing rows, preserving the editor's original pair order."""
+    boxes = [layer.box for layer in layers]
+    areas = [LY._area(box) for box in boxes]
+    active: list[int] = []
+    partners: dict[int, list[int]] = defaultdict(list)
+    for i in sorted(range(len(boxes)), key=lambda k: boxes[k][1]):
+        box = boxes[i]
+        if not areas[i]:
+            continue
+        active = [j for j in active if boxes[j][3] > box[1]]
+        for j in active:
+            if LY._overlap(box, boxes[j]) > 0.02 * min(areas[i], areas[j]):
+                first, second = (j, i) if j < i else (i, j)
+                partners[first].append(second)
+        active.append(i)
+    return [[layers[i].id, layers[j].id] for i in sorted(partners) for j in sorted(partners[i])]
+
+
 def _overflow(layers: list[LetteringLayer], width: int) -> list[str]:
     """Use the export fonts and line breaks without drawing any masks or images."""
     style = LY.Style(width=width)
@@ -143,17 +163,15 @@ def report(
         {"panel_id": line.panel.id, "text": line.text}
         for line in missing_lines(series, episode, strip, variant_id)
     ]
-    face_hits, overlaps, order, outside = [], [], [], []
-    for i, layer in enumerate(layers):
+    overlaps = _overlaps(layers)
+    face_hits, order, outside = [], [], []
+    for layer in layers:
         box = layer.box
-        area = LY._area(box) or 1
         if face_boxes and layer.kind != DialogueKind.sfx:
+            area = LY._area(box) or 1
             hit = _face_coverage(box, face_boxes)
             if hit / area > FACE_LIMIT:
                 face_hits.append({"layer_id": layer.id, "ratio": round(hit / area, 3)})
-        for other in layers[i + 1 :]:
-            if LY._overlap(box, other.box) > 0.02 * min(area, LY._area(other.box) or 1):
-                overlaps.append([layer.id, other.id])
         if box[0] < 0 or box[2] > strip.width or box[1] < 0 or box[3] > strip.height:
             outside.append(layer.id)
     by_panel: dict[str, list] = {}
@@ -165,7 +183,11 @@ def report(
             if (b.box[1] + b.box[3]) / 2 < a.box[1] - 4:  # next bubble entirely above the start
                 order.append([a.id, b.id])
     cuts = SP.cut_points(strip.model_copy(update={"lettering": layers}), slice_height)
-    cut = [l.id for l in layers if any(l.box[1] < y < l.box[3] for y in cuts)]
+    cut = []
+    for layer in layers:
+        i = bisect_right(cuts, layer.box[1])
+        if i < len(cuts) and cuts[i] < layer.box[3]:
+            cut.append(layer.id)
     text_overflow = _overflow(layers, strip.width)
     problems = sum(map(len, (missing, face_hits, overlaps, order, outside, text_overflow, cut)))
     return {
