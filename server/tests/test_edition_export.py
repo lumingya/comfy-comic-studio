@@ -4,9 +4,7 @@ import base64
 import hashlib
 import io
 import json
-import re
 import zipfile
-import zlib
 from html.parser import HTMLParser
 from unittest.mock import patch
 
@@ -25,6 +23,7 @@ from mio_server.models import (
 )
 
 from .api_harness import ApiCase
+from .pdf_images import pdf_rgb_pages
 
 
 class Reader(HTMLParser):
@@ -51,13 +50,8 @@ class Reader(HTMLParser):
 
 
 def pdf_images(data):
-    header = re.compile(
-        rb"/Subtype /Image /Width (\d+) /Height (\d+) [^\n]+/FlateDecode /Length (\d+) >>\nstream\n"
-    )
-    for match in header.finditer(data):
-        width, height, size = map(int, match.groups())
-        pixels = zlib.decompress(data[match.end() : match.end() + size])
-        yield (width, height), hashlib.sha256(pixels).digest()
+    for size, pixels in pdf_rgb_pages(data):
+        yield size, hashlib.sha256(pixels).digest()
 
 
 def fingerprint(data):

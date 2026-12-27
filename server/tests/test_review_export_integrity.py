@@ -4,7 +4,6 @@ import io
 import json
 import re
 import zipfile
-import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -18,6 +17,7 @@ from mio_server.pipeline.export_composition import BAND_HEIGHT, band_regions
 from mio_server.pipeline.regions import prepare_snapshot
 
 from .api_harness import ApiCase
+from .pdf_images import pdf_rgb_pages
 from .test_reading import AlbumImages
 
 
@@ -80,13 +80,8 @@ class ExportIntegrityTests(ApiCase):
             joined.close()
 
     def pdf_images(self, pdf):
-        for header, raw in re.findall(
-            rb"<< (/Type /XObject /Subtype /Image.*?) >>\nstream\n(.*?)\nendstream", pdf, re.S
-        ):
-            width = int(re.search(rb"/Width (\d+)", header)[1])
-            height = int(re.search(rb"/Height (\d+)", header)[1])
-            self.assertIn(b"/FlateDecode", header)
-            yield Image.frombytes("RGB", (width, height), zlib.decompress(raw))
+        for size, pixels in pdf_rgb_pages(pdf):
+            yield Image.frombytes("RGB", size, pixels)
 
     def test_interlude_and_all_saved_whitespace_survive_html_and_pdf(self):
         document = self.ok(self.client.post("/api/export/album", json=self.opts)).text

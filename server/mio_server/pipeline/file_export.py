@@ -12,7 +12,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from . import export as X
 from .strip import cut_points
@@ -57,6 +57,52 @@ def render_slice(snapshot, width, top, bottom):
         )
 
 
+def _predicted_rows(rgb):
+    """PNG Up rows. Restart at each band so no preceding tile has to stay alive."""
+    stride = rgb.width * 3
+    with ImageChops.offset(rgb, 0, 1) as previous:
+        previous.paste((0, 0, 0), (0, 0, rgb.width, 1))
+        with ImageChops.subtract_modulo(rgb, previous) as delta:
+            pixels = delta.tobytes()
+    return b"".join(
+        (b"\x02" if start else b"\0") + pixels[start : start + stride]
+        for start in range(0, len(pixels), stride)
+    )
+
+
+def _use_prediction(image):
+    # Plain deflate can win for flat colours, halftones and noisy monochrome art.
+    # Sample short runs of whole rows in the top, middle and bottom thirds.
+    if image.width * image.height < 65536:
+        return False
+    raw = filtered = 0
+    for part in (1, 3, 5):
+        mid = image.height * part // 6
+        top, bottom = max(0, mid - 3), min(image.height, mid + 3)
+        with image.crop((0, top, image.width, bottom)) as sample, sample.convert("RGB") as rgb:
+            raw += len(zlib.compress(rgb.tobytes()))
+            filtered += len(zlib.compress(_predicted_rows(rgb), 4))
+    return filtered < 0.9 * raw
+
+
+def _write_pdf_rgb(image, encoded, checkpoint):
+    predict = _use_prediction(image)
+    encoder = zlib.compressobj(4 if predict else zlib.Z_DEFAULT_COMPRESSION)
+    for top in range(0, image.height, 64):
+        checkpoint()
+        with image.crop((0, top, image.width, min(image.height, top + 64))) as band:
+            with band.convert("RGB") as rgb:
+                data = _predicted_rows(rgb) if predict else rgb.tobytes()
+                encoded.write(encoder.compress(data))
+    encoded.write(encoder.flush())
+    if not predict:
+        return "/FlateDecode"
+    return (
+        "/FlateDecode /DecodeParms << /Predictor 15 /Colors 3 "
+        f"/BitsPerComponent 8 /Columns {image.width} >>"
+    )
+
+
 def write_pdf(images, path, *, quality=90, dpi=96, lossless=True, checkpoint=_noop, progress=_noop):
     """Consume pages, closing each after writing a file-backed image stream.
 
@@ -81,27 +127,19 @@ def write_pdf(images, path, *, quality=90, dpi=96, lossless=True, checkpoint=_no
                 w, h = image.width * 72 / dpi, image.height * 72 / dpi
                 with tempfile.TemporaryFile() as encoded:
                     if lossless:
-                        encoder = zlib.compressobj()
-                        for top in range(0, image.height, 64):
-                            checkpoint()
-                            with image.crop(
-                                (0, top, image.width, min(image.height, top + 64))
-                            ) as row:
-                                with row.convert("RGB") as rgb:
-                                    encoded.write(encoder.compress(rgb.tobytes()))
-                        encoded.write(encoder.flush())
+                        filter_ = _write_pdf_rgb(image, encoded, checkpoint)
                     else:
+                        filter_ = "/DCTDecode"
                         with image.convert("RGB") as rgb:
                             rgb.save(encoded, "JPEG", quality=quality)
                     size = encoded.tell()
                     encoded.seek(0)
                     offsets[picture] = stream.tell()
-                    filter_ = "FlateDecode" if lossless else "DCTDecode"
                     stream.write(
                         (
                             f"{picture} 0 obj\n<< /Type /XObject /Subtype /Image /Width {image.width} "
                             f"/Height {image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
-                            f"/Filter /{filter_} /Length {size} >>\nstream\n"
+                            f"/Filter {filter_} /Length {size} >>\nstream\n"
                         ).encode()
                     )
                     while chunk := encoded.read(65536):
