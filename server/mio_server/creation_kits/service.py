@@ -29,6 +29,11 @@ from .models import (
 
 
 def export_kit(ctx, selection: KitSelection) -> bytes:
+    return export_named_kit(ctx, selection)[1]
+
+
+def export_named_kit(ctx, selection: KitSelection) -> tuple[str, bytes]:
+    """Return the title and archive from one consistent snapshot of the selected work."""
     with ctx.store.lock:
         series = ctx.store.get_series(selection.series_id).model_copy(deep=True)
         if len(set(selection.episode_ids)) != len(selection.episode_ids):
@@ -121,7 +126,7 @@ def export_kit(ctx, selection: KitSelection) -> bytes:
             external=external,
             assets=sorted(ids),
         )
-        return pack(payload, blobs)
+        return payload.title, pack(payload, blobs)
 
 
 def inspect_kit(data: bytes) -> KitInspection:

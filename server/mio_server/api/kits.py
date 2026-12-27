@@ -1,5 +1,8 @@
 """Portable creation kits; saving or assembling never calls a model."""
 
+import re
+from urllib.parse import quote
+
 from fastapi import Request, Response, status
 
 from .. import creation_kits as K
@@ -21,16 +24,29 @@ def list_creation_kits(ctx: Ctx):
     return [series for series in ctx.store.list_series() if series.kind == "kit"]
 
 
+def _kit_filename(title: str) -> str:
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]+', "_", title).strip(" .")
+    # Keep the compound extension intact even for long multibyte titles.
+    stem = stem.encode()[:200].decode(errors="ignore").rstrip(" .") or "creation-kit"
+    if re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", stem.split(".")[0].rstrip(), re.I):
+        stem = "_" + stem
+    return f"{stem}.mio-kit.zip"
+
+
 @router.post(
     "/creation-kits/export",
     response_class=Response,
     responses=binary_responses("application/zip"),
 )
 def export_creation_kit(ctx: Ctx, body: KitSelection):
+    title, archive = K.export_named_kit(ctx, body)
     return Response(
-        K.export_kit(ctx, body),
+        archive,
         media_type="application/zip",
-        headers={"Content-Disposition": 'attachment; filename="creation-kit.mio-kit.zip"'},
+        headers={
+            "Content-Disposition": 'attachment; filename="creation-kit.mio-kit.zip"; '
+            f"filename*=UTF-8''{quote(_kit_filename(title))}"
+        },
     )
 
 

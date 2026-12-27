@@ -2,6 +2,7 @@
 
 import base64
 from unittest.mock import patch
+from urllib.parse import unquote
 
 from mio_server.auth import issue
 from mio_server.models import (
@@ -108,6 +109,25 @@ class KitEditingTests(ApiCase):
             )
             self.ok(reply, 201 if scope == "write" else 403)
         self.assertFalse(self.ctx.engine.list())
+
+    def test_download_uses_the_archived_title_without_renaming_the_work(self):
+        for title, stem in (
+            ("", self.kit.title),
+            ("雨后 · café & 车站", "雨后 · café & 车站"),
+            ("第一话/尾声：风铃?", "第一话_尾声：风铃_"),
+            ("NUL", "_NUL"),
+            ("...", "creation-kit"),
+            ("邮局" * 60, "邮局" * 33),
+        ):
+            with self.subTest(title=title):
+                body = {"series_id": self.kit.id, "episode_ids": [self.board.id], "title": title}
+                response = self.ok(self.client.post("/api/creation-kits/export", json=body))
+                name = response.headers["content-disposition"].split("filename*=UTF-8''")[1]
+                self.assertEqual(unquote(name), f"{stem}.mio-kit.zip")
+                inspected = self.ok(
+                    self.client.post("/api/creation-kits/inspect", content=response.content)
+                )
+                self.assertEqual(inspected["title"], title or self.kit.title)
 
     def test_import_edit_export_and_assemble_use_latest_source_without_changing_older_albums(self):
         archive = self.ok(

@@ -361,7 +361,7 @@ print(saved)
 
 ### 创作套装
 
-`POST /creation-kits/export` 按 `series_id/episode_ids/preset_ids/title` 导出 `.mio-kit.zip`。
+`POST /creation-kits/export` 按 `series_id/episode_ids/preset_ids/title` 导出 `.mio-kit.zip`。下载时优先读取 `Content-Disposition` 的 UTF-8 `filename*`。文件名采用套装标题，未指定标题时采用作品名。路径分隔符会替换成下划线，过长的标题会截短，包内标题完整保留。
 `POST /creation-kits/inspect` 接受原始 zip，只读返回内容与外部服务依赖。
 `POST /creation-kits/import` 接收 `archive_base64`、`idempotency_key` 和 `profiles` 目标映射。
 每个源配置必须明确选择 `instances` / `cloud_channel`，或明确 `{"unbound":true}` 延后绑定。
