@@ -19,6 +19,7 @@ import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
 import { exportControls } from './edition';
 import { newTemplateId, parseTemplateFile } from './templateFile';
+import './export-options.css';
 
 export function AlbumExportOptions(
   props: PresentationDrawerProps & {
@@ -167,26 +168,12 @@ export function AlbumExportOptions(
       {rendered && !(portable && edition) ? (
         <>
           {format !== 'pdf' && controls.captions ? (
-            <div className="export-captions">
-              <label className="export-check">
-                <input
-                  type="checkbox"
-                  checked={d.captions}
-                  onChange={(e) => onDraft({ captions: e.target.checked })}
-                />
-                {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
-              </label>
-              {d.captions && (props.lettered || edition) ? (
-                <label className="export-check">
-                  <input
-                    type="checkbox"
-                    checked={d.deduplicateCaptions}
-                    onChange={(e) => onDraft({ deduplicateCaptions: e.target.checked })}
-                  />
-                  {t('exportUi.deduplicateCaptions')}
-                </label>
-              ) : null}
-            </div>
+            <AlbumCaptionOptions
+              draft={d}
+              onDraft={onDraft}
+              edition={!!edition}
+              lettered={props.lettered}
+            />
           ) : null}
           <div className="concept-hint-field">
             <Field label={t('reader.profile')}>
@@ -313,6 +300,40 @@ export function AlbumExportOptions(
         </details>
       ) : null}
     </>
+  );
+}
+
+type CaptionOptions = Pick<ExportDraft, 'captions' | 'deduplicateCaptions'>;
+
+export function AlbumCaptionOptions(props: {
+  draft: CaptionOptions;
+  onDraft: (patch: Partial<CaptionOptions>) => void;
+  edition: boolean;
+  lettered: boolean;
+}) {
+  const { t } = useTranslation();
+  const { draft, onDraft, edition, lettered } = props;
+  return (
+    <div className="export-captions">
+      <label className="export-check">
+        <input
+          type="checkbox"
+          checked={draft.captions}
+          onChange={(e) => onDraft({ captions: e.target.checked })}
+        />
+        {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
+      </label>
+      {draft.captions && (lettered || edition) ? (
+        <label className="export-check">
+          <input
+            type="checkbox"
+            checked={draft.deduplicateCaptions}
+            onChange={(e) => onDraft({ deduplicateCaptions: e.target.checked })}
+          />
+          {t('exportUi.deduplicateCaptions')}
+        </label>
+      ) : null}
+    </div>
   );
 }
 

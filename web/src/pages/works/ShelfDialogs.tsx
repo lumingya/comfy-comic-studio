@@ -11,7 +11,7 @@ import { Field, Modal, Select, TextInput } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
-import { AlbumSourceDataOption } from './ExportOptions';
+import { AlbumCaptionOptions, AlbumSourceDataOption } from './ExportOptions';
 import { exportControls, readLook, saveLook } from './edition';
 import { albumOrigin } from './shelf';
 
@@ -166,7 +166,10 @@ export function ExportBooks(props: {
     setIncludeSourceData(false);
     if (props.open) setTemplateId(lastLook(seriesId));
   }, [props.open, seriesId]);
-  const [captions, setCaptions] = useState(true);
+  const [captionOptions, setCaptionOptions] = useState({
+    captions: true,
+    deduplicateCaptions: true,
+  });
   const [profile, setProfile] = useState('auto');
   const [results, setResults] = useState(new Map<string, BookResult>());
   const completed = [...results.values()].filter((item) => item.state === 'done').length;
@@ -290,9 +293,12 @@ export function ExportBooks(props: {
           title: title.trim(),
           image_profile: fullPages ? 'auto' : profile,
           lettered: true,
-          ...(fullPages
+          ...(fullPages || format === 'pdf'
             ? {}
-            : { show_captions: controls.captions && captions, deduplicate_captions: true }),
+            : {
+                show_captions: controls.captions && captionOptions.captions,
+                deduplicate_captions: captionOptions.deduplicateCaptions,
+              }),
           ...(templateId ? { template_id: templateId } : {}),
         };
         await downloadPost(
@@ -407,14 +413,12 @@ export function ExportBooks(props: {
               </Field>
             ) : null}
             {format !== 'pdf' && !fullPages && controls.captions ? (
-              <label className="export-check">
-                <input
-                  type="checkbox"
-                  checked={captions}
-                  onChange={(event) => setCaptions(event.target.checked)}
-                />
-                {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
-              </label>
+              <AlbumCaptionOptions
+                draft={captionOptions}
+                onDraft={(patch) => setCaptionOptions((current) => ({ ...current, ...patch }))}
+                edition={!!edition}
+                lettered
+              />
             ) : null}
           </>
         ) : null}

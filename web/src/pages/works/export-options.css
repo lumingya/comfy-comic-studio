@@ -1,0 +1,42 @@
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.export-consent {
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+}
+.export-consent:has(input:checked) {
+  box-shadow: inset 3px 0 var(--amber);
+}
+#reader .export-consent p.help,
+.book-export-form .export-consent p.help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  margin: 6px 0 0;
+}
+.export-check input {
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.export-captions .export-check {
+  min-height: 30px;
+}
+.export-captions .export-check + .export-check {
+  margin-inline-start: 24px;
+  font-size: 12px;
+  color: var(--soft);
+}
+@media (pointer: coarse) {
+  .export-captions .export-check,
+  .export-consent .export-check {
+    min-height: 40px;
+  }
+}

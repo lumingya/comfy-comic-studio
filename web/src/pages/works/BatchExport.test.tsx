@@ -85,6 +85,10 @@ it.each(['html', 'pdf', 'zip'])(
       format === 'html' ? { template_id: 'export-monograph', signature: 'Mio' } : { format },
     );
     if (format !== 'html') expect(requests[0].body).not.toHaveProperty('template_id');
+    if (format === 'pdf') {
+      expect(requests[0].body).not.toHaveProperty('show_captions');
+      expect(requests[0].body).not.toHaveProperty('deduplicate_captions');
+    }
   },
 );
 
@@ -104,7 +108,7 @@ it.each(['html', 'pdf', 'zip'])(
     expect(screen.getByText('合并为一个文件。')).toBeVisible();
     expect(screen.queryByText(/按画布分段/)).toBeNull();
     expect(screen.getAllByRole('combobox')).toHaveLength(format === 'html' ? 3 : 2);
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(format === 'html' ? 2 : 0);
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(format === 'html' ? 3 : 0);
     run();
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
     const request = calls.find((call) => call.method === 'POST')!;
@@ -121,6 +125,37 @@ it.each(['html', 'pdf', 'zip'])(
     });
     expect(readLook('a')).toBe('export-monograph');
     expect(readLook('b')).toBeNull();
+  },
+);
+
+it.each(['html', 'zip'])(
+  'can retain typeset lines as separate text in a batch %s',
+  async (format) => {
+    const calls = mockFetch({
+      ...routes(),
+      'POST /api/export/album': {},
+      'POST /api/export/portable': {},
+    });
+    const close = mount();
+    await screen.findByRole('option', { name: edition.title });
+    choose(format);
+    const captions = screen.getByRole('checkbox', { name: '包含旁白与台词' });
+    const skip = () => screen.queryByRole('checkbox', { name: '跳过已排在图中的台词' });
+    expect(skip()).toBeChecked();
+    fireEvent.click(skip()!);
+    fireEvent.click(captions);
+    expect(skip()).toBeNull();
+    fireEvent.click(captions);
+    expect(skip()).not.toBeChecked();
+    choose('pdf');
+    expect(skip()).toBeNull();
+    choose(format);
+    expect(skip()).not.toBeChecked();
+    run();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    const body = calls.find((call) => call.method === 'POST')?.body;
+    expect(body).toMatchObject({ show_captions: true, deduplicate_captions: false });
+    if (format === 'html') expect(body).toHaveProperty('include_source_data', false);
   },
 );
 
