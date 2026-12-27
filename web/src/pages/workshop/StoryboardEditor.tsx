@@ -17,6 +17,18 @@ import { useStoryboardFrames, type FramePositionRef } from './useStoryboardFrame
 
 export { useKnownVariables, usePromptSources } from './storyboardPrompts';
 
+function revealNeeded(page: HTMLElement | null | undefined, created = false) {
+  const header = page?.querySelector('.workshop-page-title')?.getBoundingClientRect();
+  if (!page || !header) return false;
+  // After a rotation the title may sit under the sticky bar. When switching
+  // existing frames, keep the scroll position if working lower in the form.
+  if (!created && header.top < 0) return false;
+  if (header.top < parseFloat(getComputedStyle(page).scrollMarginTop)) return true;
+  if (!created) return false;
+  const prompt = page.querySelector('#workshop-frame-prompt')?.getBoundingClientRect();
+  return !!prompt && prompt.bottom > window.innerHeight;
+}
+
 export default function StoryboardEditor({
   onRename,
   position,
@@ -28,7 +40,13 @@ export default function StoryboardEditor({
   const { episode, series } = useEpisodeContext();
   const known = useKnownVariables(series);
   const sources = usePromptSources(series);
-  const frames = useStoryboardFrames(episode, position);
+  const pendingFocus = useRef<{
+    id: string;
+    target: 'created' | 'prompt' | 'row' | 'list' | Step;
+  } | null>(null);
+  const frames = useStoryboardFrames(episode, position, (id) => {
+    pendingFocus.current = { id, target: 'created' };
+  });
   const {
     active,
     panels,
@@ -51,10 +69,8 @@ export default function StoryboardEditor({
     setTransfer,
   } = frames;
   const menu = useContextMenu<DesktopContext>();
+  const { revealCreated, ids: visibleIds } = frames.filter;
   const editorRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ id: string; target: 'prompt' | 'row' | 'list' | Step } | null>(
-    null,
-  );
   const scrollToFrame = useRef<string | null>(null);
   const index = panels.indexOf(active);
   // The current frame can fall out of the results when a blank frame is filled.
@@ -65,15 +81,7 @@ export default function StoryboardEditor({
     const editor = editorRef.current;
     const page = editor?.querySelector<HTMLElement>('.workshop-page');
     const stacked = editor?.matches('.resizable-split[data-stacked]');
-    // After a rotation the desktop title may be just under the sticky bar.
-    // Keep the scroll position when intentionally working lower in the form.
-    const header = page?.querySelector('.workshop-page-title')?.getBoundingClientRect();
-    const clipped =
-      page &&
-      header &&
-      header.top >= 0 &&
-      header.top < parseFloat(getComputedStyle(page).scrollMarginTop);
-    if (stacked || clipped) {
+    if (stacked || revealNeeded(page)) {
       if (active?.id === id) {
         page?.scrollIntoView?.({ block: 'start' });
         if (stacked)
@@ -133,6 +141,20 @@ export default function StoryboardEditor({
     }
     const focus = pendingFocus.current;
     if (!focus || focus.id !== active?.id) return;
+    const created = focus.target === 'created';
+    if (created) {
+      if (busy || batch) return;
+      if (!visibleIds.includes(focus.id)) {
+        revealCreated(active);
+        return;
+      }
+      const editor = editorRef.current;
+      const stacked = editor?.matches('.resizable-split[data-stacked]');
+      const page = editor?.querySelector<HTMLElement>('.workshop-page');
+      if (stacked || revealNeeded(page, true)) page?.scrollIntoView?.({ block: 'start' });
+      // Keep the mobile keyboard closed until the creator taps a field.
+      focus.target = stacked ? 'list' : 'prompt';
+    }
     pendingFocus.current = null;
     if (focus.target !== 'prompt' && focus.target !== 'row') {
       const group = editorRef.current?.querySelector('.workshop-frame-navigation');
@@ -148,8 +170,8 @@ export default function StoryboardEditor({
         : [
             ...(desktop.ref.current?.querySelectorAll<HTMLElement>('[data-selection-id]') ?? []),
           ].find((row) => row.dataset.selectionId === focus.id);
-    next?.focus();
-  }, [active?.id, desktop.ref]);
+    next?.focus({ preventScroll: created });
+  }, [active, desktop.ref, busy, batch, revealCreated, visibleIds]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const site = editorRef.current;

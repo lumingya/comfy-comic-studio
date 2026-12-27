@@ -96,6 +96,7 @@ export const wsZh = {
     filterFrames: '筛选分幕',
     frameFilter: { all: '全部分幕', empty: '空白幕', variables: '含变量' },
     noFrameMatches: '没有符合条件的分幕。',
+    clearFilters: '清除筛选',
     frameSummary: '{{filled}} / {{total}} 幕已填写',
     frameMatches: '显示 {{count}} 幕',
     dragFrame: '移动第 {{n}} 幕',

@@ -260,9 +260,24 @@ export function StoryboardFramesList({
               </div>
             ) : null}
             {visible.length === 0 ? (
-              <p className="help" role="status">
-                {t('ws.story.noFrameMatches')}
-              </p>
+              <div>
+                <p className="help" role="status">
+                  {t('ws.story.noFrameMatches')}
+                </p>
+                {filtered && panelIds.length > 0 ? (
+                  <button
+                    className="btn small"
+                    type="button"
+                    onClick={() => {
+                      setFrameQuery('');
+                      setFrameFilter('all');
+                      desktop.ref.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    {t('ws.story.clearFilters')}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {visible.map(({ panel, index }) => (
               <FrameRow

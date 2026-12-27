@@ -102,6 +102,7 @@ export const wsEn: Widen<typeof wsZh> = {
     filterFrames: 'Filter frames',
     frameFilter: { all: 'All frames', empty: 'Blank frames', variables: 'With variables' },
     noFrameMatches: 'No frames match these filters.',
+    clearFilters: 'Clear filters',
     frameSummary: '{{filled}} / {{total}} frames filled',
     frameMatches: 'Showing {{count}} frames',
     dragFrame: 'Move frame {{n}}',

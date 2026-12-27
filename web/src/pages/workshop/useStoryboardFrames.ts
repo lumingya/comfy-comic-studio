@@ -37,7 +37,11 @@ function readPosition(episodeId: string, position?: FramePositionRef): FramePosi
   return null;
 }
 
-export function useStoryboardFrames(episode: Episode, position?: FramePositionRef) {
+export function useStoryboardFrames(
+  episode: Episode,
+  position: FramePositionRef | undefined,
+  onCreated: (id: string) => void,
+) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const patchBoard = usePatchEpisode(episode.id!);
@@ -79,6 +83,7 @@ export function useStoryboardFrames(episode: Episode, position?: FramePositionRe
   const structure = usePanelStructure(
     episode,
     (id) => {
+      onCreated(id);
       setActiveId(id);
       selection.clear();
     },

@@ -565,6 +565,64 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     return within(dialog).getByRole('button', { name: '新增分幕' });
   }
 
+  it('reveals a new blank frame on phones and only clears the incompatible search', async () => {
+    ep.panels[0].dialogues = [];
+    mockFetch(routes());
+    renderWithProviders(<StoryboardEditor />);
+    document.querySelector('.workshop-editor')?.setAttribute('data-stacked', 'true');
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    const filter = screen.getByLabelText('筛选分幕');
+    fireEvent.change(search, { target: { value: '港口' } });
+    fireEvent.change(filter, { target: { value: 'empty' } });
+    fireEvent.click(await additionButton('single'));
+    await waitFor(() => expect(rows().at(-1)).toHaveAttribute('data-selection-id', 'p_new'));
+    expect(rows().at(-1)).toHaveAttribute('aria-current', 'true');
+    expect(filter).toHaveValue('empty');
+    expect(search).toHaveValue('');
+    expect(screen.getByLabelText('第 3 幕，共 3 幕，返回筛选结果')).toHaveFocus();
+    expect(prompt()).not.toHaveFocus();
+  });
+
+  it('opens the first imported frame for typing and preserves its matching search', async () => {
+    mockFetch(routes());
+    renderWithProviders(<StoryboardEditor />);
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    const filter = screen.getByLabelText('筛选分幕');
+    fireEvent.change(search, { target: { value: '灯塔' } });
+    fireEvent.change(filter, { target: { value: 'empty' } });
+    const submit = await additionButton('batch');
+    fireEvent.change(document.getElementById('batch-frames-pattern')!, {
+      target: { value: '灯塔 {n}' },
+    });
+    fireEvent.change(document.getElementById('batch-frames-base')!, {
+      target: { value: 'a lighthouse' },
+    });
+    fireEvent.click(submit);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).toHaveAttribute('data-selection-id', 'p_b0');
+    expect(rows()[0]).toHaveAttribute('aria-current', 'true');
+    expect(filter).toHaveValue('all');
+    expect(search).toHaveValue('灯塔');
+    expect(prompt()).toHaveFocus();
+    expect(prompt()).toHaveValue('a lighthouse');
+  });
+
+  it('clears empty search results without switching frames or submitting a draft', async () => {
+    const calls = start();
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    const filter = screen.getByLabelText('筛选分幕');
+    fireEvent.change(search, { target: { value: '灯塔' } });
+    fireEvent.change(filter, { target: { value: 'variables' } });
+    expect(rows()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toHaveAttribute('aria-current', 'true');
+    expect(document.querySelector('.workshop-frames-list')).toHaveFocus();
+    expect(search).toHaveValue('');
+    expect(filter).toHaveValue('all');
+    expect(calls.some((c) => c.method !== 'GET')).toBe(false);
+  });
+
   it('「新增分幕」 appends a blank 「第 N 幕」 at the end, even with an earlier frame open', async () => {
     const calls = mockFetch(routes());
     renderWithProviders(<StoryboardEditor />);
