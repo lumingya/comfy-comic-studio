@@ -16,6 +16,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..models import Dialogue, DialogueKind, Episode, LetteringLayer, Panel, Series, Strip
 from . import layout as LY
@@ -116,10 +117,25 @@ def _overlaps(layers: list[LetteringLayer]) -> list[list[str]]:
     return [[layers[i].id, layers[j].id] for i in sorted(partners) for j in sorted(partners[i])]
 
 
+class _TextMetrics:
+    """Measure repeated glyphs and short lines once per font in this report."""
+
+    def __init__(self, font):
+        self.size = font.size
+        self.getbbox = font.getbbox
+        self._length = font.getlength
+        self._short = lru_cache(maxsize=512)(font.getlength)
+
+    def getlength(self, text: str) -> float:
+        # Keep kerning and ligatures by measuring the entire string together.
+        return self._short(text) if len(text) <= 64 else self._length(text)
+
+
 def _overflow(layers: list[LetteringLayer], width: int) -> list[str]:
     """Use the export fonts and line breaks without drawing any masks or images."""
     style = LY.Style(width=width)
     fonts = {}
+    metrics = {}
     overflow = []
     for layer in layers:
         if layer.kind == DialogueKind.sfx or not layer.text.strip():
@@ -135,7 +151,13 @@ def _overflow(layers: list[LetteringLayer], width: int) -> list[str]:
             overflow.append(layer.id)
             continue
         try:
-            fits = LT.text_fits(layer, LT.layer_font(layer, fonts, style), style)
+            font = metrics.get((key, size))
+            if font is None:
+                font = LT.layer_font(layer, fonts, style)
+                # Bound the number of live font variants even in a very long strip.
+                if len(metrics) < 8:
+                    font = metrics[key, size] = _TextMetrics(font)
+            fits = LT.text_fits(layer, font, style)
         except (ValueError, OverflowError, OSError):
             # An oversized saved word or font must not hide problems on other layers.
             fits = False

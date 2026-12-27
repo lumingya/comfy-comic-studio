@@ -1,7 +1,7 @@
 """Readability keeps canvas order while pruning pairs that cannot touch."""
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mio_server.models import Episode, LetteringLayer, Series, Strip
 from mio_server.pipeline import layout as LY
@@ -13,6 +13,41 @@ def layer(name, top, bottom, left=0, right=100):
 
 
 class ReadabilityGeometryTests(unittest.TestCase):
+    def test_text_measurements_are_scoped_to_the_font_size_face_and_one_report(self):
+        fonts = []
+
+        def load(layer, base, style):
+            size = layer.font_size or style.font_size
+            font = Mock(size=size)
+            font.getlength.return_value = size * (3 if layer.kind == "caption" else 2)
+            fonts.append(font)
+            return font
+
+        layers = [
+            LetteringLayer(id=str(i), kind=kind, text="W", box=(0, 0, 70, 90), font_size=size)
+            for i, (kind, size) in enumerate(
+                [("narration", None), ("caption", 27), ("narration", 40), ("narration", 27)] * 5
+            )
+        ]
+        with patch.object(R.LT, "layer_font", load):
+            self.assertEqual(
+                R._overflow(layers, 800),
+                [str(i) for i in range(20) if i % 4 in (1, 2)],
+            )
+            self.assertEqual(R._overflow(layers[:1], 800), [])
+        self.assertEqual(len(fonts), 4)
+        for font in fonts:
+            font.getlength.assert_called_once_with("W")
+
+    def test_long_runs_do_not_fill_the_short_text_cache(self):
+        font = Mock(size=27)
+        font.getlength.return_value = 123
+        metrics = R._TextMetrics(font)
+        for _ in range(2):
+            self.assertEqual(metrics.getlength("AV"), 123)
+            self.assertEqual(metrics.getlength("AV" * 40), 123)
+        self.assertEqual(font.getlength.call_count, 3)
+
     def test_overlaps_remain_in_editor_order_after_dragging_and_reordering(self):
         layers = [
             layer("late", 90, 200),
