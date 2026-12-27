@@ -1,7 +1,6 @@
 import { Images, Pencil } from 'lucide-react';
 import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { assetUrl } from '../../api/client';
 import { usePatchSettings, useSettings } from '../../api/system';
 import type { SeriesCard } from '../../api/types';
 import { Icon } from '../../app/icons';
@@ -9,7 +8,7 @@ import { usePageTitle } from '../../app/title';
 import { useUI } from '../../app/ui-store';
 import { toastError } from '../../components/toast';
 import { InlineTitle, Select } from '../../components/ui';
-import { BookMenuButton, Parchment, StarButton } from './Showcase';
+import { BookMenuButton, ShelfCover, StarButton } from './Showcase';
 import { ContinueEditing } from './ContinueEditing';
 import {
   SHELF_FILTERS,
@@ -161,17 +160,7 @@ export function SeriesCardView(props: {
             {props.selected ? <Icon name="check" sm /> : null}
           </span>
         ) : null}
-        {series.cover_asset_id ? (
-          <img
-            draggable={false}
-            src={assetUrl(series.cover_asset_id, 480)}
-            alt={series.title}
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <Parchment series={series} />
-        )}
+        <ShelfCover key={series.cover_asset_id} series={series} grid />
         <span className="cover-paper" aria-hidden />
         <span
           className="pic-count"

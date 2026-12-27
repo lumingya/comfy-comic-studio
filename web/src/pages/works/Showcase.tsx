@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Star,
 } from 'lucide-react';
-import { useEffect, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
@@ -49,13 +49,35 @@ export function shelfDate(iso: string | undefined, language: string): string {
   });
 }
 
-/** A parchment placeholder book, painted from data-* so titles are not read twice. */
-export function Parchment({ series }: { series: SeriesCard }) {
-  return (
+/** A missing thumbnail should leave a readable book, just like a cover not chosen yet. */
+export function ShelfCover({ series, grid = false }: { series: SeriesCard; grid?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (series.cover_asset_id && !failed) {
+    return (
+      <img
+        draggable={false}
+        src={assetUrl(series.cover_asset_id, grid ? 480 : 1024)}
+        alt={grid ? series.title : ''}
+        loading={grid ? 'lazy' : undefined}
+        decoding="async"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  // Paint from data-* so the title isn't read twice.
+  const parchment = (
     <span className="parchment">
       <span className="parchment-title" data-text={series.title} />
       {series.subtitle ? <span className="parchment-sub" data-text={series.subtitle} /> : null}
       <span className="parchment-rule" />
+    </span>
+  );
+  return grid ? (
+    parchment
+  ) : (
+    <span className="exhibit-book book-cover">
+      {parchment}
+      <span className="book-spine" />
     </span>
   );
 }
@@ -179,14 +201,7 @@ export function Showcase(props: {
           data-shelf-open
           aria-label={`${t('classic.shelf.open')} · ${b.title}`}
         >
-          {b.cover_asset_id ? (
-            <img draggable={false} src={assetUrl(b.cover_asset_id, 1024)} alt="" decoding="async" />
-          ) : (
-            <span className="exhibit-book book-cover">
-              <Parchment series={b} />
-              <span className="book-spine" />
-            </span>
-          )}
+          <ShelfCover key={b.cover_asset_id} series={b} />
         </Link>
         {pics ? (
           <span className="pic-count mono" title={t('classic.shelf.pics', { count: pics })}>

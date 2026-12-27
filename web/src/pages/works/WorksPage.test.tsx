@@ -542,14 +542,22 @@ describe('WorksPage showcase', () => {
     );
     const calls = mockFetch(
       routes({
-        'GET /api/series': withCover,
+        'GET /api/series': () => withCover,
         'GET /api/series/b/episodes': { items: [{ id: ep.id }], total: 1, offset: 0, limit: 50 },
         [`GET /api/episodes/${ep.id}`]: ep,
-        'PATCH /api/series/b': (body: unknown) => ({ ...withCover[1], ...(body as object) }),
+        'PATCH /api/series/b': (body: unknown) => {
+          withCover[1] = { ...withCover[1], ...(body as object) };
+          return withCover[1];
+        },
       }),
     );
     renderWithProviders(<WorksPage />);
     await screen.findByRole('heading', { level: 2, name: '晴天修理铺' });
+    const cover = screen.getByRole('link', { name: '翻开这本画册 · 晴天修理铺' });
+    fireEvent.error(cover.querySelector('img')!);
+    expect(cover.querySelector('img')).toBeNull();
+    expect(cover.querySelector('.parchment-title')).toHaveAttribute('data-text', '晴天修理铺');
+    expect(cover).toHaveAttribute('href', '/gallery/b');
     fireEvent.click(screen.getByRole('button', { name: /更换封面/ }));
     const dialog = await screen.findByRole('dialog');
     const current = await within(dialog).findByRole('option', { selected: true });
@@ -564,6 +572,17 @@ describe('WorksPage showcase', () => {
         cover_asset_id: 'img_first',
       }),
     );
+    await waitFor(() =>
+      expect(cover.querySelector('img')).toHaveAttribute('src', '/api/assets/img_first?thumb=1024'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /紧凑网格/ }));
+    const tile = screen.getByRole('button', { name: '晴天修理铺' });
+    const image = within(tile).getByRole('img', { name: '晴天修理铺' });
+    expect(image).toHaveAttribute('src', '/api/assets/img_first?thumb=480');
+    fireEvent.error(image);
+    expect(tile.querySelector('.parchment-title')).toHaveAttribute('data-text', '晴天修理铺');
+    expect(tile.querySelector('.parchment-sub')).toHaveAttribute('data-text', '番外');
+    expect(tile).toBeEnabled();
   });
 });
 
