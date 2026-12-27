@@ -24,7 +24,7 @@ from . import lettering as LT
 from . import variables as V
 from .face_geometry import framed_faces, source_rect
 from .lettering_text import manual_layer, model_lettered_panels, visible_layers
-from .strip_titles import END_SPACE, TITLE_SPACE, draw_titles
+from .strip_titles import END_SPACE, TITLE_SPACE, draw_titles, lettering_top
 
 # The smallest automatic inset is 40% of a 320 px strip. Leave at least that much
 # artwork when applying symmetric margins, without limiting hand-drawn boxes.
@@ -173,13 +173,15 @@ def _layer(q: LY.Placement, style: LY.Style, bridge_to: str | None = None) -> Le
     )
 
 
-def _fit_sfx(q: LY.Placement, style: LY.Style) -> None:
+def _fit_sfx(q: LY.Placement, style: LY.Style, *, min_top: int = 0) -> None:
     """Styled SFX are measured from their rendered glyphs, centred where the placer put them."""
     center = ((q.box[0] + q.box[2]) / 2, (q.box[1] + q.box[3]) / 2)
     box = LT.sfx_box(
         q.text, style.bold_path or style.font_path, style.font_size + 16, LT.preset_style(), center
     )
-    q.box = tuple(round(v) for v in box)
+    x0, y0, x1, y1 = map(round, box)
+    dy = max(0, min_top - y0)
+    q.box = (x0, y0 + dy, x1, y1 + dy)
 
 
 def auto_lettering(
@@ -194,6 +196,7 @@ def auto_lettering(
     image_sizes: dict | None = None,
 ) -> list[LetteringLayer]:
     fonts = _fonts(style)
+    min_top = lettering_top(series, episode, strip, fonts, style)
     # Placement skips the whole source panel once a layer is locked. Preserve its other
     # layers too, including bubbles bridging to the next (independently laid out) panel.
     model_panels = model_lettered_panels(episode)
@@ -239,10 +242,11 @@ def auto_lettering(
                 box[1] - prev_bottom,
                 strip.width,
                 rtl=vertical,
+                min_top=min_top,
             )
             for q in placed:
                 if q.kind == "sfx":
-                    _fit_sfx(q, style)
+                    _fit_sfx(q, style, min_top=min_top)
                 occupied.append(q.box)
                 out.append(_layer(q, style))
         nxt = panels[i + 1] if i + 1 < len(panels) else None
@@ -260,6 +264,7 @@ def auto_lettering(
                     0,
                     strip.width,
                     rtl=vertical,
+                    min_top=min_top,
                 )[0]
             else:
                 q = LT.place_bridge(
@@ -272,6 +277,7 @@ def auto_lettering(
                     style,
                     fonts,
                     strip.width,
+                    min_top=min_top,
                 )
             occupied.append(q.box)
             out.append(_layer(q, style, nxt.id if nxt else None))

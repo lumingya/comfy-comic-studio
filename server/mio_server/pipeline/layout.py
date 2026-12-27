@@ -295,6 +295,8 @@ def place_bubbles(
     gutter_above: int,
     strip_width: int,
     rtl: bool = False,
+    *,
+    min_top: int = 0,
 ) -> list[Placement]:
     """Choose a box for each bubble spec (``kind``, ``text``, ``speaker``) in reading order.
 
@@ -333,6 +335,7 @@ def place_bubbles(
             None,
         )
         hang = min(gutter_above * 0.7, bh * 0.55) if gutter_above > 0 else 0
+        hang = min(hang, max(0, py0 - min_top))
         if kind == "caption":
             xs, ys = [px0 + 18 + bw / 2], [py0 + 16 + bh / 2]
         else:
@@ -344,7 +347,7 @@ def place_bubbles(
             cx = min(max(cx, px0 + bw / 2 + 14), px1 - bw / 2 - 14)
             for cy in ys:
                 box = (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
-                if box[0] < 6 or box[2] > strip_width - 6 or box[1] < py0 - hang - 1:
+                if box[0] < 6 or box[2] > strip_width - 6 or box[1] < max(min_top, py0 - hang - 1):
                     continue
                 if any(_overlap(box, o) > 0 for o in occupied) or any(
                     _overlap(box, p.box) > 0 for p in placed
@@ -382,7 +385,7 @@ def place_bubbles(
             cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
             if speaker_face:
                 tx = min(max((speaker_face[0] + speaker_face[2]) / 2, box[0] + 20), box[2] - 20)
-                ty = speaker_face[1] - 6
+                ty = max(min_top, speaker_face[1] - 6)
                 dist = math.hypot(tx - cx, ty - cy)
                 reach = min(dist, (box[3] - box[1]) / 2 + 70)
                 tail = (

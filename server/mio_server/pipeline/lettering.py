@@ -134,10 +134,15 @@ def place_bridge(
     style: LY.Style,
     fonts: dict,
     strip_width: int,
+    *,
+    min_top: int = 0,
 ) -> LY.Placement:
     """A bubble centred on the gutter between ``box`` and ``next_box``, tail to the speaker."""
     lines, bw, bh, vertical = LY.measure(spec, style, fonts)
-    cy = (box[3] + next_box[1]) / 2
+    # Keep an upward tail visible even if the first panel is only a few rows tall.
+    # Thought dots need more clearance than the pointed speech tail.
+    clearance = {"speech": 18, "thought": 36}.get(spec["kind"], 0)
+    cy = max((box[3] + next_box[1]) / 2, min_top + clearance + bh / 2)
     speaker = next((f for f in faces if f.get("character") == spec.get("speaker")), None)
     target = _anchor(speaker["box"], box) if speaker else None
     xs = [target[0]] if target else []
@@ -155,6 +160,7 @@ def place_bridge(
         cx, cy = (chosen[0] + chosen[2]) / 2, (chosen[1] + chosen[3]) / 2
         tx, ty = target or (cx - bw * 0.2, box[3] - 40)
         ty = min(ty, chosen[1] - 10) if ty < chosen[1] else ty
+        ty = max(min_top, ty)
         dist = math.hypot(tx - cx, ty - cy) or 1
         reach = min(dist, bh / 2 + 80)
         tail = (round(cx + (tx - cx) * reach / dist), round(cy + (ty - cy) * reach / dist))

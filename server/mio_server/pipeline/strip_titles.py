@@ -102,6 +102,31 @@ def title_lines(text, width, measure, title_size=40):
     return lines, size
 
 
+def _heading(series, episode, strip, fonts, style):
+    if (
+        strip.rasterized
+        or not series.title
+        or any(box[1] < TITLE_SPACE for box in strip.panel_boxes.values())
+    ):
+        return None
+    lines, size = title_lines(
+        episode.title or series.title, strip.width, fonts["title"].getlength, style.title_size
+    )
+    stride = size + round(size / 5)
+    top = (TITLE_SPACE - (len(lines) - 1) * stride - size) / 2
+    return lines, size, stride, top
+
+
+def lettering_top(series, episode, strip, fonts, style) -> int:
+    """Leave the last title line and its breathing room clear of new lettering."""
+    heading = _heading(series, episode, strip, fonts, style)
+    if not heading:
+        return 0
+    _, _, _, top = heading
+    # The block is centred. Keep a gap for outlines, including upward speech tails.
+    return TITLE_SPACE - int(top) + 12
+
+
 def draw_titles(draw, series, episode, strip, fonts, style, ink, origin, height):
     if strip.rasterized:
         return
@@ -109,16 +134,13 @@ def draw_titles(draw, series, episode, strip, fonts, style, ink, origin, height)
     if (
         y0 < TITLE_SPACE
         and y0 + height > 0
-        and series.title
-        and all(box[1] >= TITLE_SPACE for box in strip.panel_boxes.values())
+        and (heading := _heading(series, episode, strip, fonts, style))
     ):
-        title = episode.title or series.title
+        lines, size, stride, top = heading
         font = fonts["title"]
-        lines, size = title_lines(title, strip.width, font.getlength, style.title_size)
         if size != style.title_size:
             font = LY.load_font(style.bold_path or style.font_path, size)
-        stride = size + round(size / 5)
-        y = (TITLE_SPACE - (len(lines) - 1) * stride - size) / 2 - size / 4
+        y = top - size / 4
         fill = ink(y)
         for line in lines:
             x = (strip.width - font.getlength(line)) / 2

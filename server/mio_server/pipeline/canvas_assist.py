@@ -15,6 +15,7 @@ from . import readability as RD
 from . import strip as SP
 from .face_geometry import detected_faces
 from .lettering_text import model_lettered_panels, visible_layers
+from .strip_titles import lettering_top
 
 
 def _validate(episode: Episode, strip: Strip, layer_ids: list[str]) -> None:
@@ -180,6 +181,7 @@ def restore_line(
     spec = SP.dialogue_spec(line.dialogue, line.text, vertical)
     style = LY.Style(width=strip.width)
     fonts = SP._fonts(style)
+    min_top = lettering_top(series, episode, strip, fonts, style)
     bridge_to = None
     if line.dialogue.bridge and line.dialogue.kind != "sfx":
         i = next(i for i, p in enumerate(panels) if p.id == pid)
@@ -196,6 +198,7 @@ def restore_line(
             style,
             fonts,
             strip.width,
+            min_top=min_top,
         )
     else:
         placement = LY.place_bubbles(
@@ -210,9 +213,10 @@ def restore_line(
             0,
             strip.width,
             rtl=vertical,
+            min_top=min_top,
         )[0]
         if placement.kind == "sfx":
-            SP._fit_sfx(placement, style)
+            SP._fit_sfx(placement, style, min_top=min_top)
     layer = SP._layer(placement, style, bridge_to)
     layer.locked = True
     left, top, right, bottom = layer.box
