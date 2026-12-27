@@ -25,7 +25,7 @@ export type PromptUsage = Map<string, number>;
 export type VariableState = 'defined' | 'empty' | 'unknown';
 
 /** Same grammar as the server (`pipeline/variables.py`): `{{` / `}}` escape, names ≤ 64 chars. */
-export const PROMPT_TOKEN = /\{\{|\}\}|\{([^{}\s][^{}]{0,63})\}/g;
+export const PROMPT_TOKEN = /\{\{|\}\}|\{([^{}\s][^{}]{0,63})\}/gu;
 const NAME_CHAR = /[\p{L}\p{N}_]/u;
 
 export function variableState(key: string, known: KnownVariables): VariableState {
@@ -34,26 +34,29 @@ export function variableState(key: string, known: KnownVariables): VariableState
 
 /** Unique variables of a text, in order of first use, split by state (legacy promptVariableReport). */
 export function variableReport(text: string, known: KnownVariables) {
-  const names: string[] = [];
-  for (const m of text.matchAll(PROMPT_TOKEN)) if (m[1] && !names.includes(m[1])) names.push(m[1]);
+  const names = [...variableUsage([text]).keys()];
   const by = (state: VariableState) => names.filter((k) => variableState(k, known) === state);
   return { names, defined: by('defined'), empty: by('empty'), unknown: by('unknown') };
 }
 
-/** How many times each variable appears across `texts` (the story's prompts and negatives). */
+/** Count occurrences with the same key trimming as pipeline.variables. Preserve the source text. */
 export function variableUsage(texts: readonly string[]): PromptUsage {
   const counts: PromptUsage = new Map();
   for (const text of texts)
-    for (const m of text.matchAll(PROMPT_TOKEN))
-      if (m[1]) counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+    for (const m of text.matchAll(PROMPT_TOKEN)) {
+      const key = m[1]?.trim();
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   return counts;
 }
 
 /** True while a `{` is still waiting for its `}` (legacy hasUnclosedBrace). */
 export function hasUnclosedBrace(text: string): boolean {
   let open = 0;
-  for (const ch of text) {
-    if (ch === '{') open += 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '{' && text[i + 1] === '{') i += 1;
+    else if (ch === '{') open += 1;
     else if (ch === '}' && open > 0) open -= 1;
   }
   return open > 0;
@@ -63,14 +66,15 @@ function paint(text: string, known: KnownVariables): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(PROMPT_TOKEN)) {
-    if (!m[1]) continue;
-    const state = variableState(m[1], known);
+    const key = m[1]?.trim();
+    if (!key) continue;
+    const state = variableState(key, known);
     out.push(text.slice(at, m.index));
     out.push(
       <mark
         key={m.index}
         className={state === 'defined' ? '' : `${state}-token`}
-        data-prompt-variable={m[1]}
+        data-prompt-variable={key}
         data-state={state}
       >
         {m[0]}
@@ -106,7 +110,13 @@ export function completionQueryAt(text: string, caret: number): CompletionRange 
   const start = i - 1;
   if (text[start - 1] === '{' || text[start - 1] === '\\') return null;
   if (end < text.length && NAME_CHAR.test(text[end])) return null;
-  return { start, end, query: text.slice(i, end), closed: text[end] === '}' };
+  const closing = text.slice(end).match(/^[ \t]*}/);
+  return {
+    start,
+    end: closing ? end + closing[0].length - 1 : end,
+    query: text.slice(i, end),
+    closed: !!closing,
+  };
 }
 
 export interface Candidate {

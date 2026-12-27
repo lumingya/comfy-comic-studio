@@ -32,6 +32,30 @@ const sources: PromptSources = new Map([
 ]);
 
 describe('variable report', () => {
+  it('uses the same trimmed keys, escapes and Unicode limit as assembly', () => {
+    const input = '{character } {character} {天气\t} {{天气}}';
+    expect(variableReport(input, known)).toEqual({
+      names: ['character', '天气'],
+      defined: ['character'],
+      empty: [],
+      unknown: ['天气'],
+    });
+    expect([...variableUsage([input])]).toEqual([
+      ['character', 2],
+      ['天气', 1],
+    ]);
+    const long = '𠮷'.repeat(64);
+    expect([...variableUsage(['{' + long + '}', '{' + long + 'x}']).keys()]).toEqual([long]);
+    expect(hasUnclosedBrace('Use {{ for a literal brace')).toBe(false);
+    expect(hasUnclosedBrace('{{文字}} {scene')).toBe(true);
+    render(<PromptSurface id="p" value={input} onChange={() => {}} known={known} />);
+    const marks = document.querySelectorAll('mark[data-prompt-variable="character"]');
+    expect(marks).toHaveLength(2);
+    expect(marks[0].textContent).toBe('{character }');
+    expect(marks[0]).toHaveAttribute('data-state', 'defined');
+    expect(document.getElementById('p')).toHaveValue(input);
+  });
+
   it('splits unique names by state and detects unclosed braces', () => {
     const r = variableReport('{character}, {outfit}, {天气}, {character}, {{escaped}}', known);
     expect(r.names).toEqual(['character', 'outfit', '天气']);
@@ -77,6 +101,11 @@ describe('completion', () => {
   });
 
   it('replaces the token and reuses an existing closing brace', () => {
+    const spaced = 'a {cha  } b';
+    expect(applyCompletion(spaced, completionQueryAt(spaced, 6)!, 'character')).toEqual({
+      text: 'a {character} b',
+      caret: 13,
+    });
     expect(
       applyCompletion('a {cha b', { start: 2, end: 6, query: 'cha', closed: false }, 'character'),
     ).toEqual({ text: 'a {character} b', caret: 13 });

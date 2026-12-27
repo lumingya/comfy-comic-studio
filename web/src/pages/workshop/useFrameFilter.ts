@@ -1,27 +1,20 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Panel } from '../../api/types';
-import { captionText } from './caption';
 import { variableUsage } from './PromptSurface';
-import { isEmptyFrame, negativeOf, promptOf } from './storyboardPrompts';
+import { frameTexts, isEmptyFrame } from './storyboardPrompts';
 
 export type FrameFilter = 'all' | 'empty' | 'variables';
-
-const frameText = (panel: Panel) => [
-  promptOf(panel),
-  negativeOf(panel),
-  captionText(panel.dialogues),
-];
 
 function matchesQuery(panel: Panel, query: string) {
   return (
     !query ||
-    [panel.description, ...frameText(panel)].join('\n').toLocaleLowerCase().includes(query)
+    [panel.description, ...frameTexts(panel)].join('\n').toLocaleLowerCase().includes(query)
   );
 }
 
 function matchesType(panel: Panel, type: FrameFilter, empty: boolean) {
   if (type === 'empty') return empty;
-  return type !== 'variables' || variableUsage(frameText(panel)).size > 0;
+  return type !== 'variables' || variableUsage(frameTexts(panel)).size > 0;
 }
 
 /** The rail, keyboard navigation and multi-selection share the same ordered results. */

@@ -339,6 +339,33 @@ describe('storyboard editing recovery', () => {
     );
     expect(prompt()).toHaveFocus();
   });
+  it('counts and finds dialogue-only names across the whole story, including other speakers', async () => {
+    const [speech] = ep.panels[0].dialogues;
+    ep.panels[1].dialogues = [
+      { ...speech, text: '{灯塔守望人 }，{灯塔守望人}，你可听见？' },
+      { ...speech, kind: 'narration', text: '{{灯塔守望人}}' },
+    ];
+    start();
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    const filter = screen.getByLabelText('筛选分幕');
+    fireEvent.change(search, { target: { value: '你可听见' } });
+    fireEvent.change(filter, { target: { value: 'variables' } });
+    expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p1']);
+    fireEvent.change(filter, { target: { value: 'all' } });
+    fireEvent.change(search, { target: { value: '' } });
+    const field = screen.getByRole('textbox', { name: '台词 / 旁白' });
+    field.focus();
+    fireEvent.change(field, { target: { value: '回答我，{灯塔' } });
+    const menu = await screen.findByRole('listbox', { name: '变量补全' });
+    expect(menu).toHaveTextContent('{灯塔守望人}');
+    expect(menu).toHaveTextContent('本故事已使用 2 次');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveValue('回答我，{灯塔守望人}');
+    fireEvent.blur(field);
+    await waitFor(() => expect(ep.panels[0].dialogues[0].text).toBe('回答我，{灯塔守望人}'));
+    expect(ep.panels[1].dialogues[0].text).toContain('{灯塔守望人 }');
+  });
+
   it('edits the caption it displays rather than creating a second, contradictory line', async () => {
     start();
     const text = document.getElementById('workshop-frame-caption')!;

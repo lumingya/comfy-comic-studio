@@ -12,7 +12,7 @@ import { FrameNavigation, type Step } from './FrameNavigation';
 import { StoryboardFramesList } from './StoryboardFramesList';
 import { StoryboardMenus } from './StoryboardMenus';
 import { variableUsage } from './PromptSurface';
-import { negativeOf, promptOf, useKnownVariables, usePromptSources } from './storyboardPrompts';
+import { frameTexts, promptOf, useKnownVariables, usePromptSources } from './storyboardPrompts';
 import { useStoryboardFrames, type FramePositionRef } from './useStoryboardFrames';
 
 export { useKnownVariables, usePromptSources } from './storyboardPrompts';
@@ -103,10 +103,7 @@ export default function StoryboardEditor({
     selection.clear();
     openFrame(row.panel.id, step);
   };
-  const used = useMemo(
-    () => variableUsage(panels.flatMap((p) => [promptOf(p), negativeOf(p)])),
-    [panels],
-  );
+  const used = useMemo(() => variableUsage(panels.flatMap(frameTexts)), [panels]);
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
