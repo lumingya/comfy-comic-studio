@@ -3,21 +3,21 @@ import { useMemo } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
-import { cellCenters, supportsVertical } from './vertical';
+import { cellCenters } from './vertical';
+import {
+  FAMILY,
+  FONT,
+  fontSize,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
+  measureWords,
+  wordBox,
+} from './letterFit';
 import { letterRows } from './letterRows';
 import { commitDrag, commitTransform } from './canvasTransform';
 
 type Box = [number, number, number, number];
 type Pt = [number, number];
-
-/** Server `layout.Style` defaults, so the canvas previews at export size. */
-export const FONT = { text: 27, caption: 22, sfx: 43, gap: 7 };
-export const FAMILY = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
-
-export function fontSize(layer: LetteringLayer): number {
-  if (layer.font_size) return layer.font_size;
-  return layer.kind === 'caption' ? FONT.caption : layer.kind === 'sfx' ? FONT.sfx : FONT.text;
-}
 
 /** Speech tail polygon in group coordinates (mirrors `layout.draw_bubble`). */
 export function tailPoints(w: number, h: number, tip: Pt): number[] {
@@ -118,27 +118,11 @@ function wordBaseline(
 
 function Words(props: { layer: LetteringLayer; w: number; h: number; stripWidth: number }) {
   const { layer, w, h, stripWidth } = props;
-  const { kind, text } = layer;
-  const size = fontSize(layer);
+  const { kind, text, size, vertical, generated } = wordBox(layer, stripWidth);
   const bold = kind === 'caption';
-  const vertical = layer.vertical && supportsVertical(kind);
-  const generated = layer.source_text != null && !layer.manual_text;
   const { rows, width, baseline } = useMemo(() => {
     const ctx = document.createElement('canvas').getContext('2d')!;
-    ctx.font = `${bold ? 'bold ' : ''}${size}px ${FAMILY}`;
-    // Match the compositor's 1/64 px glyph advances before rounding to pixel positions.
-    const advances = new Map<string, number>();
-    const measure = (s: string) => {
-      let length = 0;
-      for (const ch of s) {
-        if (!advances.has(ch)) {
-          const advance = Math.round(ctx.measureText(ch).width * 64) / 64;
-          advances.set(ch, Math.round(advance));
-        }
-        length += advances.get(ch)!;
-      }
-      return length;
-    };
+    const measure = measureWords(ctx, size, bold);
     const rows = letterRows(
       { kind, text, vertical, generated, size, gap: FONT.gap, w, h, stripWidth },
       measure,
@@ -269,7 +253,9 @@ export function Letter(props: {
           const k = Math.max(0.2, (Math.abs(n.scaleX()) + Math.abs(n.scaleY())) / 2);
           const rotation = Math.round(((n.rotation() + 540) % 360) - 180);
           n.scale({ x: 1, y: 1 });
-          const size = Math.round(Math.min(200, Math.max(10, fontSize(layer) * k)));
+          const size = Math.round(
+            Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize(layer) * k)),
+          );
           const half = [(w / 2) * k, (h / 2) * k];
           props.onChange({
             font_size: size,

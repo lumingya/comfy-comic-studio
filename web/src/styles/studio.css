@@ -328,6 +328,31 @@
   color: var(--soft);
 }
 
+.letter-fit {
+  color: var(--amber);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  line-height: 1.5;
+}
+
+.letter-fit button {
+  min-height: 28px;
+}
+
+@media (max-width: 760px) and (max-height: 680px) {
+  .canvas-inspector .letter-properties {
+    gap: 6px;
+  }
+
+  .letter-properties > .textarea {
+    min-height: calc(3.4em + 12px);
+    height: calc(3.4em + 12px);
+    padding-block: 5px;
+  }
+}
+
 .letter-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,4 +1,5 @@
 import { Lock, MessageSquareOff, MessageSquarePlus, Trash2, Unlock } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSfxPresets } from '../../api/canvas';
 import {
@@ -9,6 +10,7 @@ import {
 } from '../../api/types';
 import { Field, Select, Switch, TextArea } from '../../components/ui';
 import { CanvasNumberField } from './CanvasFields';
+import { letterFit, MIN_FONT_SIZE, MAX_FONT_SIZE } from './letterFit';
 import { DEFAULT_STYLE, EFFECTS } from './sfx';
 import { supportsVertical } from './vertical';
 
@@ -90,12 +92,14 @@ export function SfxEditor(props: { style: LetterStyle; onChange: (s: LetterStyle
 
 export function LetterInspector(props: {
   letter: LetteringLayer;
+  stripWidth: number;
   series: Series;
   onEdit: (patch: Partial<LetteringLayer>) => void;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
-  const { letter } = props;
+  const { letter, stripWidth } = props;
+  const advice = useMemo(() => letterFit(letter, stripWidth), [letter, stripWidth]);
   const edit = (patch: Partial<LetteringLayer>) => props.onEdit({ ...patch, locked: true });
   const speakers = [
     { value: '', label: t('script.narrator') },
@@ -132,6 +136,28 @@ export function LetterInspector(props: {
         value={letter.source_text ?? letter.text}
         onChange={(text) => edit({ text, source_text: null, source_location_id: null })}
       />
+      {advice && (
+        <div className="letter-fit small">
+          <span role="status">
+            {t(advice.size === null ? 'canvas.enlargeBox' : 'canvas.tightText')}
+          </span>
+          {advice.size !== null && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={(event) => {
+                if (!event.detail)
+                  event.currentTarget
+                    .closest<HTMLElement>('.canvas-inspector')
+                    ?.focus({ preventScroll: true });
+                edit({ font_size: advice.size });
+              }}
+            >
+              {t('canvas.fitFont', { size: advice.size })}
+            </button>
+          )}
+        </div>
+      )}
       <div className="letter-fields">
         <Field label={t('script.kind')}>
           <Select
@@ -154,8 +180,8 @@ export function LetterInspector(props: {
         <CanvasNumberField
           label={t('canvas.fontSize')}
           value={letter.font_size}
-          min={10}
-          max={200}
+          min={MIN_FONT_SIZE}
+          max={MAX_FONT_SIZE}
           automatic
           onChange={(font_size) => edit({ font_size })}
         />

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Text } from 'react-konva';
 import type { Strip } from '../../api/types';
 import { colorAt, isDark, type Band } from './backdrop';
-import { FAMILY, FONT } from './Letter';
+import { FAMILY, FONT } from './letterFit';
 import {
   END_MARK,
   END_SPACE,

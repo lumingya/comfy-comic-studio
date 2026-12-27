@@ -472,6 +472,7 @@ export default function CanvasTab() {
               <LetterInspector
                 key={letter.id}
                 letter={letter}
+                stripWidth={strip.width}
                 series={series}
                 onEdit={(patch) => editLetter(letter.id, patch)}
                 onDelete={() => {

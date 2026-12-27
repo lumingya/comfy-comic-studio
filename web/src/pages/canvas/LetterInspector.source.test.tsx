@@ -24,6 +24,7 @@ function mount(sourceText: string | null, patch: Partial<LetteringLayer> = {}) {
     return (
       <LetterInspector
         letter={letter}
+        stripWidth={800}
         series={series}
         onEdit={(patch) => {
           onEdit(patch);
@@ -38,6 +39,39 @@ function mount(sourceText: string | null, patch: Partial<LetteringLayer> = {}) {
 }
 
 describe('letter inspector source text', () => {
+  it('only fits after confirmation and keeps the original source and position', () => {
+    const context = {
+      font: '',
+      measureText: (s: string) => ({
+        width: Number(context.font.match(/(\d+)px/)?.[1]) * Array.from(s).length,
+      }),
+    };
+    vi.stubGlobal('CanvasRenderingContext2D', class {});
+    const get = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    try {
+      const edit = mount('{name}，你到哪里了？', {
+        kind: 'caption',
+        text: '小雨，你到哪里了？',
+        box: [10, 20, 180, 76],
+        font_size: 34,
+      });
+      expect(edit).not.toHaveBeenCalled();
+      expect(screen.getByRole('status')).toHaveTextContent(i18n.t('canvas.tightText'));
+      fireEvent.click(screen.getByRole('button', { name: /\d+ px/ }));
+      const size = edit.mock.calls[0][0].font_size;
+      expect(size).toBeLessThan(34);
+      expect(size).toBeGreaterThanOrEqual(10);
+      expect(edit).toHaveBeenCalledExactlyOnceWith({ font_size: size, locked: true });
+      expect(screen.getByRole('textbox')).toHaveValue('{name}，你到哪里了？');
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      get.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('omits the inactive vertical switch on a caption without changing its saved direction', () => {
     const edit = mount(null, { kind: 'caption', vertical: true });
     expect(screen.queryByRole('switch', { name: i18n.t('canvas.vertical') })).toBeNull();

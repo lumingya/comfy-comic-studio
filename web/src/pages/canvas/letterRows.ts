@@ -106,7 +106,7 @@ export function wrapRows(
   return greedy(tokens, limit, measure);
 }
 
-interface WordBox {
+export interface WordBox {
   kind: DialogueKind;
   text: string;
   vertical: boolean;
