@@ -178,7 +178,8 @@ def open_import(page, origin):
     from playwright.sync_api import expect
 
     page.goto(origin + "/gallery", wait_until="networkidle")
-    page.get_by_role("button", name="导入 HTML 画册", exact=True).click()
+    page.get_by_role("button", name="导入", exact=True).click()
+    page.get_by_role("menuitem", name="导入离线网页画册 (.html)", exact=True).click()
     dialog = page.get_by_role("dialog", name="导入离线画册", exact=True)
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("未归类")
@@ -210,15 +211,16 @@ def import_file(page, origin, path, expected, *, dialog=None):
         f"{result['imported_assets']} 份素材。"
     )
     expect(dialog.get_by_role("status")).to_have_text(summary)
+    expect(dialog).to_contain_text("画册已放入「未归类」。")
     visible_control(page, dialog.get_by_role("status"))
     if result["source_data_used"]:
         expect(dialog).to_contain_text("已恢复文件附带的完整台词和展开后的正向提示词。")
     else:
-        expect(dialog).to_contain_text("仅恢复阅读页和可见文字。")
-        expect(dialog.get_by_role("region", name="导入提示")).to_contain_text(
-            "hidden captions and prompts cannot be recovered"
-        )
-    dialog.get_by_role("button", name="打开首本画册", exact=True).click()
+        expect(dialog).to_contain_text("已恢复阅读页和可见文字。")
+        expect(dialog).to_contain_text("无法恢复隐藏的台词和提示词。")
+        expect(dialog.get_by_role("region", name="导入提示")).to_have_count(0)
+    label = "打开画册" if result["imported_books"] == 1 else "打开首本画册"
+    dialog.get_by_role("button", name=label, exact=True).click()
     expect(page.locator(".room-head")).to_be_visible()
     assert urlsplit(page.url).path == "/gallery/" + result["series_ids"][0]
     assert parse_qs(urlsplit(page.url).query).get("collection") == ["unfiled"]
@@ -324,7 +326,7 @@ def exercise(page, origin, folder, evidence):
     assert [body["include_source_data"] for body in jobs] == [False, True]
     assert all(body["show_prompts"] is False for body in jobs)
     drawer.get_by_role("button", name="收起模板与导出", exact=True).click()
-    page.locator(".room-head").get_by_role("button", name="导出", exact=True).click()
+    page.locator(".room-head").get_by_role("button", name="模板与导出", exact=True).click()
     expect(consent).not_to_be_checked()
     # Import the opt-in file via the actual file chooser, then observe the created records.
     imported = import_file(
@@ -334,7 +336,7 @@ def exercise(page, origin, folder, evidence):
         {"imported_books": 1, "imported_frames": 3, "imported_assets": 1, "source_data_used": True},
     )
     readback = observe_source(page, origin, imported, source)
-    # A default sharing export is valid legacy input, with an explicit visible recovery warning.
+    # A current sharing export also needs a clear description of what can be recovered.
     legacy = import_file(page, origin, default_path, {"source_data_used": False})
     legacy_episode = get_json(page, origin, "/api/episodes/" + legacy["episode_ids"][0])
     assert all(not panel["dialogues"] for panel in legacy_episode["panels"])

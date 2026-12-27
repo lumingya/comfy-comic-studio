@@ -88,6 +88,13 @@ export function AlbumHtmlImport({
       }
     }
   };
+  // The recovery summary already covers reading-only files. Keep any
+  // additional notes, including ones introduced by a newer server.
+  const notes = result?.warnings
+    .filter((warning) => warning !== 'reading_only')
+    .map((warning) =>
+      warning === 'incomplete_composition' ? t('albumImport.incompleteComposition') : warning,
+    );
   return (
     <>
       {hideTrigger ? null : (
@@ -100,7 +107,7 @@ export function AlbumHtmlImport({
         open={open}
         onOpenChange={changeOpen}
         title={t('albumImport.title')}
-        description={t('albumImport.hint')}
+        description={t(result ? 'albumImport.destination' : 'albumImport.hint')}
         footer={
           <>
             <button type="button" className="btn" onClick={() => changeOpen(false)}>
@@ -117,7 +124,7 @@ export function AlbumHtmlImport({
                     navigate(`/gallery/${encodeURIComponent(id)}?collection=unfiled`);
                   }}
                 >
-                  {t('albumImport.openFirst')}
+                  {t(result.series_ids.length === 1 ? 'albumImport.open' : 'albumImport.openFirst')}
                 </button>
               ) : null
             ) : (
@@ -145,11 +152,11 @@ export function AlbumHtmlImport({
             <p className="help">
               {t(result.source_data_used ? 'albumImport.sourceUsed' : 'albumImport.readingOnly')}
             </p>
-            {result.warnings.length ? (
+            {notes?.length ? (
               <section aria-label={t('albumImport.warnings')}>
                 <strong>{t('albumImport.warnings')}</strong>
                 <ul>
-                  {result.warnings.map((warning, index) => (
+                  {notes.map((warning, index) => (
                     <li key={index}>{warning}</li>
                   ))}
                 </ul>

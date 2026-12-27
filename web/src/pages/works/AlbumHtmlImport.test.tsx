@@ -80,7 +80,7 @@ it('clears prior counts, file and warnings on reopening and explains a reading-o
   upload.mockResolvedValueOnce(report).mockResolvedValueOnce({
     ...report,
     source_data_used: false,
-    warnings: [],
+    warnings: ['reading_only'],
   });
   mount();
   choose();
@@ -94,7 +94,32 @@ it('clears prior counts, file and warnings on reopening and explains a reading-o
   choose();
   submit();
   expect(await screen.findByText(t('albumImport.readingOnly'))).toBeInTheDocument();
+  expect(screen.getByText(t('albumImport.destination'))).toBeVisible();
+  expect(screen.queryByText(t('albumImport.hint'))).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: t('albumImport.warnings') })).toBeNull();
+});
+
+it('explains incomplete canvases while keeping unknown notes and opens a single book', async () => {
+  upload.mockResolvedValue({
+    ...report,
+    series_ids: ['my book'],
+    episode_ids: ['ep'],
+    imported_books: 1,
+    source_data_used: false,
+    warnings: ['reading_only', 'incomplete_composition', 'Additional information'],
+  });
+  mount();
+  choose();
+  submit();
+  expect(await screen.findByText(t('albumImport.readingOnly'))).toBeVisible();
+  expect(screen.getByText(t('albumImport.incompleteComposition'))).toBeVisible();
+  expect(screen.getByText('Additional information')).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.queryByText(t('albumImport.openFirst'))).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: t('albumImport.open') }));
+  expect(screen.getByLabelText('location')).toHaveTextContent(
+    '/gallery/my%20book?collection=unfiled',
+  );
 });
 
 it('blocks an oversized or non-HTML file before uploading, and accepts exactly 1 GiB', async () => {

@@ -521,6 +521,19 @@ SFX 和跨边界裁断的文字不触发去重。该参数默认 `false`，应�
 Portable 的 `show_captions` 只控制 ZIP 阅读页，PDF 仅含图片。HTML 画册、ZIP、PDF 和可编辑
 `.mio.zip` 作品包分别服务不同用途，不能互相当作同一格式。
 
+### 从离线 HTML 导入阅读页
+
+`POST /imports/album-html` 以 `application/octet-stream` 上传原始 HTML 文件。每本画册独立放入「未归类」，
+返回的 `series_ids` 和 `episode_ids` 按文件中的顺序配对。需要恢复整个创作项目时，请导入可编辑源文件。
+
+根据 `source_data_used` 说明是否恢复了附带的完整台词与展开后的正向提示词。
+`warnings` 是提示列表。同一份文件可能同时出现两种情况。
+
+| 提示 | 导入结果 |
+| --- | --- |
+| `reading_only` | 文件未附带回导资料，恢复阅读页与可见文字。默认分享的文件也属于这种情况。 |
+| `incomplete_composition` | 画布图段无法连续拼合，按独立图片导入，保留原始位置信息。 |
+
 ## AstrBot 插件
 
 [`astrbot_mio/`](astrbot_mio/) 是 AstrBot 插件，把整个目录复制到 AstrBot 的 `data/plugins/` 下面即可。插件自带一份客户端副本，不需要再装别的包。

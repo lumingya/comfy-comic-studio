@@ -274,7 +274,7 @@ class HTMLAlbumImportTests(ApiCase):
                             )
                             self.assert_pixels(take.asset_id, data)
 
-    def test_explicit_source_keeps_hidden_text_default_legacy_warns(self):
+    def test_explicit_source_keeps_hidden_text_default_import_reports_reading_only(self):
         book = Book("Book", [Frame(url(png()), caption="private caption", prompt="private prompt")])
         template = next(t for t in builtin_templates() if t.id == "export-monograph")
         default = render_album(template, [book], AlbumOptions(show_captions=False))
@@ -284,7 +284,7 @@ class HTMLAlbumImportTests(ApiCase):
         self.assertNotIn("private prompt", default)
         result = self.upload(default)
         self.assertFalse(result["source_data_used"])
-        self.assertTrue(result["warnings"])
+        self.assertEqual(result["warnings"], ["reading_only"])
         panel = self.ctx.store.get_episode(result["episode_ids"][0]).panels[0]
         self.assertEqual(panel.dialogues, [])
         self.assertEqual(panel.overrides.raw_prompt, "")
@@ -292,6 +292,7 @@ class HTMLAlbumImportTests(ApiCase):
             template, [book], AlbumOptions(show_captions=False, include_source_data=True)
         )
         result = self.upload(included)
+        self.assertEqual(result["warnings"], [])
         panel = self.ctx.store.get_episode(result["episode_ids"][0]).panels[0]
         self.assertEqual(panel.dialogues[0].text, "private caption")
         self.assertEqual(panel.overrides.raw_prompt, "private prompt")
@@ -332,6 +333,26 @@ class HTMLAlbumImportTests(ApiCase):
         before["frames"][0].pop("image")
         after["frames"][0].pop("image")
         self.assertEqual(after, before)
+
+    def test_partial_canvas_and_omitted_source_have_independent_import_notes(self):
+        template = next(t for t in builtin_templates() if t.id == "export-folio")
+        book = Book(
+            "Incomplete",
+            [
+                Frame(
+                    url(png(size=(320, 100))), width=320, height=100, source_region=(0, 0, 320, 100)
+                )
+            ],
+            composition={"width": 320, "height": 220},
+        )
+        for included in (True, False):
+            html = render_album(template, [book], AlbumOptions(include_source_data=included))
+            result = self.upload(html)
+            expected = [] if included else ["reading_only"]
+            self.assertEqual(result["warnings"], [*expected, "incomplete_composition"])
+            episode = self.ctx.store.get_episode(result["episode_ids"][0])
+            self.assertFalse(episode.strip.rasterized)
+            self.assertEqual(len(episode.takes), 1)
 
     def test_complete_composition_restores_raster_strip(self):
         template = next(t for t in builtin_templates() if t.id == "export-folio")

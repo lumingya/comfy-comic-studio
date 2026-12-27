@@ -29,11 +29,15 @@ const en: Widen<Dict> = {
     wrongType: 'Choose an .html or .htm album file.',
     confirm: 'Import album',
     importing: 'Importing…',
-    summary: 'Imported {{books}} books, {{frames}} reading pages and {{assets}} assets.',
+    destination: 'Saved to Unfiled.',
+    summary: 'Albums {{books}} · Reading pages {{frames}} · Assets {{assets}}',
     sourceUsed: 'Restored the full dialogue and expanded positive prompts included in the file.',
     readingOnly:
-      'This file has no importable source data. Only reading pages and visible text were restored.',
+      'Restored the reading pages and visible text. The file did not include source data for hidden dialogue or prompts.',
+    incompleteComposition:
+      'Some canvases had gaps. Their images were imported separately with the original positions on record.',
     warnings: 'Import notes',
+    open: 'Open album',
     openFirst: 'Open first album',
   },
   workspaceBackups: workspaceBackupsEn,

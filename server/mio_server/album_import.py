@@ -449,15 +449,13 @@ def import_album_html(ctx, path: str | Path) -> AlbumImportResult:
                                 "album sourceRegion aspect ratio does not match its image"
                             )
         documents = [_documents(book, images) for book in books]
+        # Stable warning keys let clients explain the outcome in the reader's
+        # language. A current sharing export also omits source data by default.
         warnings = []
         if document.source_data is None:
-            warnings.append(
-                "This legacy album has no sourceData; hidden captions and prompts cannot be recovered."
-            )
+            warnings.append("reading_only")
         if any(book.composition and not result[2] for book, result in zip(books, documents)):
-            warnings.append(
-                "Incomplete composition imported as individual images; original geometry is retained in provenance."
-            )
+            warnings.append("incomplete_composition")
         # Content-addressed files can safely pre-exist or remain unreferenced after a failed
         # disk write. Never remove a shared image on rollback; all visible rows commit together.
         with ctx.store.tx():
