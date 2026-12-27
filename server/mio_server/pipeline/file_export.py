@@ -109,7 +109,9 @@ def _write_pdf_rgb(image, encoded, checkpoint):
     )
 
 
-def write_pdf(images, path, *, quality=90, dpi=96, lossless=True, checkpoint=_noop, progress=_noop):
+def write_pdf(
+    images, path, *, title="", quality=90, dpi=96, lossless=True, checkpoint=_noop, progress=_noop
+):
     """Consume pages, closing each after writing a file-backed image stream.
 
     Only PDF object offsets and page IDs accumulate; no decoded image list is retained.
@@ -181,13 +183,20 @@ def write_pdf(images, path, *, quality=90, dpi=96, lossless=True, checkpoint=_no
             ).encode(),
         )
         obj(1, b"<< /Type /Catalog /Pages 2 0 R >>")
+        info = ""
+        if title.strip():
+            # PDF 1.4 Unicode text strings use UTF-16BE with a byte order mark.
+            number = len(offsets) + 1
+            obj(number, f"<< /Title <FEFF{title.encode('utf-16-be').hex()}> >>".encode())
+            info = f" /Info {number} 0 R"
         start = stream.tell()
         stream.write(f"xref\n0 {len(offsets) + 1}\n0000000000 65535 f \n".encode())
         for n in range(1, len(offsets) + 1):
             stream.write(f"{offsets[n]:010d} 00000 n \n".encode())
         stream.write(
             (
-                f"trailer\n<< /Size {len(offsets) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n"
+                f"trailer\n<< /Size {len(offsets) + 1} /Root 1 0 R{info} >>\n"
+                f"startxref\n{start}\n%%EOF\n"
             ).encode()
         )
     finally:

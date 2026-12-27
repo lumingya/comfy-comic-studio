@@ -22,6 +22,30 @@ def painted_page():
 
 
 class PdfCompressionTests(unittest.TestCase):
+    def test_document_title_is_a_unicode_string_reachable_from_the_trailer(self):
+        title = r"雨后 (第二卷) \ <03> 📮"
+        output = io.BytesIO()
+        write_pdf([painted_page(), painted_page()], output, title=title)
+        pdf = output.getvalue()
+        start = int(pdf.rsplit(b"startxref\n", 1)[1].splitlines()[0])
+        references, trailer = pdf[start:].split(b"trailer\n")
+        xref, header, *entries = references.splitlines()
+        self.assertEqual(xref, b"xref")
+        self.assertEqual(header, f"0 {len(entries)}".encode())
+        self.assertIn(f"/Size {len(entries)} ".encode(), trailer)
+        number = int(re.search(rb"/Info (\d+) 0 R", trailer)[1])
+        offset = int(entries[number].split()[0])
+        info = pdf[offset:start]
+        self.assertTrue(info.startswith(f"{number} 0 obj\n".encode()))
+        raw = bytes.fromhex(re.search(rb"/Title <([0-9a-fA-F]+)>", info)[1].decode())
+        self.assertEqual(raw[:2], b"\xfe\xff")
+        self.assertEqual(raw[2:].decode("utf-16-be"), title)
+
+    def test_whitespace_title_does_not_create_metadata(self):
+        output = io.BytesIO()
+        write_pdf([painted_page()], output, title=" \t　")
+        self.assertNotIn(b"/Info", output.getvalue().rsplit(b"trailer", 1)[1])
+
     def test_predictor_is_chosen_per_page_and_keeps_every_rgb_value(self):
         output = io.BytesIO()
         pages = [

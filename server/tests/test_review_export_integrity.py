@@ -95,9 +95,9 @@ class ExportIntegrityTests(ApiCase):
                 (Image.open(io.BytesIO(assets[s["image"]["$mioImage"]])) for s in album["steps"]),
                 expected,
             )
-            pdf = self.ok(
-                self.client.post("/api/export/portable", json={**self.opts, "format": "pdf"})
-            ).content
+            options = {**self.opts, "format": "pdf", "title": "风铃 (下卷)"}
+            pdf = self.ok(self.client.post("/api/export/portable", json=options)).content
+            self.assertIn(options["title"].encode("utf-16-be").hex().encode(), pdf)
             self.assert_joined(self.pdf_images(pdf), expected)
 
     def test_zip_png_and_lossless_slices_equal_the_same_complete_canvas(self):
@@ -184,6 +184,8 @@ class ExportIntegrityTests(ApiCase):
         ):
             response = self.client.post(f"/api/export/{kind}", json={**self.opts, **extra})
             self.assertEqual(response.status_code, 200, response.text[:200])
+            if extra.get("format") == "pdf":
+                self.assertNotIn(b"/Info", response.content.rsplit(b"trailer", 1)[1])
         _, _, pages = episode_pages(self.ctx, self.ep.id, profile="clean")
         with self.expected() as expected:
             self.assert_joined((Image.open(io.BytesIO(p.data)) for p in pages), expected)

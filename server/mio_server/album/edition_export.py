@@ -140,7 +140,12 @@ def write_edition(ctx, snapshot, path, checkpoint, progress):
             )
             mime = "text/html"
         elif fmt == "pdf":
-            write_pdf((sheet.image for _, sheet in pages()), path, checkpoint=checkpoint)
+            write_pdf(
+                (sheet.image for _, sheet in pages()),
+                path,
+                title=options.get("title", ""),
+                checkpoint=checkpoint,
+            )
             stats.output_bytes = Path(path).stat().st_size
             mime = "application/pdf"
         else:

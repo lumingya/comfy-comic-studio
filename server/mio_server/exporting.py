@@ -554,6 +554,7 @@ class ExportService:
             write_pdf(
                 images(),
                 path,
+                title=opts.get("title", ""),
                 quality=85 if profile == "publish" else 95,
                 lossless=profile != "publish",
                 checkpoint=checkpoint,

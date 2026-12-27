@@ -130,7 +130,9 @@ class EditionExportTests(ApiCase):
             with Image.open(io.BytesIO(data)) as image:
                 self.assertEqual(image.getpixel((0, 0)), self.colors[index])
         expected = list(map(fingerprint, offline.pages))
-        pdf = self.ok(self.client.post("/api/export/portable", json={**self.body, "format": "pdf"}))
+        options = {**self.body, "format": "pdf", "title": "纸上黄昏 📮"}
+        pdf = self.ok(self.client.post("/api/export/portable", json=options))
+        self.assertIn(options["title"].encode("utf-16-be").hex().encode(), pdf.content)
         self.assertEqual(list(pdf_images(pdf.content)), expected)
         package = self.ok(self.client.post("/api/export/portable", json=self.body))
         with zipfile.ZipFile(io.BytesIO(package.content)) as archive:
@@ -260,6 +262,7 @@ class EditionExportTests(ApiCase):
 
     def _assert_portable_pixels(self, reader):
         pdf = self.ok(self.client.post("/api/export/portable", json={**self.body, "format": "pdf"}))
+        self.assertNotIn(b"/Info", pdf.content.rsplit(b"trailer", 1)[1])
         self.assertEqual(
             list(pdf_images(pdf.content)), [fingerprint(page) for page in reader.pages]
         )
