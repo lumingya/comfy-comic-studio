@@ -352,12 +352,91 @@ describe('album reader boundary matrix', () => {
     touch('touchstart', 140, 30, preview);
     touch('touchend', 20, 31, preview);
     expect(preview.alt).toBe('Art 2');
+    expect(doc.activeElement).toBe(get('.cc-lightbox-close'));
     expect(get<HTMLProgressElement>('progress').value).toBe(1);
     key('Escape');
     expect(doc.activeElement).toBe(image);
     expect(existing).toHaveAttribute('inert');
     expect(image.closest('article')).not.toHaveAttribute('inert');
     expect(doc.body.style.overflow).toBe('');
+  });
+
+  it('magnifies the fitted image around the requested point and keeps it while resizing', () => {
+    const { child, get } = mount('gallery');
+    get('[data-cc-frame] img').click();
+    const port = get('.cc-lightbox-viewport');
+    const picture = get<HTMLImageElement>('.cc-lightbox img');
+    let width = 400;
+    let height = 300;
+    Object.defineProperty(port, 'clientWidth', { get: () => width });
+    Object.defineProperty(port, 'clientHeight', { get: () => height });
+    picture.getBoundingClientRect = () => {
+      const w = parseFloat(picture.style.width) || width;
+      return new DOMRect(15, 20, w, w * 0.75);
+    };
+    const zoom = get('.cc-lightbox-zoom');
+    zoom.click();
+    expect(picture.style.width).toBe('800px');
+    expect([port.scrollLeft, port.scrollTop]).toEqual([200, 150]);
+    zoom.click();
+    expect(picture.style.width).toBe('');
+    expect([port.scrollLeft, port.scrollTop]).toEqual([0, 0]);
+    picture.dispatchEvent(new MouseEvent('click', { clientX: 275, clientY: 140 }));
+    expect([port.scrollLeft, port.scrollTop]).toEqual([320, 90]);
+    port.scrollLeft = 240;
+    port.scrollTop = 210;
+    port.dispatchEvent(new Event('scroll'));
+    width = 600;
+    height = 450;
+    child.dispatchEvent(new Event('resize'));
+    expect(picture.style.width).toBe('1200px');
+    expect([port.scrollLeft, port.scrollTop]).toEqual([360, 315]);
+    get('.cc-lightbox-next').click();
+    expect(picture.style.width).toBe('');
+    expect([port.scrollLeft, port.scrollTop]).toEqual([0, 0]);
+  });
+
+  it('pans zoomed pictures with a mouse without turning a drag into a tap', () => {
+    const { get } = mount('folio');
+    get('[data-cc-frame] img').click();
+    const viewport = get('.cc-lightbox-viewport');
+    const image = get('.cc-lightbox img');
+    const pointer = (type: string, x: number, y: number, pointerType = 'mouse') => {
+      const event = new MouseEvent(type, { clientX: x, clientY: y });
+      Object.defineProperties(event, {
+        pointerType: { value: pointerType },
+        pointerId: { value: 4 },
+      });
+      image.dispatchEvent(event);
+    };
+    image.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    pointer('pointerdown', 80, 60);
+    pointer('pointermove', 20, 50);
+    pointer('pointerup', 20, 50);
+    image.click();
+    expect(viewport).not.toHaveAttribute('data-zoomed');
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([0, 0]);
+    get('.cc-lightbox-zoom').click();
+    pointer('pointerdown', 80, 60);
+    pointer('pointermove', 20, 50);
+    expect(viewport).toHaveAttribute('data-dragging');
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([210, 110]);
+    pointer('pointerup', 20, 50);
+    image.click();
+    expect(viewport).not.toHaveAttribute('data-dragging');
+    expect(viewport).toHaveAttribute('data-zoomed');
+    pointer('pointerdown', 80, 60, 'touch');
+    pointer('pointermove', 10, 5, 'touch');
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([210, 110]);
+    pointer('pointerdown', 80, 60);
+    pointer('pointercancel', 65, 55);
+    pointer('pointermove', 20, 50);
+    expect(viewport).not.toHaveAttribute('data-dragging');
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([210, 110]);
+    pointer('pointerdown', 80, 60);
+    pointer('pointerup', 80, 60);
+    image.click();
+    expect(viewport).not.toHaveAttribute('data-zoomed');
   });
 
   it('keeps caption sections readable when browsing artwork from hidden pages', () => {

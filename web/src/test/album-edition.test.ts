@@ -48,7 +48,10 @@ it('opens the tapped artwork on mobile while navigation counts printed pages', (
   expect(get('.cc-lightbox figcaption')).toHaveTextContent('台词2');
   get('.cc-lightbox-zoom').click();
   expect(get('.cc-lightbox-viewport')).toHaveAttribute('data-zoomed');
+  expect(get('.cc-lightbox-position')).toHaveTextContent('2 / 3');
   get('.cc-lightbox-next').click();
+  expect(get('.cc-lightbox-position')).toHaveTextContent('3 / 3');
+  expect(get('.cc-lightbox-viewport')).not.toHaveAttribute('data-zoomed');
   expect(get('.cc-lightbox img')).toHaveAttribute('src', 'data:image/png;base64,art3');
   get('.cc-lightbox-close').click();
   expect(doc.activeElement).toBe(trigger);
@@ -119,6 +122,7 @@ it('honours zoom without next/previous artwork controls or keyboard browsing', (
   get('[data-mio-zoom]').click();
   expect(doc.querySelector('.cc-lightbox-next')).toBeNull();
   expect(doc.querySelector('.cc-lightbox-previous')).toBeNull();
+  expect(doc.querySelector('.cc-lightbox-position')).toBeNull();
   get('.cc-lightbox-close').dispatchEvent(
     new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
   );

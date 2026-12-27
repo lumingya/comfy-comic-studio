@@ -551,7 +551,7 @@
     (event) => {
       if (
         performance.now() - lastSwipe < 250 &&
-        event.target?.closest?.("[data-cc-frame]")
+        event.target?.closest?.("[data-cc-frame],.cc-lightbox-viewport")
       ) {
         event.preventDefault();
         event.stopPropagation();
