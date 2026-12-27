@@ -1,12 +1,21 @@
 import type { Panel } from '../../api/types';
 type Lines = Panel['dialogues'];
-export const captionText = (lines: Lines) =>
-  lines.find((line) => line.kind === 'narration')?.text ?? lines[0]?.text ?? '';
+export function captionIndex(lines: Lines, query = '') {
+  const needle = query.trim().toLocaleLowerCase();
+  if (needle) {
+    const match = lines.findIndex((line) => line.text.toLocaleLowerCase().includes(needle));
+    if (match >= 0) return match;
+  }
+  return Math.max(
+    0,
+    lines.findIndex((line) => line.kind === 'narration'),
+  );
+}
+
+export const captionText = (lines: Lines, at = captionIndex(lines)) => lines[at]?.text ?? '';
 /** The field edits the line it displays; keep other speakers, kinds and bridge metadata intact. */
-export function replaceCaption(lines: Lines, value: string): Lines {
-  const narration = lines.findIndex((line) => line.kind === 'narration');
-  const at = narration >= 0 ? narration : lines.length ? 0 : -1;
-  if (at < 0)
+export function replaceCaption(lines: Lines, value: string, at = captionIndex(lines)): Lines {
+  if (!lines.length)
     return value.trim()
       ? [{ text: value, kind: 'narration', bridge: false, speaker_id: null }]
       : [];

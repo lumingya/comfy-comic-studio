@@ -231,6 +231,7 @@ export default function StoryboardEditor({
           <FramePage
             key={active.id}
             panel={active}
+            captionQuery={frames.filter.frameQuery}
             index={index}
             count={panels.length}
             navigation={

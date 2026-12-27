@@ -209,6 +209,7 @@ export const wsEn: Widen<typeof wsZh> = {
     negativeClear: 'Clear negative prompts in {{n}} frames?',
     negativeImpact: '{{n}} frames will change. Each keeps its own prompt mode and positive prompt.',
     caption: 'Dialogue / narration',
+    chooseLine: 'Choose a line in this frame',
     params: 'Frame parameters',
     paramsHelp: 'ComfyUI parameters require workflow mappings; blank keeps workflow values.',
     deleteUndoable: 'You can undo this for 10 seconds.',

@@ -15,7 +15,8 @@ import { BibleAssist } from '../script/BibleAssist';
 import { biblePromptSources } from '../script/biblePrompts';
 import { PanelVariableFix } from '../script/PanelVariableFix';
 import { DrawingChanges, LetteringControls } from '../script/LetteringControls';
-import { captionText, replaceCaption } from './caption';
+import { captionIndex, captionText, replaceCaption } from './caption';
+import { FrameCaptionLabel } from './FrameCaptionLabel';
 import { MAX_FRAMES } from './frameBatch';
 import { FrameLoraSettings } from './FrameLoraSettings';
 import { FrameVariablePreview } from './FrameVariablePreview';
@@ -28,6 +29,7 @@ import {
 import { EpisodeDraftGuard, useEpisodeDrafts } from '../../app/episodeDrafts';
 export function FramePage({
   panel,
+  captionQuery = '',
   index,
   count,
   navigation,
@@ -43,6 +45,7 @@ export function FramePage({
   moveFrame,
 }: {
   panel: Panel;
+  captionQuery?: string;
   index: number;
   count: number;
   navigation?: ReactNode;
@@ -162,11 +165,24 @@ export function FramePage({
     cleared && JSON.stringify(cleared.remaining) === JSON.stringify(draft.value.dialogues)
       ? cleared
       : null;
+  const lines = editingBlank?.original ?? draft.value.dialogues;
+  // A search locates a line once. Replacing the matched words must not redirect the next keystroke.
+  const [target, setTarget] = useState(() => ({
+    query: captionQuery,
+    index: captionIndex(lines, captionQuery),
+  }));
+  const at =
+    target.query === captionQuery && target.index < lines.length
+      ? target.index
+      : captionIndex(lines, captionQuery);
+  if (target.query !== captionQuery || target.index !== at) {
+    setTarget({ query: captionQuery, index: at });
+  }
   const text = {
-    value: editingBlank?.value ?? captionText(draft.value.dialogues),
+    value: editingBlank?.value ?? captionText(lines, at),
     onChange: (value: string) => {
       const original = editingBlank?.original ?? draft.read().dialogues;
-      const dialogues = replaceCaption(original, value);
+      const dialogues = replaceCaption(original, value, at);
       setCleared(value.trim() ? null : { original, remaining: dialogues, value });
       draft.change((previous) => ({ ...previous, dialogues }));
     },
@@ -303,11 +319,14 @@ export function FramePage({
         placeholder={t('ws.story.negativeHint')}
         {...negative}
       />
-      <div className="field">
+      <div className="field workshop-caption-field">
         <div className="lettering-heading">
-          <label className="label" htmlFor="workshop-frame-caption">
-            {t('ws.story.caption')}
-          </label>
+          <FrameCaptionLabel
+            lines={lines}
+            at={at}
+            characters={series.bible.characters}
+            onSelect={(index) => setTarget({ query: captionQuery, index })}
+          />
           <LetteringControls
             episode={episode}
             panel={{ ...panel, ...draft.value }}

@@ -368,6 +368,7 @@ describe('storyboard editing recovery', () => {
 
   it('edits the caption it displays rather than creating a second, contradictory line', async () => {
     start();
+    expect(screen.queryByLabelText('切换本幕台词或旁白')).toBeNull();
     const text = document.getElementById('workshop-frame-caption')!;
     fireEvent.change(text, { target: { value: 'new dialogue' } });
     fireEvent.blur(text);
@@ -375,6 +376,72 @@ describe('storyboard editing recovery', () => {
     expect(ep.panels[0].dialogues).toHaveLength(1);
     expect(ep.panels[0].dialogues[0].kind).toBe('speech');
   });
+  it('reveals the matching line and keeps editing it after the matching text is replaced', async () => {
+    const [speech] = ep.panels[0].dialogues;
+    const narration = { ...speech, kind: 'narration' as const, speaker_id: null, text: 'Fog' };
+    const thought = { ...speech, kind: 'thought' as const, bridge: true, text: 'Before low TIDE' };
+    ep.panels[0].dialogues = [speech, narration, thought];
+    const calls = start();
+    const line = screen.getByLabelText('切换本幕台词或旁白');
+    const field = screen.getByRole('textbox', { name: '台词 / 旁白' });
+    expect(field).toHaveValue('Fog');
+    expect(line).toHaveValue('1');
+    expect(line).toHaveTextContent('3 / 3 · 心声 · 林夏 · 跨格 · Before low TIDE');
+    fireEvent.change(line, { target: { value: '0' } });
+    expect(field).toHaveValue(speech.text);
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    fireEvent.change(search, { target: { value: ' tide ' } });
+    expect(field).toHaveValue(thought.text);
+    expect(line).toHaveValue('2');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+    fireEvent.change(field, { target: { value: 'Meet' } });
+    expect(field).toHaveValue('Meet');
+    fireEvent.change(field, { target: { value: 'Meet at dawn' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(ep.panels[0].dialogues).toEqual([
+        speech,
+        narration,
+        { ...thought, text: 'Meet at dawn' },
+      ]),
+    );
+    expect(field).toHaveValue('Meet at dawn');
+    fireEvent.change(search, { target: { value: '欢迎' } });
+    expect(field).toHaveValue(speech.text);
+    expect(line).toHaveValue('0');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('clears and retypes a selected non-default line without changing its neighbours', async () => {
+    const [speech] = ep.panels[0].dialogues;
+    const middle = { ...speech, kind: 'thought' as const, bridge: true, text: 'Wait' };
+    const end = { ...speech, kind: 'sfx' as const, speaker_id: null, text: 'Clink' };
+    ep.panels[0].dialogues = [speech, middle, end];
+    start();
+    const line = screen.getByLabelText('切换本幕台词或旁白');
+    const field = screen.getByRole('textbox', { name: '台词 / 旁白' });
+    fireEvent.change(line, { target: { value: '1' } });
+    field.focus();
+    fireEvent.change(field, { target: { value: '' } });
+    await waitFor(() => expect(ep.panels[0].dialogues).toEqual([speech, end]), { timeout: 3000 });
+    expect(field).toHaveValue('');
+    expect(line).toHaveValue('1');
+    fireEvent.change(field, { target: { value: 'Again' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(ep.panels[0].dialogues).toEqual([speech, { ...middle, text: 'Again' }, end]),
+    );
+    fireEvent.change(line, { target: { value: '2' } });
+    expect(field).toHaveValue('Clink');
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(ep.panels[0].dialogues).toEqual([speech, { ...middle, text: 'Again' }]),
+    );
+    expect(field).toHaveValue(speech.text);
+    expect(line).toHaveValue('0');
+  });
+
   it('keeps a cleared narration separate from speech across autosave and frame changes', async () => {
     const [speech] = ep.panels[0].dialogues;
     const narration = { kind: 'narration' as const, bridge: true, speaker_id: null, text: 'Rain' };

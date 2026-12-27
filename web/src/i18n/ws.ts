@@ -201,6 +201,7 @@ export const wsZh = {
     negativeClear: '清空 {{n}} 幕的负向提示词？',
     negativeImpact: '共修改 {{n}} 幕。每幕保留自己的提示词模式和正向提示词。',
     caption: '台词 / 旁白',
+    chooseLine: '切换本幕台词或旁白',
     params: '此幕画面参数',
     paramsHelp: 'ComfyUI 参数需工作流映射；留空沿用工作流。',
     deleteUndoable: '删除后 10 秒内可以撤销。',

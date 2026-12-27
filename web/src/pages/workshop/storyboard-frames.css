@@ -118,6 +118,28 @@
   margin: 16px 0 8px;
 }
 
+.workshop-page > .workshop-caption-field {
+  margin-top: 16px;
+}
+
+.workshop-caption-field .lettering-heading .label {
+  margin-bottom: 0;
+}
+
+.workshop-caption-choice {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workshop-caption-choice .select-wrap {
+  max-width: min(100%, 14rem);
+}
+
+.workshop-caption-choice .select {
+  field-sizing: content;
+  max-width: 100%;
+}
+
 .resizable-split[data-stacked] > .workshop-frames {
   flex-direction: column;
   overflow: visible;
