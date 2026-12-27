@@ -8,6 +8,7 @@ import { useEpisodeContext } from '../episode/EpisodePage';
 import { TransferDialog } from '../longform/TransferDialog';
 import { BatchFramesDialog } from './BatchFramesDialog';
 import { FramePage } from './FramePage';
+import { FrameNavigation, type Step } from './FrameNavigation';
 import { StoryboardFramesList } from './StoryboardFramesList';
 import { StoryboardMenus } from './StoryboardMenus';
 import { variableUsage } from './PromptSurface';
@@ -51,8 +52,49 @@ export default function StoryboardEditor({
   } = frames;
   const menu = useContextMenu<DesktopContext>();
   const editorRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<{ id: string; target: 'prompt' | 'list' } | null>(null);
+  const pendingFocus = useRef<{ id: string; target: 'prompt' | 'row' | 'list' | Step } | null>(
+    null,
+  );
   const scrollToFrame = useRef<string | null>(null);
+  const index = panels.indexOf(active);
+  // The current frame can fall out of the results when a blank frame is filled.
+  // Continue from its original position, even after an autosave.
+  const previous = frames.filter.visible.findLast((row) => row.index < index);
+  const next = frames.filter.visible.find((row) => row.index > index);
+  const openFrame = (id: string, step?: Step) => {
+    const editor = editorRef.current;
+    const page = editor?.querySelector<HTMLElement>('.workshop-page');
+    const stacked = editor?.matches('.resizable-split[data-stacked]');
+    // After a rotation the desktop title may be just under the sticky bar.
+    // Keep the scroll position when intentionally working lower in the form.
+    const header = page?.querySelector('.workshop-page-title')?.getBoundingClientRect();
+    const clipped =
+      page &&
+      header &&
+      header.top >= 0 &&
+      header.top < parseFloat(getComputedStyle(page).scrollMarginTop);
+    if (stacked || clipped) {
+      if (active?.id === id) {
+        page?.scrollIntoView?.({ block: 'start' });
+        if (stacked)
+          page?.querySelector<HTMLElement>('[data-step="list"]')?.focus({ preventScroll: true });
+        return;
+      }
+      scrollToFrame.current = id;
+    }
+    if (stacked || step) pendingFocus.current = { id, target: step ?? 'list' };
+    void choose(id).then((changed) => {
+      if (changed) return;
+      if (scrollToFrame.current === id) scrollToFrame.current = null;
+      if (pendingFocus.current?.id === id) pendingFocus.current = null;
+    });
+  };
+  const advance = (step: Step) => {
+    const row = step === 'previous' ? previous : next;
+    if (!row || busy || pendingFocus.current) return;
+    selection.clear();
+    openFrame(row.panel.id, step);
+  };
   const used = useMemo(
     () => variableUsage(panels.flatMap((p) => [promptOf(p), negativeOf(p)])),
     [panels],
@@ -66,24 +108,21 @@ export default function StoryboardEditor({
     escapeFromFields: true,
     contextOpen: !!menu.state,
     onExit: selection.clear,
-    onOpen: (id) => {
-      if (editorRef.current?.matches('.resizable-split[data-stacked]')) {
-        if (active?.id === id) {
-          editorRef.current.querySelector('.workshop-page')?.scrollIntoView?.({ block: 'start' });
-          return;
-        }
-        scrollToFrame.current = id;
-      }
-      void choose(id).then((changed) => {
-        if (!changed && scrollToFrame.current === id) scrollToFrame.current = null;
-      });
-    },
+    onOpen: (id) => openFrame(id),
     onDelete: (ids) => {
       void removeSelected(ids);
     },
     onContext: menu.openAt,
     onCloseContext: menu.close,
   });
+  const returnToList = () => {
+    const list = desktop.ref.current;
+    if (!list) return;
+    const current = list.querySelector<HTMLElement>('[data-selection-id][aria-current=true]');
+    current?.scrollIntoView?.({ block: 'nearest' });
+    list.closest('nav')?.scrollIntoView?.({ block: 'start' });
+    (current ?? list).focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (active?.id && !selection.ids.length) selection.anchorAt(active.id);
   }, [active?.id, selection.ids.length, selection.anchorAt]);
@@ -95,6 +134,14 @@ export default function StoryboardEditor({
     const focus = pendingFocus.current;
     if (!focus || focus.id !== active?.id) return;
     pendingFocus.current = null;
+    if (focus.target !== 'prompt' && focus.target !== 'row') {
+      const group = editorRef.current?.querySelector('.workshop-frame-navigation');
+      const button =
+        group?.querySelector<HTMLButtonElement>(`[data-step="${focus.target}"]:enabled`) ??
+        group?.querySelector<HTMLButtonElement>('[data-step="list"]');
+      button?.focus({ preventScroll: true });
+      return;
+    }
     const next =
       focus.target === 'prompt'
         ? editorRef.current?.querySelector<HTMLElement>('#workshop-frame-prompt')
@@ -123,19 +170,15 @@ export default function StoryboardEditor({
         return;
       event.preventDefault();
       if (event.repeat || pendingFocus.current) return;
-      const visible = frames.filter.ids;
-      const index = visible.indexOf(active.id);
-      const backwards = event.key === 'ArrowUp';
-      const next =
-        index < 0 ? visible.at(backwards ? -1 : 0) : visible[index + (backwards ? -1 : 1)];
-      if (!next) {
+      const targetId = (event.key === 'ArrowUp' ? previous : next)?.panel.id;
+      if (!targetId) {
         if (event.key === 'Enter' && inEditor) void choose(active.id);
         return;
       }
       if (event.key === 'Enter' || inList)
-        pendingFocus.current = { id: next, target: event.key === 'Enter' ? 'prompt' : 'list' };
-      void choose(next).then((ok) => {
-        if (!ok && pendingFocus.current?.id === next) pendingFocus.current = null;
+        pendingFocus.current = { id: targetId, target: event.key === 'Enter' ? 'prompt' : 'row' };
+      void choose(targetId).then((ok) => {
+        if (!ok && pendingFocus.current?.id === targetId) pendingFocus.current = null;
       });
     };
     document.addEventListener('keydown', onKey);
@@ -169,8 +212,20 @@ export default function StoryboardEditor({
           <FramePage
             key={active.id}
             panel={active}
-            index={panels.indexOf(active)}
+            index={index}
             count={panels.length}
+            navigation={
+              <FrameNavigation
+                index={index}
+                count={panels.length}
+                previous={previous?.index}
+                next={next?.index}
+                filtered={frames.filter.filtered}
+                busy={busy}
+                advance={advance}
+                returnToList={returnToList}
+              />
+            }
             applyNegative={frames.applyNegative}
             known={known}
             sources={sources}

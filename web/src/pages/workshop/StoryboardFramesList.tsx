@@ -163,12 +163,20 @@ export function StoryboardFramesList({
     if (activeRow < 0) return;
     const list = desktop.ref.current;
     const row = list?.querySelector<HTMLElement>('[data-selection-id][aria-current=true]');
-    if (!row || !list || list.scrollHeight <= list.clientHeight) return;
+    if (!row || !list) return;
     // Only scroll the chapter rail. Moving the outer page would interrupt text editing.
-    const box = list.getBoundingClientRect();
-    const item = row.getBoundingClientRect();
-    if (item.top < box.top) list.scrollTop += item.top - box.top;
-    else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom;
+    const reveal = () => {
+      if (list.scrollHeight <= list.clientHeight) return;
+      const box = list.getBoundingClientRect();
+      const item = row.getBoundingClientRect();
+      if (item.top < box.top) list.scrollTop += item.top - box.top;
+      else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom;
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [desktop.ref, activeId, activeRow]);
 
   return (

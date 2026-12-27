@@ -184,6 +184,64 @@ describe('storyboard editing recovery', () => {
     expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
     expect(prompt()).toHaveValue('keep me');
   });
+  it('switches with the narrow editor controls, saving first and returning to the current result', async () => {
+    ep.panels[0].description = 'Rain';
+    ep.panels[1].description = 'Sunset';
+    ep.panels.push({
+      ...structuredClone(ep.panels[1]),
+      id: 'p2',
+      order: 2,
+      description: 'Rain stops',
+    });
+    const calls = start();
+    document.querySelector('.workshop-editor')?.setAttribute('data-stacked', 'true');
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索分幕…' }), {
+      target: { value: 'Rain' },
+    });
+    expect(screen.getByLabelText('上一幕')).toBeDisabled();
+    fireEvent.change(prompt(), { target: { value: 'after the rain' } });
+    fireEvent.click(screen.getByLabelText('下一幕，切到第 3 幕'));
+    const back = await screen.findByLabelText('第 3 幕，共 3 幕，返回筛选结果');
+    expect(back).toHaveFocus();
+    expect(screen.getByLabelText('下一幕')).toBeDisabled();
+    expect(ep.panels[0].overrides.raw_prompt).toBe('after the rain');
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+    fireEvent.click(back);
+    expect(rows()[1]).toHaveFocus();
+    fireEvent.click(screen.getByLabelText('上一幕，切到第 1 幕'));
+    await waitFor(() => expect(prompt()).toHaveValue('after the rain'));
+  });
+  it('continues in order when the current frame no longer matches the filter', async () => {
+    ep.panels = ['Rain one', 'Rain two', 'Sun', 'Rain three', 'Rain four'].map(
+      (description, order) => ({
+        ...structuredClone(ep.panels[0]),
+        id: 'p' + order,
+        order,
+        description,
+      }),
+    );
+    start();
+    fireEvent.click(rows()[2]);
+    await screen.findByLabelText('第 3 幕，共 5 幕，返回分幕列表');
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索分幕…' }), {
+      target: { value: 'Rain' },
+    });
+    expect(screen.getByLabelText('上一幕，切到第 2 幕')).toBeEnabled();
+    expect(screen.getByLabelText('下一幕，切到第 4 幕')).toBeEnabled();
+    fireEvent.keyDown(prompt(), { key: 'Enter', ctrlKey: true });
+    await screen.findByLabelText('第 4 幕，共 5 幕，返回筛选结果');
+    expect(prompt()).toHaveFocus();
+  });
+  it('keeps unsaved text on a failed step and releases navigation for another attempt', async () => {
+    const calls = start(true);
+    fireEvent.change(prompt(), { target: { value: 'draft' } });
+    fireEvent.click(screen.getByLabelText('下一幕，切到第 2 幕'));
+    await screen.findByText(/保存失败/);
+    expect(prompt()).toHaveValue('draft');
+    fireEvent.click(screen.getByLabelText('下一幕，切到第 2 幕'));
+    await waitFor(() => expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2));
+    expect(prompt()).toHaveValue('draft');
+  });
   it('filters visible frame rows without losing frames or changing the open editor', () => {
     ep.panels[0].description = 'Doorway';
     ep.panels[0].overrides.raw_prompt = '{character} waits';

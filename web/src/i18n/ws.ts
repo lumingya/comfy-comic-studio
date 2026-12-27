@@ -112,6 +112,12 @@ export const wsZh = {
       empty: '此变量在当前分镜中没有值',
     },
     frameN: '第 {{n}} 幕',
+    prevFrame: '上一幕',
+    prevFrameAt: '上一幕，切到第 {{n}} 幕',
+    nextFrame: '下一幕',
+    nextFrameAt: '下一幕，切到第 {{n}} 幕',
+    returnToFrames: '第 {{n}} 幕，共 {{total}} 幕，返回分幕列表',
+    returnToMatches: '第 {{n}} 幕，共 {{total}} 幕，返回筛选结果',
     addFrame: '新增分幕',
     addFrames: '批量新增…',
     batch: {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePatchPanel } from '../../api/series';
 import type { Panel, PanelOverrides } from '../../api/types';
@@ -30,6 +30,7 @@ export function FramePage({
   panel,
   index,
   count,
+  navigation,
   applyNegative,
   known,
   sources,
@@ -44,6 +45,7 @@ export function FramePage({
   panel: Panel;
   index: number;
   count: number;
+  navigation?: ReactNode;
   applyNegative: (sourceId: string, value: string) => void;
   known: KnownVariables;
   sources: PromptSources;
@@ -201,6 +203,7 @@ export function FramePage({
       }}
     >
       <div className="workshop-page-title">
+        {navigation}
         <input
           value={name.value}
           placeholder={t('ws.story.frameN', { n: index + 1 })}

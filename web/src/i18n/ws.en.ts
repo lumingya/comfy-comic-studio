@@ -120,6 +120,12 @@ export const wsEn: Widen<typeof wsZh> = {
       empty: 'This variable has no value in the storyboard',
     },
     frameN: 'Frame {{n}}',
+    prevFrame: 'Previous frame',
+    prevFrameAt: 'Previous frame, go to frame {{n}}',
+    nextFrame: 'Next frame',
+    nextFrameAt: 'Next frame, go to frame {{n}}',
+    returnToFrames: 'Frame {{n}} of {{total}}, return to frame list',
+    returnToMatches: 'Frame {{n}} of {{total}}, return to filtered results',
     addFrame: 'Add frame',
     addFrames: 'Batch add…',
     batch: {
