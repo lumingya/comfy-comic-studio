@@ -318,6 +318,81 @@ describe('canvas save and layout ordering', () => {
     expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull();
   });
 
+  it('undoes each slider drag or held key once, including a trailing input on release', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'select panel' }));
+    const zoom = screen.getByLabelText(i18n.t('canvas.cropZoom'));
+    const undo = screen.getByRole('button', { name: i18n.t('canvas.undo') });
+    const change = (value: string) => fireEvent.input(zoom, { target: { value } });
+    fireEvent.pointerDown(zoom);
+    fireEvent.blur(screen.getByLabelText(i18n.t('canvas.cropX')));
+    change('1.65');
+    change('2.93');
+    fireEvent.pointerUp(document.body);
+    change('4.02');
+    fireEvent.pointerDown(zoom);
+    change('4.22');
+    change('5');
+    fireEvent.pointerCancel(zoom);
+    fireEvent.keyDown(zoom, { key: 'ArrowRight' });
+    change('5.01');
+    fireEvent.keyDown(zoom, { key: 'ArrowRight', repeat: true });
+    change('5.02');
+    fireEvent.keyUp(zoom, { key: 'ArrowRight' });
+    fireEvent.click(undo);
+    expect(Number((zoom as HTMLInputElement).value)).toBeCloseTo(5);
+    fireEvent.click(undo);
+    expect(Number((zoom as HTMLInputElement).value)).toBeCloseTo(4.02);
+    fireEvent.click(undo);
+    expect(zoom).toHaveValue('1');
+    expect(undo).toBeDisabled();
+    expect(screen.getByRole('button', { name: i18n.t('common.save') })).toBeDisabled();
+    // Despite the equal visual result, an explicit crop is different from automatic framing.
+    fireEvent.pointerDown(zoom);
+    change('1.55');
+    change('1');
+    fireEvent.pointerUp(zoom);
+    expect(screen.getByRole('button', { name: i18n.t('canvas.cropReset') })).toBeDisabled();
+    expect(undo).toBeDisabled();
+    expect(screen.getByRole('button', { name: i18n.t('common.save') })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.redo') }));
+    expect(Number((zoom as HTMLInputElement).value)).toBeCloseTo(4.02);
+  });
+
+  it('separates typing across a pause, blur and unrelated canvas action', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'select text' }));
+    const text = screen.getByDisplayValue('欢迎光临');
+    const undo = screen.getByRole('button', { name: i18n.t('canvas.undo') });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const enter = (value: string) => fireEvent.input(text, { target: { value } });
+    try {
+      text.focus();
+      fireEvent.compositionStart(text);
+      enter('雨');
+      enter('雨停');
+      fireEvent.compositionEnd(text);
+      now.mockReturnValue(2500);
+      enter('雨停以');
+      enter('雨停以后');
+      text.blur();
+      text.focus();
+      enter('雨停以后。');
+      fireEvent.click(screen.getByRole('button', { name: 'move panel' }));
+      fireEvent.click(undo);
+      expect(text).toHaveValue('雨停以后。');
+      fireEvent.click(undo);
+      expect(text).toHaveValue('雨停以后');
+      fireEvent.click(undo);
+      expect(text).toHaveValue('雨停');
+      fireEvent.click(undo);
+      expect(text).toHaveValue('欢迎光临');
+      expect(undo).toBeDisabled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('handles canvas shortcuts without taking undo from typing, IME or dialogs', () => {
     mount();
     const width = screen.getByLabelText(i18n.t('canvas.width'));

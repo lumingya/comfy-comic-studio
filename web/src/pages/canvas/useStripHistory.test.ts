@@ -4,6 +4,50 @@ import { episode } from '../../test/fixtures';
 import { useStripHistory } from './useStripHistory';
 
 describe('canvas edit history', () => {
+  it('keeps earlier steps through a long drag and restores a redo branch on a round trip', () => {
+    const { result } = renderHook(() => useStripHistory(episode.strip, 3));
+    const first = { ...episode.strip, width: 900 };
+    const second = { ...episode.strip, width: 1000 };
+    const drag = Symbol();
+    act(() => {
+      result.current.change(first);
+      result.current.change(second);
+      result.current.undo();
+      for (let i = 1; i <= 160; i++) result.current.change({ ...first, margin: i }, drag);
+    });
+    expect(result.current.canRedo).toBe(false);
+    act(() => result.current.change(first, drag));
+    expect(result.current.canRedo).toBe(true);
+    act(() => result.current.redo());
+    expect(result.current.strip).toBe(second);
+    act(() => {
+      result.current.undo();
+      result.current.undo();
+    });
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it('keeps the saved step and joins input on both sides of a late receipt', () => {
+    const { result } = renderHook(() => useStripHistory(episode.strip, 3));
+    const typing = Symbol();
+    const saved = { ...episode.strip, width: 900 };
+    act(() => result.current.change(saved, typing));
+    const checkpoint = result.current.snapshot();
+    const canonical = { ...saved, height: 1600 };
+    act(() => {
+      result.current.change({ ...saved, width: 921 }, typing);
+      result.current.acknowledge(checkpoint, canonical);
+      result.current.change({ ...saved, width: 922 }, typing);
+      result.current.undo();
+    });
+    expect(result.current.strip).toBe(canonical);
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.baseRevision).toBe(4);
+    act(() => result.current.undo());
+    expect(result.current.strip).toBe(episode.strip);
+  });
+
   it('retains unsaved edits on refresh, branches after undo, and caps history', () => {
     const { result } = renderHook(() => useStripHistory(episode.strip, 3));
     for (let i = 1; i <= 105; i++)

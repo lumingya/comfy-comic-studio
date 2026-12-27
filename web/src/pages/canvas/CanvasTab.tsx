@@ -42,6 +42,7 @@ import { useAvoidLettering } from './canvasAssist';
 import { StripStage, type Selection } from './StripStage';
 import { StripReviewDialog } from './StripReviewDialog';
 import { useCanvasZoom } from './useCanvasZoom';
+import { useInspectorEdits } from './useInspectorEdits';
 import { useStripHistory } from './useStripHistory';
 
 type Box = [number, number, number, number];
@@ -53,7 +54,7 @@ export default function CanvasTab() {
   const layout = useLayoutStrip(episode.id);
   const save = useSaveStrip(episode.id);
   const history = useStripHistory(episode.strip, episode.revision, episode.takes);
-  const { strip, dirty, change, takes } = history;
+  const { strip, dirty, takes } = history;
   const saving = useRef(false);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
@@ -69,6 +70,7 @@ export default function CanvasTab() {
       : selectedIds.length
         ? { type: 'letter', id: selectedIds[0], ids: selectedIds }
         : null;
+  const { inspectorEvents, change } = useInspectorEdits(history.change, selection?.id);
   const { setViewport, visibleBox, reveal, scale, zoom, resetZoom, minScale } = useCanvasZoom(
     strip.width,
   );
@@ -411,6 +413,7 @@ export default function CanvasTab() {
           />
         </div>
         <aside
+          {...inspectorEvents}
           ref={inspector}
           className="canvas-inspector card"
           tabIndex={-1}
