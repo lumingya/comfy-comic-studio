@@ -53,6 +53,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     setSizes,
     sizes,
     current,
+    cuePage,
     staged,
     stages,
     range,
@@ -132,7 +133,11 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         }
         aria-label={opts.anchor ? t('reader.pageN', { n: i + 1 }) : undefined}
       >
-        <div className="room-page" data-shape={shape}>
+        <div
+          className="room-page"
+          data-shape={shape}
+          data-page-cue={opts.anchor && cuePage === i ? '' : undefined}
+        >
           <img
             key={p.src}
             src={p.src}
@@ -259,14 +264,25 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                     height={reading.data.height}
                   />
                   {pages.map((p, i) => {
-                    const top = reading.data.panel_boxes[p.id]?.[1] ?? 0;
+                    const box = reading.data.panel_boxes[p.id];
+                    const height = Math.max(1, reading.data.height);
+                    const width = Math.max(1, reading.data.width);
+                    const cue = box && cuePage === i;
                     return (
                       <span
                         key={p.id}
                         data-page-anchor={i}
+                        data-page-cue={cue ? '' : undefined}
                         className="reader-strip-anchor"
                         aria-hidden="true"
-                        style={{ top: `${(100 * top) / Math.max(1, reading.data.height)}%` }}
+                        style={{
+                          top: `${(100 * (box?.[1] ?? 0)) / height}%`,
+                          ...(cue && {
+                            left: `${(100 * box[0]) / width}%`,
+                            width: `${(100 * (box[2] - box[0])) / width}%`,
+                            height: `${(100 * (box[3] - box[1])) / height}%`,
+                          }),
+                        }}
                       />
                     );
                   })}

@@ -184,6 +184,12 @@ export function useReaderController() {
   const range = staged && stages[stageAt] ? stages[stageAt].items.length : 1;
   const first = staged && stages[stageAt] ? stages[stageAt].start : current;
   const scrollingTo = useRef<number | null>(null);
+  const [cuePage, setCuePage] = useState<number | null>(null);
+  useEffect(() => {
+    if (cuePage === null) return;
+    const timer = window.setTimeout(() => setCuePage(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [cuePage]);
 
   useLayoutEffect(() => {
     if (!scroller) return;
@@ -206,13 +212,28 @@ export function useReaderController() {
   const scrollTo = (index: number, smooth: boolean) => {
     const el = anchorOf(index);
     if (!scroller || !el) return;
-    const top =
-      el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    const anchorTop = el.getBoundingClientRect().top;
+    const top = anchorTop - scroller.getBoundingClientRect().top + scroller.scrollTop;
     const reduced =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const destination = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
-    scrollingTo.current = Math.abs(scroller.scrollTop - destination) > 1 ? index : null;
+    const moving = Math.abs(scroller.scrollTop - destination) > 1;
+    scrollingTo.current = moving ? index : null;
+    // At a shared stop the scroll itself can't tell which panel was selected.
+    const sharedRow =
+      smooth &&
+      el.classList.contains('reader-strip-anchor') &&
+      [el.previousElementSibling, el.nextElementSibling].some(
+        (sibling) =>
+          sibling?.hasAttribute('data-page-anchor') &&
+          Math.abs(sibling.getBoundingClientRect().top - anchorTop) <= 1,
+      );
+    setCuePage(
+      smooth && !staged && index !== current && (!moving || top > destination + 1 || sharedRow)
+        ? index
+        : null,
+    );
     scroller.scrollTo?.({ top, behavior: smooth && !reduced ? 'smooth' : 'instant' });
   };
   const pageRef = useRef(current);
@@ -222,6 +243,7 @@ export function useReaderController() {
     .map((x) => x.items.length)
     .join('')}|${pages.length}`;
   useLayoutEffect(() => {
+    setCuePage(null);
     scrollTo(pageRef.current, false);
   }, [layoutKey, scroller]);
 
@@ -278,6 +300,7 @@ export function useReaderController() {
     };
     const manualScroll = () => {
       scrollingTo.current = null;
+      setCuePage(null);
     };
     root.addEventListener('scroll', onScroll, { passive: true });
     root.addEventListener('scrollend', endScroll);
@@ -441,6 +464,7 @@ export function useReaderController() {
     setSizes,
     sizes,
     current,
+    cuePage,
     staged,
     stages,
     range,

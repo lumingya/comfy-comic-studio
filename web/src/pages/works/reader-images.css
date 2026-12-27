@@ -225,4 +225,42 @@
   width: 1px;
   height: 1px;
   pointer-events: none;
+  --cue-inset: 3px;
+}
+
+/* Ordinary pages have a gutter. Saved strips can run to the very edge. */
+#reader-canvas [data-page-cue]::before,
+#reader-canvas [data-page-cue]::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  margin-block: auto;
+  width: 4px;
+  height: min(68px, 40%);
+  border-radius: 4px;
+  pointer-events: none;
+  background: var(--reader-text);
+  box-shadow: 0 0 0 1px var(--reader-surface);
+}
+#reader-canvas [data-page-cue]::before {
+  left: var(--cue-inset, -6px);
+}
+#reader-canvas [data-page-cue]::after {
+  right: var(--cue-inset, -6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #reader-canvas [data-page-cue]::before,
+  #reader-canvas [data-page-cue]::after {
+    animation: reader-page-cue 1.5s ease-out both;
+  }
+}
+@keyframes reader-page-cue {
+  0%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }

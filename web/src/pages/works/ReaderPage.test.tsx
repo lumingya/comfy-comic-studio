@@ -563,6 +563,7 @@ describe('saved reading composition', () => {
       fireEvent(root, new Event('scrollend'));
     }
     const position = document.querySelector('#page-position')!;
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
     const previousFromScroll = new Promise<void>((resolve) => {
       const observer = new MutationObserver(() => {
         if (position.textContent !== '11 / 120') return;
@@ -601,7 +602,9 @@ describe('saved reading composition', () => {
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(document.querySelector('#page-position')).toHaveTextContent('119 / 120');
+    expect(root.querySelector('[data-page-anchor="118"] [data-page-cue]')).not.toBeNull();
     fireEvent.wheel(root, { deltaY: -600 });
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
     root.scrollTop = 225 * 115;
     fireEvent.scroll(root);
     await waitFor(() => expect(position).toHaveTextContent('116 / 120'));
@@ -612,8 +615,43 @@ describe('saved reading composition', () => {
     await waitFor(() => expect(position).toHaveTextContent('120 / 120'));
     expect(anchorReads).toBeLessThanOrEqual(1);
     expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled();
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     expect(position).toHaveTextContent('119 / 120');
+    expect(root.querySelector('[data-page-anchor="118"] [data-page-cue]')).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(root.querySelectorAll('[data-page-cue]')).toHaveLength(1);
+    expect(root.querySelector('[data-page-anchor="119"] [data-page-cue]')).not.toBeNull();
+    fireEvent.pointerDown(root);
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
+  });
+
+  it('marks only the chosen box on a saved strip with side-by-side panels', async () => {
+    metadata = {
+      ...geometry,
+      panel_boxes: { p0: [0, 800, 300, 1300], p1: [320, 800, 720, 1600] },
+    };
+    mount('continuous');
+    await screen.findByAltText('保存后的条漫，包含裁切、留白与嵌字');
+    const root = document.getElementById('reader-canvas')!;
+    Object.defineProperty(root, 'scrollHeight', { value: 4000 });
+    for (const anchor of root.querySelectorAll<HTMLElement>('[data-page-anchor]')) {
+      vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 800, 1, 1));
+    }
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    const cue = root.querySelector('[data-page-cue]');
+    expect(cue).toHaveAttribute('data-page-anchor', '1');
+    expect(cue).toHaveStyle({ top: '20%', left: '40%', width: '50%', height: '20%' });
+    fireEvent.touchStart(root);
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
+    expect(cue).toHaveStyle({ top: '20%' });
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    expect(root.querySelector('[data-page-cue]')).toHaveAttribute('data-page-anchor', '0');
+    fireEvent.click(screen.getByRole('button', { name: '单页' }));
+    await screen.findByAltText('第 1 格');
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(root.querySelector('[data-page-cue]')).toBeNull();
   });
 
   it('follows the visible order of hand-placed panels, even at the end of a saved strip', async () => {
