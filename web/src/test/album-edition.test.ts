@@ -6,7 +6,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function mount(zoom = true, browse = true) {
+function mount(zoom = true, browse = true, captions = ['台词1', '台词2', '台词3']) {
   const host = document.createElement('iframe');
   document.body.append(host);
   const child = host.contentWindow!;
@@ -22,8 +22,8 @@ function mount(zoom = true, browse = true) {
     i +
     '" alt="画' +
     i +
-    '"><button data-ag-view data-mio-zoom></button><span hidden data-cc-caption>台词' +
-    i +
+    '"><button data-ag-view data-mio-zoom></button><span hidden data-cc-caption>' +
+    captions[i - 1] +
     '</span></span>';
   doc.body.innerHTML =
     '<article data-cc-book><div data-cc-pages>' +
@@ -85,8 +85,33 @@ it('moves keyboard focus between printed pages while preserving the selected art
 it('keeps page navigation when the template does not allow artwork zoom', () => {
   const { get, doc } = mount(false, false);
   expect(doc.querySelector('.cc-lightbox')).toBeNull();
+  expect(doc.querySelector('.mio-controls [aria-pressed]')).toBeNull();
   get('button[aria-label="下一页"]').click();
   expect(get('.mio-progress')).toHaveTextContent('2 / 2');
+});
+
+it('skips a no-op text toggle for a printed book with only embedded lettering', () => {
+  const { doc, get } = mount(true, true, ['', ' ', '\n']);
+  expect(doc.querySelector('.mio-controls [aria-pressed]')).toBeNull();
+  get('[data-mio-zoom]').click();
+  expect(get('.cc-lightbox img')).toHaveAttribute('alt', '画1');
+});
+
+it('lets the reader hide only the separate notes, including ones on a later sheet', () => {
+  const { get } = mount(true, true, ['', '', '风停了。']);
+  const hide = get('.mio-controls [aria-pressed]');
+  expect(hide).toHaveTextContent('隐藏图注');
+  hide.click();
+  get('[data-mio-zoom]').click();
+  get('.cc-lightbox-next').click();
+  get('.cc-lightbox-next').click();
+  expect(get('.cc-lightbox figcaption')).toBeEmptyDOMElement();
+  get('.cc-lightbox-close').click();
+  hide.click();
+  get('[data-mio-zoom]').click();
+  get('.cc-lightbox-next').click();
+  get('.cc-lightbox-next').click();
+  expect(get('.cc-lightbox figcaption')).toHaveTextContent('风停了。');
 });
 
 it('honours zoom without next/previous artwork controls or keyboard browsing', () => {

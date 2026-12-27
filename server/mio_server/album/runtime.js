@@ -103,16 +103,34 @@
       );
     });
   }
-  const immerse = button("无字", () => {
-    immerse.setAttribute(
-      "aria-pressed",
-      String(body.toggleAttribute("data-mio-immersive")),
-    );
-  });
-  immerse.setAttribute("aria-pressed", "false");
   const turns = element("div", "mio-turns");
   turns.append(previous, counter, next);
-  controls.append(turns, directory, view, immerse);
+  controls.append(turns, directory, view);
+  // Printed lettering is part of the image. An edition can only hide the
+  // separate captions available when an artwork opens in its lightbox.
+  const printed = layout === "edition";
+  const zoomAllowed = !printed || body.dataset.mioZoomEnabled === "true";
+  const textSelector = printed
+    ? "[data-mio-art] [data-cc-caption]"
+    : "[data-cc-caption], [data-cc-prompt], figcaption, [data-mio-label]";
+  if (
+    zoomAllowed &&
+    [...body.querySelectorAll(textSelector)].some(
+      (node) => !node.closest('[aria-hidden="true"]') && captionText(node),
+    )
+  ) {
+    const immerse = button(printed ? "隐藏图注" : "隐藏文字", () => {
+      immerse.setAttribute(
+        "aria-pressed",
+        String(body.toggleAttribute("data-mio-immersive")),
+      );
+    });
+    immerse.title = printed
+      ? "放大单图时隐藏图注，保留画内文字"
+      : "隐藏阅读器叠加的文字，保留画内文字";
+    immerse.setAttribute("aria-pressed", "false");
+    controls.append(immerse);
+  }
   if (directionControl) controls.append(directionControl);
   if (typeof document.documentElement.requestFullscreen === "function") {
     controls.append(button("全屏", toggleFullscreen));
@@ -353,14 +371,13 @@
 
   // A printed page can contain several independent artworks. Navigation and
   // thumbnails follow the pages, while the lightbox follows the artwork.
-  const pictures =
-    layout === "edition"
-      ? [...body.querySelectorAll("[data-mio-art]")].map((panel) => ({
-          panel,
-          image: panel.querySelector("img[src]"),
-        }))
-      : frames;
-  if (layout !== "edition" || body.dataset.mioZoomEnabled === "true") {
+  const pictures = printed
+    ? [...body.querySelectorAll("[data-mio-art]")].map((panel) => ({
+        panel,
+        image: panel.querySelector("img[src]"),
+      }))
+    : frames;
+  if (zoomAllowed) {
     lightbox = mountAlbumLightbox(
       body,
       pictures,

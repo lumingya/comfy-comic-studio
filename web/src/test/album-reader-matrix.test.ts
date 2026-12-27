@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import lightbox from '../../../server/mio_server/album/runtime_lightbox.js?raw';
 import runtime from '../../../server/mio_server/album/runtime.js?raw';
 
-type Options = { mobile?: boolean; reduced?: boolean; embedded?: boolean; lengths?: number[] };
+type Options = {
+  mobile?: boolean;
+  reduced?: boolean;
+  embedded?: boolean;
+  lengths?: number[];
+  text?: string;
+};
 
 function mount(layout: string, options: Options = {}) {
   const host = document.createElement('iframe');
@@ -44,7 +50,7 @@ function mount(layout: string, options: Options = {}) {
           const n = ++frame;
           return (
             `<figure data-cc-frame><img src="data:image/png;base64,${n}" alt="Art ${n}">` +
-            `<figcaption data-cc-caption>Caption ${n}</figcaption>` +
+            (options.text ?? `<figcaption data-cc-caption>Caption ${n}</figcaption>`) +
             `<span class="palette"><i style="background:${n % 2 ? '#204060' : '#a03c58'}">` +
             '</i></span></figure>'
           );
@@ -363,6 +369,17 @@ describe('album reader boundary matrix', () => {
     expect(caption.textContent).toBe('风停了\n600 × 800\n我在这里。\n等你。\nrain\n\nsun\n水彩');
     expect(caption.scrollTop).toBe(0);
     expect(next.querySelector('em')).toHaveTextContent('停');
+  });
+
+  it('only offers to hide text that the reader can actually change', () => {
+    const empty = mount('cinema', {
+      text: '<figcaption> <i aria-hidden="true">★</i> </figcaption>',
+    });
+    expect(empty.doc.querySelector('.mio-controls [aria-pressed]')).toBeNull();
+    const prompt = mount('webtoon', { text: '<pre data-cc-prompt>rain</pre>' });
+    expect(prompt.get('.mio-controls [aria-pressed]')).toHaveTextContent('隐藏文字');
+    const labels = mount('folio', { text: '<span data-mio-label>01</span>' });
+    expect(labels.get('.mio-controls [aria-pressed]')).toHaveTextContent('隐藏文字');
   });
 
   it('hides captions in immersive lightbox while preserving artwork alt text', () => {
