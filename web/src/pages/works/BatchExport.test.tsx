@@ -439,6 +439,7 @@ it('stops mid-batch, preserves completed downloads and ignores a late response a
   await waitFor(() => expect(attempts).toBe(1));
   stop();
   expect(screen.getByRole('status')).toHaveTextContent('已停止下载。 已导出 1 / 3 本。');
+  expect(screen.getByText(/第二本/).closest('li')).toHaveFocus();
   expect(screen.queryByText('导出中…')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(downloads).toEqual(['01 · 第一本.mio.zip']);
@@ -514,6 +515,7 @@ it('downloads source bundles directly and retries only unfinished albums after a
   expect(alert).toHaveTextContent('temporarily unavailable');
   expect(alert.closest('li')).toHaveTextContent('第二本');
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 / 3'));
+  expect(alert.closest('li')).toHaveFocus();
   expect(screen.getAllByText('已导出')).toHaveLength(2);
   expect(close).not.toHaveBeenCalled();
   retry(1);
@@ -544,12 +546,14 @@ it('shows each kit failure and narrows retries as albums recover', async () => {
   await screen.findByRole('button', { name: '重试失败的 2 本' });
   expect(screen.getByRole('status')).toHaveTextContent('0 / 2');
   expect(screen.getByText(/还没有分话/).closest('li')).toHaveTextContent('第一本');
+  expect(screen.getByText(/还没有分话/).closest('li')).toHaveFocus();
   expect(screen.getByText('读取预设失败').closest('li')).toHaveTextContent('第二本');
   expect(calls.some((call) => call.url === '/api/series/a')).toBe(false);
   retry(2);
   await screen.findByRole('button', { name: '重试失败的 1 本' });
   expect(screen.getByRole('status')).toHaveTextContent('1 / 2');
   expect(screen.getByRole('alert').closest('li')).toHaveTextContent('第一本');
+  expect(screen.getByRole('alert').closest('li')).toHaveFocus();
   expect(close).not.toHaveBeenCalled();
   retry(1);
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));

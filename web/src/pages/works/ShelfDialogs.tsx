@@ -196,6 +196,13 @@ export function ExportBooks(props: {
     notice.current.scrollIntoView?.({ block: 'start' });
   }, [error]);
   const individual = format === 'source' || format === 'kit';
+  useEffect(() => {
+    if (!individual || busy || (!stopped && !failed)) return;
+    // Leave the reader's scroll position alone while individual requests finish.
+    const firstUnfinished = exportList.current?.querySelector<HTMLLIElement>('li[tabindex]');
+    firstUnfinished?.focus({ preventScroll: true });
+    firstUnfinished?.scrollIntoView?.({ block: 'start' });
+  }, [busy, failed, individual, stopped]);
   const [emptyBooks, setEmptyBooks] = useState(
     () => new Set(props.books.filter((b) => b.episode_count === 0).map((b) => b.id)),
   );
@@ -509,7 +516,16 @@ export function ExportBooks(props: {
           const result = saving === b.id ? { state: 'saving' as const } : results.get(b.id!);
           const omitted = !individual && emptyBooks.has(b.id);
           return (
-            <li key={b.id} data-state={result?.state} data-skipped={omitted || undefined}>
+            <li
+              key={b.id}
+              data-state={result?.state}
+              data-skipped={omitted || undefined}
+              tabIndex={
+                individual && !busy && (result?.state === 'failed' || (stopped && !result))
+                  ? -1
+                  : undefined
+              }
+            >
               <span>
                 {[
                   filePrefix(b, index) + b.title,
