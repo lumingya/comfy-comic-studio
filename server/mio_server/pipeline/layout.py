@@ -558,7 +558,9 @@ def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 
         ax1, ay1 = min(sx1, canvas.width + guard), min(sy1, canvas.height + guard)
     sw, sh = max(1, ax1 - ax0), max(1, ay1 - ay0)
     base, inner, dots = _bubble_geometry(p.box, p.kind, p.tail, ow)
-    with closing(Image.new("RGBA", (sw * scale, sh * scale), (0, 0, 0, 0))) as stamp:
+    # All fills are opaque over transparent black, so the stamp is already
+    # premultiplied. Avoid Pillow making a second full-size copy before resize.
+    with closing(Image.new("RGBa", (sw * scale, sh * scale), (0, 0, 0, 0))) as stamp:
         sd = ImageDraw.Draw(stamp)
 
         def sc(pt):
@@ -586,15 +588,20 @@ def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 
                 outline=black,
                 width=2 * scale,
             )
-        with closing(stamp.resize((sw, sh), Image.Resampling.LANCZOS)) as down:
-            cx0, cy0 = max(0, ax0), max(0, ay0)
-            cx1, cy1 = min(canvas.width, ax1), min(canvas.height, ay1)
-            if cx1 > cx0 and cy1 > cy0:
-                cropped = down.crop((cx0 - ax0, cy0 - ay0, cx1 - ax0, cy1 - ay0))
-                with closing(cropped):
-                    rgb = cropped.convert("RGB")
-                    with closing(rgb):
-                        canvas.paste(rgb, (cx0, cy0), cropped)
+        cx0, cy0 = max(0, ax0), max(0, ay0)
+        cx1, cy1 = min(canvas.width, ax1), min(canvas.height, ay1)
+        if cx1 <= cx0 or cy1 <= cy0:
+            return
+        # Sample just this slice while leaving neighboring stamp pixels available
+        # to the Lanczos filter. Cropping the source first would change edge colors.
+        size = (cx1 - cx0, cy1 - cy0)
+        box = ((cx0 - ax0) * scale, (cy0 - ay0) * scale, (cx1 - ax0) * scale, (cy1 - ay0) * scale)
+        with (
+            closing(stamp.resize(size, Image.Resampling.LANCZOS, box=box)) as down,
+            closing(down.convert("RGBA")) as rgba,
+            closing(rgba.convert("RGB")) as rgb,
+        ):
+            canvas.paste(rgb, (cx0, cy0), rgba)
 
 
 def draw_bubble(

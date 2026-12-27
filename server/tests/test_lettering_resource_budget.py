@@ -156,6 +156,34 @@ class LetteringResourceBudgetTests(unittest.TestCase):
             target.close()
             reference_canvas.close()
 
+    def test_thin_bands_only_resample_visible_pixels_without_a_seam(self):
+        background = (37, 83, 121)
+        original = Image.Image.resize
+        sizes = []
+
+        def track(stamp, size, *args, **kwargs):
+            sizes.append(size)
+            return original(stamp, size, *args, **kwargs)
+
+        for kind in ("speech", "thought"):
+            full = LY.Placement("p", kind, "", [], (21, 17, 243, 167), (187, 251))
+            with self.subTest(kind=kind), Image.new("RGB", (280, 270), background) as canvas:
+                LY._draw_bubble_shape(canvas, full, 3)
+                for y in (16, 94, 165, 191, 218, 245):
+                    x, w, h = 111, 136, 9
+                    band = LY.Placement(
+                        "p", kind, "", [], (21 - x, 17 - y, 243 - x, 167 - y), (187 - x, 251 - y)
+                    )
+                    with (
+                        Image.new("RGB", (w, h), background) as target,
+                        canvas.crop((x, y, x + w, y + h)) as expected,
+                        patch.object(Image.Image, "resize", track),
+                    ):
+                        LY._draw_bubble_shape(target, band, 3)
+                        self.assertEqual(target.tobytes(), expected.tobytes(), (kind, y))
+        self.assertTrue(sizes)
+        self.assertTrue(all(width <= w and height <= h for width, height in sizes), sizes)
+
     def test_long_balanced_wrap_does_not_enter_unbounded_dynamic_programming(self):
         font = LY.load_font(None, 27)
         with patch.object(LY, "_even_lines", side_effect=AssertionError("unbounded DP")):
