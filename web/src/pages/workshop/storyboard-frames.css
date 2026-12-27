@@ -175,6 +175,7 @@
 
 .workshop-variable-preview dl {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   margin: 8px 0 0;
 }
@@ -193,6 +194,33 @@
 .workshop-variable-preview mark {
   text-decoration: underline dotted currentColor;
   text-underline-offset: 3px;
+}
+
+.workshop-variable-preview .variable-issues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 14px;
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  white-space: normal;
+}
+
+.workshop-variable-preview .variable-fix-token {
+  max-width: 100%;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: none;
+}
+
+.workshop-variable-preview .variable-issues > * > span:first-child {
+  margin-inline-end: 0.5em;
+}
+
+.workshop-variable-preview .prompt-resolved > .help {
+  display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -533,6 +533,29 @@ describe('storyboard editing recovery', () => {
     expect(preview.getByText('We arrived at convenience store.')).toBeInTheDocument();
     expect(calls).toHaveLength(0);
   });
+  it('shows the actual preview apart from diagnostics, and targets the repeated name when editing a cycle', async () => {
+    ep.panels[0].overrides.values = {
+      $name: '{recipient}',
+      $recipient: '{name}',
+      $seal: '',
+    };
+    const calls = start();
+    fireEvent.change(prompt(), { target: { value: 'To {name}! Mark: {seal}.' } });
+    const summary = screen.getByText('变量展开预览');
+    const preview = within(summary.closest('details')!);
+    fireEvent.click(summary);
+    expect(await preview.findByText('To {recipient}! Mark: .')).toBeInTheDocument();
+    expect(preview.getByText('空值')).toBeInTheDocument();
+    expect(preview.getByText('循环引用')).toBeInTheDocument();
+    const fix = preview.getByRole('button', { name: '修改本幕的 {name}' });
+    expect(fix).toHaveAccessibleDescription('循环引用 · name → recipient → name');
+    fireEvent.click(fix);
+    const modal = within(await screen.findByRole('dialog'));
+    expect(modal.getByRole('textbox')).toHaveValue('{recipient}');
+    fireEvent.click(modal.getByRole('button', { name: '取消' }));
+    expect(calls).toHaveLength(0);
+  });
+
   it('gives frame right-click a temporary target and supports range selection plus Escape', () => {
     start();
     fireEvent.contextMenu(rows()[1]);
