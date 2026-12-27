@@ -57,20 +57,24 @@ def render_slice(snapshot, width, top, bottom):
         )
 
 
-def _predicted_rows(rgb):
-    """PNG Up rows. Restart at each band so no preceding tile has to stay alive."""
+def _png_rows(rgb, *, predict):
+    """Use PNG None or Up. Each band starts with a plain row, independent of its neighbours."""
     stride = rgb.width * 3
-    with ImageChops.offset(rgb, 0, 1) as previous:
-        previous.paste((0, 0, 0), (0, 0, rgb.width, 1))
-        with ImageChops.subtract_modulo(rgb, previous) as delta:
-            pixels = delta.tobytes()
+    if predict:
+        with ImageChops.offset(rgb, 0, 1) as previous:
+            previous.paste((0, 0, 0), (0, 0, rgb.width, 1))
+            with ImageChops.subtract_modulo(rgb, previous) as delta:
+                pixels = delta.tobytes()
+    else:
+        pixels = rgb.tobytes()
+    marker = b"\x02" if predict else b"\0"
     return b"".join(
-        (b"\x02" if start else b"\0") + pixels[start : start + stride]
+        (marker if start else b"\0") + pixels[start : start + stride]
         for start in range(0, len(pixels), stride)
     )
 
 
-def _use_prediction(image):
+def _use_prediction(image, *, png=False):
     # Plain deflate can win for flat colours, halftones and noisy monochrome art.
     # Sample short runs of whole rows in the top, middle and bottom thirds.
     if image.width * image.height < 65536:
@@ -80,9 +84,11 @@ def _use_prediction(image):
         mid = image.height * part // 6
         top, bottom = max(0, mid - 3), min(image.height, mid + 3)
         with image.crop((0, top, image.width, bottom)) as sample, sample.convert("RGB") as rgb:
-            raw += len(zlib.compress(rgb.tobytes()))
-            filtered += len(zlib.compress(_predicted_rows(rgb), 4))
-    return filtered < 0.9 * raw
+            plain = _png_rows(rgb, predict=False) if png else rgb.tobytes()
+            raw += len(zlib.compress(plain))
+            filtered += len(zlib.compress(_png_rows(rgb, predict=True), 4))
+    # PNG can switch filters on the next tile. PDF commits the entire page.
+    return filtered < (0.97 if png else 0.9) * raw
 
 
 def _write_pdf_rgb(image, encoded, checkpoint):
@@ -92,7 +98,7 @@ def _write_pdf_rgb(image, encoded, checkpoint):
         checkpoint()
         with image.crop((0, top, image.width, min(image.height, top + 64))) as band:
             with band.convert("RGB") as rgb:
-                data = _predicted_rows(rgb) if predict else rgb.tobytes()
+                data = _png_rows(rgb, predict=True) if predict else rgb.tobytes()
                 encoded.write(encoder.compress(data))
     encoded.write(encoder.flush())
     if not predict:
@@ -206,14 +212,18 @@ def write_png(snapshot, path, *, width=0, checkpoint=_noop, progress=_noop):
     with open(path, "wb") as stream:
         stream.write(b"\x89PNG\r\n\x1a\n")
         chunk(stream, b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-        encoder = zlib.compressobj()
+        encoder = None
         for top in range(0, height, 512):
             checkpoint()
             with render_slice(snapshot, width, top, min(height, top + 512)) as image:
-                raw = image.tobytes()
-                stride = width * 3
-                for row in range(image.height):
-                    data = encoder.compress(b"\0" + raw[row * stride : (row + 1) * stride])
+                predict = _use_prediction(image, png=True)
+                if encoder is None:
+                    # PNG uses one continuous deflate stream, even across IDAT chunks.
+                    encoder = zlib.compressobj(4 if predict else zlib.Z_DEFAULT_COMPRESSION)
+                for row in range(0, image.height, 128):
+                    checkpoint()
+                    with image.crop((0, row, width, min(row + 128, image.height))) as band:
+                        data = encoder.compress(_png_rows(band, predict=predict))
                     if data:
                         chunk(stream, b"IDAT", data)
             progress(min(height, top + 512), height)
