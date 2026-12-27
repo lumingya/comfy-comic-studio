@@ -64,7 +64,7 @@ def slice_image(image: Image.Image, strip: Strip, p: SlicePreset) -> list[Image.
     im, k = _scaled(image, strip, p.width)
     if not p.max_height or im.height <= p.max_height:
         return [im]
-    cuts = [round(y * k) for y in cut_points(strip, int(p.max_height / k))]
+    cuts = [round(y * k) for y in cut_points(strip, max(1, int(p.max_height / k)))]
     ys = [0] + [y for y in cuts if 0 < y < im.height] + [im.height]
     out = []
     for a, b in zip(ys, ys[1:]):

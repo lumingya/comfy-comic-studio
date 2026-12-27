@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
 
+from mio_server.models import Strip
+from mio_server.pipeline import export as X
 from mio_server.pipeline import judge as J
 from mio_server.pipeline import layout as LY
 from mio_server.pipeline import script as S
@@ -323,6 +325,34 @@ class LayoutTests(unittest.TestCase):
         cuts = LY.cut_points(result, 1280)
         for y in cuts:
             self.assertFalse(any(q.box[1] <= y <= q.box[3] for q in result.placements))
+
+    def test_cut_rows_handle_overlaps_edges_and_impossible_gutters(self):
+        result = LY.StripResult(
+            SimpleNamespace(height=145),
+            [],
+            {"a": (0, 0, 80, 78), "b": (0, 78, 80, 133), "c": (0, 81, 80, 104)},
+        )
+        self.assertEqual(LY.cut_points(result, 100), [78])
+        # 78 is exactly four rows above a bubble. Nested and duplicate intervals
+        # must not make a gap at 90 or keep the whole first panel off limits.
+        result.placements = [
+            LY.Placement("", "speech", "", [], (0, top, 20, end))
+            for top, end in ((95, 96), (82, 105), (82, 105), (84, 87))
+        ]
+        self.assertEqual(LY.cut_points(result, 100), [76])
+        result.panel_boxes.clear()
+        result.placements = [LY.Placement("", "speech", "", [], (0, 54, 20, 96))]
+        self.assertEqual(LY.cut_points(result, 100), [100])
+        result.placements.clear()
+        self.assertEqual(LY.cut_points(result, 1), list(range(1, 145)))
+        with self.assertRaises(ValueError):
+            LY.cut_points(result, 0)
+
+    def test_tiny_slice_limit_is_valid_after_upscaling(self):
+        preset = X.SlicePreset("small", "Small", 640, 1, "PNG")
+        with Image.new("RGB", (320, 3), "white") as image:
+            parts = X.slice_image(image, Strip(width=320, height=3), preset)
+        self.assertEqual([part.size for part in parts], [(640, 1)] * 6)
 
     def test_speech_tail_points_at_speaker(self):
         im = panel_image((1024, 1024), (600, 500, 800, 700))

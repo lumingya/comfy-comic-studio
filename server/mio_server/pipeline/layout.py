@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import math
 import os
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass, field
 
@@ -742,19 +744,37 @@ def layout_strip(
     return StripResult(strip, placements, boxes, report)
 
 
+class _OccupiedRows:
+    """Query many candidate cut rows against overlapping inclusive pixel spans."""
+
+    def __init__(self, spans: Iterable[tuple[int, int]]):
+        valid = [(top, bottom) for top, bottom in spans if top <= bottom]
+        self.starts = sorted(top for top, _ in valid)
+        self.ends = sorted(bottom for _, bottom in valid)
+
+    def __contains__(self, y: int) -> bool:
+        # More spans have begun at or before y than have ended strictly before y.
+        return bisect_right(self.starts, y) > bisect_left(self.ends, y)
+
+
 def cut_points(result: StripResult, height: int) -> list[int]:
-    """Slice boundaries at most ``height`` apart, preferring gutters and never cutting a bubble."""
+    """Prefer gutters, then bubble-free rows, with a hard cut at the height limit."""
+    if height <= 0:
+        raise ValueError("Slice height must be positive")
     total = result.image.height
-    panels = sorted(result.panel_boxes.values(), key=lambda b: b[1])
-    bubbles = [q.box for q in result.placements]
+    if total <= height:
+        return []
+    # Panel edges themselves are gutters. A bubble also protects four rows on either side.
+    panels = _OccupiedRows((b[1] + 1, b[3] - 1) for b in result.panel_boxes.values())
+    bubbles = _OccupiedRows((q.box[1] - 4, q.box[3] + 4) for q in result.placements)
     cuts, start = [], 0
     while total - start > height:
         target = start + height
         choice = None
         for y in range(target, max(start + height // 2, target - 420), -2):
-            if any(b[1] - 4 <= y <= b[3] + 4 for b in bubbles):
+            if y in bubbles:
                 continue
-            if not any(b[1] < y < b[3] for b in panels):
+            if y not in panels:
                 choice = y
                 break
             if choice is None:
