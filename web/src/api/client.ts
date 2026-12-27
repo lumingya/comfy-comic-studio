@@ -112,15 +112,18 @@ export async function uploadAsset(file: Blob, filename = ''): Promise<{ id: stri
   return response.json();
 }
 
+/** Batches can label each attachment without overriding its server-provided filename. */
+type DownloadName = string | { fallback: string; prefix: string };
+
 /** Trigger a browser download for a GET endpoint that answers with an attachment. */
 export async function download(
   path: string,
-  fallbackName: string,
+  name: DownloadName,
   signal?: AbortSignal,
 ): Promise<Response> {
   signal?.throwIfAborted();
   const response = await raw(path, { signal });
-  await saveResponse(response, fallbackName, signal);
+  await saveResponse(response, name, signal);
   signal?.throwIfAborted();
   return response;
 }
@@ -180,7 +183,7 @@ export async function downloadFile(
 export async function downloadPost(
   path: string,
   body: unknown,
-  fallbackName: string,
+  name: DownloadName,
   signal?: AbortSignal,
 ): Promise<Response> {
   signal?.throwIfAborted();
@@ -190,7 +193,7 @@ export async function downloadPost(
     headers: { 'Content-Type': 'application/json' },
     signal,
   });
-  await saveResponse(response, fallbackName, signal);
+  await saveResponse(response, name, signal);
   signal?.throwIfAborted();
   return response;
 }
@@ -205,7 +208,7 @@ function responseFilename(response: Response, fallbackName: string): string {
 
 async function saveResponse(
   response: Response,
-  fallbackName: string,
+  filename: DownloadName,
   signal?: AbortSignal,
   expectedBytes?: number,
 ): Promise<void> {
@@ -218,7 +221,9 @@ async function saveResponse(
   if (expectedBytes !== undefined && blob.size !== expectedBytes) {
     throw new ApiError(i18n.t('exportUi.missingFile'), response.status, 'invalid_download');
   }
-  const name = responseFilename(response, fallbackName);
+  const { prefix, fallback } =
+    typeof filename === 'string' ? { prefix: '', fallback: filename } : filename;
+  const name = prefix + responseFilename(response, fallback);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

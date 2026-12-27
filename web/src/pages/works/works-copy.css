@@ -155,6 +155,11 @@
 #collection-home .edition-info {
   overflow-wrap: anywhere;
 }
+.book-export-list[data-numbered] {
+  list-style: none;
+  padding-inline-start: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .book-export-list[data-progress] {
   padding: 4px 12px;
   gap: 0;

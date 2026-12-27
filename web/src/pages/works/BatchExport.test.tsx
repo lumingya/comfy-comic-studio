@@ -30,6 +30,7 @@ const routes = () => ({
 const choose = (value: string) =>
   fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value } });
 const run = () => fireEvent.click(screen.getByRole('button', { name: '导出' }));
+const downloads: string[] = [];
 const retry = (count: number) =>
   fireEvent.click(screen.getByRole('button', { name: `重试失败的 ${count} 本` }));
 const mount = (selectedBooks = books) => {
@@ -46,7 +47,12 @@ beforeEach(() => {
     'URL',
     Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() }),
   );
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  downloads.length = 0;
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push(this.download);
+  });
 });
 afterEach(() => {
   localStorage.clear();
@@ -360,6 +366,55 @@ it('uses Monograph after a previously selected template is removed', async () =>
   });
 });
 
+it.each(['source', 'kit'])(
+  'names same-title %s downloads in the displayed order',
+  async (format) => {
+    const suffix = format === 'source' ? '.mio.zip' : '.mio-kit.zip';
+    const file = () =>
+      new Response('archive', {
+        headers: {
+          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent('雨_信' + suffix)}`,
+        },
+      });
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/series/a': { presets: [] },
+      'GET /api/series/b': { presets: [] },
+      'GET /api/series/a/bundle': file,
+      'GET /api/series/b/bundle': file,
+      'POST /api/creation-kits/export': file,
+    });
+    const close = mount(
+      books.map((b, i) => ({
+        ...b,
+        title: '雨/信',
+        episode_count: 1,
+        imported_episode_count: i === 0 ? 1 : 0,
+      })),
+    );
+    choose(format);
+    expect(screen.getByText(/01 · HTML 回导 · 雨\/信/)).toBeVisible();
+    expect(screen.getByText(/02 · 雨\/信/)).toBeVisible();
+    run();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(downloads).toEqual(['01 · HTML 回导 · 雨_信' + suffix, '02 · 雨_信' + suffix]);
+    if (format === 'kit') {
+      for (const call of calls.filter((call) => call.method === 'POST')) {
+        expect(call.body).toHaveProperty('title', '雨/信');
+      }
+    }
+  },
+);
+
+it('leaves a single download unnumbered', async () => {
+  mockFetch({ ...routes(), 'GET /api/series/a/bundle': {} });
+  const close = mount([books[0]]);
+  choose('source');
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(downloads).toEqual(['第一本.mio.zip']);
+});
+
 it('downloads source bundles directly and retries only unfinished albums after a partial failure', async () => {
   let attempts = 0;
   const calls = mockFetch({
@@ -386,6 +441,7 @@ it('downloads source bundles directly and retries only unfinished albums after a
   expect(calls.filter((call) => call.url === '/api/series/a/bundle')).toHaveLength(1);
   expect(calls.filter((call) => call.url === '/api/series/b/bundle')).toHaveLength(2);
   expect(calls.filter((call) => call.url === '/api/series/c/bundle')).toHaveLength(1);
+  expect(downloads).toEqual(['01 · 第一本.mio.zip', '03 · 第三本.mio.zip', '02 · 第二本.mio.zip']);
   expect(calls.some((call) => call.url.includes('/episodes'))).toBe(false);
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
 });

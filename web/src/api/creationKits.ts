@@ -48,11 +48,12 @@ export function useImportCreationKit() {
 export function exportCreationKit(
   body: components['schemas']['KitSelection'],
   signal?: AbortSignal,
+  prefix = '',
 ) {
   return downloadPost(
     '/api/creation-kits/export',
     body,
-    `${body.title || 'creation-kit'}.mio-kit.zip`,
+    { fallback: `${body.title || 'creation-kit'}.mio-kit.zip`, prefix },
     signal,
   );
 }

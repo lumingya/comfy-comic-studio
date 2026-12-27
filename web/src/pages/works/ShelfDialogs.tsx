@@ -223,9 +223,22 @@ export function ExportBooks(props: {
     setTemplateId(look);
     if (seriesId) saveLook(seriesId, look);
   };
-  const exportBook = async (book: SeriesCard) => {
+  const numbered = individual && props.books.length > 1;
+  const filePrefix = (book: SeriesCard, index: number) => {
+    if (!numbered) return '';
+    const position = String(index + 1).padStart(
+      Math.max(2, String(props.books.length).length),
+      '0',
+    );
+    return [position, albumOrigin(book, t)].filter(Boolean).join(' · ') + ' · ';
+  };
+  const exportBook = async (book: SeriesCard, index: number) => {
+    const prefix = filePrefix(book, index);
     if (format === 'source') {
-      await download(`/api/series/${book.id}/bundle`, `${book.title}.mio.zip`);
+      await download(`/api/series/${book.id}/bundle`, {
+        fallback: `${book.title}.mio.zip`,
+        prefix,
+      });
       return;
     }
     const episodes = await listEpisodeDirectory(book.id!);
@@ -237,12 +250,16 @@ export function ExportBooks(props: {
           }),
         )
       : undefined;
-    await exportCreationKit({
-      series_id: book.id!,
-      episode_ids: episodes.map((episode) => episode.id!),
-      preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
-      title: book.title.slice(0, 120),
-    });
+    await exportCreationKit(
+      {
+        series_id: book.id!,
+        episode_ids: episodes.map((episode) => episode.id!),
+        preset_ids: source?.presets?.map((preset) => preset.id) ?? [],
+        title: book.title.slice(0, 120),
+      },
+      undefined,
+      prefix,
+    );
   };
   const run = async () => {
     if (busy || !props.books.length) return;
@@ -251,13 +268,13 @@ export function ExportBooks(props: {
     try {
       if (individual) {
         const batch = new Map(results);
-        for (const book of props.books) {
+        for (const [index, book] of props.books.entries()) {
           const id = book.id!;
           if (batch.get(id)?.state === 'done') continue;
           batch.set(id, { state: 'saving' });
           setResults(new Map(batch));
           try {
-            await exportBook(book);
+            await exportBook(book, index);
             batch.set(id, { state: 'done' });
           } catch (e) {
             batch.set(id, {
@@ -450,17 +467,18 @@ export function ExportBooks(props: {
       <ul
         className="book-export-list"
         ref={exportList}
+        data-numbered={numbered || undefined}
         data-progress={results.size > 0 || undefined}
       >
-        {props.books.map((b) => {
+        {props.books.map((b, index) => {
           const result = results.get(b.id!);
           const omitted = !individual && emptyBooks.has(b.id);
           return (
             <li key={b.id} data-state={result?.state} data-skipped={omitted || undefined}>
               <span>
                 {[
-                  b.title,
-                  albumOrigin(b, t),
+                  filePrefix(b, index) + b.title,
+                  !numbered && albumOrigin(b, t),
                   omitted
                     ? t('exportUi.noChaptersSkipped')
                     : t('classic.shelf.frames', { count: b.panel_count ?? 0 }),
