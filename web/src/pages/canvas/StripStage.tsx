@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { useTranslation } from 'react-i18next';
 import { Group, Layer, Rect, Stage, Transformer } from 'react-konva';
 import type { LetteringLayer, Panel, Strip } from '../../api/types';
-import { colorAt, konvaStops, trackBands } from './backdrop';
+import { colorAt, konvaStops, stripBackground, trackBands } from './backdrop';
 import { Letter, TailHandle } from './Letter';
 import { PanelImage } from './PanelImage';
 import { StripDecorations } from './StripDecorations';
@@ -127,7 +127,7 @@ export function StripStage(props: {
             <Rect
               width={strip.width}
               height={viewport.height / scale}
-              fill={strip.background}
+              fill={stripBackground(strip.background)}
               listening={false}
             />
             <Group y={-viewport.top / scale}>

@@ -203,6 +203,36 @@ describe('canvas measurement fields', () => {
     expect(calls.filter((item) => item.method !== 'GET')).toHaveLength(0);
     expect(strip().margin).toBe(24);
   });
+
+  it('preserves the last printable color while typing and accepts short hex and a picker selection', () => {
+    mount();
+    const color = screen.getByLabelText(i18n.t('canvas.background'));
+    const picker = screen.getByLabelText(i18n.t('canvas.pickBackground'));
+    const undo = screen.getByRole('button', { name: i18n.t('canvas.undo') });
+    fill(color, 'navy');
+    expect(color).toHaveAccessibleDescription(i18n.t('canvas.backgroundFormat'));
+    expect(undo).toBeDisabled();
+    expect(strip().background).toBe('#ffffff');
+    fill(color, ' #248 ');
+    expect(color).toHaveValue('#248');
+    expect(picker).toHaveValue('#224488');
+    expect(strip().background).toBe('#248');
+    fill(color, '#2489');
+    expect(strip().background).toBe('#248');
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
+    expect(color).toHaveFocus();
+    fireEvent.keyDown(color, { key: 'Escape' });
+    expect(color).toHaveValue('#248');
+    fill(color, '');
+    fill(picker, '#123456');
+    expect(color).toHaveValue('#123456');
+    expect(color).not.toHaveAttribute('aria-invalid');
+    expect(strip().background).toBe('#123456');
+    fireEvent.click(undo);
+    expect(color).toHaveValue('#248');
+    fireEvent.click(undo);
+    expect(color).toHaveValue('#ffffff');
+  });
 });
 
 describe('canvas save and layout ordering', () => {

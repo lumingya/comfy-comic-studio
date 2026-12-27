@@ -20,10 +20,10 @@ import { shortcutBlocked } from '../../app/shortcuts';
 import { useUnsavedGuard } from '../../app/autosave';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { toast, toastError } from '../../components/toast';
-import { ActionMenu, Empty, Field, Select, TextInput } from '../../components/ui';
+import { ActionMenu, Empty, Field, Select } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { pickAdopted, visibleStrip } from './adopted';
-import { CanvasNumberField } from './CanvasNumberField';
+import { CanvasBackgroundField, CanvasNumberField } from './CanvasFields';
 import { LetterInspector } from './LetterInspector';
 import { PacingDialog } from './PacingDialog';
 import { PanelInspector } from './PanelInspector';
@@ -506,13 +506,10 @@ export default function CanvasTab() {
                 max={400}
                 onChange={(margin) => change({ ...strip, margin })}
               />
-              <Field label={t('canvas.background')}>
-                <TextInput
-                  mono
-                  value={strip.background}
-                  onChange={(background) => change({ ...strip, background })}
-                />
-              </Field>
+              <CanvasBackgroundField
+                value={strip.background}
+                onChange={(background) => change({ ...strip, background })}
+              />
               <Field
                 label={t('canvas.direction')}
                 hint={strip.text_direction === 'vertical' ? t('canvas.directionHint') : undefined}

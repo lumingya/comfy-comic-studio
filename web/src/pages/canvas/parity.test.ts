@@ -3,7 +3,15 @@
  * Python modules (`server/tests/test_web_parity.py --write`) and checked on both sides.
  */
 import { describe, expect, it } from 'vitest';
-import { parseStops, sample, trackBands, colorAt, validSpec, type RGB } from './backdrop';
+import {
+  parseStops,
+  sample,
+  trackBands,
+  colorAt,
+  validSpec,
+  stripBackground,
+  type RGB,
+} from './backdrop';
 import parity from './parity.json';
 import { previewCrop } from './crop';
 import { advance, glyphLayout } from './sfx';
@@ -76,6 +84,28 @@ describe('SFX glyph layout', () => {
 });
 
 describe('transition backgrounds', () => {
+  it.each([
+    ['navy', '#ffffff', [255, 255, 255]],
+    ['#89', '#ffffff', [255, 255, 255]],
+    [' #123 ', '#ffffff', [255, 255, 255]],
+    ['#248', '#224488', [34, 68, 136]],
+    ['#112646', '#112646', [17, 38, 70]],
+  ] as const)(
+    'uses the same base for stage, header and transition edges for %s',
+    (source, hex, expected) => {
+      expect(stripBackground(source)).toBe(hex);
+      const track = trackBands(
+        [{ id: 'panel', transition_background: '#000' }],
+        { panel: [0, 170, 500, 300] },
+        source,
+        350,
+      );
+      expect(colorAt(track, 60, source)).toEqual(expected);
+      expect(colorAt(track, 170, source)).toEqual(expected);
+      expect(colorAt(track, 305, source)).toEqual([0, 0, 0]);
+    },
+  );
+
   it('validates specs like the server', () => {
     for (const s of parity.specs) expect([s.spec, validSpec(s.spec)]).toEqual([s.spec, s.valid]);
   });

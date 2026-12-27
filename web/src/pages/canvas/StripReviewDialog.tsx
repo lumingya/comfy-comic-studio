@@ -11,6 +11,7 @@ import { copyText } from '../../app/clipboard';
 import type { DraftSide } from '../../app/draftReview';
 import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
+import { stripBackground } from './backdrop';
 import { compareStrip, reviewedStrip, type StripChange, type StripValue } from './stripReview';
 import { AUTO_TOP } from './crop';
 import '../../app/draft-review.css';
@@ -71,7 +72,13 @@ function ReviewPreview({ item, side }: { item: StripChange; side: DraftSide }) {
   const { t } = useTranslation();
   const value = item[side];
   if (item.field === 'background' && typeof value === 'string')
-    return <span className="strip-review-color" style={{ backgroundColor: value }} aria-hidden />;
+    return (
+      <span
+        className="strip-review-color"
+        style={{ backgroundColor: stripBackground(value) }}
+        aria-hidden
+      />
+    );
   if (!item.previewAsset || typeof value !== 'object' || 'kind' in value) return null;
   const [x0, y0, x1, y1] = value.box;
   const ratio = (x1 - x0) / (y1 - y0);

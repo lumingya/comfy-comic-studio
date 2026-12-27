@@ -9,11 +9,18 @@ export type RGB = [number, number, number];
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
+export function hexColor(value: string): string | null {
+  if (!HEX.test(value)) return null;
+  return value.length === 4 ? `#${[...value.slice(1)].map((c) => c + c).join('')}` : value;
+}
+
+/** Unlike individual transition stops, the renderer checks a strip's base colour as saved. */
+export const stripBackground = (value: string) => hexColor(value) ?? '#ffffff';
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
+
 export function parseColor(value: string): RGB | null {
-  let v = value.trim();
-  if (!HEX.test(v)) return null;
-  if (v.length === 4) v = `#${[...v.slice(1)].map((c) => c + c).join('')}`;
-  return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)) as RGB;
+  const hex = hexColor(value.trim());
+  return hex ? rgb(hex) : null;
 }
 
 /** `null` = transparent (or invalid). */
@@ -55,7 +62,7 @@ export function trackBands(
   background: string,
   height: number,
 ): Band[] {
-  const base = parseColor(background) ?? [255, 255, 255];
+  const base = rgb(stripBackground(background));
   const same = (a: RGB, b: RGB) => a.every((v, k) => v === b[k]);
   const present = panels.filter((p) => boxes[p.id]);
   const bands: Band[] = [];
@@ -81,6 +88,6 @@ export function konvaStops(stops: RGB[]): (number | string)[] {
 /** Track colour at strip row `y` (for frameless fades on the canvas). */
 export function colorAt(bands: Band[], y: number, background: string): RGB {
   const band = bands.find((b) => y >= b.y0 && y <= b.y1);
-  if (!band) return parseColor(background) ?? [255, 255, 255];
+  if (!band) return rgb(stripBackground(background));
   return sample(band.stops, (y - band.y0) / Math.max(1, band.y1 - band.y0));
 }

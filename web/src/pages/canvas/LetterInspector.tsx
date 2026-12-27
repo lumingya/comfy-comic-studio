@@ -8,7 +8,7 @@ import {
   type Series,
 } from '../../api/types';
 import { Field, Select, Switch, TextArea } from '../../components/ui';
-import { CanvasNumberField } from './CanvasNumberField';
+import { CanvasNumberField } from './CanvasFields';
 import { DEFAULT_STYLE, EFFECTS } from './sfx';
 
 function Color(props: { label: string; value: string; onChange: (v: string) => void }) {
