@@ -14,6 +14,9 @@
   let idleTimer;
   let scrollFrame;
   let navigationAnchor;
+  let framePoint;
+  let viewportWidth = window.innerWidth;
+  let viewportHeight = window.innerHeight;
   let readingDirection = "ltr";
   let swipe;
   let lastSwipe = -Infinity;
@@ -42,6 +45,25 @@
 
   function isPaged() {
     return mode !== "template" || defaultPaged;
+  }
+  const readingLine = () => Math.min(window.innerHeight / 3, 240);
+  // A short last page can be selected while the entire book still fits.
+  // Record the intended page, not just the scroll offset the browser allowed.
+  function rememberScroll() {
+    navigationAnchor = { frame: current, y: window.scrollY };
+  }
+  function reframe() {
+    if (isPaged() || framePoint === undefined) return false;
+    const { top, height } = frames[current].panel.getBoundingClientRect();
+    if (!(height > 0)) return false;
+    const offset =
+      framePoint === "start" ? 0 : height * framePoint - readingLine();
+    window.scrollTo({
+      top: Math.max(0, top + window.scrollY + offset),
+      behavior: "instant",
+    });
+    rememberScroll();
+    return true;
   }
   function perPage() {
     if (mode === "single" || (mode === "template" && layout === "cinema"))
@@ -124,6 +146,7 @@
         "aria-pressed",
         String(body.toggleAttribute("data-mio-immersive")),
       );
+      reframe();
     });
     immerse.title = printed
       ? "放大单图时隐藏图注，保留画内文字"
@@ -132,7 +155,10 @@
     controls.append(immerse);
   }
   if (directionControl) controls.append(directionControl);
-  if (typeof document.documentElement.requestFullscreen === "function") {
+  const fullscreenAvailable = () =>
+    document.fullscreenEnabled !== false &&
+    typeof document.documentElement.requestFullscreen === "function";
+  if (fullscreenAvailable()) {
     controls.append(button("全屏", toggleFullscreen));
   }
   controls.append(progress);
@@ -282,7 +308,8 @@
     });
     // A final/short panel cannot always reach the scroll marker. Retain an explicit
     // selection at its actual clamped position, until the reader scrolls elsewhere.
-    navigationAnchor = { frame: current, y: window.scrollY };
+    framePoint = isPaged() ? undefined : "start";
+    rememberScroll();
     wake();
     report();
   }
@@ -396,6 +423,17 @@
     show(false);
     report();
   });
+  window.addEventListener("resize", () => {
+    // A phone browser's address bar can change the height on every scroll.
+    if (
+      window.innerWidth === viewportWidth &&
+      Math.abs(window.innerHeight - viewportHeight) < 100
+    )
+      return;
+    viewportWidth = window.innerWidth;
+    viewportHeight = window.innerHeight;
+    if (reframe()) report();
+  });
   document.addEventListener("pointermove", wake, { passive: true });
   document.addEventListener("focusin", wake);
   window.addEventListener(
@@ -410,7 +448,7 @@
             navigationAnchor?.frame === current &&
             Math.abs(window.scrollY - navigationAnchor.y) <= 1;
           if (!anchored) navigationAnchor = null;
-          const marker = Math.min(window.innerHeight / 3, 240);
+          const marker = readingLine();
           const { top, bottom } = frames[current].panel.getBoundingClientRect();
           // Adjacent panels on a contact sheet share a row. Keep the selected panel in that row.
           if (!anchored && (top > marker || bottom <= marker)) {
@@ -419,6 +457,16 @@
             );
             current = candidate < 0 ? frames.length - 1 : candidate;
             updateChrome();
+          }
+          if (!anchored) {
+            const rect = frames[current].panel.getBoundingClientRect();
+            framePoint =
+              window.scrollY > 0 &&
+              rect.height > 0 &&
+              rect.top <= marker &&
+              rect.bottom >= marker
+                ? (marker - rect.top) / rect.height
+                : undefined;
           }
         }
         report();
@@ -445,7 +493,7 @@
     )
       return;
     else if (key === "g") toggleTray(tray.hidden);
-    else if (key === "f") toggleFullscreen();
+    else if (key === "f" && fullscreenAvailable()) toggleFullscreen();
     else if (key === "arrowleft" && tray.hidden) turnFromSide(-1);
     else if (key === "arrowright" && tray.hidden) turnFromSide(1);
     else if (
@@ -526,6 +574,7 @@
               ? Math.floor((current - frames[current].entry.start) / perPage())
               : 0,
             frame: current,
+            ...(framePoint !== undefined ? { framePoint } : {}),
             mode,
             ...(zine ? { readingDirection } : {}),
           },
@@ -553,6 +602,15 @@
         current = clamp(data.spread * perPage(), books[0].count);
       }
       show(false);
+      const point = data.framePoint;
+      framePoint =
+        !isPaged() &&
+        hasFrame &&
+        (point === "start" ||
+          (Number.isFinite(point) && point >= 0 && point <= 1))
+          ? point
+          : undefined;
+      if (reframe()) return;
       const y = Number(data.y);
       window.scrollTo({
         top: Number.isFinite(y) ? Math.max(0, y) : 0,

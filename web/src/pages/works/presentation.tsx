@@ -126,6 +126,7 @@ type PreviewSpot = {
   y: number;
   spread: number;
   frame?: number;
+  framePoint?: 'start' | number;
   mode?: string;
   readingDirection?: 'ltr' | 'rtl';
 };
@@ -183,11 +184,16 @@ export function TemplatePreview(props: {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.data?.type !== 'mio-reader-state') return;
-      const { y, spread, frame: activeFrame, mode, readingDirection } = e.data;
+      const { y, spread, frame: activeFrame, framePoint, mode, readingDirection } = e.data;
       previewSpots.set(spot, {
         y: Number(y) || 0,
         spread: Number(spread) || 0,
         ...(Number.isSafeInteger(activeFrame) ? { frame: activeFrame } : {}),
+        ...(Number.isSafeInteger(activeFrame) &&
+        (framePoint === 'start' ||
+          (Number.isFinite(framePoint) && framePoint >= 0 && framePoint <= 1))
+          ? { framePoint }
+          : {}),
         ...(mode === 'template' || mode === 'single' || mode === 'double' ? { mode } : {}),
         ...(readingDirection === 'ltr' || readingDirection === 'rtl' ? { readingDirection } : {}),
       });

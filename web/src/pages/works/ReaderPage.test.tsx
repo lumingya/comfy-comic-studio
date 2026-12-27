@@ -753,10 +753,31 @@ describe('saved reading composition', () => {
     fireEvent.load(frame);
     expect(hasOpenedBook(series.id)).toBe(true);
     expect(post).toHaveBeenCalledWith({ type: 'mio-reader-restore', ...position }, '*');
+    for (const framePoint of [0, 0.46, 1, 'start', 1.5, '0.4']) {
+      const scroll = { y: 330, spread: 0, mode: 'template', frame: 3 };
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: child,
+          data: { type: 'mio-reader-state', ...scroll, framePoint },
+        }),
+      );
+      fireEvent.load(frame);
+      const expected = framePoint === 1.5 || framePoint === '0.4' ? {} : { framePoint };
+      expect(post).toHaveBeenLastCalledWith(
+        { type: 'mio-reader-restore', ...scroll, ...expected },
+        '*',
+      );
+    }
     window.dispatchEvent(
       new MessageEvent('message', {
         source: child,
-        data: { type: 'mio-reader-state', y: 45, spread: 0, readingDirection: 'unknown' },
+        data: {
+          type: 'mio-reader-state',
+          y: 45,
+          spread: 0,
+          readingDirection: 'unknown',
+          framePoint: 'start',
+        },
       }),
     );
     fireEvent.load(frame);

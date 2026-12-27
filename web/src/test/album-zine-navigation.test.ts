@@ -163,6 +163,60 @@ describe('offline Zine reading direction and explicit navigation', () => {
     expect(progress.value).toBe(3);
   });
 
+  it('follows a chosen last page on reflow after the browser clamped its scroll position', () => {
+    const { child, get, key, scroll, flush } = mount({ embedded: true, zine: false });
+    const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
+    const size = (width: number) => {
+      Object.defineProperty(child, 'innerWidth', { value: width, configurable: true });
+      child.dispatchEvent(new Event('resize'));
+    };
+    size(390);
+    expect(child.scrollTo).not.toHaveBeenCalled();
+    key('End');
+    expect(child.scrollY).toBe(100);
+    const last = get('figure:last-child');
+    last.getBoundingClientRect = () => new DOMRect(0, 990 - child.scrollY, 900, 960);
+    size(1380);
+    expect(child.scrollTo).toHaveBeenLastCalledWith({ top: 990, behavior: 'instant' });
+    scroll();
+    flush();
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ frame: 3, framePoint: 'start', y: 100 }),
+      '*',
+    );
+    expect(get<HTMLProgressElement>('progress').value).toBe(4);
+    scroll(0);
+    vi.mocked(child.scrollTo).mockClear();
+    size(950);
+    expect(child.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same point inside a manually scrolled frame on resize and preview refresh', () => {
+    const { child, get, scroll, flush, restore } = mount({ embedded: true, zine: false });
+    const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
+    const panel = get('figure:nth-child(3)');
+    panel.getBoundingClientRect = () => new DOMRect(0, 300 - child.scrollY, 100, 100);
+    scroll(100);
+    flush();
+    const { type, ...position } = post.mock.calls[0][0];
+    expect(type).toBe('mio-reader-state');
+    expect(position).toMatchObject({ frame: 2, framePoint: 0.4, y: 100 });
+    Object.defineProperty(child, 'innerHeight', { value: child.innerHeight - 35 });
+    child.dispatchEvent(new Event('resize'));
+    expect(child.scrollTo).not.toHaveBeenCalled();
+    panel.getBoundingClientRect = () => new DOMRect(0, 600 - child.scrollY, 200, 200);
+    Object.defineProperty(child, 'innerWidth', { value: child.innerWidth + 500 });
+    child.dispatchEvent(new Event('resize'));
+    expect(child.scrollTo).toHaveBeenLastCalledWith({ top: 440, behavior: 'instant' });
+    panel.getBoundingClientRect = () => new DOMRect(0, 450 - child.scrollY, 150, 150);
+    restore(position);
+    expect(child.scrollTo).toHaveBeenLastCalledWith({ top: 270, behavior: 'instant' });
+    for (const framePoint of [null, -1, 1.001, '0.45', NaN]) {
+      restore({ ...position, framePoint, y: 31 });
+      expect(child.scrollY).toBe(31);
+    }
+  });
+
   it.each(['gallery', 'contact', 'editorial'])(
     '%s keeps an explicit last-frame selection at a clamped scroll position and still follows manual scrolling',
     (layout) => {

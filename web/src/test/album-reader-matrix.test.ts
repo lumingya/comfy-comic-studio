@@ -6,6 +6,7 @@ type Options = {
   mobile?: boolean;
   reduced?: boolean;
   embedded?: boolean;
+  fullscreenEnabled?: boolean;
   lengths?: number[];
   text?: string;
 };
@@ -39,6 +40,7 @@ function mount(layout: string, options: Options = {}) {
   const fullscreen = vi.fn().mockResolvedValue(undefined);
   const exit = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(doc.documentElement, 'requestFullscreen', { value: fullscreen });
+  Object.defineProperty(doc, 'fullscreenEnabled', { value: options.fullscreenEnabled ?? true });
   Object.defineProperty(doc, 'exitFullscreen', { value: exit });
   doc.body.dataset.layout = layout;
   let frame = 0;
@@ -271,6 +273,13 @@ describe('album reader boundary matrix', () => {
     key('Escape');
     flush(3500);
     expect(get('.mio-controls')).toHaveAttribute('data-idle');
+  });
+
+  it('omits both fullscreen controls and shortcuts in an iframe that disallows fullscreen', () => {
+    const { doc, key, fullscreen } = mount('cinema', { embedded: true, fullscreenEnabled: false });
+    expect(doc.querySelector('.mio-controls')?.textContent).not.toContain('全屏');
+    key('f');
+    expect(fullscreen).not.toHaveBeenCalled();
   });
 
   it('enters and exits fullscreen and tolerates an embed denial', async () => {
