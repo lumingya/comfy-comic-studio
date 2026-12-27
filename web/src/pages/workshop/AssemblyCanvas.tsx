@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Preset } from '../../api/workshop';
+import { limitTitle } from '../../app/format';
 import { Icon } from '../../app/icons';
 import { manualHref } from '../../components/HelpDrawer';
 
@@ -101,7 +102,7 @@ export function AssemblyCanvas({
         {
           id: nodeId(),
           storyId: id,
-          title: t('ws.canvas.newAlbum', { title: boardTitle(id) }).slice(0, 120),
+          title: limitTitle(t('ws.canvas.newAlbum', { title: boardTitle(id) }), 120),
           x: 35,
           y: 30 + d.stories.length * 180,
         },

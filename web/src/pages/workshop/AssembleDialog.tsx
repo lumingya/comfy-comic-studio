@@ -14,6 +14,7 @@ import {
   type GenerationOptions,
   type Preset,
 } from '../../api/workshop';
+import { limitTitle } from '../../app/format';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
 import { ownCancel } from '../../components/topLayer';
@@ -94,7 +95,7 @@ export default function AssembleDialog({
     .filter((p): p is Preset => !!p);
   const first = presets.find((p) => p.id === picked[0]);
   const defaultTitle = [board?.title, first ? displayName(first) : ''].filter(Boolean).join(' · ');
-  const name = title ?? defaultTitle.slice(0, 120);
+  const name = title ?? limitTitle(defaultTitle, 120);
   const serviceReady = generationValid(generation);
   const generationRequest = {
     generation,

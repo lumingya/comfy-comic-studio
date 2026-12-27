@@ -74,6 +74,28 @@ async function mount() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('assembly image service selection', () => {
+  it('keeps the last complete character in both wizard and canvas album names', async () => {
+    const expected = 'Story'.repeat(23) + '末班渡轮📮';
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/series/ws/episodes': {
+        items: [{ id: 'sb', title: expected + '尾声', panel_count: 1 }],
+      },
+      'POST /api/workshop/assemble/preview': preview,
+    });
+    await mount();
+    next();
+    expect(screen.getByLabelText('画册名称')).toHaveValue(expected);
+    await waitFor(() =>
+      expect(
+        calls.find((call) => call.url === '/api/workshop/assemble/preview')?.body,
+      ).toMatchObject({ title: expected }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '画布连线' }));
+    fireEvent.click(screen.getByRole('button', { name: '调入分镜' }));
+    expect(screen.getByLabelText('输出画册名称')).toHaveValue(expected);
+  });
+
   it('keeps the storyboard selected when it is on the second page', async () => {
     const first = Array.from({ length: 200 }, (_, i) => ({
       id: 'earlier' + i,
