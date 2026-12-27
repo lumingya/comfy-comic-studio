@@ -202,6 +202,17 @@ interface CompletionState {
   dialog: HTMLElement | null;
 }
 
+function atCompletion(el: HTMLTextAreaElement, range: CompletionRange) {
+  if (el.selectionStart !== el.selectionEnd) return false;
+  const current = completionQueryAt(el.value, el.selectionStart);
+  return (
+    current?.start === range.start &&
+    current.end === range.end &&
+    current.query === range.query &&
+    current.closed === range.closed
+  );
+}
+
 /** Viewport rectangle of a text index, measured on a hidden clone of the paint layer. */
 function caretRect(textarea: HTMLTextAreaElement, pre: HTMLPreElement | null, index: number) {
   if (!pre?.parentNode) return textarea.getBoundingClientRect();
@@ -305,15 +316,19 @@ export function PromptSurface({
       const el = area.current;
       if (!completion || !el) return;
       const item = completion.items[index ?? completion.index];
-      if (!item) return setCompletion(null);
-      const range = completionQueryAt(el.value, el.selectionStart) ?? completion.range;
-      const next = applyCompletion(el.value, range, item.key);
+      const { range } = completion;
       setCompletion(null);
-      // Same as the legacy setRangeText: the DOM already holds the text when the parent re-renders,
-      // so React leaves the caret where we put it.
+      if (!item || !atCompletion(el, range)) return;
+      const next = applyCompletion(el.value, range, item.key);
+      el.focus();
+      // Native insertion keeps completion in the textarea's undo history and fires input.
+      // Only replace the typed part when the chosen key isn't a prefix match.
+      const start = item.key.startsWith(range.query) ? el.selectionStart : range.start;
+      el.setSelectionRange(start, range.closed ? range.end + 1 : range.end);
+      if (el.ownerDocument.execCommand?.('insertText', false, next.text.slice(start, next.caret)))
+        return;
       el.value = next.text;
       el.setSelectionRange(next.caret, next.caret);
-      el.focus();
       onChange(next.text);
     },
     [completion, onChange],
@@ -329,6 +344,11 @@ export function PromptSurface({
     if (!completion) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target !== area.current || e.isComposing || e.keyCode === 229) return;
+      if (!area.current || !atCompletion(area.current, completion.range)) return close();
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) {
+        if (e.key === 'Enter' || e.key === 'Tab') close();
+        return;
+      }
       const page = Math.min(4, completion.items.length - 1);
       if (e.key === 'ArrowDown') move(1);
       else if (e.key === 'ArrowUp') move(-1);
@@ -405,9 +425,8 @@ export function PromptSurface({
             if ((e.nativeEvent as Partial<InputEvent>).isComposing) close();
             else refresh(e.target);
           }}
-          onKeyUp={(e) => {
-            if (completion && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key))
-              refresh(e.currentTarget);
+          onSelect={(e) => {
+            if (completion && !atCompletion(e.currentTarget, completion.range)) close();
           }}
           onBlur={() => {
             close();

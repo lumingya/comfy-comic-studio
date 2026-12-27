@@ -158,6 +158,51 @@ describe('<PromptSurface>', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
+  it('dismisses completion when the caret moves or the author selects text', () => {
+    render(<Harness />);
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    field.focus();
+    for (const [start, end] of [
+      [0, 0],
+      [0, 6],
+      [6, 6],
+    ]) {
+      fireEvent.change(field, { target: { value: '' } });
+      fireEvent.change(field, {
+        target: { value: 'near { and {', selectionStart: 12, selectionEnd: 12 },
+      });
+      expect(screen.getByRole('listbox')).toBeVisible();
+      field.setSelectionRange(start, end);
+      fireEvent.select(field);
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(true);
+      expect(field).toHaveValue('near { and {');
+    }
+  });
+
+  it('ignores a stale choice even before the browser dispatches selectionchange', () => {
+    render(<Harness />);
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'at {' } });
+    const option = screen.getAllByRole('option')[0];
+    field.setSelectionRange(0, 0);
+    fireEvent.click(option);
+    expect(field).toHaveValue('at {');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.change(field, { target: { value: 'at {ch' } });
+    field.setSelectionRange(0, 6);
+    expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(true);
+    expect(field).toHaveValue('at {ch');
+  });
+
+  it.each(['Tab', 'Enter', 'ArrowUp'])('leaves Shift+%s to the textarea', (key) => {
+    render(<Harness />);
+    const field = screen.getByRole('textbox');
+    fireEvent.change(field, { target: { value: 'at {' } });
+    expect(fireEvent.keyDown(field, { key, shiftKey: true })).toBe(true);
+    expect(field).toHaveValue('at {');
+  });
+
   it('keeps panning and cancelled touches separate from choosing a suggestion', () => {
     render(<Harness />);
     const field = screen.getByRole('textbox');
