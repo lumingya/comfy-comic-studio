@@ -17,3 +17,26 @@ export function canvasWindow(node: HTMLElement | null, scale: number) {
   const top = Math.max(0, node.scrollTop);
   return [left / scale, top / scale, (left + width) / scale, (top + height) / scale] as const;
 }
+
+/** In artwork coordinates. A small visible selection is the subject of a zoom.
+ * Don't chase a selection after the author has scrolled away or panned inside it. */
+export function zoomAnchor(
+  node: HTMLElement,
+  scale: number,
+  paperWidth: number,
+  focus?: readonly number[],
+) {
+  const view = canvasWindow(node, scale);
+  if (!view) return;
+  const [left, top, right, bottom] = view;
+  // Narrow artwork is centred in the track. Keep the top pinned on initial fit.
+  const x = (left + Math.min(paperWidth, right)) / 2;
+  const y = top > 0 ? (top + bottom) / 2 : null;
+  if (!focus) return { x, y };
+  const [l, t, r, b] = focus;
+  if (r <= left || l >= right || b <= top || t >= bottom) return { x, y };
+  return {
+    x: r - l <= right - left ? (l + r) / 2 : x,
+    y: b - t <= bottom - top ? (t + b) / 2 : y,
+  };
+}

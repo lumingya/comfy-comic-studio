@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { canvasSize, canvasWindow } from './canvasViewport';
+import { canvasSize, canvasWindow, zoomAnchor } from './canvasViewport';
 
 /** Follow the available width until the author chooses a magnification. */
-export function useCanvasZoom(width: number) {
+export function useCanvasZoom(width: number, focus?: readonly number[]) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [available, setAvailable] = useState<number>();
   const [manual, setManual] = useState<number | null>(null);
@@ -10,7 +10,7 @@ export function useCanvasZoom(width: number) {
   const scale = manual ?? auto;
   const minScale = Math.min(0.2, auto);
   const previous = useRef(scale);
-  const anchor = useRef<number | null>(null);
+  const anchor = useRef<ReturnType<typeof zoomAnchor>>(undefined);
 
   useLayoutEffect(() => {
     if (!viewport) return;
@@ -31,18 +31,28 @@ export function useCanvasZoom(width: number) {
   // Keep the same part of a long strip in view, including when the inspector moves below it.
   useLayoutEffect(() => {
     if (!viewport) return;
-    if (scale !== previous.current && anchor.current !== null) {
-      viewport.scrollTop = Math.max(0, anchor.current * scale - viewport.clientHeight / 2);
+    if (scale !== previous.current && anchor.current) {
+      const size = canvasSize(viewport);
+      const { x, y } = anchor.current;
+      viewport.scrollLeft = Math.max(
+        0,
+        Math.min(width * scale - size.width, x * scale - size.width / 2),
+      );
+      viewport.scrollTop = y === null ? 0 : Math.max(0, y * scale - size.height / 2);
     }
     previous.current = scale;
     const remember = () => {
-      anchor.current =
-        viewport.scrollTop > 0 ? (viewport.scrollTop + viewport.clientHeight / 2) / scale : null;
+      anchor.current = zoomAnchor(viewport, scale, width);
     };
     remember();
     viewport.addEventListener('scroll', remember, { passive: true });
     return () => viewport.removeEventListener('scroll', remember);
-  }, [viewport, scale]);
+  }, [viewport, scale, width, available]);
+
+  const magnify = (next: number | null) => {
+    if (viewport) anchor.current = zoomAnchor(viewport, scale, width, focus);
+    setManual(next);
+  };
 
   return {
     setViewport,
@@ -56,7 +66,7 @@ export function useCanvasZoom(width: number) {
     scale,
     minScale,
     zoom: (step: number) =>
-      setManual(Math.max(minScale, Math.min(1.5, Math.round((scale + step) * 100) / 100))),
-    resetZoom: () => setManual(null),
+      magnify(Math.max(minScale, Math.min(1.5, Math.round((scale + step) * 100) / 100))),
+    resetZoom: () => magnify(null),
   };
 }

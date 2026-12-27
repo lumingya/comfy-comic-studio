@@ -71,9 +71,6 @@ export default function CanvasTab() {
         ? { type: 'letter', id: selectedIds[0], ids: selectedIds }
         : null;
   const { inspectorEvents, change } = useInspectorEdits(history.change, selection?.id);
-  const { setViewport, visibleBox, reveal, scale, zoom, resetZoom, minScale } = useCanvasZoom(
-    strip.width,
-  );
   const inspector = useRef<HTMLElement>(null);
   const inserting = useRef(false);
   const [pacing, setPacing] = useState(false);
@@ -134,6 +131,15 @@ export default function CanvasTab() {
   });
   const letter =
     selection?.type === 'letter' ? visible.lettering.find((l) => l.id === selection.id) : undefined;
+  const focusBox = panelId
+    ? strip.panel_boxes[panelId]
+    : selectedIds.length === 1
+      ? letter?.box
+      : undefined;
+  const { setViewport, visibleBox, reveal, scale, zoom, resetZoom, minScale } = useCanvasZoom(
+    strip.width,
+    focusBox,
+  );
   const recovered = letter && recoverLetter(strip, letter);
   const avoidSelected = () => {
     if (saving.current || layingOut.current || avoid.isPending) return;

@@ -366,10 +366,12 @@ describe('canvas zoom', () => {
     available = 320;
     act(() => resize());
     expect(screen.getByText('40%')).toBeInTheDocument();
-    expect(viewport.scrollTop).toBeCloseTo(100);
+    // Use the same 152px inner height as the stage and exclude both 24px gutters.
+    expect(viewport.scrollTop).toBeCloseTo(108);
     fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.zoomIn') }));
     expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(viewport.scrollTop).toBeCloseTo(150);
+    expect(viewport.scrollTop).toBeCloseTo(154);
+    expect(viewport.scrollLeft).toBeCloseTo(40);
     available = 240;
     act(() => resize());
     expect(screen.getByText('50%')).toBeInTheDocument();
@@ -377,7 +379,8 @@ describe('canvas zoom', () => {
       screen.getByRole('button', { name: i18n.t('canvas.resetZoom', { percent: 50 }) }),
     );
     expect(screen.getByText('30%')).toBeInTheDocument();
-    expect(viewport.scrollTop).toBeCloseTo(50);
+    expect(viewport.scrollTop).toBeCloseTo(62);
+    expect(viewport.scrollLeft).toBe(0);
     expect(save()).toBeDisabled();
     expect(strip()).toEqual(episode.strip);
     fireEvent.change(width(), { target: { value: '2400' } });
