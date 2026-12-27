@@ -1,6 +1,23 @@
 import type Konva from 'konva';
 import { expect, it, vi } from 'vitest';
-import { commitTransform } from './canvasTransform';
+import { commitDrag, commitTransform } from './canvasTransform';
+
+it.each([
+  [undefined, 44, false],
+  ['touchcancel', 51, false],
+  ['mouseup', 32 + 1e-10, false],
+  ['mouseup', 34, true],
+  ['touchend', 51, true],
+] as const)('commits a drag on %s at %s only after a real move and release', (type, x, moved) => {
+  const node = { x: () => x, y: () => 91, position: vi.fn() };
+  const event = {
+    target: node,
+    evt: type ? new Event(type) : undefined,
+  } as unknown as Konva.KonvaEventObject<Event>;
+  expect(commitDrag(event, 32, 91)).toBe(moved);
+  if (moved) expect(node.position).not.toHaveBeenCalled();
+  else expect(node.position).toHaveBeenCalledWith({ x: 32, y: 91 });
+});
 
 function release(type?: string, scale = 1, rotation = -15) {
   const target = {

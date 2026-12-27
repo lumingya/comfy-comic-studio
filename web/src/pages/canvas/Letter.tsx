@@ -5,7 +5,7 @@ import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
 import { cellCenters } from './vertical';
 import { letterRows } from './letterRows';
-import { commitTransform } from './canvasTransform';
+import { commitDrag, commitTransform } from './canvasTransform';
 
 type Box = [number, number, number, number];
 type Pt = [number, number];
@@ -260,7 +260,9 @@ export function Letter(props: {
         x={cx}
         y={cy}
         rotation={style.rotation}
-        onDragEnd={(e) => props.onChange(shift(e.target.x() - cx, e.target.y() - cy))}
+        onDragEnd={(e) => {
+          if (commitDrag(e, cx, cy)) props.onChange(shift(e.target.x() - cx, e.target.y() - cy));
+        }}
         onTransformEnd={(e) => {
           if (!commitTransform(e, cx, cy, style.rotation)) return;
           const n = e.target;
@@ -297,7 +299,9 @@ export function Letter(props: {
       {...common}
       x={x0}
       y={y0}
-      onDragEnd={(e) => props.onChange(shift(e.target.x() - x0, e.target.y() - y0))}
+      onDragEnd={(e) => {
+        if (commitDrag(e, x0, y0)) props.onChange(shift(e.target.x() - x0, e.target.y() - y0));
+      }}
       onTransformEnd={(e) => {
         if (!commitTransform(e, x0, y0)) return;
         const n = e.target;
@@ -330,6 +334,7 @@ export function Letter(props: {
 export function TailHandle(props: { tip: Pt; onChange: (tip: Pt) => void }) {
   return (
     <Circle
+      name="canvas-tail"
       x={props.tip[0]}
       y={props.tip[1]}
       radius={9}
@@ -338,10 +343,7 @@ export function TailHandle(props: { tip: Pt; onChange: (tip: Pt) => void }) {
       strokeWidth={2}
       draggable
       onDragEnd={(e) => {
-        if (e.evt?.type === 'touchcancel') {
-          e.target.position({ x: props.tip[0], y: props.tip[1] });
-          return;
-        }
+        if (!commitDrag(e, props.tip[0], props.tip[1])) return;
         props.onChange([Math.round(e.target.x()), Math.round(e.target.y())]);
       }}
     />

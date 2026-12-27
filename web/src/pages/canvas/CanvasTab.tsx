@@ -235,6 +235,25 @@ export default function CanvasTab() {
       tabIndex={0}
       onKeyDown={(e) => {
         if (
+          e.key === 'Escape' &&
+          (letter || panelId || e.repeat) &&
+          !e.altKey &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          e.nativeEvent.keyCode !== 229 &&
+          !shortcutBlocked(e, e.currentTarget, true)
+        ) {
+          // An active gesture or an invalid field consumes Escape first. Keep
+          // the reader open until a fresh press with no canvas selection.
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) {
+            setSelection(null);
+            e.currentTarget.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (
           !shortcutBlocked(e, e.currentTarget, true) &&
           (e.metaKey || e.ctrlKey) &&
           e.key.toLowerCase() === 's'

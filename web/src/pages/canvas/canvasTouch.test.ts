@@ -19,10 +19,14 @@ function mount(target: 'layer' | 'handle' | 'blank' | 'missing' = 'layer') {
     setPointersPositions: vi.fn(),
     getIntersection: () =>
       target === 'blank' ? null : { findAncestor: () => (target === 'handle' ? null : node) },
+    findOne: (test: (candidate: typeof node) => boolean) => (test(node) ? node : undefined),
     fire: vi.fn(),
   };
   let position = { x: 5, y: 15 };
   const node = {
+    isDragging: vi.fn(() => false),
+    hasName: vi.fn((name: string) => name === 'canvas-art'),
+    stopDrag: vi.fn(),
     getStage: () => stage,
     draggable: () => target !== 'missing',
     absolutePosition: (value?: typeof position) => {
@@ -52,6 +56,28 @@ function mount(target: 'layer' | 'handle' | 'blank' | 'missing' = 'layer') {
   send('touchstart');
   return { node, onBlank, send, native, detach, transformer, position: () => position };
 }
+
+it.each(['canvas-art', 'canvas-tail'])(
+  'cancels a live %s drag on Escape or loss of focus',
+  (name) => {
+    const { node, send } = mount('handle');
+    send('touchend');
+    node.hasName.mockImplementation((value) => value === name);
+    node.isDragging.mockReturnValue(true);
+    const escape = (init: KeyboardEventInit = {}) =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init }),
+      );
+    expect(escape({ isComposing: true })).toBe(true);
+    expect(node.stopDrag).not.toHaveBeenCalled();
+    expect(escape()).toBe(false);
+    expect(node.stopDrag).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event('blur'));
+    expect(node.stopDrag).toHaveBeenCalledTimes(2);
+    node.isDragging.mockReturnValue(false);
+    expect(escape()).toBe(true);
+  },
+);
 
 it('stops an abandoned handle resize on touch cancel, blur, or Escape only while editing', () => {
   const { transformer, send } = mount('handle');

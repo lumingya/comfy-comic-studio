@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Group, Image as KImage, Rect } from 'react-konva';
 import type { Panel } from '../../api/types';
 import { cropFor, framingFor, previewCrop, type Box } from './crop';
-import { commitTransform } from './canvasTransform';
+import { commitDrag, commitTransform } from './canvasTransform';
 import { framelessPreview } from './frameless';
 
 export function PanelImage(props: {
@@ -35,9 +35,10 @@ export function PanelImage(props: {
       draggable={!!image}
       onMouseDown={props.onSelect}
       onTap={props.onSelect}
-      onDragEnd={(e) =>
-        image && props.onChange([e.target.x(), e.target.y(), e.target.x() + w, e.target.y() + h])
-      }
+      onDragEnd={(e) => {
+        if (!commitDrag(e, x0, y0) || !image) return;
+        props.onChange([e.target.x(), e.target.y(), e.target.x() + w, e.target.y() + h]);
+      }}
       onTransformEnd={(e) => {
         if (!commitTransform(e, x0, y0) || !image) return;
         const n = e.target;

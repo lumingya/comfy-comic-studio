@@ -488,6 +488,46 @@ describe('canvas save and layout ordering', () => {
     }
   });
 
+  it('returns to the strip before closing the reader and keeps text edits undoable', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'select text' }));
+    const text = screen.getByDisplayValue('欢迎光临');
+    const scope = text.closest('.canvas-layout')!;
+    text.focus();
+    fireEvent.input(text, { target: { value: '带上雨伞。' } });
+    const changed = screen.getByTestId('strip').textContent;
+    expect(fireEvent.keyDown(text, { key: 'Escape', isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(text, { key: 'Escape', keyCode: 229 })).toBe(true);
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.setAttribute('role', 'menu');
+    expect(fireEvent.keyDown(text, { key: 'Escape' })).toBe(true);
+    menu.remove();
+    expect(text).toHaveFocus();
+    expect(fireEvent.keyDown(text, { key: 'Escape' })).toBe(false);
+    expect(scope).toHaveFocus();
+    expect(screen.getByLabelText(i18n.t('canvas.width'))).toBeInTheDocument();
+    expect(screen.getByTestId('strip').textContent).toEqual(changed);
+    expect(fireEvent.keyDown(scope, { key: 'Escape', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(scope, { key: 'Escape' })).toBe(true);
+    fireEvent.keyDown(scope, { key: 'z', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'select text' }));
+    expect(screen.getByDisplayValue('欢迎光临')).toBeInTheDocument();
+  });
+
+  it('clears a panel selection without adding history and leaves an inner dialog alone', () => {
+    mount();
+    const panel = screen.getByRole('button', { name: 'select panel' });
+    fireEvent.click(panel);
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.open = true;
+    expect(fireEvent.keyDown(panel, { key: 'Escape' })).toBe(true);
+    dialog.remove();
+    expect(screen.getByLabelText(i18n.t('canvas.cropX'))).toBeInTheDocument();
+    expect(fireEvent.keyDown(panel, { key: 'Escape' })).toBe(false);
+    expect(screen.getByLabelText(i18n.t('canvas.width'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('canvas.undo') })).toBeDisabled();
+  });
+
   it('handles canvas shortcuts without taking undo from typing, IME or dialogs', () => {
     mount();
     const width = screen.getByLabelText(i18n.t('canvas.width'));

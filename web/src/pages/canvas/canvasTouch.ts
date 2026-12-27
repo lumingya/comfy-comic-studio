@@ -30,9 +30,15 @@ export function bindCanvasTouch(
     gesture.pan = true;
     gesture.moved = false;
   };
+  const activeDrag = () =>
+    stage.findOne(
+      (node: Konva.Node) =>
+        (node.hasName('canvas-art') || node.hasName('canvas-tail')) && node.isDragging(),
+    );
   const reset = () => {
     abandon();
     gesture = undefined;
+    activeDrag()?.stopDrag();
     // The transformer listens for touchend globally, but misses touchcancel.
     // Terminate it before another swipe can commit the abandoned resize.
     transformer.stopTransform();
@@ -113,7 +119,8 @@ export function bindCanvasTouch(
   };
 
   const escape = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || (!transformer.isTransforming() && !gesture?.origin)) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    if (!transformer.isTransforming() && !gesture?.origin && !activeDrag()) return;
     e.preventDefault();
     e.stopPropagation();
     reset();
