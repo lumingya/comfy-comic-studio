@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { topDialog } from '../../components/topLayer';
+import { placeCompletion, revealOption } from './completionLayout';
 
 /** Variable name → has a (non-empty) value somewhere. */
 export type KnownVariables = Map<string, boolean>;
@@ -198,6 +199,7 @@ interface CompletionState {
   range: CompletionRange;
   items: Candidate[];
   index: number;
+  dialog: HTMLElement | null;
 }
 
 /** Viewport rectangle of a text index, measured on a hidden clone of the paint layer. */
@@ -257,7 +259,6 @@ export function PromptSurface({
   const pre = useRef<HTMLPreElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const [completion, setCompletion] = useState<CompletionState | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const report = useMemo(() => variableReport(value, known), [value, known]);
   const unclosed = hasUnclosedBrace(value);
   const summary = !report.names.length
@@ -287,10 +288,14 @@ export function PromptSurface({
       if (!range) return setCompletion(null);
       const items = rankCompletions(completionCandidates(known, sources, used), range.query);
       if (!items.length) return setCompletion(null);
+      // A portalled sibling of a Radix dialog inherits its pointer/scroll lock.
+      // Keep the menu inside the owning dialog and use the top layer to escape its clip.
+      const dialog =
+        typeof el.showPopover === 'function' ? el.closest<HTMLElement>('.dialog-frame') : null;
       setCompletion((prev) => {
         const same = prev?.items[prev.index]?.key;
         const kept = range.query === '' ? -1 : items.findIndex((item) => item.key === same);
-        return { range, items, index: Math.max(0, kept) };
+        return { range, items, index: Math.max(0, kept), dialog };
       });
     },
     [known, sources, used],
@@ -340,45 +345,41 @@ export function PromptSurface({
       if (target !== area.current && !target?.closest?.(`#${COMPLETION_ID}`)) close();
     };
     window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', close);
     document.addEventListener('pointerdown', onPointer, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', close);
       document.removeEventListener('pointerdown', onPointer, true);
     };
   }, [completion, move, accept, close]);
 
   const list = useRef<HTMLDivElement>(null);
-  const place = useCallback(() => {
+  useLayoutEffect(() => {
     const el = area.current;
     const box = list.current;
     if (!completion || !el || !box) return;
-    const anchor = caretRect(el, pre.current, completion.range.start);
-    const bounds = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left = Math.max(8, Math.min(anchor.left, vw - box.offsetWidth - 8));
-    const lineBottom = Math.min(Math.max(anchor.bottom, bounds.top), bounds.bottom);
-    const lineTop = Math.min(Math.max(anchor.top, bounds.top), bounds.bottom);
-    let top = lineBottom + 6;
-    if (top + box.offsetHeight > vh - 8 && lineTop - 6 - box.offsetHeight >= 8)
-      top = lineTop - 6 - box.offsetHeight;
-    top = Math.max(8, top);
-    setPos((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
+    if (completion.dialog && box.isConnected && !box.matches(':popover-open')) box.showPopover();
+    const update = (event?: Event) => {
+      // Do not snap back to the highlighted item when the user pans the list.
+      if (event?.target === box) return;
+      const line = caretRect(el, pre.current, completion.range.start);
+      placeCompletion(box, line, el.getBoundingClientRect());
+      revealOption(box);
+    };
+    update();
+    document.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    return () => {
+      document.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      viewport?.removeEventListener('scroll', update);
+    };
   }, [completion]);
-  useLayoutEffect(() => {
-    if (!completion) {
-      setPos(null);
-      return;
-    }
-    place();
-    list.current?.querySelector('.active')?.scrollIntoView?.({ block: 'nearest' });
-    document.addEventListener('scroll', place, true);
-    return () => document.removeEventListener('scroll', place, true);
-  }, [completion, place]);
 
-  const host = completion ? (topDialog() ?? document.body) : null;
+  const host = completion ? (completion.dialog ?? topDialog() ?? document.body) : null;
   return (
     <>
       <div className={`prompt-surface${prose ? ' prose' : ''}`} data-prompt-context="workshop">
@@ -439,13 +440,9 @@ export function PromptSurface({
             <div
               id={COMPLETION_ID}
               ref={list}
+              popover={completion.dialog ? 'manual' : undefined}
               role="listbox"
               aria-label={t('ws.prompt.completion')}
-              style={{
-                left: pos?.left ?? 0,
-                top: pos?.top ?? 0,
-                visibility: pos ? 'visible' : 'hidden',
-              }}
               onPointerDown={(e) => e.preventDefault()}
             >
               {completion.items.map((item, index) => {
@@ -457,14 +454,11 @@ export function PromptSurface({
                     id={`${COMPLETION_ID}-${index}`}
                     aria-selected={index === completion.index}
                     className={`${index === completion.index ? 'active' : ''} state-${item.state}`}
-                    onPointerMove={() => {
-                      if (index !== completion.index)
+                    onPointerMove={(e) => {
+                      if (e.pointerType === 'mouse' && !e.buttons && index !== completion.index)
                         setCompletion((prev) => (prev ? { ...prev, index } : prev));
                     }}
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      accept(index);
-                    }}
+                    onClick={() => accept(index)}
                   >
                     <span className="key">{`{${item.key}}`}</span>
                     {item.sources.length ? (

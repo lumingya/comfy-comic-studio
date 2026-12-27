@@ -582,10 +582,14 @@
 /* ---- prompt variable completion (pages/workshop/PromptSurface) ---- */
 #prompt-completion {
   position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 1000;
-  min-width: 280px;
-  max-width: min(440px, calc(100vw - 16px));
-  max-height: min(340px, calc(100vh - 16px));
+  pointer-events: auto;
+  width: max-content;
+  min-width: min(280px, var(--completion-width, 100vw));
+  max-width: min(440px, var(--completion-width, 100vw));
+  overscroll-behavior: contain;
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--line);
@@ -667,8 +671,7 @@
 
 @media (max-width: 760px) {
   #prompt-completion {
-    left: 8px !important;
-    right: 8px;
+    width: var(--completion-width, calc(100vw - 16px));
     max-width: none;
     min-width: 0;
   }

@@ -158,6 +158,25 @@ describe('<PromptSurface>', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
+  it('keeps panning and cancelled touches separate from choosing a suggestion', () => {
+    render(<Harness />);
+    const field = screen.getByRole('textbox');
+    field.focus();
+    fireEvent.change(field, { target: { value: 'at {', selectionStart: 4, selectionEnd: 4 } });
+    const options = screen.getAllByRole('option');
+    fireEvent.pointerDown(options[1], { pointerType: 'touch' });
+    fireEvent.pointerMove(options[1], { pointerType: 'touch' });
+    fireEvent.pointerCancel(options[1], { pointerType: 'touch' });
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(field).toHaveValue('at {');
+    expect(field).toHaveFocus();
+    fireEvent(window, new Event('resize'));
+    expect(screen.getByRole('listbox')).toBeVisible();
+    fireEvent.click(options[1]);
+    expect(field).toHaveValue('at {style}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
   it('retains the full preset title when the completion source is visually truncated', () => {
     const title = '长篇角色预设设定集LongPresetTitle'.repeat(4);
     render(
