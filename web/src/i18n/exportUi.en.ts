@@ -18,6 +18,15 @@ export const exportEn = {
     zip: 'Image files and a simple reading page.',
     source: 'Import into Mio to continue editing. Service credentials are excluded.',
   },
+  canvas: {
+    scope: 'Episode in canvas sections',
+    pdf: 'One page per canvas section, including spacing and text across panels.',
+    zip: 'An image for each canvas section and a simple reading page.',
+    option: 'Export canvas sections',
+    batchOption: 'Canvas or selected images',
+    batch:
+      'One file. Episodes with a saved layout use canvas sections. Others use individual images.',
+  },
   layout: 'Album layout',
   expandLayouts: '{{name}}, show layouts',
   collapseLayouts: '{{name}}, hide layouts',

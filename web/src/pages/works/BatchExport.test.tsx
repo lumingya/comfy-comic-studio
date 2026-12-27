@@ -66,6 +66,9 @@ it.each(['html', 'pdf', 'zip'])(
     const close = mount();
     await screen.findByRole('option', { name: '典藏画集' });
     choose(format);
+    expect(screen.getByText(/已排版的章节按画布分段，其余逐图导出/)).toBeVisible();
+    if (format !== 'html')
+      expect(screen.getByRole('option', { name: '画布或采用图' })).toHaveValue('');
     expect(screen.queryByRole('option', { name: '典藏画集' }) !== null).toBe(format === 'html');
     run();
     await waitFor(() => expect(close).toHaveBeenCalledWith(false));
@@ -98,6 +101,8 @@ it.each(['html', 'pdf', 'zip'])(
     await screen.findByRole('option', { name: edition.title });
     choose(format);
     fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: edition.id } });
+    expect(screen.getByText('合并为一个文件。')).toBeVisible();
+    expect(screen.queryByText(/按画布分段/)).toBeNull();
     expect(screen.getAllByRole('combobox')).toHaveLength(format === 'html' ? 3 : 2);
     expect(screen.queryAllByRole('checkbox')).toHaveLength(format === 'html' ? 2 : 0);
     run();

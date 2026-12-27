@@ -17,6 +17,7 @@ export function AlbumTemplatePicker(
     | 'look'
     | 'draft'
     | 'onLook'
+    | 'lettered'
     | 'episodeId'
     | 'seriesId'
     | 'episodes'
@@ -195,7 +196,7 @@ export function AlbumTemplatePicker(
             aria-pressed={!selected}
             onClick={() => props.onLook(props.native)}
           >
-            {t('exportUi.edition.plain')}
+            {t(props.lettered ? 'exportUi.canvas.option' : 'exportUi.edition.plain')}
           </button>
         ) : (
           props.templates.map((template) => {

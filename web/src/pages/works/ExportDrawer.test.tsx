@@ -451,6 +451,38 @@ it('reloads a conflicted order before accepting any further swaps', async () => 
   expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
 });
 
+it('tracks canvas sections, individual images and fixed pages as the format and episode change', () => {
+  mockFetch(routes());
+  const { rerender } = mount(editionProps);
+  expect(screen.getByText('当前话按画布分段')).toHaveTextContent('第一话');
+  choose('pdf');
+  expect(screen.getByText('每段画布一页，保留留白和跨格文字。')).toBeVisible();
+  const canvasButton = () => screen.getByRole('button', { name: '按画布分段导出' });
+  expect(canvasButton()).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: fixed.title }));
+  expect(canvasButton()).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByText(/每段画布一页/)).toBeNull();
+  choose('html');
+  expect(screen.getByText('导出当前话')).toHaveTextContent('第一话');
+  choose('zip');
+  expect(screen.queryByText(/画布按段保存/)).toBeNull();
+  fireEvent.click(canvasButton());
+  expect(screen.getByText('画布按段保存为图片，附简易阅读页。')).toBeVisible();
+  rerender({ ...editionProps, lettered: false });
+  expect(screen.getByRole('button', { name: '逐图导出' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('图片文件与简易阅读页。')).toBeVisible();
+  choose('pdf');
+  expect(screen.getByText(/每幅画面一页/)).toBeVisible();
+  choose('html');
+  expect(screen.getByText('导出当前话')).toHaveTextContent('第一话');
+  rerender(editionProps);
+  choose('long');
+  expect(screen.queryByText('当前话按画布分段')).toBeNull();
+  choose('source');
+  expect(screen.getByText('导出整本作品')).toBeVisible();
+  expect(screen.getByText(/可导入 Mio 继续编辑/)).toBeVisible();
+});
+
 it.each(['html', 'pdf', 'zip'])(
   'downloads only %s with the settings available for that format',
   async (format) => {

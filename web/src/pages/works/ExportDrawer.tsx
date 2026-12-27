@@ -131,6 +131,9 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       failure.message,
     );
   const chapterTitle = props.episodes.find((item) => item.id === props.episodeId)?.title;
+  const scope =
+    format === 'html' && props.lettered && !edition ? 'exportUi.canvas.scope' : 'exportUi.scope';
+  const portableHint = props.lettered ? 'exportUi.canvas' : 'exportUi.hints';
   const waiting = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const progress = useLive((state) =>
@@ -347,12 +350,14 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             </Field>
             <ConceptHint concept="editableExport" />
           </div>
-          {((format === 'pdf' || format === 'zip') && !edition) || format === 'source' ? (
-            <p className="export-purpose">{t(`exportUi.hints.${format}`)}</p>
+          {format === 'source' ? (
+            <p className="export-purpose">{t('exportUi.hints.source')}</p>
+          ) : (format === 'pdf' || format === 'zip') && !edition ? (
+            <p className="export-purpose">{t(`${portableHint}.${format}`)}</p>
           ) : null}
           {format !== 'kit' ? (
             <p className="export-scope">
-              {t(format === 'source' ? 'exportUi.wholeWork' : 'exportUi.scope')}
+              {t(format === 'source' ? 'exportUi.wholeWork' : scope)}
               {format !== 'source' && chapterTitle ? <strong>{chapterTitle}</strong> : null}
             </p>
           ) : null}

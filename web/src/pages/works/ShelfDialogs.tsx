@@ -146,7 +146,7 @@ export function ExportBooks(props: {
     [templates.data],
   );
   const portable = format === 'pdf' || format === 'zip';
-  // If the saved layout no longer exists, use Monograph for HTML and individual images otherwise.
+  // If the saved layout no longer exists, use Monograph for HTML and the episode's artwork otherwise.
   const selected =
     list.find((x) => x.id === picked) ??
     (portable ? undefined : (list.find((x) => x.id === 'export-monograph') ?? list[0]));
@@ -161,7 +161,7 @@ export function ExportBooks(props: {
   const choices = list
     .filter((x) => !portable || x.edition)
     .map((x) => ({ value: x.id, label: x.title }));
-  if (portable) choices.unshift({ value: '', label: t('exportUi.edition.plain') });
+  if (portable) choices.unshift({ value: '', label: t('exportUi.canvas.batchOption') });
   const chooseTemplate = (id: string) => {
     const look = id || 'export-monograph';
     setTemplateId(look);
@@ -255,7 +255,13 @@ export function ExportBooks(props: {
       onOpenChange={props.onOpenChange}
       closeDisabled={busy}
       title={t('exportUi.batchTitle', { count: props.books.length })}
-      description={t(individual ? 'exportUi.batchSeparate' : 'exportUi.batchCombined')}
+      description={t(
+        individual
+          ? 'exportUi.batchSeparate'
+          : edition
+            ? 'exportUi.batchCombined'
+            : 'exportUi.canvas.batch',
+      )}
       footer={
         <>
           <button
