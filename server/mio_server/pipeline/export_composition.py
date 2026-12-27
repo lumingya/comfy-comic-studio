@@ -12,7 +12,9 @@ BAND_HEIGHT = 1600
 
 
 def has_composition(episode):
-    return bool(episode.strip.panel_boxes or episode.strip.lettering)
+    """Saved crops apply even when the compositor still needs to lay out the panels."""
+    strip = episode.strip
+    return bool(strip.panel_boxes or strip.crops or strip.lettering)
 
 
 def band_regions(snapshot, limit=BAND_HEIGHT):

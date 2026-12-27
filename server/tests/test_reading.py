@@ -358,6 +358,36 @@ class ReadingTests(ApiCase):
                 self.assert_pixels_equal(response.content, original)
         self.assertEqual(self.ctx.store.get_episode(self.ep.id).model_dump(mode="json"), before)
 
+    def test_saved_crops_alone_apply_to_bands_and_edition_but_not_originals(self):
+        self.ok(
+            self.client.put(
+                self.path + "/strip",
+                json={
+                    "width": 320,
+                    "crops": {"p1": [0.5, 0, 1, 1], "p2": [0, 0, 0.5, 1]},
+                },
+            )
+        )
+        before = self.ctx.store.get_episode(self.ep.id)
+        self.assertFalse(before.strip.panel_boxes or before.strip.lettering)
+        reading = self.preview()
+        _, _, bands = episode_pages(self.ctx, self.ep.id, profile="clean")
+        _, _, pages = episode_pages(self.ctx, self.ep.id, profile="clean", mode="edition")
+        _, _, originals = episode_pages(self.ctx, self.ep.id, profile="clean", lettered=False)
+        self.assertEqual(sum(p.height for p in bands), reading.preview.height)
+        for pid, page, original, color in zip(
+            ("p1", "p2"), pages, originals, ((0, 0, 255), (255, 0, 0)), strict=True
+        ):
+            self.assert_pixels_equal(original.data, self.ctx.assets.read(self.asset.id))
+            with Image.open(io.BytesIO(page.data)) as image:
+                self.assertEqual(image.getpixel((image.width // 2, image.height // 2)), color)
+            left, top, right, bottom = reading.preview.panel_boxes[pid]
+            x, y = round((left + right) / 2), round((top + bottom) / 2)
+            band = next(p for p in bands if p.source_region[1] <= y < p.source_region[3])
+            with Image.open(io.BytesIO(band.data)) as image:
+                self.assertEqual(image.getpixel((x, y - band.source_region[1])), color)
+        self.assertEqual(self.ctx.store.get_episode(self.ep.id), before)
+
     def test_lettered_export_keeps_full_originals_for_an_unsaved_episode(self):
         self.ctx.store.update_episode(self.ep.id, lambda ep: setattr(ep, "strip", Strip(width=320)))
         _, _, plain = episode_pages(self.ctx, self.ep.id, lettered=False, profile="clean")

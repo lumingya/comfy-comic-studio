@@ -23,6 +23,7 @@ from ..models import Episode, Series
 from ..storage import NotFound
 from . import episode_strip as ES
 from . import regions as R
+from .export_composition import has_composition
 from .story import variant_series
 
 
@@ -109,7 +110,7 @@ class ReadingCache:
                 0,
             )
         snapshot = None
-        if ep.strip.panel_boxes or ep.strip.crops or ep.strip.lettering:
+        if has_composition(ep):
             snapshot = R.prepare_snapshot(ctx, series, ep, variant_id)
             strip = snapshot.strip
             boxes = {p.id: ES.panel_crop_box(strip, p.id) for p in adopted}
