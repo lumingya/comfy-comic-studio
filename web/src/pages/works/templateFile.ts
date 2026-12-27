@@ -6,11 +6,22 @@
  * The import action checks the current catalog and asks before replacing an edition.
  */
 
+import type { TFunction } from 'i18next';
+import { limitTitle } from '../../app/format';
+
+const TITLE_LIMIT = 80;
 const LEGACY_KIND = 'comfycomic.export-template';
 const META = /<meta\b[^>]*comfycomic-export-template[^>]*>\s*/gi;
 
 export const newTemplateId = () =>
   `my-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+/** Reserve room for the translated copy label even when the original fills the entire field. */
+export function templateCopyTitle(original: string, t: TFunction): string {
+  const label = (title: string) => t('reader.studio.copyOf', { title });
+  const available = TITLE_LIMIT - Array.from(label('')).length;
+  return label(limitTitle(original, available).trimEnd());
+}
 
 export class TemplateFileError extends Error {}
 
@@ -29,7 +40,7 @@ export function parseTemplateFile(
   fileName: string,
   messages: { invalid: string; notTemplate: string; badMeta: string; fromHtml: string },
   id: () => string = newTemplateId,
-): Record<string, unknown> {
+): Record<string, unknown> & { title: string } {
   const name = fileName.replace(/\.(html?|json)$/i, '').trim() || 'template';
   if (/^\s*[[{]/.test(text)) {
     let data: unknown;
@@ -48,7 +59,7 @@ export function parseTemplateFile(
     const editionId = isRecord(tpl.edition) && typeof tpl.id === 'string' ? tpl.id : '';
     if (editionId && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(editionId))
       throw new TemplateFileError(messages.invalid);
-    return { ...tpl, id: editionId || id(), title: title.slice(0, 80) };
+    return { ...tpl, id: editionId || id(), title: limitTitle(title, TITLE_LIMIT) };
   }
   const doc = new DOMParser().parseFromString(text, 'text/html');
   const tag = doc.querySelector('meta[name="comfycomic-export-template"]');
@@ -74,7 +85,7 @@ export function parseTemplateFile(
     // The source stays byte for byte (a DOM round trip would move loop markers out of tables).
     html: text.replace(META, ''),
     id: id(),
-    title: title.slice(0, 80),
+    title: limitTitle(title, TITLE_LIMIT),
   };
 }
 

@@ -18,7 +18,7 @@ import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
 import { exportControls } from './edition';
-import { newTemplateId, parseTemplateFile } from './templateFile';
+import { newTemplateId, parseTemplateFile, templateCopyTitle } from './templateFile';
 import './export-options.css';
 
 export function AlbumExportOptions(
@@ -95,7 +95,7 @@ export function AlbumExportOptions(
             await ensureUnchanged(current);
           } else {
             body.id = newTemplateId();
-            body.title = t('reader.studio.copyOf', { title: body.title }).slice(0, 80);
+            body.title = templateCopyTitle(body.title, t);
             copied = true;
           }
         }

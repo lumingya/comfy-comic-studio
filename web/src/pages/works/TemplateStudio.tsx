@@ -18,8 +18,7 @@ import { toast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
 import { exportControls } from './edition';
-
-const newId = () => `my-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+import { newTemplateId, templateCopyTitle } from './templateFile';
 
 /** `value` after it stopped changing for `ms`; compared by content, so literals don't loop. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -105,14 +104,17 @@ export function TemplateStudio(props: {
     setSavedAsUser(false);
     setSelected(id);
   };
-  const copyOf = (base: AlbumTemplateDoc, title: string): AlbumTemplateDoc => ({
+  const copyOf = (
+    base: AlbumTemplateDoc,
+    title = templateCopyTitle(base.title, t),
+  ): AlbumTemplateDoc => ({
     ...base,
-    id: newId(),
-    title: title.slice(0, 80),
+    id: newTemplateId(),
+    title,
   });
   const duplicate = async () => {
     if (!tpl || !(await leave())) return;
-    setEdit(copyOf(tpl, t('reader.studio.copyOf', { title: tpl.title })));
+    setEdit(copyOf(tpl));
     setCommitted(null);
     setFresh(true);
   };
@@ -130,12 +132,7 @@ export function TemplateStudio(props: {
   const submit = () => {
     if (!tpl) return;
     // Built-in templates stay as they are: saving one makes your own copy.
-    const body = builtin
-      ? copyOf(
-          tpl,
-          tpl.title === info?.title ? t('reader.studio.copyOf', { title: tpl.title }) : tpl.title,
-        )
-      : tpl;
+    const body = builtin ? copyOf(tpl, tpl.title === info?.title ? undefined : tpl.title) : tpl;
     save.mutate(body, {
       onSuccess: (out) => {
         toast(t('reader.studio.saved', { title: out.title }));

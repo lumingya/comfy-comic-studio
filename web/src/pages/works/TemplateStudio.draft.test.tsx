@@ -250,16 +250,17 @@ it('PROBE keeps a saved builtin copy user-owned before the parent list refreshes
   void q;
 });
 
-it('PROBE keeps an unsaved duplicate active when its draft row is clicked', async () => {
+it('keeps a full-length copy identifiable and active when its draft row is clicked', async () => {
+  const original = { ...tpl, title: '风'.repeat(76) + '📮终章篇' };
   mockFetch({
-    'GET /api/album-templates/user-test': tpl,
+    'GET /api/album-templates/user-test': original,
     'POST /api/album-templates': (body: unknown) => ({ ...(body as any), source: 'user' }),
   });
   const q = client();
   render(
     <QueryClientProvider client={q}>
       <TemplateStudio
-        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        templates={[{ ...original, layout_name: 'gallery', source: 'user' }]}
         initialId={tpl.id}
         preview={{ episodeId: undefined, lettered: false, captions: true }}
         onSaved={() => {}}
@@ -268,11 +269,12 @@ it('PROBE keeps an unsaved duplicate active when its draft row is clicked', asyn
       <ConfirmHost />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue(original.title));
   fireEvent.click(document.querySelectorAll('.template-tools .ibtn')[0]!);
   await waitFor(() => expect(document.querySelectorAll('.template-library-item')).toHaveLength(2));
   const draft = document.querySelectorAll('.template-library-item')[1]!;
   const draftTitle = draft.querySelector('strong')!.textContent;
+  expect(draftTitle).toBe('风'.repeat(76) + '📮 副本');
   expect(document.querySelector('.template-library-select select')).toHaveDisplayValue(draftTitle);
   fireEvent.click(draft);
   expect(screen.queryByText(i18n.t('reader.studio.discardTitle'))).toBeNull();

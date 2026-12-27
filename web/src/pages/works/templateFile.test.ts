@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseTemplateFile, templateRank, TemplateFileError } from './templateFile';
+import i18n from '../../i18n';
+import en from '../../i18n/en';
+import {
+  parseTemplateFile,
+  templateCopyTitle,
+  templateRank,
+  TemplateFileError,
+} from './templateFile';
 
 const messages = {
   invalid: 'invalid',
@@ -12,6 +19,23 @@ const HTML =
   '<!doctype html><html><head><title>夏日长卷</title></head><body>' +
   '<table>{{#books}}<tr>{{#frames}}<td><img src="{{image}}"></td>{{/frames}}</tr>{{/books}}</table>' +
   '</body></html>';
+
+it('accepts full 80-character titles from JSON and HTML without changing the HTML source', () => {
+  const title = '雨'.repeat(79) + '📮';
+  const html = HTML.replace('夏日长卷', title + '尾声');
+  const json = JSON.stringify({ title: title + '尾声', html });
+  for (const source of [json, html]) {
+    expect(parseTemplateFile(source, '雨', messages, id)).toMatchObject({ title, html });
+  }
+});
+
+it('keeps the localized copy label without leaving a fragment of the preceding character', () => {
+  const title = '海'.repeat(74) + '🇨🇳📮尾声';
+  const local = i18n.cloneInstance({ forkResourceStore: true });
+  local.addResourceBundle('en', 'translation', en);
+  expect(templateCopyTitle(title, local.getFixedT('en'))).toBe('海'.repeat(74) + ' copy');
+  expect(templateCopyTitle(title, local.getFixedT('zh-CN'))).toBe('海'.repeat(74) + '🇨🇳📮 副本');
+});
 
 it('keeps the three offline editions together after the reader essentials', () => {
   const ids = [

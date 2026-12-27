@@ -417,14 +417,15 @@ it.each([
     });
     mount(editionProps);
     const input = document.querySelector<HTMLInputElement>('.presentation-tools input[type=file]')!;
+    const title = source === 'builtin' ? '雨'.repeat(76) + '📮最终章' : fixed.title;
     const file = Object.assign(new File([], 'import.json'), {
-      text: async () => JSON.stringify(fixed),
+      text: async () => JSON.stringify({ ...fixed, title }),
     });
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() => expect(calls.some(({ method }) => method === 'POST')).toBe(true));
     expect(calls.find(({ method }) => method === 'POST')?.body).toMatchObject({
       id: expect.stringMatching(/^my-/),
-      title: fixed.title + ' 副本',
+      title: source === 'builtin' ? '雨'.repeat(76) + '📮 副本' : fixed.title + ' 副本',
       edition: fixed.edition,
     });
   },
