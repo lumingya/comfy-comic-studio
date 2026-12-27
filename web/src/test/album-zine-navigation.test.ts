@@ -11,13 +11,7 @@ function mount({ zine = true, layout = 'editorial', mobile = false, embedded = f
   Object.defineProperty(child, 'matchMedia', {
     value: (query: string) => ({ matches: query.includes('reduce') ? false : mobile }),
   });
-  let report: (() => void) | undefined;
-  Object.defineProperty(child, 'setTimeout', {
-    value: (fn: () => void, delay: number) => {
-      if (delay === 120) report = fn;
-      return 0;
-    },
-  });
+  Object.defineProperty(child, 'setTimeout', { value: () => 0 });
   Object.defineProperty(child, 'clearTimeout', { value: () => {} });
   let y = 0;
   let animation: FrameRequestCallback | undefined;
@@ -96,7 +90,6 @@ function mount({ zine = true, layout = 'editorial', mobile = false, embedded = f
     touch,
     restore: (position: object) => fromHost({ type: 'mio-reader-restore', ...position }),
     arrow: (direction: number) => fromHost({ type: 'mio-reader-turn', direction }),
-    flush: () => report?.(),
   };
 }
 
@@ -134,9 +127,8 @@ describe('offline Zine reading direction and explicit navigation', () => {
     const post = vi.spyOn(preview.child.parent, 'postMessage').mockImplementation(() => {});
     preview.direction('rtl');
     preview.key('ArrowLeft');
-    preview.flush();
-    expect(post).toHaveBeenCalledOnce();
-    const { type, ...position } = post.mock.calls[0][0];
+    expect(post).toHaveBeenCalledTimes(2);
+    const { type, ...position } = post.mock.calls[1][0];
     expect(type).toBe('mio-reader-state');
     expect(position).toMatchObject({ frame: 2, mode: 'double', readingDirection: 'rtl' });
 
@@ -164,7 +156,7 @@ describe('offline Zine reading direction and explicit navigation', () => {
   });
 
   it('follows a chosen last page on reflow after the browser clamped its scroll position', () => {
-    const { child, get, key, scroll, flush } = mount({ embedded: true, zine: false });
+    const { child, get, key, scroll } = mount({ embedded: true, zine: false });
     const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
     const size = (width: number) => {
       Object.defineProperty(child, 'innerWidth', { value: width, configurable: true });
@@ -179,7 +171,6 @@ describe('offline Zine reading direction and explicit navigation', () => {
     size(1380);
     expect(child.scrollTo).toHaveBeenLastCalledWith({ top: 990, behavior: 'instant' });
     scroll();
-    flush();
     expect(post).toHaveBeenLastCalledWith(
       expect.objectContaining({ frame: 3, framePoint: 'start', y: 100 }),
       '*',
@@ -192,12 +183,11 @@ describe('offline Zine reading direction and explicit navigation', () => {
   });
 
   it('keeps the same point inside a manually scrolled frame on resize and preview refresh', () => {
-    const { child, get, scroll, flush, restore } = mount({ embedded: true, zine: false });
+    const { child, get, scroll, restore } = mount({ embedded: true, zine: false });
     const post = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
     const panel = get('figure:nth-child(3)');
     panel.getBoundingClientRect = () => new DOMRect(0, 300 - child.scrollY, 100, 100);
     scroll(100);
-    flush();
     const { type, ...position } = post.mock.calls[0][0];
     expect(type).toBe('mio-reader-state');
     expect(position).toMatchObject({ frame: 2, framePoint: 0.4, y: 100 });

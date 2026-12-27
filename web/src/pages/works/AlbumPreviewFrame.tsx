@@ -1,0 +1,96 @@
+import { useLayoutEffect, useRef } from 'react';
+
+type PreviewSpot = {
+  y: number;
+  spread: number;
+  frame?: number;
+  framePoint?: 'start' | number;
+  mode?: 'template' | 'single' | 'double';
+  readingDirection?: 'ltr' | 'rtl';
+};
+
+type PreviewPair = {
+  position?: PreviewSpot;
+  reader?: HTMLIFrameElement;
+  trial?: HTMLIFrameElement;
+};
+
+// Only the position survives unmount. It belongs to this episode in this template.
+const previews = new Map<string, PreviewPair>();
+
+function readPosition(data: Record<string, unknown>): PreviewSpot {
+  const { y, spread, frame, framePoint, mode, readingDirection } = data;
+  const position: PreviewSpot = {
+    y: typeof y === 'number' && Number.isFinite(y) && y >= 0 ? y : 0,
+    spread: typeof spread === 'number' && Number.isSafeInteger(spread) && spread >= 0 ? spread : 0,
+  };
+  if (typeof frame === 'number' && Number.isSafeInteger(frame) && frame >= 0) {
+    position.frame = frame;
+    if (
+      framePoint === 'start' ||
+      (typeof framePoint === 'number' && framePoint >= 0 && framePoint <= 1)
+    ) {
+      position.framePoint = framePoint;
+    }
+  }
+  if (mode === 'template' || mode === 'single' || mode === 'double') position.mode = mode;
+  if (readingDirection === 'ltr' || readingDirection === 'rtl') {
+    position.readingDirection = readingDirection;
+  }
+  return position;
+}
+
+function restore(frame: HTMLIFrameElement | undefined, position: PreviewSpot | undefined) {
+  if (position) frame?.contentWindow?.postMessage({ type: 'mio-reader-restore', ...position }, '*');
+}
+
+export function AlbumPreviewFrame(props: {
+  episodeId: string;
+  templateId: string;
+  title: string;
+  srcDoc: string;
+  kind: 'reader' | 'trial';
+}) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const key = JSON.stringify([props.episodeId, props.templateId]);
+  const { kind } = props;
+
+  useLayoutEffect(() => {
+    const frame = ref.current!;
+    const pair = previews.get(key) ?? {};
+    previews.set(key, pair);
+    pair[kind] = frame;
+    let moved = false;
+    const onMessage = (event: MessageEvent) => {
+      // A resize or refresh of the covered reader must not move the active trial.
+      if (
+        (pair.trial ?? pair.reader) !== frame ||
+        event.source !== frame.contentWindow ||
+        event.data?.type !== 'mio-reader-state'
+      )
+        return;
+      pair.position = readPosition(event.data);
+      moved = true;
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      if (pair[kind] !== frame) return;
+      delete pair[kind];
+      if (kind === 'trial' && moved) restore(pair.reader, pair.position);
+      if (!pair.position && !pair.trial && !pair.reader) previews.delete(key);
+    };
+  }, [key, kind]);
+
+  return (
+    <iframe
+      key={key}
+      ref={ref}
+      className={kind === 'trial' ? 'album-preview-frame' : undefined}
+      title={props.title}
+      sandbox="allow-scripts allow-popups"
+      srcDoc={props.srcDoc}
+      onLoad={(event) => restore(event.currentTarget, previews.get(key)?.position)}
+    />
+  );
+}

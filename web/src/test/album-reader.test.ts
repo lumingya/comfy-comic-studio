@@ -188,11 +188,6 @@ describe('offline album reader', () => {
     const { child, visible, scroll, get } = mount('flip', { embedded: true });
     const parent = child.parent;
     const post = vi.spyOn(parent, 'postMessage').mockImplementation(() => {});
-    const run = vi.fn();
-    vi.spyOn(child, 'setTimeout').mockImplementation((handler, wait) => {
-      if (wait === 120 && typeof handler === 'function') run.mockImplementation(() => handler());
-      return 0;
-    });
     const from = (source: Window, data: object) =>
       child.dispatchEvent(new MessageEvent('message', { source, data }));
 
@@ -203,7 +198,6 @@ describe('offline album reader', () => {
     expect(visible()).toEqual(['画作 3']);
     from(parent, { type: 'mio-reader-turn', direction: 1 });
     expect(visible()).toEqual(['画作 4']);
-    run();
     expect(post).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: 'mio-reader-state', spread: 0, frame: 3, mode: 'template' }),
       '*',

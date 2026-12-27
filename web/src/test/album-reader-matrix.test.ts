@@ -400,7 +400,7 @@ describe('album reader boundary matrix', () => {
   });
 
   it('accepts only parent commands and clamps restored position without trusting malformed values', () => {
-    const { child, get, from, key, flush, visible } = mount('folio', { embedded: true });
+    const { child, get, from, key, visible } = mount('folio', { embedded: true });
     const parent = child.parent;
     const post = vi.spyOn(parent, 'postMessage').mockImplementation(() => {});
     from(child, { type: 'mio-reader-restore', frame: 4, mode: 'single' });
@@ -414,7 +414,6 @@ describe('album reader boundary matrix', () => {
     expect(visible()).toEqual(['Art 1']);
     expect(get('[aria-label^="切换版式"]')).toHaveTextContent('单页');
     key('ArrowRight');
-    flush(120);
     expect(post).toHaveBeenLastCalledWith(
       { type: 'mio-reader-state', y: 0, spread: 1, frame: 1, mode: 'single' },
       '*',

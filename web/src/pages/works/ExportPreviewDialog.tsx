@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import type { AlbumPresentation } from '../../api/open';
 import { Icon } from '../../app/icons';
+import { shortcutBlocked } from '../../app/shortcuts';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
+import { AlbumPreviewFrame } from './AlbumPreviewFrame';
 import { albumBody, type ExportDraft } from './presentation';
 
 export function ExportPreviewDialog(props: {
@@ -81,6 +83,23 @@ export function ExportPreviewDialog(props: {
       ref={ref}
       className="album-preview-dialog"
       aria-labelledby="album-preview-title"
+      onKeyDown={(event) => {
+        if (
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') ||
+          shortcutBlocked(event, event.currentTarget)
+        )
+          return;
+        const child = event.currentTarget.querySelector('iframe')?.contentWindow;
+        if (!child) return;
+        event.preventDefault();
+        child.postMessage(
+          { type: 'mio-reader-turn', direction: event.key === 'ArrowRight' ? 1 : -1 },
+          '*',
+        );
+      }}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
@@ -107,11 +126,12 @@ export function ExportPreviewDialog(props: {
             {status}
           </p>
         ) : null}
-        {preview.data && !preview.error ? (
-          <iframe
-            className="album-preview-frame"
+        {props.open && props.episodeId && preview.data && !preview.error ? (
+          <AlbumPreviewFrame
+            kind="trial"
+            episodeId={props.episodeId}
+            templateId={props.templateId}
             title={t('reader.templatePreview.frameTitle')}
-            sandbox="allow-scripts allow-popups"
             srcDoc={preview.data}
           />
         ) : null}

@@ -10,7 +10,6 @@
   const modes = ["template", "single", "double"];
   let mode = "template";
   let current = 0;
-  let reportTimer;
   let idleTimer;
   let scrollFrame;
   let navigationAnchor;
@@ -561,26 +560,23 @@
     true,
   );
 
+  // Scrolling is already coalesced by animation frame. The host can close
+  // the trial as soon as the page indicator changes.
   function report() {
     if (!embedded) return;
-    window.clearTimeout(reportTimer);
-    reportTimer = window.setTimeout(
-      () =>
-        window.parent.postMessage(
-          {
-            type: "mio-reader-state",
-            y: window.scrollY,
-            spread: isPaged()
-              ? Math.floor((current - frames[current].entry.start) / perPage())
-              : 0,
-            frame: current,
-            ...(framePoint !== undefined ? { framePoint } : {}),
-            mode,
-            ...(zine ? { readingDirection } : {}),
-          },
-          "*",
-        ),
-      120,
+    window.parent.postMessage(
+      {
+        type: "mio-reader-state",
+        y: window.scrollY,
+        spread: isPaged()
+          ? Math.floor((current - frames[current].entry.start) / perPage())
+          : 0,
+        frame: current,
+        ...(framePoint !== undefined ? { framePoint } : {}),
+        mode,
+        ...(zine ? { readingDirection } : {}),
+      },
+      "*",
     );
   }
   window.addEventListener("message", (event) => {

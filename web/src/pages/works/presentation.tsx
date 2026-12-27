@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import type { AlbumPresentation } from '../../api/open';
@@ -7,6 +7,7 @@ import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
 import { browserStorage } from '../../app/browserStorage';
 import { exportControls } from './edition';
+import { AlbumPreviewFrame } from './AlbumPreviewFrame';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
 export const PROFILES: Profile[] = ['auto', 'clean', 'publish', 'archive'];
@@ -121,17 +122,6 @@ export function albumBody(
   };
 }
 
-/** Where the reader was in a template preview, kept across live refreshes (see runtime.js). */
-type PreviewSpot = {
-  y: number;
-  spread: number;
-  frame?: number;
-  framePoint?: 'start' | number;
-  mode?: string;
-  readingDirection?: 'ltr' | 'rtl';
-};
-const previewSpots = new Map<string, PreviewSpot>();
-
 /**
  * The album rendered with a legacy HTML template (POST /api/export/album), shown in an iframe.
  *
@@ -149,8 +139,6 @@ export function TemplatePreview(props: {
   revision?: number;
 }) {
   const { t } = useTranslation();
-  const frame = useRef<HTMLIFrameElement>(null);
-  const spot = `${props.episodeId}|${props.templateId}`;
   const request = useDebounced(
     {
       body: {
@@ -181,30 +169,6 @@ export function TemplatePreview(props: {
         })
       ).text(),
   });
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.data?.type !== 'mio-reader-state') return;
-      const { y, spread, frame: activeFrame, framePoint, mode, readingDirection } = e.data;
-      previewSpots.set(spot, {
-        y: Number(y) || 0,
-        spread: Number(spread) || 0,
-        ...(Number.isSafeInteger(activeFrame) ? { frame: activeFrame } : {}),
-        ...(Number.isSafeInteger(activeFrame) &&
-        (framePoint === 'start' ||
-          (Number.isFinite(framePoint) && framePoint >= 0 && framePoint <= 1))
-          ? { framePoint }
-          : {}),
-        ...(mode === 'template' || mode === 'single' || mode === 'double' ? { mode } : {}),
-        ...(readingDirection === 'ltr' || readingDirection === 'rtl' ? { readingDirection } : {}),
-      });
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [spot]);
-  const restore = () => {
-    const at = previewSpots.get(spot);
-    if (at) frame.current?.contentWindow?.postMessage({ type: 'mio-reader-restore', ...at }, '*');
-  };
   // Reserve space only for actionable loading/error feedback, not a permanent success banner.
   const status = q.error
     ? t('reader.previewFailed', { message: (q.error as Error).message })
@@ -223,12 +187,12 @@ export function TemplatePreview(props: {
         </div>
       ) : null}
       {q.data ? (
-        <iframe
-          ref={frame}
+        <AlbumPreviewFrame
+          kind="reader"
+          episodeId={request.body.episode_ids[0]}
+          templateId={request.body.template_id}
           title={t('reader.previewTitle')}
-          sandbox="allow-scripts allow-popups"
           srcDoc={q.data}
-          onLoad={restore}
         />
       ) : null}
     </div>
