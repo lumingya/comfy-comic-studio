@@ -166,7 +166,7 @@ def _layer(q: LY.Placement, style: LY.Style, bridge_to: str | None = None) -> Le
         speaker_id=q.speaker,
         box=tuple(float(v) for v in q.box),
         tail_to=tuple(float(v) for v in q.tail) if q.tail else None,
-        font_size=style.caption_size if kind == DialogueKind.caption else None,
+        font_size=q.font_size or (style.caption_size if kind == DialogueKind.caption else None),
         vertical=q.vertical,
         bridge_to=bridge_to,
         style=LT.preset_style() if kind == DialogueKind.sfx else None,

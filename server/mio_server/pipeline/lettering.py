@@ -138,7 +138,7 @@ def place_bridge(
     min_top: int = 0,
 ) -> LY.Placement:
     """A bubble centred on the gutter between ``box`` and ``next_box``, tail to the speaker."""
-    lines, bw, bh, vertical = LY.measure(spec, style, fonts)
+    lines, bw, bh, vertical, font_size = LY.measure(spec, style, fonts, strip_width)
     # Keep an upward tail visible even if the first panel is only a few rows tall.
     # Thought dots need more clearance than the pointed speech tail.
     clearance = {"speech": 18, "thought": 36}.get(spec["kind"], 0)
@@ -176,6 +176,7 @@ def place_bridge(
         vertical,
         spec.get("source_text"),
         spec.get("source_location_id"),
+        font_size,
     )
 
 
@@ -309,6 +310,17 @@ def layer_lines(layer: LetteringLayer, font, style) -> tuple[list[str], bool]:
     """Wrap or columnize ``layer.text`` identically to the canvas renderer."""
     x0, y0, x1, y1 = layer.box
     vertical = layer.vertical and layer.kind != DialogueKind.caption
+    # Preserve the single-word mask limit before breaking a long name across lines.
+    if not vertical and len(layer.text) * font.size >= MAX_SFX_SIDE:
+        _check_text_masks((word for word in LY._tokens(layer.text) if len(word) > 1), font, False)
+    if layer.source_text is not None and not layer.manual_text:
+        # The saved text stays editable, without injected soft breaks. Reuse the
+        # placer's lines while the box still matches. Dragging does not change them.
+        spec = {"kind": layer.kind.value, "text": layer.text, "vertical": vertical}
+        for limit in (None, style.width - 24):
+            lines, width, height, _ = LY.measure_text(spec, style, font, limit)
+            if abs(width - (x1 - x0)) <= 1 and abs(height - (y1 - y0)) <= 1:
+                return lines, vertical
     if vertical:
         max_chars = max(2, int((y1 - y0 - 40) / (font.size * 1.05)))
         return VT.columns(layer.text, max_chars), True

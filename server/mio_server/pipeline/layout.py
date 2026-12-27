@@ -82,6 +82,7 @@ class Placement:
     vertical: bool = False
     source_text: str | None = None
     source_location_id: str | None = None
+    font_size: int | None = None
 
 
 @dataclass
@@ -108,11 +109,34 @@ def _tokens(text: str) -> list[str]:
     return tokens
 
 
+def _line_tokens(text: str, font, max_width: float) -> list[str]:
+    """Only break a word when it cannot fit on an otherwise empty line."""
+    tokens = []
+    for word in _tokens(text.strip()):
+        if len(word) > 1 and font.getlength(word) > max_width:
+            tokens.extend(word)
+        else:
+            tokens.append(word)
+    return tokens
+
+
 def wrap(text: str, font, max_width: float) -> list[str]:
     """Greedy wrap that breaks between CJK characters and keeps ASCII words whole; closing
     punctuation never starts a line."""
+    if "\n" in text or "\r" in text:
+        return [
+            line for p in text.strip().splitlines() for line in (wrap(p, font, max_width) or [""])
+        ]
     lines, line = [], ""
-    for tok in _tokens(text.strip()):
+    tokens: list[str] = []
+    for tok in _line_tokens(text, font, max_width):
+        # Keep a closing mark with its word. A very long run of exclamations
+        # still needs to wrap instead of hanging past the edge of the strip.
+        if tok in NO_LINE_START and tokens and font.getlength(tokens[-1] + tok) <= max_width:
+            tokens[-1] += tok
+        else:
+            tokens.append(tok)
+    for tok in tokens:
         if not line or font.getlength(line + tok) <= max_width:
             line += tok
         else:
@@ -120,10 +144,6 @@ def wrap(text: str, font, max_width: float) -> list[str]:
             line = tok.lstrip()
     if line:
         lines.append(line)
-    for i in range(1, len(lines)):
-        while lines[i] and lines[i][0] in NO_LINE_START:
-            lines[i - 1] += lines[i][0]
-            lines[i] = lines[i][1:]
     return [l for l in lines if l.strip()]
 
 
@@ -164,11 +184,19 @@ def _even_lines(tokens: list[str], widths: list[float], n: int) -> list[str] | N
 
 def balanced_wrap(text: str, font, max_width: float, ratio: float = 1.7) -> list[str]:
     """Even lines whose block is about ``ratio`` wide/high (speech ellipses ~1.7, captions wider)."""
-    tokens = _tokens(text.strip())
+    if "\n" in text or "\r" in text:
+        return [
+            line
+            for p in text.strip().splitlines()
+            for line in (balanced_wrap(p, font, max_width, ratio) or [""])
+        ]
+    tokens = _line_tokens(text, font, max_width)
     if not tokens:
         return []
     widths = [font.getlength(t) for t in tokens]
     total, line_h = sum(widths), font.size * 1.3
+    if not total:
+        return [text.strip()]
     n = max(1, round(math.sqrt(total / (ratio * line_h))), math.ceil(total / max_width))
     # Keep dynamic programming for short dialogue. Long text uses the existing
     # greedy layout, whose work is bounded by the amount of input text.
@@ -191,18 +219,25 @@ def text_block(lines: list[str], font, gap: int) -> tuple[int, int, list[float]]
 
 
 def ellipse_size(
-    lines: list[str], font, gap: int, pad: tuple[int, int] = (22, 16)
+    lines: list[str], font, gap: int, pad: tuple[int, int] = (22, 16), *, limit: int | None = None
 ) -> tuple[int, int]:
     """Smallest ellipse (w, h) containing every text line, plus padding."""
-    tw, th, widths = text_block(lines, font, gap)
+    _, th, widths = text_block(lines, font, gap)
     b = th / 2 * 1.18 + pad[1]
-    a_needed = 0.0
+    distances = []
     for i, lw in enumerate(widths):
         top = i * (font.size + gap)
         extreme = max(abs(top - th / 2), abs(top + font.size - th / 2))
+        distances.append(extreme)
+        if limit and lw < limit - 2 * pad[0]:
+            # Invert the ellipse equation: grow the vertical axis if the first
+            # or last line would otherwise extend beyond the available width.
+            b = max(b, extreme / math.sqrt(1 - (lw / (limit - 2 * pad[0])) ** 2))
+    a_needed = 0.0
+    for extreme, lw in zip(distances, widths, strict=True):
         room = max(0.2, 1 - (extreme / b) ** 2)
         a_needed = max(a_needed, (lw / 2) / math.sqrt(room))
-    return math.ceil(2 * (a_needed + pad[0])), math.ceil(2 * b)
+    return math.ceil(2 * (a_needed + pad[0]) - 1e-9), math.ceil(2 * b)
 
 
 # ----------------------------------------------------------------------------- geometry
@@ -250,21 +285,32 @@ def font_for(kind: str, fonts: dict):
     )
 
 
-def measure(spec: dict, style: Style, fonts: dict) -> tuple[list[str], int, int, bool]:
-    """``(lines, bubble_w, bubble_h, vertical)`` for one spec (``kind``, ``text``, ``vertical``).
-
-    Vertical specs return columns (rightmost first) instead of lines.
-    """
+def measure_text(spec: dict, style: Style, font, limit: int | None = None):
     kind, text = spec["kind"], spec["text"]
-    font = font_for(kind, fonts)
     if spec.get("vertical") and kind in ("speech", "thought", "narration"):
         cells = len([g for g in VT.glyphs(text) if g != "\n"])
-        cols = VT.columns(text, min(10, max(4, math.ceil(math.sqrt(cells * 1.8)))))
+        depth = min(10, max(4, math.ceil(math.sqrt(cells * 1.8))))
+        if limit:
+            room = limit - 36 if kind == "narration" else (limit - 34) / math.sqrt(2)
+            count = max(1, int((room + style.line_gap) / (font.size + style.line_gap)))
+            depth = max(depth, math.ceil(cells / count))
+        cols = VT.columns(text, depth)
         tw, th = VT.block_size(cols, font.size, style.line_gap)
         if kind == "narration":
-            return cols, tw + 36, th + 36, True
-        return cols, math.ceil(tw * 1.3 + 40), math.ceil(th * 1.18 + 44), True
+            return cols, tw + 36, th + 40, True
+        # A rectangular block fits inside an ellipse when both axes are scaled
+        # by sqrt(2). Leave room between the corner glyphs and the outline.
+        bw, bh = math.ceil(tw * math.sqrt(2) + 34), math.ceil(th * math.sqrt(2) + 28)
+        if limit and tw + 24 <= limit < bw:
+            # Forced column breaks can prevent a deeper, narrower arrangement.
+            bw = limit
+            bh = max(bh, math.ceil((th + 16) / math.sqrt(1 - ((tw + 16) / bw) ** 2)))
+        return cols, bw, bh, True
     max_w = style.max_text_width if kind in ("speech", "thought") else style.max_text_width + 120
+    if limit:
+        # A line at the shoulder of an ellipse has less room than one at its equator.
+        inner = (limit - 44) * 0.66 if kind in ("speech", "thought") else limit - 40
+        max_w = min(max_w, max(40, inner))
     if kind in ("speech", "thought"):
         lines = balanced_wrap(text, font, max_w)
     elif kind == "narration":
@@ -273,7 +319,7 @@ def measure(spec: dict, style: Style, fonts: dict) -> tuple[list[str], int, int,
         lines = wrap(text, font, max_w)
     tw, th, _ = text_block(lines, font, style.line_gap)
     if kind in ("speech", "thought"):
-        bw, bh = ellipse_size(lines, font, style.line_gap)
+        bw, bh = ellipse_size(lines, font, style.line_gap, limit=limit)
     elif kind == "caption":
         bw, bh = tw + 28, th + 18
     elif kind == "sfx":
@@ -281,6 +327,25 @@ def measure(spec: dict, style: Style, fonts: dict) -> tuple[list[str], int, int,
     else:  # narration
         bw, bh = tw + 40, th + 30
     return lines, bw, bh, False
+
+
+def measure(spec: dict, style: Style, fonts: dict, strip_width: int):
+    """Use the original lettering whenever it fits. On narrow strips, reflow before
+    reducing the type size, leaving the artwork visible below a long speech bubble.
+    """
+    kind = spec["kind"]
+    font = font_for(kind, fonts)
+    natural = measure_text(spec, style, font)
+    limit = strip_width - 24
+    if kind == "sfx" or natural[1] <= limit:
+        return (*natural, None)
+    sizes = [font.size, *(size for size in (22, 18, 14, 10) if size < font.size)]
+    for size in sizes:
+        face = font if size == font.size else font.font_variant(size=size)
+        lines, width, height, vertical = measure_text(spec, style, face, limit)
+        if width <= limit and (height <= limit * 2 / 3 or size <= 18):
+            break
+    return lines, min(width, limit), height, vertical, size if size != font.size else None
 
 
 def place_bubbles(
@@ -325,7 +390,7 @@ def place_bubbles(
     placed: list[Placement] = []
     for spec in specs:
         kind, text = spec["kind"], spec["text"]
-        lines, bw, bh, vertical = measure(spec, style, fonts)
+        lines, bw, bh, vertical, font_size = measure(spec, style, fonts, strip_width)
         speaker_face = next(
             (
                 f["box"]
@@ -344,7 +409,11 @@ def place_bubbles(
             ys = [y_lo + (y_hi - y_lo) * t / 6 for t in range(7)] + [py1 - bh / 2 - 14]
         best, best_score = None, math.inf
         for cx in xs:
-            cx = min(max(cx, px0 + bw / 2 + 14), px1 - bw / 2 - 14)
+            if pw >= bw + 28:
+                cx = min(max(cx, px0 + bw / 2 + 14), px1 - bw / 2 - 14)
+            else:
+                # The bubble may span the panel margins, but never the strip edges.
+                cx = min(max(cx, bw / 2 + 12), strip_width - bw / 2 - 12)
             for cy in ys:
                 box = (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
                 if box[0] < 6 or box[2] > strip_width - 6 or box[1] < max(min_top, py0 - hang - 1):
@@ -378,7 +447,8 @@ def place_bubbles(
                     best, best_score = box, s
         if best is None:  # no free spot: stack under the last bubble inside the panel
             y = (placed[-1].box[3] + 10) if placed else py0 + 16
-            best = (px0 + 16, y, px0 + 16 + bw, y + bh)
+            x = max(12, min(px0 + 16, strip_width - bw - 12))
+            best = (x, y, x + bw, y + bh)
         box = tuple(round(v) for v in best)
         tail = None
         if kind in ("speech", "thought"):
@@ -411,6 +481,7 @@ def place_bubbles(
                 vertical,
                 spec.get("source_text"),
                 spec.get("source_location_id"),
+                font_size,
             )
         )
     return placed
@@ -558,6 +629,8 @@ def draw_bubble(
         font, color = fonts["text"], "black"
     if not text:
         return
+    if p.font_size and p.font_size != font.size:
+        font = font.font_variant(size=p.font_size)
     if p.vertical:
         VT.draw(draw, p.lines, (cx, cy), font, style.line_gap, fill=color)
         return
