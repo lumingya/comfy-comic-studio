@@ -73,6 +73,9 @@
   flex-wrap: wrap;
   padding-inline: clamp(8px, 1.5vw, 20px);
 }
+#reader .room-info > div + div {
+  margin-top: 12px;
+}
 #reader .room-caption {
   margin: 6px 0 0;
   overflow-wrap: anywhere;

@@ -345,7 +345,12 @@ export function useReaderController() {
     setSelection({ seriesId, id: l });
     saveLook(seriesId, l);
   };
-  const cur = pages[current];
+  const hasCaptions = useMemo(() => pages.some((p) => p.caption.trim()), [pages]);
+  const visibleCaptions = pages
+    .slice(first, first + range)
+    .flatMap((p, i) =>
+      p.caption.trim() ? [{ id: p.id, number: first + i + 1, text: p.caption }] : [],
+    );
   const native = look === NATIVE || !epId;
   const list = (
     templates.data?.length
@@ -438,7 +443,8 @@ export function useReaderController() {
     setModeSaved,
     setLayoutSaved,
     setLookSaved,
-    cur,
+    hasCaptions,
+    visibleCaptions,
     native,
     list,
     drawerStage,

@@ -65,7 +65,8 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     setModeSaved,
     setLayoutSaved,
     setLookSaved,
-    cur,
+    hasCaptions,
+    visibleCaptions,
     native,
     list,
     drawerStage,
@@ -86,6 +87,8 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     rememberOpenedBook(seriesId);
   };
   const infoToggle = useRef<HTMLButtonElement>(null);
+  const infoLabel = t(range > 1 ? 'reader.screenInfo' : 'reader.info');
+  const infoOpen = nativeStage && info && visibleCaptions.length > 0;
   const filmOpen = (film || layout === 'gallery') && nativeStage;
   useEffect(() => {
     if (!filmOpen) return;
@@ -171,7 +174,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         if (!ownCancel(e)) return;
         e.preventDefault();
         if (panel) navigate(`${base}${keep}`);
-        else if (info) {
+        else if (infoOpen) {
           setInfo(false);
           infoToggle.current?.focus();
         } else if (film && nativeStage) {
@@ -319,10 +322,20 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             </div>
           </div>
         )}
-        {cur && nativeStage ? (
-          <aside className="room-info" id="room-info" hidden={!info} aria-label={t('reader.info')}>
-            <h3>{t('reader.pageN', { n: current + 1 })}</h3>
-            <p className="room-caption">{cur.caption || t('reader.noCaption')}</p>
+        {hasCaptions && nativeStage ? (
+          <aside
+            key={pages[first]?.id}
+            className="room-info"
+            id="room-info"
+            hidden={!infoOpen}
+            aria-label={infoLabel}
+          >
+            {visibleCaptions.map((caption) => (
+              <div key={caption.id}>
+                <h3>{t('reader.pageN', { n: caption.number })}</h3>
+                <p className="room-caption">{caption.text}</p>
+              </div>
+            ))}
           </aside>
         ) : null}
       </section>
@@ -435,19 +448,20 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                 <Film size={16} />
               </button>
             ) : null}
-            {cur ? (
+            {hasCaptions ? (
               <button
                 ref={infoToggle}
                 type="button"
                 className="room-caption-toggle"
-                title={t('reader.info')}
-                aria-label={t('reader.info')}
-                aria-pressed={info}
+                title={visibleCaptions.length ? infoLabel : t('reader.noCaption')}
+                aria-label={infoLabel}
+                aria-pressed={infoOpen}
+                disabled={!visibleCaptions.length}
                 aria-controls="room-info"
                 onClick={() => setInfo(!info)}
               >
                 <Captions size={18} />
-                <span>{t('reader.info')}</span>
+                <span>{infoLabel}</span>
               </button>
             ) : null}
           </div>

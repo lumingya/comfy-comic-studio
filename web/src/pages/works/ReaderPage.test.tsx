@@ -924,6 +924,52 @@ describe('saved reading composition', () => {
     expect(document.getElementById('room-info')).toHaveAttribute('hidden');
   });
 
+  it('omits the text control when a whole episode has no separate text', async () => {
+    metadata = { ...geometry, captions: { p0: '', p1: '  \n ' } };
+    mount();
+    await screen.findByAltText('第 1 格');
+    expect(screen.queryByRole('button', { name: '本幕文字' })).toBeNull();
+    expect(document.getElementById('room-info')).toBeNull();
+    expect(screen.getByRole('button', { name: '下一页' })).toBeEnabled();
+  });
+
+  it('keeps the footer stable and pauses the text panel on frames with no caption', async () => {
+    mount();
+    const toggle = await screen.findByRole('button', { name: '本幕文字' });
+    fireEvent.click(toggle);
+    expect(screen.getByRole('complementary', { name: '本幕文字' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('complementary', { name: '本幕文字' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('complementary', { name: '本幕文字' })).toHaveTextContent(
+      'Resolved caption from server',
+    );
+  });
+
+  it.each(['左页台词', ''])(
+    'includes the right page of a spread even when the left says %j',
+    async (left) => {
+      metadata = {
+        ...geometry,
+        captions: { p0: left, p1: '右页旁白' },
+        display_captions: { p0: '', p1: '' },
+      };
+      mount('single', 'spread');
+      fireEvent.click(await screen.findByRole('button', { name: '本屏文字' }));
+      const info = screen.getByRole('complementary', { name: '本屏文字' });
+      expect(Array.from(info.querySelectorAll('h3'), (e) => e.textContent)).toEqual(
+        left ? ['第 1 幕', '第 2 幕'] : ['第 2 幕'],
+      );
+      expect(Array.from(info.querySelectorAll('p'), (e) => e.textContent)).toEqual(
+        [left, '右页旁白'].filter(Boolean),
+      );
+    },
+  );
+
   it('keeps uncovered panel text and partial captions beside a saved composition', async () => {
     currentEpisode = { ...savedEpisode, strip: episode.strip };
     metadata = {
