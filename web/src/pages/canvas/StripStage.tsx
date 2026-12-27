@@ -11,6 +11,7 @@ import { StripDecorations } from './StripDecorations';
 import { selectedLetterIds, toggleLetter, type CanvasSelection } from './canvasTools';
 import { canvasSize } from './canvasViewport';
 import { bindCanvasTouch } from './canvasTouch';
+import { limitLetterResize } from './canvasTransform';
 import { usePanelImages } from './useImage';
 
 type Box = [number, number, number, number];
@@ -206,6 +207,9 @@ export function StripStage(props: {
                 rotateEnabled={isSfx}
                 keepRatio={isSfx}
                 flipEnabled={false}
+                boundBoxFunc={(previous, next) =>
+                  selected && !isSfx ? limitLetterResize(previous, next, scale) : next
+                }
                 rotationSnaps={[0, 90, 180, 270]}
               />
             </Group>

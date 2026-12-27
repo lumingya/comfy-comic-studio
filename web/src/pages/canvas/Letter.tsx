@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
@@ -14,7 +14,7 @@ import {
   wordBox,
 } from './letterFit';
 import { letterRows } from './letterRows';
-import { commitDrag, commitTransform } from './canvasTransform';
+import { commitDrag, commitTransform, resizedLetterBox } from './canvasTransform';
 
 type Box = [number, number, number, number];
 type Pt = [number, number];
@@ -219,11 +219,12 @@ export function Letter(props: {
   onChange: (patch: Partial<LetteringLayer>) => void;
 }) {
   const { layer } = props;
+  const [preview, setPreview] = useState<Box | null>(null);
   const [x0, y0, x1, y1] = layer.box as Box;
   const w = x1 - x0;
   const h = y1 - y0;
+  const id = `letter-${layer.id}`;
   const common = {
-    id: `letter-${layer.id}`,
     name: 'canvas-art',
     draggable: true,
     onMouseDown: props.onSelect,
@@ -241,6 +242,7 @@ export function Letter(props: {
     return (
       <Group
         {...common}
+        id={id}
         x={cx}
         y={cy}
         rotation={style.rotation}
@@ -280,6 +282,10 @@ export function Letter(props: {
       </Group>
     );
   }
+  const draft = preview ? { ...layer, box: preview } : layer;
+  const [left, top, right, bottom] = draft.box;
+  const width = right - left;
+  const height = bottom - top;
   return (
     <Group
       {...common}
@@ -288,28 +294,40 @@ export function Letter(props: {
       onDragEnd={(e) => {
         if (commitDrag(e, x0, y0)) props.onChange(shift(e.target.x() - x0, e.target.y() - y0));
       }}
-      onTransformEnd={(e) => {
-        if (!commitTransform(e, x0, y0)) return;
-        const n = e.target;
-        const nw = Math.max(24, w * n.scaleX());
-        const nh = Math.max(24, h * n.scaleY());
-        n.scale({ x: 1, y: 1 });
-        props.onChange({ box: [n.x(), n.y(), n.x() + nw, n.y() + nh] });
-      }}
     >
-      <Bubble layer={layer} w={w} h={h} />
-      <Words layer={layer} w={w} h={h} stripWidth={props.stripWidth} />
+      <Group x={left - x0} y={top - y0}>
+        <Bubble layer={draft} w={width} h={height} />
+        <Words layer={draft} w={width} h={height} stripWidth={props.stripWidth} />
+        {props.selected ? (
+          <Rect width={width} height={height} stroke="#3f7550" strokeWidth={2} dash={[4, 4]} />
+        ) : null}
+        {layer.bridge_to ? (
+          <Rect
+            width={width}
+            height={height}
+            stroke="#2f6c9e"
+            strokeWidth={1}
+            dash={[2, 6]}
+            listening={false}
+          />
+        ) : null}
+      </Group>
+      {/* Attach the transformer to the saved frame. Its tail and overflowing words
+          can reach far outside that frame and must never scale with the handles. */}
       {props.selected ? (
-        <Rect width={w} height={h} stroke="#3f7550" strokeWidth={2} dash={[4, 4]} />
-      ) : null}
-      {layer.bridge_to ? (
         <Rect
+          id={id}
           width={w}
           height={h}
-          stroke="#2f6c9e"
-          strokeWidth={1}
-          dash={[2, 6]}
           listening={false}
+          onTransform={(e) => setPreview(resizedLetterBox(layer.box as Box, e.target))}
+          onTransformEnd={(e) => {
+            setPreview(null);
+            if (!commitTransform(e, 0, 0)) return;
+            const box = resizedLetterBox(layer.box as Box, e.target);
+            e.target.setAttrs({ x: 0, y: 0, scaleX: 1, scaleY: 1 });
+            props.onChange({ box });
+          }}
         />
       ) : null}
     </Group>
