@@ -126,7 +126,11 @@ def ink_for(rgb: RGB) -> str:
 def frameless_mask(size: tuple[int, int], fade: int | None = None) -> Image.Image:
     """Alpha mask that fades all four edges, so a frameless panel dissolves into the track."""
     w, h = size
-    fade = fade or max(8, min(w, h) // 10)
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rectangle((fade, fade, w - 1 - fade, h - 1 - fade), fill=255)
-    return mask.filter(ImageFilter.GaussianBlur(fade / 2))
+    short = min(w, h)
+    # Opposite fades must leave a visible centre, even on narrow panorama strips.
+    fade = min(fade or max(8, short // 10), short // 4)
+    if fade <= 0:
+        return Image.new("L", size, 255)
+    with Image.new("L", size, 0) as mask:
+        ImageDraw.Draw(mask).rectangle((fade, fade, w - 1 - fade, h - 1 - fade), fill=255)
+        return mask.filter(ImageFilter.GaussianBlur(fade / 2))

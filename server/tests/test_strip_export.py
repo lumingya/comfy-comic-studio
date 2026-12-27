@@ -74,6 +74,27 @@ class StripTests(unittest.TestCase):
         self.assertEqual(strip2.panel_boxes[pid], (50.0, 200.0, 650.0, 1100.0))
         self.assertEqual(scaled[pid].size, (600, 900))
 
+    def test_automatic_margins_leave_room_for_the_picture(self):
+        _, episode, _ = project(3)
+        strip = episode.strip
+        strip.width, strip.margin = 320, 400
+        left, right, wide = episode.panels
+        for panel, align in ((left, "left"), (right, "right")):
+            panel.width_mode = PanelWidth.inset
+            panel.inset_scale = 0.95
+            panel.inset_align = align
+        wide.width_mode = PanelWidth.frameless
+        wide.aspect_ratio = "10:1"
+        boxes, _ = SP.panel_geometry(episode, strip, {p.id for p in episode.panels})
+        for panel in (left, right):
+            self.assertEqual(boxes[panel.id][::2], (8, 312))
+        x0, y0, x1, y1 = boxes[wide.id]
+        self.assertEqual((x0, x1, y1 - y0), (96, 224, 13))
+        self.assertEqual(strip.margin, 400)
+        strip.width, strip.margin = 321, 24
+        self.assertEqual(SP.panel_x(left, strip), (8, 313))
+        self.assertEqual(SP.panel_x(wide, strip), (24, 297))
+
     def test_render_and_transition_background(self):
         series, episode, images = project(3)
         episode.panels[0].gap_after = 200

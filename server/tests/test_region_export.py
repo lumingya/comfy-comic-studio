@@ -78,6 +78,26 @@ class RegionExportTests(ApiCase):
                     self.assertEqual(actual.size, expected.size)
                     self.assertEqual(actual.tobytes(), expected.tobytes())
 
+    def test_tiny_frameless_panels_keep_their_centres_in_strips_and_crops(self):
+        self.ep.strip.lettering = []
+        for saved, expected in (
+            ((1.5, 181.5, 2.5, 182.5), (2, 182, 3, 183)),
+            ((80, 180, 240, 196), (80, 180, 240, 196)),
+            ((20, 180, 27, 220), (20, 180, 27, 220)),
+        ):
+            with self.subTest(saved=saved):
+                self.ep.strip.panel_boxes["a"] = saved
+                _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)
+                self.assertEqual(strip.panel_boxes["a"], expected)
+                self.assertEqual(self.ep.strip.panel_boxes["a"], saved)
+                with full, R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot:
+                    with full.crop(expected) as crop, snapshot.render_panel("a") as actual:
+                        self.assertEqual(actual.size, crop.size)
+                        self.assertEqual(actual.tobytes(), crop.tobytes())
+                        centre = actual.getpixel((actual.width // 2, actual.height // 2))
+                        track = full.getpixel((0, expected[1] + actual.height // 2))
+                        self.assertNotEqual(centre, track)
+
     def test_streamed_png_zip_pdf_and_html(self):
         with R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot:
             F.write_export(snapshot, "long", "long", self.path)

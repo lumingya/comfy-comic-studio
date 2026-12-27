@@ -26,6 +26,10 @@ from .face_geometry import framed_faces, source_rect
 from .lettering_text import manual_layer, model_lettered_panels, visible_layers
 from .strip_titles import END_SPACE, TITLE_SPACE, draw_titles
 
+# The smallest automatic inset is 40% of a 320 px strip. Leave at least that much
+# artwork when applying symmetric margins, without limiting hand-drawn boxes.
+MIN_FRAMELESS_WIDTH = 128
+
 
 def for_layout(episode: Episode, variant_id: str | None = None) -> Episode:
     """Project the requested takes onto the layout's default selection, on a copy."""
@@ -55,8 +59,12 @@ def panel_x(panel, strip: Strip) -> tuple[int, int]:
     if panel.width_mode in (PanelWidth.full, PanelWidth.bleed):
         return 0, W
     if panel.width_mode == PanelWidth.frameless:
+        m = min(m, (W - MIN_FRAMELESS_WIDTH) // 2)
         return m, W - m
     w = round(W * panel.inset_scale)
+    # Preserve the chosen scale. A large margin must never push a left inset to
+    # the right of centre (or vice versa), even when the strip width is odd.
+    m = min(m, (W - w) // 2)
     if panel.inset_align == "left":
         x0 = m
     elif panel.inset_align == "right":
@@ -102,7 +110,9 @@ def panel_geometry(
         flush = nxt is not None and PanelWidth.bleed in (panel.width_mode, nxt.width_mode)
         gap = 0 if flush else panel.gap_after
         if strip.manual and panel.id in strip.panel_boxes:
-            box = tuple(round(v) for v in strip.panel_boxes[panel.id])
+            x0, y0, x1, y1 = map(round, strip.panel_boxes[panel.id])
+            # Both endpoints of a one-pixel interval can round to the same even pixel.
+            box = (x0, y0, max(x0 + 1, x1), max(y0 + 1, y1))
             boxes[panel.id] = box
             y = max(y, box[3] + gap)
             continue
@@ -355,7 +365,8 @@ def render(
         box = tuple(round(v) for v in strip.panel_boxes[panel.id])
         im = scaled[panel.id]
         if panel.width_mode == PanelWidth.frameless:
-            canvas.paste(im, box[:2], BD.frameless_mask(im.size))
+            with BD.frameless_mask(im.size) as mask:
+                canvas.paste(im, box[:2], mask)
         else:
             canvas.paste(im, box[:2])
         if panel.width_mode == PanelWidth.inset:
