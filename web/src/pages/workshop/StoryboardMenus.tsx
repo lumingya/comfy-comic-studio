@@ -47,6 +47,7 @@ export function StoryboardMenus({
   const {
     active,
     panels,
+    filter,
     selection,
     basePrompt,
     addFrame,
@@ -88,8 +89,22 @@ export function StoryboardMenus({
     return () => host.removeEventListener('contextmenu', onMenu);
   }, [activeId2, openFrameMenu, busy]);
   useEffect(() => {
-    if (menu.state) setStoryMenu(null);
-  }, [menu.state]);
+    if (!menu.state) return;
+    setStoryMenu(null);
+    // Saving a draft can remove a row from the results while its menu is open.
+    // The editor itself still targets its explicitly open frame.
+    const { target, ids } = menu.state.payload;
+    if (!target.closest('.workshop-page') && ids.some((id) => !filter.ids.includes(id)))
+      menu.close();
+  }, [menu.state, menu.close, filter.ids]);
+  const selectAll: ContextItem = {
+    label: filter.filtered
+      ? t('ws.story.menu.selectMatches', { count: filter.ids.length })
+      : t('ws.story.menu.selectAll'),
+    disabled: !filter.ids.length,
+    shortcut: 'Ctrl/⌘ A',
+    onSelect: selection.all,
+  };
   const storyMenuGroups = (): ContextGroup[] => {
     const go = (fn: () => Promise<unknown>) => () => void fn().catch(toastError);
     return [
@@ -109,13 +124,7 @@ export function StoryboardMenus({
             disabled: busy || panels.length >= MAX_FRAMES,
             onSelect: openBatch,
           },
-          {
-            label: t('ws.story.menu.selectAll'),
-            icon: <Icon name="check" sm />,
-            shortcut: 'Ctrl/⌘ A',
-            disabled: panels.length < 1,
-            onSelect: selection.all,
-          },
+          { ...selectAll, icon: <Icon name="check" sm /> },
         ],
       },
       {
@@ -196,17 +205,15 @@ export function StoryboardMenus({
   const frameMenu = ({ ids, focusId }: DesktopContext): ContextGroup[] => {
     const focus = panels.find((p) => p.id === focusId) ?? panels.find((p) => p.id === ids[0]);
     const base = basePrompt();
-    const pickEmpty = () => selection.replace(panels.filter(isEmptyFrame).map((p) => p.id!));
+    const empty = filter.visible.filter(({ panel }) => isEmptyFrame(panel));
+    const selectEmpty: ContextItem = {
+      label: t('ws.story.menu.selectEmpty'),
+      disabled: !empty.length,
+      onSelect: () => selection.replace(empty.map(({ panel }) => panel.id!)),
+    };
     const select: ContextGroup = {
       heading: t('ws.story.menu.select'),
-      items: [
-        { label: t('ws.story.menu.selectAll'), shortcut: 'Ctrl/⌘ A', onSelect: selection.all },
-        {
-          label: t('ws.story.menu.selectEmpty'),
-          hint: t('ws.story.menu.selectEmptyHint'),
-          onSelect: pickEmpty,
-        },
-      ],
+      items: [selectAll, { ...selectEmpty, hint: t('ws.story.menu.selectEmptyHint') }],
     };
     if (!focus) return [select];
     const index = panels.indexOf(focus);
@@ -258,8 +265,8 @@ export function StoryboardMenus({
         },
         {
           items: [
-            { label: t('ws.story.menu.selectAll'), shortcut: 'Ctrl/⌘ A', onSelect: selection.all },
-            { label: t('ws.story.menu.selectEmpty'), onSelect: pickEmpty },
+            selectAll,
+            selectEmpty,
             { label: t('ws.story.menu.clear'), shortcut: 'Esc', onSelect: selection.clear },
           ],
         },

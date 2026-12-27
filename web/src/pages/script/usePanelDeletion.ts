@@ -48,14 +48,30 @@ export function usePanelDeletion({
         toastError(new Error(t('ws.story.menu.keepOne')));
         return;
       }
+      let title = t('batch.deleteTitle', { count });
+      let description = t('batch.deleteHint');
+      if (storyboard) {
+        const positions = [...episode.panels]
+          .sort((a, b) => a.order - b.order)
+          .flatMap((panel, index) => (removed.has(panel.id) ? [index + 1] : []));
+        if (positions.length !== count) throw new Error(t('batch.selectionChanged'));
+        title =
+          count === 1
+            ? t('ws.story.removeConfirm', { n: positions[0] })
+            : t('ws.story.removeManyConfirm', { count });
+        description = t('ws.story.deleteUndoable');
+        if (count > 1) {
+          const numbers = positions.slice(0, 8).join(t('ws.queue.frameSeparator'));
+          const preview =
+            count > 8 ? 'ws.story.removePositionsPreview' : 'ws.story.removePositions';
+          description = t(preview, { numbers }) + ' ' + description;
+        }
+      }
       if (
         (storyboard || count > 1) &&
         !(await confirm({
-          title:
-            storyboard && count === 1
-              ? t('ws.story.removeConfirm')
-              : t('batch.deleteTitle', { count }),
-          description: storyboard ? t('ws.story.deleteUndoable') : t('batch.deleteHint'),
+          title,
+          description,
           confirmLabel: t('common.delete'),
           danger: true,
         }))

@@ -741,6 +741,77 @@ describe('bulk delete (legacy workshop-frame-delete-bulk)', () => {
     },
   });
 
+  function filteredBoard() {
+    ep.panels = ['Wind at dawn', 'Sunset', 'Wind at dusk', 'Snow'].map((description, order) => ({
+      ...structuredClone(ep.panels[0]),
+      id: 'p' + order,
+      order,
+      description,
+      dialogues: [],
+    }));
+    ep.panels[0].overrides.raw_prompt = '{traveller}';
+    const calls = start(false, routes());
+    const search = (value: string) =>
+      fireEvent.change(screen.getByRole('searchbox', { name: '搜索分幕…' }), { target: { value } });
+    const selected = () =>
+      rows()
+        .filter((row) => row.getAttribute('aria-selected'))
+        .map((row) => row.dataset.selectionId);
+    return { calls, search, selected };
+  }
+
+  it('uses visible frames for range selection and confirms their original positions', async () => {
+    const { calls, search, selected } = filteredBoard();
+    search('wind');
+    fireEvent.click(rows()[0], { ctrlKey: true });
+    fireEvent.click(rows()[1], { shiftKey: true });
+    expect(selected()).toEqual(['p0', 'p2']);
+    fireEvent.contextMenu(rows()[1]);
+    expect(screen.getByText('删除选中的 2 幕…')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('删除选中的 2 幕…'));
+    await waitFor(() => expect(toasts()).toContain('已删除 2 幕分镜'));
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '删除选中的 2 幕？',
+        description: expect.stringContaining('第 1、3 幕。'),
+      }),
+    );
+    expect(calls.find((call) => call.url.endsWith('batch-delete'))?.body).toMatchObject({
+      panel_ids: ['p0', 'p2'],
+    });
+    expect(ep.panels.map((panel) => panel.id)).toEqual(['p1', 'p3']);
+  });
+
+  it('limits Ctrl+A, the menu and empty selection to results, dropping hidden selections', () => {
+    const { search, selected } = filteredBoard();
+    search('wind');
+    fireEvent.keyDown(rows()[0], { key: 'a', ctrlKey: true });
+    expect(screen.getByText('已选择 2 项')).toBeInTheDocument();
+    fireEvent.contextMenu(rows()[1]);
+    fireEvent.click(screen.getByText('只选空白分幕'));
+    expect(screen.getByText('已选择 1 项')).toBeInTheDocument();
+    expect(selected()).toEqual(['p2']);
+    fireEvent.contextMenu(rows()[1]);
+    fireEvent.click(screen.getByText('全选筛选结果（2 幕）'));
+    expect(selected()).toEqual(['p0', 'p2']);
+    search('dusk');
+    expect(screen.getByText('已选择 1 项')).toBeInTheDocument();
+    search('');
+    expect(selected()).toEqual(['p2']);
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选分幕' }), {
+      target: { value: 'variables' },
+    });
+    fireEvent.keyDown(rows()[0], { key: 'a', metaKey: true });
+    expect(screen.getByText('已选择 1 项')).toBeInTheDocument();
+    expect(selected()).toEqual(['p0']);
+    search('nothing');
+    const list = document.querySelector('.workshop-frames-list')!;
+    fireEvent.keyDown(list, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(list, { key: 'Delete' });
+    expect(screen.queryByText(/已选择/)).not.toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it('refuses to delete every frame', async () => {
     const calls = mockFetch(routes());
     renderWithProviders(<StoryboardEditor />);

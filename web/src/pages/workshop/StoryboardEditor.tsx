@@ -123,9 +123,7 @@ export default function StoryboardEditor({
         return;
       event.preventDefault();
       if (event.repeat || pendingFocus.current) return;
-      const visible = [
-        ...(desktop.ref.current?.querySelectorAll<HTMLElement>('[data-selection-id]') ?? []),
-      ].map((row) => row.dataset.selectionId!);
+      const visible = frames.filter.ids;
       const index = visible.indexOf(active.id);
       const backwards = event.key === 'ArrowUp';
       const next =
@@ -153,7 +151,7 @@ export default function StoryboardEditor({
         defaultWidth={240}
       >
         <StoryboardFramesList
-          panels={panels}
+          filter={frames.filter}
           panelIds={panelIds}
           activeId={active?.id}
           selection={selection}

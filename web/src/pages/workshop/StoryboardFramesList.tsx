@@ -15,19 +15,14 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical } from 'lucide-react';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Panel } from '../../api/types';
 import { Icon } from '../../app/icons';
 import type { Selection } from '../../app/selection';
 import type { useDesktopSelection } from '../../app/useDesktopSelection';
-import { captionText } from './caption';
 import { MAX_FRAMES } from './frameBatch';
-import { variableUsage } from './PromptSurface';
-import { isEmptyFrame, negativeOf, promptOf } from './storyboardPrompts';
+import type { FrameFilter, useFrameFilter } from './useFrameFilter';
 import './storyboard-frames.css';
-
-type FrameFilter = 'all' | 'empty' | 'variables';
 
 function FrameRow({
   id,
@@ -110,7 +105,7 @@ function FrameRow({
 }
 
 export function StoryboardFramesList({
-  panels,
+  filter,
   panelIds,
   activeId,
   selection,
@@ -124,7 +119,7 @@ export function StoryboardFramesList({
   onAdd,
   onBatch,
 }: {
-  panels: Panel[];
+  filter: ReturnType<typeof useFrameFilter>;
   panelIds: string[];
   activeId?: string;
   selection: Selection;
@@ -139,30 +134,9 @@ export function StoryboardFramesList({
   onBatch: () => void;
 }) {
   const { t } = useTranslation();
-  const [frameQuery, setFrameQuery] = useState('');
-  const [frameFilter, setFrameFilter] = useState<FrameFilter>('all');
-  const query = frameQuery.trim().toLocaleLowerCase();
-  const filtered = frameFilter !== 'all' || !!query;
-  const showHandle = !filtered && panels.length > 1;
-  const { visible, filled } = useMemo(() => {
-    let filled = 0;
-    const visible = panels.flatMap((panel, index) => {
-      const empty = isEmptyFrame(panel);
-      if (!empty) filled += 1;
-      if (frameFilter === 'empty' && !empty) return [];
-      const prompt = promptOf(panel);
-      const negative = negativeOf(panel);
-      const caption = captionText(panel.dialogues);
-      if (frameFilter === 'variables' && !variableUsage([prompt, negative, caption]).size)
-        return [];
-      if (query) {
-        const text = [panel.description, prompt, negative, caption].join('\n').toLocaleLowerCase();
-        if (!text.includes(query)) return [];
-      }
-      return [{ panel, index }];
-    });
-    return { visible, filled };
-  }, [panels, frameFilter, query]);
+  const { visible, filled, filtered, frameQuery, setFrameQuery, frameFilter, setFrameFilter } =
+    filter;
+  const showHandle = !filtered && panelIds.length > 1;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -217,7 +191,7 @@ export function StoryboardFramesList({
           <option value="variables">{t('ws.story.frameFilter.variables')}</option>
         </select>
         <p className="help workshop-frame-summary">
-          {t('ws.story.frameSummary', { filled, total: panels.length })}
+          {t('ws.story.frameSummary', { filled, total: panelIds.length })}
           {filtered ? <> · {t('ws.story.frameMatches', { count: visible.length })}</> : null}
         </p>
       </div>
@@ -302,7 +276,7 @@ export function StoryboardFramesList({
         <button
           type="button"
           className="btn small"
-          disabled={adding || panels.length >= MAX_FRAMES}
+          disabled={adding || panelIds.length >= MAX_FRAMES}
           onClick={onAdd}
         >
           <Icon name="plus" sm />
@@ -311,7 +285,7 @@ export function StoryboardFramesList({
         <button
           type="button"
           className="btn small"
-          disabled={importing || panels.length >= MAX_FRAMES}
+          disabled={importing || panelIds.length >= MAX_FRAMES}
           aria-haspopup="dialog"
           onClick={onBatch}
         >

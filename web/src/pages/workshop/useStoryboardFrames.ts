@@ -15,6 +15,7 @@ import { usePanelStructure } from '../script/usePanelStructure';
 import type { BatchFramesResult } from './BatchFramesDialog';
 import { MAX_FRAMES } from './frameBatch';
 import { negativeOf, promptOf } from './storyboardPrompts';
+import { useFrameFilter } from './useFrameFilter';
 
 type FramePosition = { episodeId: string; panelId: string; index: number };
 export type FramePositionRef = RefObject<FramePosition | null>;
@@ -73,7 +74,8 @@ export function useStoryboardFrames(episode: Episode, position?: FramePositionRe
     }
   };
   const panelIds = useMemo(() => panels.map((p) => p.id!), [panels]);
-  const selection = useSelection(panelIds);
+  const filter = useFrameFilter(panels);
+  const selection = useSelection(filter.ids);
   const structure = usePanelStructure(
     episode,
     (id) => {
@@ -208,6 +210,7 @@ export function useStoryboardFrames(episode: Episode, position?: FramePositionRe
     active,
     panels,
     panelIds,
+    filter,
     basePrompt,
     selection,
     registerSave,
