@@ -14,7 +14,7 @@ CARD_CACHE = """
 CREATE TEMP TABLE episode_cards (
     episode_id TEXT PRIMARY KEY, source_version INTEGER NOT NULL,
     revision INTEGER, adopted_count INTEGER NOT NULL, cover TEXT, adopted_cover TEXT,
-    synopsis TEXT
+    synopsis TEXT, album_import INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TEMP TRIGGER card_on_update AFTER UPDATE OF payload_json, id ON main.episodes
 BEGIN
@@ -63,6 +63,7 @@ def _episode_summary(payload_json: bytes) -> dict:
         "adopted_cover": adopted_cover,
         "revision": payload.get("revision"),
         "synopsis": payload.get("synopsis"),
+        "album_import": int(payload.get("album_source") is not None),
     }
 
 
@@ -72,7 +73,7 @@ def episode_cards(
     """Stream at most one full document at a time inside the caller's read transaction."""
     sql = """
         SELECT e.id, e.series_id, e.title, e.episode_order, e.panel_count, e.created_at, e.updated_at,
-               c.adopted_count, c.cover, c.adopted_cover, c.revision, c.synopsis,
+               c.adopted_count, c.cover, c.adopted_cover, c.revision, c.synopsis, c.album_import,
                CASE WHEN c.episode_id IS NULL THEN CAST(e.payload_json AS BLOB) END AS payload_json
           FROM main.episodes AS e
           LEFT JOIN temp.episode_cards AS c ON c.episode_id = e.id
@@ -99,8 +100,9 @@ def episode_cards(
     if missing:
         db.executemany(
             """INSERT OR REPLACE INTO temp.episode_cards
-               (episode_id, source_version, revision, adopted_count, cover, adopted_cover, synopsis)
+               (episode_id, source_version, revision, adopted_count, cover, adopted_cover, synopsis,
+                album_import)
                VALUES (:id, (SELECT data_version FROM pragma_data_version), :revision,
-                       :adopted_count, :cover, :adopted_cover, :synopsis)""",
+                       :adopted_count, :cover, :adopted_cover, :synopsis, :album_import)""",
             missing,
         )

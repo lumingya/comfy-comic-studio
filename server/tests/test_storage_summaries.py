@@ -62,7 +62,14 @@ class StorageSummaryTests(unittest.TestCase):
         self.assertEqual(item["cover_asset_id"], "adopted")
         self.assertEqual(
             self.store.series_stats()[self.series.id],
-            {"episodes": 1, "panels": 2, "adopted": 1, "cover": "adopted", "synopsis": ""},
+            {
+                "episodes": 1,
+                "imported": 0,
+                "panels": 2,
+                "adopted": 1,
+                "cover": "adopted",
+                "synopsis": "",
+            },
         )
 
     def test_candidate_cover_uses_panel_order_then_created_at_then_take_order(self):
@@ -159,6 +166,7 @@ class StorageSummaryTests(unittest.TestCase):
             stats[self.series.id],
             {
                 "episodes": 4,
+                "imported": 0,
                 "panels": 3,
                 "adopted": 2,
                 "cover": "first-adopted",
@@ -167,7 +175,14 @@ class StorageSummaryTests(unittest.TestCase):
         )
         self.assertEqual(
             stats[other.id],
-            {"episodes": 1, "panels": 1, "adopted": 0, "cover": None, "synopsis": ""},
+            {
+                "episodes": 1,
+                "imported": 0,
+                "panels": 1,
+                "adopted": 0,
+                "cover": None,
+                "synopsis": "",
+            },
         )
 
     def test_series_falls_back_to_earliest_episode_with_a_nonrejected_base_take(self):
@@ -239,7 +254,14 @@ class StorageSummaryTests(unittest.TestCase):
         self.episode()
         self.assertEqual(
             self.store.series_stats()[self.series.id],
-            {"episodes": 1, "panels": 0, "adopted": 0, "cover": None, "synopsis": ""},
+            {
+                "episodes": 1,
+                "imported": 0,
+                "panels": 0,
+                "adopted": 0,
+                "cover": None,
+                "synopsis": "",
+            },
         )
         self.assertEqual(
             (self.summaries()[0]["adopted_count"], self.summaries()[0]["cover_asset_id"]), (0, None)

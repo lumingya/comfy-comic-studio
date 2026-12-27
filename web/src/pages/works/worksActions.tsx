@@ -6,7 +6,7 @@ import { Icon } from '../../app/icons';
 import type { ContextGroup } from '../../components/ContextMenu';
 import { toast, toastError, useToasts } from '../../components/toast';
 import type { useBulkActions } from './BulkBar';
-import { missingOf, useResumeSeries, type ResumeReport } from './shelf';
+import { albumOrigin, missingOf, useResumeSeries, type ResumeReport } from './shelf';
 
 type WorksActions = {
   books: SeriesCard[];
@@ -240,6 +240,7 @@ export function useWorksActions({
       title: one.title,
       subtitle: [
         t('classic.shelf.frames', { count: one.panel_count ?? 0 }),
+        albumOrigin(one, t),
         cast,
         missing ? t('classic.shelf.missingShort', { count: missing }) : t('classic.shelf.ready'),
       ]

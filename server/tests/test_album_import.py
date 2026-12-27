@@ -274,6 +274,34 @@ class HTMLAlbumImportTests(ApiCase):
                             )
                             self.assert_pixels(take.asset_id, data)
 
+    def test_shelf_counts_live_imports_without_renaming_identical_books(self):
+        book = Book("Same title", [Frame(url(png()))])
+        template = next(t for t in builtin_templates() if t.id == "export-monograph")
+        original = self.ctx.store.create_series(Series(title=book.title))
+        self.ctx.store.create_episode(Episode(series_id=original.id, title="Original", order=0))
+
+        def shelf():
+            cards = self.ok(self.client.get("/api/series"))
+            return {
+                c["id"]: (c["episode_count"], c["imported_episode_count"])
+                for c in cards
+                if c["title"] == book.title
+            }
+
+        expected = {original.id: (1, 0)}
+        for included in (False, True):
+            html = render_album(template, [book], AlbumOptions(include_source_data=included))
+            result = self.upload(html)
+            series_id = result["series_ids"][0]
+            expected[series_id] = (1, 1)
+            self.assertEqual(shelf(), expected)
+            self.ctx.store.create_episode(Episode(series_id=series_id, title="New", order=1))
+            expected[series_id] = (2, 1)
+            self.assertEqual(shelf(), expected)
+            self.ctx.store.delete_episode(result["episode_ids"][0])
+            expected[series_id] = (1, 0)
+            self.assertEqual(shelf(), expected)
+
     def test_explicit_source_keeps_hidden_text_default_import_reports_reading_only(self):
         book = Book("Book", [Frame(url(png()), caption="private caption", prompt="private prompt")])
         template = next(t for t in builtin_templates() if t.id == "export-monograph")

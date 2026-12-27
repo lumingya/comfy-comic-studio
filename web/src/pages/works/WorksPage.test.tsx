@@ -120,6 +120,47 @@ describe('WorksPage', () => {
     expect(titles()).toEqual(['晴天修理铺', '雨夜便利店', 'Night Shift']);
   });
 
+  it('identifies imports alongside the original without renaming either book or fetching episodes', async () => {
+    const calls = mockFetch({
+      'GET /api/series': [
+        card('base', '同名', { episode_count: 1, created_at: '2026-09-20T00:00:00' }),
+        card('copy', '同名', {
+          episode_count: 1,
+          imported_episode_count: 1,
+          panel_count: 4,
+          created_at: '2026-09-26T00:00:00',
+        }),
+        card('mixed', '混合', {
+          episode_count: 3,
+          imported_episode_count: 1,
+          created_at: '2026-09-21T00:00:00',
+        }),
+      ],
+      'GET /api/update': {},
+      'GET /api/jobs': [],
+    });
+    renderWithProviders(<WorksPage />);
+    const label = '同名 · HTML 回导';
+    const copy = await screen.findByRole('article', { name: label });
+    expect(within(copy).getByRole('button', { name: label })).toBeInTheDocument();
+    expect(within(copy).getByRole('heading', { name: '同名' })).toBeInTheDocument();
+    const original = screen.getByRole('article', { name: '同名' });
+    expect(within(original).queryByText('HTML 回导')).toBeNull();
+    expect(screen.getByRole('article', { name: '混合 · 1 话回导' })).toHaveTextContent('1 话回导');
+    fireEvent.click(within(copy).getByRole('button', { name: '画册操作' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText(/4 幕 · HTML 回导/)).toBeInTheDocument();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: '精选展示' }));
+    expect(await screen.findByRole('heading', { level: 2, name: '同名' })).toBeInTheDocument();
+    expect(screen.getByText('4 幕 · HTML 回导')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /同名 · HTML 回导/ })).toHaveAttribute(
+      'href',
+      '/gallery/copy',
+    );
+    expect(calls.some((call) => call.url.includes('/episodes'))).toBe(false);
+  });
+
   it('marks a generating album without fetching jobs or probing every album directory', async () => {
     const calls = mockFetch({
       'GET /api/series': items.map((s) => ({ ...s, generating: s.id === 'a' })),

@@ -882,6 +882,9 @@ class SeriesCard(Series):
     (the chosen one, else the first adopted image, else the first image drawn)."""
 
     episode_count: int = 0
+    imported_episode_count: int = Field(
+        default=0, ge=0, description="Live episodes imported from an HTML album."
+    )
     panel_count: int = 0
     adopted_count: int = 0
     cover_auto: bool = True

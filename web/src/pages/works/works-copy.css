@@ -206,6 +206,10 @@
     margin-left: auto;
   }
 }
+#collection-home .album-origin {
+  color: var(--accent);
+  white-space: nowrap;
+}
 #collection-home .edition-count {
   margin-bottom: 14px;
 }

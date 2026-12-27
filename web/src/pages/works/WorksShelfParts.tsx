@@ -13,6 +13,7 @@ import { ContinueEditing } from './ContinueEditing';
 import {
   SHELF_FILTERS,
   SHELF_SORTS,
+  albumOrigin,
   shelfDay,
   type ShelfFilter,
   type ShelfQuery,
@@ -135,6 +136,8 @@ export function SeriesCardView(props: {
 }) {
   const { t, i18n } = useTranslation();
   const { series } = props;
+  const origin = albumOrigin(series, t);
+  const label = origin ? `${series.title} · ${origin}` : series.title;
   const adopted = series.adopted_count ?? 0;
   const total = series.panel_count ?? 0;
   const pictures = t('classic.shelf.pics', { count: adopted });
@@ -142,7 +145,7 @@ export function SeriesCardView(props: {
     <article
       className={`shelf-item ${props.selecting ? 'is-selecting' : ''} ${props.selected ? 'is-selected' : ''} ${props.context ? 'is-context' : ''}`}
       style={{ '--i': props.index } as CSSProperties}
-      aria-label={series.title}
+      aria-label={label}
       aria-selected={props.selected || undefined}
       data-shelf-id={series.id}
       data-sortable={props.sortable || undefined}
@@ -153,7 +156,7 @@ export function SeriesCardView(props: {
         className="shelf-cover book-cover"
         style={{ '--cover-ratio': 0.75, '--cover-fit': 'cover' } as CSSProperties}
         data-cover-mode="grid"
-        aria-label={series.title}
+        aria-label={label}
         aria-pressed={props.selecting ? !!props.selected : undefined}
         type="button"
         data-shelf-open
@@ -184,6 +187,7 @@ export function SeriesCardView(props: {
         <span className={`status-label is-${props.state}`}>
           {t(`classic.shelf.state.${props.state}`)}
         </span>
+        {origin ? <span className="album-origin">{origin}</span> : null}
         <time dateTime={series.created_at}>{shelfDay(series.created_at, i18n.language)}</time>
       </div>
     </article>

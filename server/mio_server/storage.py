@@ -305,7 +305,7 @@ class SQLiteStore:
         return [Series.model_validate_json(row["payload_json"]) for row in rows]
 
     def series_stats(self) -> dict[str, dict]:
-        """``series_id → {episodes, panels, adopted, cover, synopsis}`` over live episodes; the
+        """``series_id → {episodes, imported, panels, adopted, cover, synopsis}`` over live episodes; the
         cover is the first adopted panel of the earliest episode that has one, else the first
         image; the synopsis is the first episode's that has one (the shelf's 简介)."""
         stats: dict[str, dict] = {}
@@ -315,6 +315,7 @@ class SQLiteStore:
                     r["series_id"],
                     {
                         "episodes": 0,
+                        "imported": 0,
                         "panels": 0,
                         "adopted": 0,
                         "cover": None,
@@ -323,6 +324,7 @@ class SQLiteStore:
                     },
                 )
                 s["episodes"] += 1
+                s["imported"] += summary["album_import"]
                 s["panels"] += r["panel_count"] or 0
                 s["adopted"] += summary["adopted_count"]
                 s["cover"] = s["cover"] or summary["adopted_cover"]

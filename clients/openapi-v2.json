@@ -13836,6 +13836,13 @@
       "title": "Id",
       "type": "string"
      },
+     "imported_episode_count": {
+      "default": 0,
+      "description": "Live episodes imported from an HTML album.",
+      "minimum": 0.0,
+      "title": "Imported Episode Count",
+      "type": "integer"
+     },
      "kind": {
       "default": "album",
       "description": "album = a book on the shelf; workshop = the storyboards and presets of the 创作工坊; kit = a reusable creation kit (neither is listed as a book).",
@@ -13945,6 +13952,7 @@
      "updated_at",
      "deleted_at",
      "episode_count",
+     "imported_episode_count",
      "panel_count",
      "adopted_count",
      "cover_auto",

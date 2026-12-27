@@ -27,6 +27,7 @@ function task(state: Task['state']): Task {
       ...series,
       status: 'draft',
       episode_count: 1,
+      imported_episode_count: 0,
       panel_count: episode.panels.length,
       adopted_count: state === 'done' ? episode.panels.length : 0,
       cover_auto: false,

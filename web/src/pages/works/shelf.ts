@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useRef } from 'react';
 import { api, ApiError, data } from '../../api/client';
 import { keys } from '../../api/keys';
@@ -19,6 +20,14 @@ export type ShelfState = 'generating' | 'failed' | 'complete' | 'blank';
 
 export const missingOf = (s: SeriesCard) =>
   Math.max(0, (s.panel_count ?? 0) - (s.adopted_count ?? 0));
+
+export function albumOrigin(s: SeriesCard, t: TFunction): string {
+  const count = s.imported_episode_count;
+  if (!count) return '';
+  return count === s.episode_count
+    ? t('classic.shelf.importedAlbum')
+    : t('classic.shelf.importedEpisodes', { count });
+}
 
 export function shelfState(s: SeriesCard, generating: boolean): ShelfState {
   if (generating) return 'generating';

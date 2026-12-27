@@ -8492,6 +8492,12 @@ export interface components {
              */
             episode_count: number;
             /**
+             * Imported Episode Count
+             * @description Live episodes imported from an HTML album.
+             * @default 0
+             */
+            imported_episode_count: number;
+            /**
              * Panel Count
              * @default 0
              */

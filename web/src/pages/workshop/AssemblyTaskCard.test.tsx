@@ -27,6 +27,7 @@ const task: Task = {
     ...series,
     status: 'draft',
     episode_count: 1,
+    imported_episode_count: 0,
     panel_count: episode.panels.length,
     adopted_count: 0,
     cover_auto: true,

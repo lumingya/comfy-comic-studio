@@ -230,6 +230,7 @@ def list_series(ctx: Ctx, deleted: bool = False) -> list[SeriesCard]:
             SeriesCard(
                 **data,
                 episode_count=s.get("episodes", 0),
+                imported_episode_count=s.get("imported", 0),
                 panel_count=s.get("panels", 0),
                 adopted_count=s.get("adopted", 0),
                 cover_asset_id=chosen or s.get("cover"),

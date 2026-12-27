@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
 import type { SeriesCard } from '../../api/types';
 import { useUI } from '../../app/ui-store';
-import { missingOf, type ShelfState } from './shelf';
+import { albumOrigin, missingOf, type ShelfState } from './shelf';
 import { ContinueEditing } from './ContinueEditing';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -183,12 +183,14 @@ export function Showcase(props: {
   const cast = (b.bible?.characters ?? []).map((c) => c.name).filter(Boolean);
   const state = props.stateOf(b);
   const missing = missingOf(b);
+  const origin = albumOrigin(b, t);
+  const label = origin ? `${b.title} · ${origin}` : b.title;
   const pics = b.adopted_count ?? 0;
   return (
     <article
       className={`shelf-exhibit ${props.selected ? 'is-selected' : ''} ${props.context ? 'is-context' : ''}`}
       key={b.id}
-      aria-label={b.title}
+      aria-label={label}
       data-shelf-id={b.id}
       tabIndex={0}
       aria-selected={props.selected || undefined}
@@ -199,7 +201,7 @@ export function Showcase(props: {
           to={to}
           className="exhibit-cover-link"
           data-shelf-open
-          aria-label={`${t('classic.shelf.open')} · ${b.title}`}
+          aria-label={`${t('classic.shelf.open')} · ${label}`}
         >
           <ShelfCover key={b.cover_asset_id} series={b} />
         </Link>
@@ -219,6 +221,7 @@ export function Showcase(props: {
       <div className="edition-info">
         <div className="edition-count">
           {t('classic.shelf.frames', { count: b.panel_count ?? 0 })}
+          {origin ? ` · ${origin}` : null}
         </div>
         <h2>{b.title}</h2>
         {b.synopsis || b.subtitle ? <p className="synopsis">{b.synopsis || b.subtitle}</p> : null}
