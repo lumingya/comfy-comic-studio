@@ -12,6 +12,7 @@ from PIL import Image
 from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, Series, Strip, Take
 from mio_server.pipeline import episode_strip as ES
 from mio_server.pipeline import file_export as F
+from mio_server.pipeline import lettering as LT
 from mio_server.pipeline import regions as R
 from mio_server.pipeline import strip as SP
 
@@ -63,6 +64,68 @@ class RegionExportTests(ApiCase):
             ),
         )
         self.path = Path(self.tmp) / "region-test.out"
+
+    def test_rows_are_measured_once_across_slices_and_panel_crops(self):
+        layer = self.ep.strip.lettering[0]
+        layer.source_text = layer.text = "风铃的声音，从小镇的另一头传了过来。"
+        layer.font_size = 18
+        self.ep.strip.lettering.append(
+            LetteringLayer(text="明天\n到站！", vertical=True, box=(44, 395, 120, 530))
+        )
+        _, _, _, full = ES.render_snapshot(self.ctx, self.series, self.ep)
+        with (
+            full,
+            mock.patch.object(LT, "layer_lines", wraps=LT.layer_lines) as wrap,
+            R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot,
+        ):
+            # Speech, a caption and a vertical note. The SFX has no rows.
+            self.assertEqual(wrap.call_count, 3)
+            for y in (410, 474, 520, 563, 680, 911):
+                rect = (0, y, 320, y + 73)
+                with full.crop(rect) as expected, snapshot.render_region(rect) as actual:
+                    self.assertEqual(actual.tobytes(), expected.tobytes())
+            for panel in ("a", "b"):
+                with snapshot.render_panel(panel), snapshot.render_panel_with_lettering(panel):
+                    pass
+            self.assertEqual(wrap.call_count, 3)
+        # A new revision still measures against its own source.
+        layer.source_text = layer.text = "改稿"
+        with mock.patch.object(LT, "layer_lines", wraps=LT.layer_lines) as wrap:
+            with R.prepare_snapshot(self.ctx, self.series, self.ep):
+                self.assertIn("改稿", [call.args[0].text for call in wrap.call_args_list])
+
+    def test_preflight_can_cancel_between_lettering_layers(self):
+        def stop():
+            raise InterruptedError
+
+        with (
+            mock.patch.object(LT, "layer_lines") as wrap,
+            self.assertRaises(InterruptedError),
+        ):
+            R.RenderSnapshot(self.series, self.ep, self.ep.strip, {}, checkpoint=stop)
+        wrap.assert_not_called()
+
+    def test_odd_panel_origin_does_not_reround_fractional_lettering(self):
+        self.ep.strip.panel_boxes["a"] = (21, 181, 301, 511)
+        self.ep.strip.lettering = [
+            LetteringLayer(
+                panel_id="a", text="Rain", box=(80.5, 224.5, 240.5, 322.5), tail_to=(196.5, 388.5)
+            )
+        ]
+        _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)
+        _, _, _, bare = ES.render_snapshot(self.ctx, self.series, self.ep, panel_images=True)
+        with (
+            full,
+            bare,
+            full.crop(strip.panel_boxes["a"]) as expected,
+            R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot,
+            snapshot.render_panel("a") as actual,
+        ):
+            self.assertEqual(actual.tobytes(), expected.tobytes())
+            for pid, panel in ES.panel_crops(self.ep, strip, bare):
+                with panel:
+                    if pid == "a":
+                        self.assertEqual(panel.tobytes(), expected.tobytes())
 
     def test_regions_and_standalone_panels_match_full_composition(self):
         _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)

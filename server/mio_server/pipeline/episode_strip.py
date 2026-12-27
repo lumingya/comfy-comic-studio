@@ -79,11 +79,10 @@ def panel_lettering(strip, panel_id):
             yield layer
 
 
-def panel_crop_box(strip, panel_id, *, include_rendered_bounds=False):
+def panel_crop_box(strip, panel_id, *, include_rendered_bounds=False, bounds_for=None):
     """Return the saved panel crop, optionally expanded for standalone rendered lettering."""
     x0, y0, x1, y1 = (round(value) for value in strip.panel_boxes[panel_id])
     style = LY.Style(width=strip.width)
-    fonts = SP._fonts(style)
     if not include_rendered_bounds:
         for layer in panel_lettering(strip, panel_id):
             bounds = layer.box
@@ -103,8 +102,13 @@ def panel_crop_box(strip, panel_id, *, include_rendered_bounds=False):
                 x0, y0 = min(x0, math.floor(x)), min(y0, math.floor(y))
                 x1, y1 = max(x1, math.ceil(x) + 1), max(y1, math.ceil(y) + 1)
         return x0, y0, x1, y1
+    fonts = None
     for layer in panel_lettering(strip, panel_id):
-        bounds, _ = LT.layer_bounds(layer, fonts, style)
+        if bounds_for:
+            bounds = bounds_for(layer)
+        else:
+            fonts = fonts or SP._fonts(style)
+            bounds, _ = LT.layer_bounds(layer, fonts, style)
         # Pillow text can overhang the nominal line box (especially large glyphs and
         # fractional origins). Keep the standalone crop conservative without rendering
         # a full-strip probe just to discover the actual ink bounds.
@@ -154,5 +158,5 @@ def panel_crops(ep: Episode, strip, full, variant_id: str | None = None):
                         else None,
                     }
                 )
-                LT.draw_layer(image, draw, shifted, fonts, style)
+                LT.draw_layer(image, draw, shifted, fonts, style, origin=(x0, y0))
             yield panel.id, image

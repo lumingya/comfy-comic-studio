@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from contextlib import ExitStack, closing
+from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
@@ -347,8 +348,33 @@ def _check_text_masks(lines, font, vertical):
             raise ValueError("文字渲染超过尺寸上限")
 
 
+@dataclass(frozen=True, slots=True)
+class TextLayout:
+    """Snapshot-local lines and metrics, without holding open a font per layer."""
+
+    lines: list[str]
+    vertical: bool
+    width: int
+    height: int
+
+
+def text_layout(layer: LetteringLayer, fonts: dict, style) -> TextLayout:
+    font = layer_font(layer, fonts, style)
+    lines, vertical = layer_lines(layer, font, style)
+    if vertical:
+        width, height = VT.block_size(lines, font.size, style.line_gap)
+    else:
+        width, height, _ = LY.text_block(lines, font, style.line_gap)
+    return TextLayout(lines, vertical, width, height)
+
+
 def layer_bounds(
-    layer: LetteringLayer, fonts: dict, style, *, pad: float = 4.0
+    layer: LetteringLayer,
+    fonts: dict,
+    style,
+    *,
+    pad: float = 4.0,
+    layout: TextLayout | None = None,
 ) -> tuple[tuple[float, float, float, float], tuple[int, int, float, float] | None]:
     """Tight rendered pixel bounds ``(x0, y0, x1, y1)`` and optional SFX sprite tuple."""
     x0, y0, x1, y1 = layer.box
@@ -364,18 +390,17 @@ def layer_bounds(
         sprite = (round(x0), round(y0), x1 - x0, y1 - y0)
         return (x0 - 8, y0 - 8, x1 + 8, y1 + 8), sprite
 
-    font = layer_font(layer, fonts, style)
-    lines, vertical = layer_lines(layer, font, style)
+    layout = layout or text_layout(layer, fonts, style)
+    tw, th = layout.width, layout.height
     bx0, by0, bx1, by1 = LY.bubble_extent(layer.box, layer.kind.value, layer.tail_to, style.outline)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    if vertical:
-        tw, th = VT.block_size(lines, font.size, style.line_gap)
+    if layout.vertical:
         tx0, ty0, tx1, ty1 = cx - tw / 2 - 4, cy - th / 2 - 4, cx + tw / 2 + 4, cy + th / 2 + 4
     else:
-        tw, th, _ = LY.text_block(lines, font, style.line_gap)
+        size = layer.font_size or LY.font_for(layer.kind.value, fonts).size
         tx0 = cx - tw / 2 - 4
         tx1 = cx + tw / 2 + 4
-        ty0 = cy - th / 2 - font.size * 0.2 - 4
+        ty0 = cy - th / 2 - size * 0.2 - 4
         ty1 = cy + th / 2 + 6
     return (
         min(bx0, tx0) - pad,
@@ -393,6 +418,7 @@ def draw_layer(
     style,
     *,
     origin=(0, 0),
+    layout: TextLayout | None = None,
 ) -> None:
     x0, y0, x1, y1 = layer.box
     if layer.kind == DialogueKind.sfx:
@@ -410,7 +436,10 @@ def draw_layer(
     font = layer_font(layer, fonts, style)
     if font is not LY.font_for(layer.kind.value, fonts):
         fonts = {**fonts, {"caption": "caption"}.get(layer.kind.value, "text"): font}
-    lines, vertical = layer_lines(layer, font, style)
+    if layout is None:
+        lines, vertical = layer_lines(layer, font, style)
+    else:
+        lines, vertical = layout.lines, layout.vertical
     _check_text_masks(lines, font, vertical)
     q = LY.Placement(
         layer.panel_id or "",

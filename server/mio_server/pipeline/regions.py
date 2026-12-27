@@ -173,11 +173,17 @@ class RenderSnapshot:
             p for p in episode.ordered_panels() if p.id in strip.panel_boxes and p.id in images
         ]
         self.layer_bounds = []
-        self.layer_sprites = []
+        # Keep geometry and line breaks with this snapshot only. Shifting a
+        # layer into another slice must not recalculate its wrapping.
+        self._layer_indices = {}
+        self._layers = []
         for layer in strip.lettering:
-            bounds, sprite = LT.layer_bounds(layer, self.fonts, self.style)
+            checkpoint()
+            layout = None if layer.kind == "sfx" else LT.text_layout(layer, self.fonts, self.style)
+            bounds, sprite = LT.layer_bounds(layer, self.fonts, self.style, layout=layout)
+            self._layer_indices[id(layer)] = len(self.layer_bounds)
             self.layer_bounds.append(bounds)
-            self.layer_sprites.append(sprite)
+            self._layers.append((layer, sprite, layout))
 
     def close(self):
         if isinstance(self.images, _PanelImages):
@@ -220,8 +226,8 @@ class RenderSnapshot:
                         (bx0 - x0, by0 - y0, bx1 - x0, by1 - y0), outline="black", width=3
                     )
             if lettering:
-                for layer, bounds, sprite in zip(
-                    self.strip.lettering, self.layer_bounds, self.layer_sprites, strict=True
+                for (layer, sprite, layout), bounds in zip(
+                    self._layers, self.layer_bounds, strict=True
                 ):
                     if bounds[2] < x0 or bounds[0] >= x1 or bounds[3] < y0 or bounds[1] >= y1:
                         continue
@@ -238,7 +244,15 @@ class RenderSnapshot:
                         shifted = shifted.model_copy(
                             update={"box": (bx0 + dx, by0 + dy, bx1 + dx, by1 + dy)}
                         )
-                    LT.draw_layer(canvas, draw, shifted, self.fonts, self.style, origin=(x0, y0))
+                    LT.draw_layer(
+                        canvas,
+                        draw,
+                        shifted,
+                        self.fonts,
+                        self.style,
+                        origin=(x0, y0),
+                        layout=layout,
+                    )
 
             # Colours are sampled at the global x=0, as in the full-strip renderer.
             def ink(y):
@@ -299,7 +313,10 @@ class RenderSnapshot:
     def _render_panel(self, panel_id, *, expand_lettering):
         box = tuple(map(round, self.strip.panel_boxes[panel_id]))
         x0, y0, x1, y1 = ES.panel_crop_box(
-            self.strip, panel_id, include_rendered_bounds=expand_lettering
+            self.strip,
+            panel_id,
+            include_rendered_bounds=expand_lettering,
+            bounds_for=lambda layer: self.layer_bounds[self._layer_indices[id(layer)]],
         )
         bg = self.strip.background if BD.HEX_RE.match(self.strip.background or "") else "#ffffff"
         image = Image.new("RGB", (x1 - x0, y1 - y0), bg)
@@ -308,7 +325,18 @@ class RenderSnapshot:
                 image.paste(artwork, (box[0] - x0, box[1] - y0))
             draw = ImageDraw.Draw(image)
             for layer in ES.panel_lettering(self.strip, panel_id):
-                LT.draw_layer(image, draw, _shift(layer, x0, y0), self.fonts, self.style)
+                self.checkpoint()
+                _, _, layout = self._layers[self._layer_indices[id(layer)]]
+                # Round half-pixel boxes and tails before translating to an odd crop origin.
+                LT.draw_layer(
+                    image,
+                    draw,
+                    _shift(layer, x0, y0),
+                    self.fonts,
+                    self.style,
+                    origin=(x0, y0),
+                    layout=layout,
+                )
             return image
         except BaseException:
             image.close()
