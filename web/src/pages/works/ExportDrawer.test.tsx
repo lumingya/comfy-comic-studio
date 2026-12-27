@@ -208,6 +208,40 @@ it.each(['html', 'pdf', 'zip'])(
   },
 );
 
+it('uses the same caption choice for trial and exported art even after toggling visibility', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<p>Pages</p>'),
+  });
+  mount({ ...editionProps, lettered: false });
+  const skip = () => screen.queryByLabelText('跳过已排在图中的台词');
+  expect(skip()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: edition.title }));
+  const captions = screen.getByLabelText('放大单图时显示旁白与台词');
+  expect(skip()).toBeChecked();
+  fireEvent.click(skip()!);
+  fireEvent.click(captions);
+  expect(skip()).toBeNull();
+  fireEvent.click(captions);
+  expect(skip()).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter((c) => c.method === 'POST');
+  expect(posts).toHaveLength(2);
+  for (const { body } of posts)
+    expect(body).toMatchObject({
+      lettered: true,
+      show_captions: true,
+      deduplicate_captions: false,
+      include_source_data: false,
+    });
+  choose('zip');
+  expect(skip()).toBeNull();
+});
+
 it('keeps hidden text out of the trial and export when a layout has no zoom action', async () => {
   const calls = mockFetch({
     ...routes(),
@@ -217,6 +251,7 @@ it('keeps hidden text out of the trial and export when a layout has no zoom acti
   fireEvent.click(screen.getByRole('button', { name: fixed.title }));
   expect(screen.queryByText('更多设置')).toBeNull();
   expect(screen.queryByLabelText('放大单图时显示旁白与台词')).toBeNull();
+  expect(screen.queryByLabelText('跳过已排在图中的台词')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
   await screen.findByTitle('画册全屏试读');
   fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));

@@ -46,6 +46,7 @@ export const exportEn = {
   kitChanged:
     'Some selected storyboards or presets were removed. Check the remaining selections before exporting.',
   captions: 'Include narration and dialogue',
+  deduplicateCaptions: 'Skip lines already typeset in the image',
   imageProfile: 'Image processing',
   done: 'File downloaded',
   started: 'Download started',

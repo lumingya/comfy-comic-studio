@@ -167,14 +167,26 @@ export function AlbumExportOptions(
       {rendered && !(portable && edition) ? (
         <>
           {format !== 'pdf' && controls.captions ? (
-            <label className="export-check">
-              <input
-                type="checkbox"
-                checked={d.captions}
-                onChange={(e) => onDraft({ captions: e.target.checked })}
-              />
-              {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
-            </label>
+            <div className="export-captions">
+              <label className="export-check">
+                <input
+                  type="checkbox"
+                  checked={d.captions}
+                  onChange={(e) => onDraft({ captions: e.target.checked })}
+                />
+                {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
+              </label>
+              {d.captions && (props.lettered || edition) ? (
+                <label className="export-check">
+                  <input
+                    type="checkbox"
+                    checked={d.deduplicateCaptions}
+                    onChange={(e) => onDraft({ deduplicateCaptions: e.target.checked })}
+                  />
+                  {t('exportUi.deduplicateCaptions')}
+                </label>
+              ) : null}
+            </div>
           ) : null}
           <div className="concept-hint-field">
             <Field label={t('reader.profile')}>

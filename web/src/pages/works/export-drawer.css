@@ -742,6 +742,12 @@
   flex-shrink: 0;
   accent-color: var(--accent);
 }
+.export-captions .export-check + .export-check {
+  margin-inline-start: 24px;
+  padding-top: 7px;
+  font-size: 12px;
+  color: var(--soft);
+}
 .export-advanced {
   border-top: 1px solid var(--line);
   padding-top: 14px;

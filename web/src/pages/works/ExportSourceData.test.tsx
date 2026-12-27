@@ -94,6 +94,25 @@ it('keeps export choices and submits an export when browser preferences cannot b
   });
 });
 
+it('remembers caption visibility separately from whether locally typeset lines are repeated', () => {
+  mockFetch(routes);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const first = renderHook(() => useExportDraft(), { wrapper });
+  act(() => first.result.current[1]({ captions: false }));
+  act(() => first.result.current[1]({ captions: true }));
+  expect(first.result.current[0]).toMatchObject({ captions: true, deduplicateCaptions: true });
+  act(() => first.result.current[1]({ deduplicateCaptions: false }));
+  act(() => first.result.current[1]({ captions: false }));
+  first.unmount();
+  const second = renderHook(() => useExportDraft(), { wrapper });
+  expect(second.result.current[0]).toMatchObject({ captions: false, deduplicateCaptions: false });
+  act(() => second.result.current[1]({ captions: true }));
+  expect(second.result.current[0]).toMatchObject({ captions: true, deduplicateCaptions: false });
+});
+
 it('never restores or stores source-data consent in saved export preferences or platform presets', async () => {
   mockFetch(routes);
   localStorage.setItem(

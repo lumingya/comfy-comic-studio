@@ -41,10 +41,7 @@ const DEFAULT_DRAFT: ExportDraft = {
   quality: 'q90',
 };
 
-type StoredDraft = Omit<ExportDraft, 'signature'> & {
-  signature: string | null;
-  captionPreference?: boolean;
-};
+type StoredDraft = Omit<ExportDraft, 'signature'> & { signature: string | null };
 
 /**
  * The export draft, remembered across sessions like the legacy studioUI.exportDraft — except
@@ -55,8 +52,23 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
   const fallback = useSettings().data?.signature ?? '';
   const [draft, setDraft] = useState<StoredDraft>(() => {
     try {
-      const stored = JSON.parse(browserStorage.getItem(DRAFT_KEY) || '{}');
-      return { ...DEFAULT_DRAFT, ...stored, signature: null, includeSourceData: false };
+      const { captionPreference, ...stored } = JSON.parse(
+        browserStorage.getItem(DRAFT_KEY) || '{}',
+      );
+      // An explicit opt-in previously meant repeating locally typeset lines.
+      // Keep it on first read, then remember visibility and repetition independently.
+      return {
+        ...DEFAULT_DRAFT,
+        ...stored,
+        ...(typeof captionPreference === 'boolean'
+          ? {
+              captions: captionPreference,
+              deduplicateCaptions: !captionPreference,
+            }
+          : {}),
+        signature: null,
+        includeSourceData: false,
+      };
     } catch {
       return { ...DEFAULT_DRAFT, signature: null };
     }
@@ -64,20 +76,11 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
   const update = (patch: Partial<ExportDraft>) =>
     setDraft((d) => {
       const next = { ...d, ...patch };
-      if (patch.captions !== undefined) next.captionPreference = patch.captions;
       const { signature: _signature, includeSourceData: _sourceData, ...kept } = next;
       browserStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
       return next;
     });
-  return [
-    {
-      ...draft,
-      captions: draft.captionPreference ?? true,
-      deduplicateCaptions: draft.captionPreference !== true,
-      signature: draft.signature ?? fallback,
-    },
-    update,
-  ];
+  return [{ ...draft, signature: draft.signature ?? fallback }, update];
 }
 
 /** `value` after it stopped changing for `ms`; compared by content, so literals don't loop. */

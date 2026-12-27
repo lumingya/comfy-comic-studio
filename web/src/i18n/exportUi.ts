@@ -43,6 +43,7 @@ export const exportZh = {
   selectEpisode: '请至少勾选一个分镜。',
   kitChanged: '部分已选分镜或预设已移除。请核对剩余勾选项再导出。',
   captions: '包含旁白与台词',
+  deduplicateCaptions: '跳过已排在图中的台词',
   imageProfile: '图片处理',
   done: '文件已下载',
   started: '下载已开始',
