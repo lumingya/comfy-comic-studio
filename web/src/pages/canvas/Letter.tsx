@@ -1,5 +1,5 @@
 import type Konva from 'konva';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
@@ -15,6 +15,7 @@ import {
 } from './letterFit';
 import { letterRows } from './letterRows';
 import { commitDrag, commitTransform, resizedLetterBox } from './canvasTransform';
+import { followBubble } from './canvasTail';
 
 type Box = [number, number, number, number];
 type Pt = [number, number];
@@ -215,12 +216,20 @@ export function Letter(props: {
   layer: LetteringLayer;
   stripWidth: number;
   selected: boolean;
+  tailHandle?: RefObject<Konva.Circle | null>;
   onSelect: (event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void;
   onChange: (patch: Partial<LetteringLayer>) => void;
 }) {
   const { layer } = props;
   const [preview, setPreview] = useState<Box | null>(null);
+  const body = useRef<Konva.Group>(null);
+  const [liveTip, setLiveTip] = useState<Pt | null>(null);
   const [x0, y0, x1, y1] = layer.box as Box;
+  useEffect(() => {
+    const handle = props.tailHandle?.current;
+    if (handle && body.current && layer.tail_to)
+      return followBubble(body.current, handle, [x0, y0], layer.tail_to as Pt, setLiveTip);
+  }, [props.tailHandle, layer.tail_to, x0, y0]);
   const w = x1 - x0;
   const h = y1 - y0;
   const id = `letter-${layer.id}`;
@@ -282,13 +291,17 @@ export function Letter(props: {
       </Group>
     );
   }
-  const draft = preview ? { ...layer, box: preview } : layer;
+  const draft =
+    preview || liveTip
+      ? { ...layer, box: preview ?? layer.box, tail_to: liveTip ?? layer.tail_to }
+      : layer;
   const [left, top, right, bottom] = draft.box;
   const width = right - left;
   const height = bottom - top;
   return (
     <Group
       {...common}
+      ref={body}
       x={x0}
       y={y0}
       onDragEnd={(e) => {
@@ -335,9 +348,14 @@ export function Letter(props: {
 }
 
 /** Draggable tail tip, shown while a speech / thought bubble is selected. */
-export function TailHandle(props: { tip: Pt; onChange: (tip: Pt) => void }) {
+export function TailHandle(props: {
+  handle: RefObject<Konva.Circle | null>;
+  tip: Pt;
+  onChange: (tip: Pt) => void;
+}) {
   return (
     <Circle
+      ref={props.handle}
       name="canvas-tail"
       x={props.tip[0]}
       y={props.tip[1]}
@@ -348,7 +366,10 @@ export function TailHandle(props: { tip: Pt; onChange: (tip: Pt) => void }) {
       draggable
       onDragEnd={(e) => {
         if (!commitDrag(e, props.tip[0], props.tip[1])) return;
-        props.onChange([Math.round(e.target.x()), Math.round(e.target.y())]);
+        const x = Math.round(e.target.x());
+        const y = Math.round(e.target.y());
+        e.target.position({ x, y });
+        if (x !== props.tip[0] || y !== props.tip[1]) props.onChange([x, y]);
       }}
     />
   );

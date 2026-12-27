@@ -72,6 +72,7 @@ export function StripStage(props: {
   const { t } = useTranslation();
   const stage = useRef<Konva.Stage>(null);
   const tr = useRef<Konva.Transformer>(null);
+  const tail = useRef<Konva.Circle>(null);
   useLayoutEffect(() => {
     if (stage.current && tr.current)
       return bindCanvasTouch(stage.current, tr.current, () => props.onSelect(null));
@@ -98,6 +99,10 @@ export function StripStage(props: {
       ? strip.lettering.find((l) => l.id === props.selection!.id)
       : undefined;
   const selectedIds = selectedLetterIds(props.selection);
+  const withTail =
+    selectedIds.length === 1 && (selected?.kind === 'speech' || selected?.kind === 'thought')
+      ? selected
+      : undefined;
 
   useLayoutEffect(() => {
     const sel = props.selection;
@@ -173,6 +178,7 @@ export function StripStage(props: {
                       layer={l}
                       stripWidth={strip.width}
                       selected={selectedIds.includes(l.id)}
+                      tailHandle={withTail?.id === l.id ? tail : undefined}
                       onSelect={(e) =>
                         props.onSelect(
                           toggleLetter(
@@ -194,12 +200,11 @@ export function StripStage(props: {
                 seriesTitle={props.seriesTitle}
                 episodeTitle={props.episodeTitle}
               />
-              {selectedIds.length === 1 &&
-              selected?.tail_to &&
-              (selected.kind === 'speech' || selected.kind === 'thought') ? (
+              {withTail?.tail_to ? (
                 <TailHandle
-                  tip={selected.tail_to as [number, number]}
-                  onChange={(tail_to) => props.onLetter(selected.id, { tail_to })}
+                  handle={tail}
+                  tip={withTail.tail_to as [number, number]}
+                  onChange={(tail_to) => props.onLetter(withTail.id, { tail_to })}
                 />
               ) : null}
               <Transformer
