@@ -212,7 +212,7 @@ export function FramePage({
           onBlur={name.onBlur}
         />
         <div className="workshop-frame-actions">
-          <SaveState state={draft.state} />
+          <SaveState state={draft.state} errorLabel={t('ws.story.saveFailed')} />
           <EpisodeDraftGuard
             save={draft}
             read={() => ({ panel: { id: panel.id, values: draft.read() } })}
@@ -223,7 +223,7 @@ export function FramePage({
             disabled={!draft.busy() || draft.state === 'saving'}
             onClick={commit}
           >
-            {t('common.save')}
+            {draft.state === 'error' && !drafts.conflict ? t('common.retry') : t('common.save')}
           </button>
           <ActionMenu
             label={`${t('ws.story.frameN', { n: index + 1 })} · ${t('common.more')}`}

@@ -118,6 +118,7 @@ export const wsZh = {
     nextFrameAt: '下一幕，切到第 {{n}} 幕',
     returnToFrames: '第 {{n}} 幕，共 {{total}} 幕，返回分幕列表',
     returnToMatches: '第 {{n}} 幕，共 {{total}} 幕，返回筛选结果',
+    saveFailed: '保存失败',
     addFrame: '新增分幕',
     addFrames: '批量新增…',
     batch: {

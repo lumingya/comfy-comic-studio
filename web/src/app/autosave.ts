@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBlocker } from 'react-router-dom';
 import { confirm } from '../components/confirm';
-import { toastError } from '../components/toast';
+import { dismissErrorToast, toastError } from '../components/toast';
 
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 
@@ -28,18 +28,25 @@ export function useAutosave(save: () => Promise<unknown>, delay: number | null =
   const [state, setState] = useState<SaveState>('idle');
   const saveRef = useRef(save);
   saveRef.current = save;
+  // A fresh edit needs a last chance to save on unmount. A failed request must
+  // stay retryable, but unmount alone must not resubmit the same rejected draft.
   const dirty = useRef(false);
   const running = useRef<Promise<unknown> | null>(null);
+  const failure = useRef<{ error: unknown } | null>(null);
+  const clearFailure = useCallback(() => {
+    if (failure.current) dismissErrorToast(failure.current.error);
+    failure.current = null;
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const flush = useCallback(async (): Promise<void> => {
     clearTimeout(timer.current);
     timer.current = undefined;
     // A timer queued while a save is in flight must not turn a failed request into an
-    // implicit retry. The original failure already restored `dirty`; an explicit flush
+    // implicit retry. The original failure is still pending; an explicit flush
     // can retry it, while this queued invocation should propagate the same failure.
     while (running.current) await running.current;
-    if (!dirty.current) return;
+    if (!dirty.current && !failure.current) return;
     dirty.current = false;
     setState('saving');
     try {
@@ -47,15 +54,17 @@ export function useAutosave(save: () => Promise<unknown>, delay: number | null =
       const run = Promise.resolve().then(() => saveRef.current());
       running.current = run;
       await run;
+      clearFailure();
       setState(dirty.current ? 'pending' : 'saved');
     } catch (error) {
-      dirty.current = true;
+      clearFailure();
+      failure.current = { error };
       setState('error');
       throw error;
     } finally {
       running.current = null;
     }
-  }, []);
+  }, [clearFailure]);
 
   const touch = useCallback(() => {
     dirty.current = true;
@@ -70,10 +79,14 @@ export function useAutosave(save: () => Promise<unknown>, delay: number | null =
     clearTimeout(timer.current);
     timer.current = undefined;
     dirty.current = false;
+    clearFailure();
     setState('idle');
-  }, []);
+  }, [clearFailure]);
 
-  const busy = useCallback(() => dirty.current || running.current !== null, []);
+  const busy = useCallback(
+    () => dirty.current || failure.current !== null || running.current !== null,
+    [],
+  );
 
   /** Stop only a scheduled save while its draft is being reviewed. Never retry an error. */
   const hold = useCallback(() => {

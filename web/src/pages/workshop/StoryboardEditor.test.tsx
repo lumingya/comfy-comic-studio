@@ -184,6 +184,42 @@ describe('storyboard editing recovery', () => {
     expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0');
     expect(prompt()).toHaveValue('keep me');
   });
+  it('reports one failed request on blur and frame switch and retries the retained draft in place', async () => {
+    let fail!: (response: Response) => void;
+    const request = new Promise<Response>((resolve) => {
+      fail = resolve;
+    });
+    let attempts = 0;
+    start(false, {
+      'PATCH /api/episodes/sb_test/panels/p0': (body: unknown) => {
+        if (++attempts === 1) return request;
+        const changes = (body as { changes: object }).changes;
+        ep = {
+          ...ep,
+          revision: ep.revision + 1,
+          panels: ep.panels.map((p) => (p.id === 'p0' ? { ...p, ...changes } : p)),
+        };
+        return ep;
+      },
+    });
+    const user = userEvent.setup();
+    prompt().focus();
+    fireEvent.change(prompt(), { target: { value: 'still here' } });
+    await user.click(rows()[1]);
+    await act(async () => {
+      fail(new Response(JSON.stringify({ detail: 'offline' }), { status: 503 }));
+    });
+    const retry = await screen.findByRole('button', { name: '重试' });
+    expect(attempts).toBe(1);
+    expect(toasts()).toEqual(['offline']);
+    expect(prompt()).toHaveValue('still here');
+    expect(screen.getByText('保存失败')).toBeInTheDocument();
+    await user.click(retry);
+    await waitFor(() => expect(toasts()).toEqual([]));
+    expect(attempts).toBe(2);
+    expect(ep.panels[0].overrides.raw_prompt).toBe('still here');
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+  });
   it('switches with the narrow editor controls, saving first and returning to the current result', async () => {
     ep.panels[0].description = 'Rain';
     ep.panels[1].description = 'Sunset';

@@ -126,6 +126,7 @@ export const wsEn: Widen<typeof wsZh> = {
     nextFrameAt: 'Next frame, go to frame {{n}}',
     returnToFrames: 'Frame {{n}} of {{total}}, return to frame list',
     returnToMatches: 'Frame {{n}} of {{total}}, return to filtered results',
+    saveFailed: 'Save failed',
     addFrame: 'Add frame',
     addFrames: 'Batch add…',
     batch: {

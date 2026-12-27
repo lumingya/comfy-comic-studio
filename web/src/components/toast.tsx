@@ -60,7 +60,8 @@ export const useToasts = create<ToastState>((set, get) => ({
   dismiss: (id) => {
     clearTimeout(timers.get(id));
     timers.delete(id);
-    set({ items: get().items.filter((t) => t.id !== id) });
+    const items = get().items;
+    if (items.some((t) => t.id === id)) set({ items: items.filter((t) => t.id !== id) });
   },
   hold: (id) => clearTimeout(timers.get(id)),
   release: (id) => {
@@ -71,11 +72,30 @@ export const useToasts = create<ToastState>((set, get) => ({
 export const toast = (text: string, options?: ToastOptions) =>
   useToasts.getState().push(text, 'info', options);
 
+// Several callers can be awaiting one failed request. Keep independent errors
+// distinct, even if their translated messages are identical.
+const errorToasts = new WeakMap<Error, number>();
+
+export function dismissErrorToast(error: unknown): void {
+  if (!(error instanceof Error)) return;
+  const id = errorToasts.get(error);
+  if (id !== undefined) {
+    errorToasts.delete(error);
+    useToasts.getState().dismiss(id);
+  }
+}
+
 export function toastError(error: unknown): void {
   if (isCancelledError(error) && error.silent) return;
+  const notices = useToasts.getState();
+  if (error instanceof Error) {
+    const current = errorToasts.get(error);
+    if (current !== undefined && notices.items.some((item) => item.id === current)) return;
+  }
   const text =
     error instanceof ApiError || error instanceof Error ? error.message : String(error ?? '');
-  useToasts.getState().push(text || 'Error', 'error');
+  const id = notices.push(text || 'Error', 'error');
+  if (error instanceof Error) errorToasts.set(error, id);
 }
 
 export function Toaster() {

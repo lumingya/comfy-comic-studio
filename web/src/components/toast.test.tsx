@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toast, Toaster, useToasts } from './toast';
+import { dismissErrorToast, toast, toastError, Toaster, useToasts } from './toast';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -31,6 +31,27 @@ const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const focus = (name: string) => act(() => screen.getByRole('button', { name }).focus());
 const expectPresent = () => expect(screen.getByText('Panel deleted')).toBeInTheDocument();
 const expectDismissed = () => expect(screen.queryByText('Panel deleted')).not.toBeInTheDocument();
+
+describe('error notices', () => {
+  it('shares a visible error across its callers without merging unrelated failures', () => {
+    const first = new Error('offline');
+    const second = new Error('offline');
+    const ids = () => useToasts.getState().items.map((item) => item.id);
+    toastError(first);
+    toastError(first);
+    toastError(second);
+    expect(ids()).toHaveLength(2);
+    const other = ids()[1];
+    dismissErrorToast(first);
+    expect(ids()).toEqual([other]);
+    toastError(first);
+    expect(ids()).toHaveLength(2);
+    advance(7000);
+    expect(ids()).toEqual([]);
+    toastError(first);
+    expect(ids()).toHaveLength(1);
+  });
+});
 
 describe('toast keyboard and pointer timing', () => {
   it('preserves the default action timeout when there is no interaction', () => {

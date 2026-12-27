@@ -3,7 +3,15 @@ import { useTranslation } from 'react-i18next';
 import type { SaveState as State } from '../app/autosave';
 
 /** "Saving… / Saved / Unsaved / Save failed" next to an autosaving editor. */
-export function SaveState({ state, invalid }: { state: State; invalid?: boolean }) {
+export function SaveState({
+  state,
+  invalid,
+  errorLabel,
+}: {
+  state: State;
+  invalid?: boolean;
+  errorLabel?: string;
+}) {
   const { t } = useTranslation();
   if (invalid)
     return (
@@ -21,7 +29,7 @@ export function SaveState({ state, invalid }: { state: State; invalid?: boolean 
   if (state === 'error')
     return (
       <span className="save-state error">
-        <CircleAlert size={13} /> {t('common.saveFailed')}
+        <CircleAlert size={13} /> {errorLabel ?? t('common.saveFailed')}
       </span>
     );
   if (state === 'saved')

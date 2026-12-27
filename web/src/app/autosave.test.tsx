@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAutosave } from './autosave';
+import { toastError, useToasts } from '../components/toast';
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -59,6 +60,43 @@ describe('useAutosave', () => {
     expect(result.current.state).toBe('saved');
   });
 
+  it('withdraws only the recovered or discarded draft’s error, including after retries', async () => {
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('try later'))
+      .mockResolvedValue(undefined);
+    const editor = renderHook(() => useAutosave(save, null)).result;
+    const other = renderHook(() =>
+      useAutosave(async () => {
+        throw new Error('offline');
+      }, null),
+    ).result;
+    const messages = () => useToasts.getState().items.map((item) => item.text);
+    const initial = messages();
+    await act(async () => {
+      editor.current.touch();
+      other.current.touch();
+      await other.current.flush().catch(toastError);
+      await Promise.all([
+        editor.current.flush().catch(toastError),
+        editor.current.flush().catch(toastError),
+      ]);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(messages()).toEqual([...initial, 'offline', 'offline']);
+    await act(async () => {
+      await editor.current.flush().catch(toastError);
+    });
+    expect(messages()).toEqual([...initial, 'offline', 'try later']);
+    await act(async () => {
+      await editor.current.flush();
+    });
+    expect(messages()).toEqual([...initial, 'offline']);
+    act(() => other.current.discard());
+    expect(messages()).toEqual(initial);
+  });
+
   it('does not let an already queued timer retry a failed request', async () => {
     let rejectFirst!: (error: Error) => void;
     const save = vi.fn(() =>
@@ -83,6 +121,22 @@ describe('useAutosave', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(result.current.state).toBe('error');
     expect(result.current.busy()).toBe(true);
+  });
+
+  it('only flushes a failed editor on unmount if it received a newer edit', async () => {
+    for (const changed of [false, true]) {
+      const save = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+      const editor = renderHook(() => useAutosave(save, null));
+      act(() => editor.result.current.touch());
+      await act(async () => {
+        await editor.result.current.flush().catch(() => undefined);
+      });
+      expect(editor.result.current.busy()).toBe(true);
+      if (changed) act(() => editor.result.current.touch());
+      editor.unmount();
+      await settle();
+      expect(save).toHaveBeenCalledTimes(changed ? 2 : 1);
+    }
   });
 
   it('flushes a pending edit on unmount and can discard one', async () => {
