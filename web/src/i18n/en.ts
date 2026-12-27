@@ -1512,8 +1512,8 @@ const en: Widen<Dict> = {
       renameMenu: 'Rename…',
       renameMulti: 'Rename all…',
       renameTitle: 'Rename',
-      renameHelp:
-        'Edit the names in place. Only the selected albums change — images, files, tags and jobs stay as they are.',
+      renameHelp: 'Only album names change. Images, tags and jobs stay the same.',
+      renameFailed: 'Save failed',
       renameOne: 'Album name',
       renameMany: 'Album {{n}}',
       renameSave: 'Save names',

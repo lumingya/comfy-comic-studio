@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, data, download, downloadPost } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
@@ -13,6 +13,7 @@ import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
 import { AlbumSourceDataOption } from './ExportOptions';
 import { exportControls, readLook, saveLook } from './edition';
+import { albumOrigin } from './shelf';
 
 /** Legacy 画册名称 limit (organize.js saveBookNames). */
 const MAX_TITLE = 150;
@@ -28,44 +29,63 @@ export function RenameBooks(props: {
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [names, setNames] = useState(() => props.books.map((b) => b.title));
+  const [saved, setSaved] = useState(() => props.books.map((b) => b.title));
+  const [names, setNames] = useState(saved);
+  const [failedAt, setFailedAt] = useState<number | null>(null);
+  const fields = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const single = props.books.length === 1;
   const invalid = names.some((n) => !n.trim() || n.trim().length > MAX_TITLE);
   const save = async () => {
     if (invalid || busy) return;
     setBusy(true);
-    let changed = 0;
+    setFailedAt(null);
+    // Each successful PATCH is already durable, even when a later book fails.
+    const confirmed = [...saved];
+    let pending = 0;
     try {
       for (const [i, b] of props.books.entries()) {
         const title = names[i].trim();
-        if (title === b.title) continue;
+        if (title === saved[i]) continue;
+        pending = i;
         data(
           await api.PATCH('/api/series/{series_id}', {
             params: { path: { series_id: b.id! } },
             body: { title } as never,
           }),
         );
-        changed++;
+        confirmed[i] = title;
       }
+      const changed = confirmed.filter((title, i) => title !== props.books[i].title).length;
       props.onOpenChange(false);
       if (changed) toast(t('classic.shelf.renamed', { count: changed }));
     } catch (e) {
+      setSaved(confirmed);
+      setFailedAt(pending);
+      fields.current?.querySelectorAll('input')[pending]?.focus();
       toastError(e);
     } finally {
       setBusy(false);
-      if (changed) void qc.invalidateQueries({ queryKey: ['series'] });
+      if (confirmed.some((title, i) => title !== saved[i])) {
+        void qc.invalidateQueries({ queryKey: ['series'] });
+      }
     }
   };
   return (
     <Modal
       open={props.open}
       onOpenChange={props.onOpenChange}
+      closeDisabled={busy}
       title={t('classic.shelf.renameTitle')}
       description={t('classic.shelf.renameHelp')}
       footer={
         <>
-          <button type="button" className="btn" onClick={() => props.onOpenChange(false)}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => props.onOpenChange(false)}
+          >
             {t('common.cancel')}
           </button>
           <button
@@ -74,29 +94,41 @@ export function RenameBooks(props: {
             disabled={invalid || busy}
             onClick={() => void save()}
           >
-            {t('classic.shelf.renameSave')}
+            {busy ? t('common.saving') : t('classic.shelf.renameSave')}
           </button>
         </>
       }
     >
-      <div className="book-rename-list">
-        {props.books.map((b, i) => (
-          <Field
-            key={b.id}
-            label={
-              single ? t('classic.shelf.renameOne') : t('classic.shelf.renameMany', { n: i + 1 })
-            }
-          >
-            <TextInput
-              value={names[i]}
-              maxLength={MAX_TITLE}
-              autoFocus={i === 0}
-              aria-label={single ? undefined : b.title}
-              onChange={(v) => setNames((all) => all.map((n, j) => (j === i ? v : n)))}
-              onEnter={() => void save()}
-            />
-          </Field>
-        ))}
+      <div className="book-rename-list" ref={fields}>
+        {props.books.map((b, i) => {
+          const label = single
+            ? t('classic.shelf.renameOne')
+            : t('classic.shelf.renameMany', { n: i + 1 });
+          const status =
+            failedAt === i
+              ? t('classic.shelf.renameFailed')
+              : saved[i] !== b.title && names[i].trim() === saved[i]
+                ? t('common.saved')
+                : '';
+          return (
+            <Field
+              key={b.id}
+              label={[label, albumOrigin(b, t), status].filter(Boolean).join(' · ')}
+            >
+              <TextInput
+                value={names[i]}
+                maxLength={MAX_TITLE}
+                autoFocus={i === 0}
+                readOnly={busy}
+                onChange={(v) => {
+                  if (failedAt === i) setFailedAt(null);
+                  setNames((all) => all.map((n, j) => (j === i ? v : n)));
+                }}
+                onEnter={() => void save()}
+              />
+            </Field>
+          );
+        })}
       </div>
     </Modal>
   );
