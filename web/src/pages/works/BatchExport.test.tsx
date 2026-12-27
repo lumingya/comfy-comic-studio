@@ -12,6 +12,14 @@ const books = [
   { ...series, id: 'b', title: '第二本' },
 ] as SeriesCard[];
 const page = (id: string) => ({ items: [{ id }], total: 1 });
+const attachment = (mediaType: string) =>
+  new Response('file', {
+    headers: { 'Content-Type': mediaType, 'Content-Disposition': 'attachment' },
+  });
+const zipFile = () => attachment('application/zip');
+const htmlFile = () => attachment('text/html; charset=utf-8');
+const portableFile = (body: unknown) =>
+  (body as { format: string }).format === 'pdf' ? attachment('application/pdf') : zipFile();
 const edition = {
   id: 'custom-edition',
   title: '试刊',
@@ -74,8 +82,8 @@ it.each(['html', 'pdf', 'zip'])(
   async (format) => {
     const calls = mockFetch({
       ...routes(),
-      'POST /api/export/album': {},
-      'POST /api/export/portable': {},
+      'POST /api/export/album': htmlFile,
+      'POST /api/export/portable': portableFile,
     });
     const close = mount();
     await screen.findByRole('option', { name: '典藏画集' });
@@ -112,8 +120,8 @@ it.each(['html', 'pdf', 'zip'])(
     saveLook('a', 'export-monograph');
     const calls = mockFetch({
       ...routes(),
-      'POST /api/export/album': {},
-      'POST /api/export/portable': {},
+      'POST /api/export/album': htmlFile,
+      'POST /api/export/portable': portableFile,
     });
     const close = mount();
     await screen.findByRole('option', { name: edition.title });
@@ -147,8 +155,8 @@ it.each(['html', 'zip'])(
   async (format) => {
     const calls = mockFetch({
       ...routes(),
-      'POST /api/export/album': {},
-      'POST /api/export/portable': {},
+      'POST /api/export/album': htmlFile,
+      'POST /api/export/portable': portableFile,
     });
     const close = mount();
     await screen.findByRole('option', { name: edition.title });
@@ -177,7 +185,7 @@ it('does not attach invisible captions when a page template has no image viewer'
   const calls = mockFetch({
     ...routes(),
     'GET /api/album-templates': [{ ...edition, edition: { actions: [] } }],
-    'POST /api/export/album': {},
+    'POST /api/export/album': htmlFile,
   });
   const close = mount();
   await screen.findByRole('option', { name: edition.title });
@@ -195,7 +203,7 @@ it('keeps author-disabled controls out of a batch while preserving delivery opti
   const calls = mockFetch({
     ...routes(),
     'GET /api/album-templates': [{ id: 'my-template', title: '原画', controls: [] }],
-    'POST /api/export/album': {},
+    'POST /api/export/album': htmlFile,
   });
   const close = mount();
   await screen.findByRole('option', { name: '原画' });
@@ -215,7 +223,7 @@ it('keeps author-disabled controls out of a batch while preserving delivery opti
 
 it('shares one saved edition across formats and clears it when exporting individual images', async () => {
   saveLook('a', edition.id);
-  const calls = mockFetch({ ...routes(), 'POST /api/export/portable': {} });
+  const calls = mockFetch({ ...routes(), 'POST /api/export/portable': portableFile });
   const close = mount([books[0]]);
   await screen.findByRole('option', { name: edition.title });
   const picker = () => screen.getAllByRole('combobox')[1];
@@ -243,7 +251,7 @@ it('waits for the current template definition before exporting a remembered edit
   const calls = mockFetch({
     ...routes(),
     'GET /api/album-templates': () => templates,
-    'POST /api/export/portable': {},
+    'POST /api/export/portable': portableFile,
   });
   const close = mount([books[0]]);
   choose('pdf');
@@ -265,8 +273,8 @@ it.each(['html', 'pdf', 'zip'])(
     const calls = mockFetch({
       ...routes(),
       'GET /api/series/b/episodes': empty,
-      'POST /api/export/album': {},
-      'POST /api/export/portable': {},
+      'POST /api/export/album': htmlFile,
+      'POST /api/export/portable': portableFile,
     });
     const close = mount(
       books.map((b, i) => ({
@@ -299,7 +307,7 @@ it('checks the actual skipped books even if the number of empty books has not ch
   const calls = mockFetch({
     ...routes(),
     'GET /api/series/a/episodes': empty,
-    'POST /api/export/album': {},
+    'POST /api/export/album': htmlFile,
   });
   const close = mount([
     { ...books[0], episode_count: 1 },
@@ -320,8 +328,8 @@ it('can recheck an empty selection and still download all editable sources', asy
     ...routes(),
     'GET /api/series/a/episodes': empty,
     'GET /api/series/b/episodes': empty,
-    'GET /api/series/a/bundle': {},
-    'GET /api/series/b/bundle': {},
+    'GET /api/series/a/bundle': zipFile,
+    'GET /api/series/b/bundle': zipFile,
   });
   const close = mount(books.map((b) => ({ ...b, episode_count: 0 })));
   await screen.findByRole('option', { name: '典藏画集' });
@@ -344,7 +352,7 @@ it('blocks a merge over 50 episodes without silently truncating or downloading',
       items: Array.from({ length: 50 }, (_, i) => ({ id: `ep-${i}` })),
       total: 50,
     },
-    'POST /api/export/album': {},
+    'POST /api/export/album': htmlFile,
   });
   const close = mount();
   await screen.findByRole('option', { name: '典藏画集' });
@@ -362,7 +370,7 @@ it('uses Monograph after a previously selected template is removed', async () =>
       { id: 'export-nocturne', title: '暗房放映', description: '' },
       { id: 'export-monograph', title: '典藏画集', description: '' },
     ],
-    'POST /api/export/album': {},
+    'POST /api/export/album': htmlFile,
   });
   const close = mount([books[0]]);
   await screen.findByRole('option', { name: '典藏画集' });
@@ -381,6 +389,7 @@ it.each(['source', 'kit'])(
     const file = () =>
       new Response('archive', {
         headers: {
+          'Content-Type': 'application/zip',
           'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent('雨_信' + suffix)}`,
         },
       });
@@ -415,7 +424,7 @@ it.each(['source', 'kit'])(
 );
 
 it('leaves a single download unnumbered', async () => {
-  mockFetch({ ...routes(), 'GET /api/series/a/bundle': {} });
+  mockFetch({ ...routes(), 'GET /api/series/a/bundle': zipFile });
   const close = mount([books[0]]);
   choose('source');
   run();
@@ -429,9 +438,9 @@ it('stops mid-batch, preserves completed downloads and ignores a late response a
   let attempts = 0;
   const calls = mockFetch({
     ...routes(),
-    'GET /api/series/a/bundle': {},
+    'GET /api/series/a/bundle': zipFile,
     'GET /api/series/b/bundle': () => (++attempts === 1 ? old.pending : current.pending),
-    'GET /api/series/c/bundle': {},
+    'GET /api/series/c/bundle': zipFile,
   });
   const close = mount([...books, { ...books[0], id: 'c', title: '第三本' }]);
   choose('source');
@@ -450,7 +459,7 @@ it('stops mid-batch, preserves completed downloads and ignores a late response a
   expect(screen.getByRole('button', { name: '停止下载' })).toBeEnabled();
   expect(downloads).toHaveLength(1);
   expect(close).not.toHaveBeenCalled();
-  await act(async () => current.resolve(new Response('current')));
+  await act(async () => current.resolve(zipFile()));
   await waitFor(() => expect(close).toHaveBeenCalledWith(false));
   expect(downloads).toEqual(['01 · 第一本.mio.zip', '02 · 第二本.mio.zip', '03 · 第三本.mio.zip']);
   expect(calls.filter((c) => c.url === '/api/series/a/bundle')).toHaveLength(1);
@@ -464,7 +473,7 @@ it('paces fast local downloads across stop and resume without repeating a file',
   }));
   const calls = mockFetch({
     ...routes(),
-    ...Object.fromEntries(selected.map(({ id }) => ['GET /api/series/' + id + '/bundle', {}])),
+    ...Object.fromEntries(selected.map(({ id }) => ['GET /api/series/' + id + '/bundle', zipFile])),
   });
   const close = mount(selected);
   choose('source');
@@ -542,12 +551,12 @@ it('downloads source bundles directly and retries only unfinished albums after a
   let attempts = 0;
   const calls = mockFetch({
     ...routes(),
-    'GET /api/series/a/bundle': {},
+    'GET /api/series/a/bundle': zipFile,
     'GET /api/series/b/bundle': () =>
       ++attempts === 1
         ? new Response(JSON.stringify({ detail: 'temporarily unavailable' }), { status: 503 })
-        : {},
-    'GET /api/series/c/bundle': {},
+        : zipFile(),
+    'GET /api/series/c/bundle': zipFile,
   });
   const close = mount([...books, { ...books[0], id: 'c', title: '第三本' }]);
   choose('source');
@@ -570,6 +579,42 @@ it('downloads source bundles directly and retries only unfinished albums after a
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
 });
 
+it('keeps a successful HTTP response without an archive in the retry list', async () => {
+  let attempts = 0;
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/bundle': zipFile,
+    'GET /api/series/b/bundle': () =>
+      ++attempts === 1 ? { detail: 'gateway response' } : zipFile(),
+  });
+  const close = mount();
+  choose('source');
+  run();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('未收到所选格式的文件，请重试。');
+  expect(alert.closest('li')).toHaveFocus();
+  expect(downloads).toEqual(['01 · 第一本.mio.zip']);
+  expect(close).not.toHaveBeenCalled();
+  retry(1);
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(downloads).toEqual(['01 · 第一本.mio.zip', '02 · 第二本.mio.zip']);
+  expect(calls.filter((call) => call.url === '/api/series/a/bundle')).toHaveLength(1);
+});
+
+it('does not mistake a gateway page for a merged offline album', async () => {
+  mockFetch({
+    ...routes(),
+    'POST /api/export/album': () =>
+      new Response('<main>Unavailable</main>', { headers: { 'content-type': 'text/html' } }),
+  });
+  const close = mount();
+  choose('html');
+  run();
+  expect(await screen.findByRole('alert')).toHaveTextContent('未收到所选格式的文件');
+  expect(close).not.toHaveBeenCalled();
+  expect(downloads).toHaveLength(0);
+});
+
 it('shows each kit failure and narrows retries as albums recover', async () => {
   let attempts = 0;
   const calls = mockFetch({
@@ -580,7 +625,7 @@ it('shows each kit failure and narrows retries as albums recover', async () => {
       attempts === 1
         ? new Response(JSON.stringify({ detail: '读取预设失败' }), { status: 503 })
         : { presets: [] },
-    'POST /api/creation-kits/export': {},
+    'POST /api/creation-kits/export': zipFile,
   });
   const close = mount();
   choose('kit');
@@ -608,9 +653,9 @@ it('shows each kit failure and narrows retries as albums recover', async () => {
 it('starts over when switching from a partial source export to a kit', async () => {
   const calls = mockFetch({
     ...routes(),
-    'GET /api/series/a/bundle': {},
+    'GET /api/series/a/bundle': zipFile,
     'GET /api/series/b/bundle': () => new Response(null, { status: 503 }),
-    'POST /api/creation-kits/export': {},
+    'POST /api/creation-kits/export': zipFile,
   });
   const close = mount();
   choose('source');
@@ -635,7 +680,7 @@ it('exports a separate creation kit for each album, including its presets and al
       ++pages === 1
         ? { items: [{ id: 'ep-a' }], total: 2 }
         : { items: [{ id: 'ep-a2' }], total: 2 },
-    'POST /api/creation-kits/export': {},
+    'POST /api/creation-kits/export': zipFile,
   });
   const close = mount();
   choose('kit');
@@ -664,7 +709,7 @@ it('exports a separate creation kit for each album, including its presets and al
 });
 
 it('excludes presets when unchecked and never needs to read them', async () => {
-  const calls = mockFetch({ ...routes(), 'POST /api/creation-kits/export': {} });
+  const calls = mockFetch({ ...routes(), 'POST /api/creation-kits/export': zipFile });
   const close = mount();
   choose('kit');
   fireEvent.click(screen.getByRole('checkbox'));
@@ -687,7 +732,7 @@ it('re-exports every kit with the new preset choice after a partial failure', as
     'POST /api/creation-kits/export': (body: unknown) =>
       (body as { series_id: string }).series_id === 'b' && ++secondAttempts === 1
         ? new Response(JSON.stringify({ detail: 'temporarily unavailable' }), { status: 503 })
-        : {},
+        : zipFile(),
   });
   const close = mount();
   choose('kit');

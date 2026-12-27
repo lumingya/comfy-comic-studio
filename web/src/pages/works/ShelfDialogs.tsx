@@ -265,6 +265,7 @@ export function ExportBooks(props: {
         {
           fallback: `${book.title}.mio.zip`,
           prefix,
+          mediaType: 'application/zip',
         },
         signal,
       );
@@ -374,7 +375,15 @@ export function ExportBooks(props: {
                 include_source_data: includeSourceData,
               }
             : { ...options, format },
-          `${title.trim() || props.collectionTitle}.${format}`,
+          {
+            fallback: `${title.trim() || props.collectionTitle}.${format}`,
+            mediaType:
+              format === 'html'
+                ? 'text/html'
+                : format === 'pdf'
+                  ? 'application/pdf'
+                  : 'application/zip',
+          },
           signal,
         );
       }

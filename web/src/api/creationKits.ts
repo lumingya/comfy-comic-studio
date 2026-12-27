@@ -53,7 +53,11 @@ export function exportCreationKit(
   return downloadPost(
     '/api/creation-kits/export',
     body,
-    { fallback: `${body.title || 'creation-kit'}.mio-kit.zip`, prefix },
+    {
+      fallback: `${body.title || 'creation-kit'}.mio-kit.zip`,
+      prefix,
+      mediaType: 'application/zip',
+    },
     signal,
   );
 }

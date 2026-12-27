@@ -352,7 +352,7 @@ it('exports selected storyboards and presets through the kit API without creatin
     configurationRoutes({
       'GET /api/series/source': { ...series, id: 'source', presets: [preset('A'), preset('B')] },
       'POST /api/creation-kits/export': new Response('archive', {
-        headers: { 'content-type': 'application/zip' },
+        headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment' },
       }),
     }),
   );

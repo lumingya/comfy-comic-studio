@@ -112,13 +112,23 @@ export async function uploadAsset(file: Blob, filename = ''): Promise<{ id: stri
   return response.json();
 }
 
-/** Batches can label each attachment without overriding its server-provided filename. */
-type DownloadName = string | { fallback: string; prefix: string };
+/** Label a buffered download and check the attachment promised by its endpoint. */
+type DownloadTarget =
+  | string
+  | {
+      fallback: string;
+      prefix?: string;
+      mediaType: 'application/zip' | 'application/pdf' | 'text/html';
+    };
+
+function isAttachment(response: Response) {
+  return /^attachment(?:\s*;|$)/i.test(response.headers.get('content-disposition') ?? '');
+}
 
 /** Trigger a browser download for a GET endpoint that answers with an attachment. */
 export async function download(
   path: string,
-  name: DownloadName,
+  name: DownloadTarget,
   signal?: AbortSignal,
 ): Promise<Response> {
   signal?.throwIfAborted();
@@ -141,7 +151,7 @@ export async function downloadFile(
   signal?.throwIfAborted();
   const response = await raw(path, { signal });
   const length = Number(response.headers.get('content-length'));
-  const attachment = /^attachment(?:;|$)/i.test(response.headers.get('content-disposition') ?? '');
+  const attachment = isAttachment(response);
   if (
     response.status === 200 &&
     attachment &&
@@ -183,7 +193,7 @@ export async function downloadFile(
 export async function downloadPost(
   path: string,
   body: unknown,
-  name: DownloadName,
+  name: DownloadTarget,
   signal?: AbortSignal,
 ): Promise<Response> {
   signal?.throwIfAborted();
@@ -208,21 +218,35 @@ function responseFilename(response: Response, fallbackName: string): string {
 
 async function saveResponse(
   response: Response,
-  filename: DownloadName,
+  filename: DownloadTarget,
   signal?: AbortSignal,
   expectedBytes?: number,
 ): Promise<void> {
   signal?.throwIfAborted();
+  if (typeof filename !== 'string') {
+    const mediaType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if (response.status !== 200 || !isAttachment(response) || mediaType !== filename.mediaType) {
+      await response.body?.cancel();
+      const message = response.status === 206 ? 'exportUi.incompleteFile' : 'exportUi.wrongFile';
+      throw new ApiError(i18n.t(message), response.status, 'invalid_download');
+    }
+    // Fetch exposes decoded bytes. Content-Length describes the encoded transfer.
+    const length = response.headers.get('content-length');
+    if (length !== null && !response.headers.has('content-encoding'))
+      expectedBytes = Number(length);
+  }
   const blob = await response.blob();
   signal?.throwIfAborted();
   if (!blob.size) {
     throw new ApiError(i18n.t('exportUi.emptyFile'), response.status, 'invalid_download');
   }
   if (expectedBytes !== undefined && blob.size !== expectedBytes) {
-    throw new ApiError(i18n.t('exportUi.missingFile'), response.status, 'invalid_download');
+    const message =
+      typeof filename === 'string' ? 'exportUi.missingFile' : 'exportUi.incompleteFile';
+    throw new ApiError(i18n.t(message), response.status, 'invalid_download');
   }
-  const { prefix, fallback } =
-    typeof filename === 'string' ? { prefix: '', fallback: filename } : filename;
+  const { prefix = '', fallback } =
+    typeof filename === 'string' ? { fallback: filename } : filename;
   const name = prefix + responseFilename(response, fallback);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

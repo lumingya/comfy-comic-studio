@@ -271,7 +271,10 @@ it('defaults batch HTML exports to no source data and resets consent when the di
     'GET /api/settings': {},
     'GET /api/album-templates': [{ id: 'export-monograph', title: 'Monograph' }],
     'GET /api/series/a/episodes': { items: [{ id: 'ep-a' }], total: 1 },
-    'POST /api/export/album': {},
+    'POST /api/export/album': () =>
+      new Response('<main>Book</main>', {
+        headers: { 'Content-Disposition': 'attachment', 'Content-Type': 'text/html' },
+      }),
   });
   const close = vi.fn();
   const books = [{ ...series, id: 'a' }] as SeriesCard[];

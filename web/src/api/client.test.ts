@@ -147,6 +147,56 @@ describe('api client', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [206, 'application/zip', 'attachment', '4'],
+    [200, 'text/html', 'attachment', '4'],
+    [200, 'application/zip', 'inline', '4'],
+    [200, 'application/zip', 'attachment', '40'],
+    [200, 'application/zip', 'attachment', '2'],
+  ] as const)(
+    'rejects an invalid archive (%s, %s, %s, %s bytes)',
+    async (status, type, disposition, length) => {
+      const file = new Response('data', {
+        status,
+        headers: {
+          'Content-Type': type,
+          'Content-Disposition': disposition,
+          'Content-Length': length,
+        },
+      });
+      mockFetch({ 'POST /api/kit': file });
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      await expect(
+        downloadPost('/api/kit', {}, { fallback: 'kit.zip', mediaType: 'application/zip' }),
+      ).rejects.toMatchObject({ kind: 'invalid_download' });
+      expect(click).not.toHaveBeenCalled();
+    },
+  );
+
+  it('uses decoded attachment bytes for a compressed transfer', async () => {
+    mockFetch({
+      'GET /api/source': new Response('source', {
+        headers: {
+          'Content-Type': 'Application/ZIP; version=1',
+          'Content-Disposition': 'Attachment; filename="story.zip"',
+          'Content-Length': '24',
+          'Content-Encoding': 'gzip',
+        },
+      }),
+    });
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:test'), revokeObjectURL: vi.fn() }),
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    await download('/api/source', { fallback: 'file.zip', mediaType: 'application/zip' });
+    expect(click).toHaveBeenCalledOnce();
+  });
+
   it('does not offer an empty buffered file for saving', async () => {
     mockFetch({ 'POST /api/kit': new Response(null, { status: 204 }) });
     await expect(downloadPost('/api/kit', {}, 'kit.zip')).rejects.toMatchObject({

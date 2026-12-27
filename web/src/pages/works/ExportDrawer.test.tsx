@@ -20,7 +20,12 @@ const defaultDraft: ExportDraft = {
 };
 const completed = { id: 'job_export', state: 'completed', items: [] };
 const attachment = () =>
-  new Response('file', { headers: { 'Content-Disposition': 'attachment; filename="book.zip"' } });
+  new Response('file', {
+    headers: {
+      'Content-Disposition': 'attachment; filename="book.zip"',
+      'Content-Type': 'application/zip',
+    },
+  });
 const routes = () => ({
   'POST /api/export/jobs/album': completed,
   'POST /api/export/jobs/portable': completed,
@@ -652,7 +657,7 @@ it('includes only selected storyboards and presets in a creation kit, including 
       ++page === 1
         ? { items: [{ id: 'ep_1', title: '第一话' }], total: 2 }
         : { items: [{ id: 'ep_2', title: '第二话' }], total: 2 },
-    'POST /api/creation-kits/export': {},
+    'POST /api/creation-kits/export': attachment,
   });
   mount();
   choose('kit');

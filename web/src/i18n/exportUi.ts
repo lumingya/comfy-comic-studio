@@ -85,4 +85,6 @@ export const exportZh = {
   },
   missingFile: '未收到导出文件。作品已导出，可重试下载，或从任务详情下载原文件。',
   emptyFile: '收到的文件为空，请重新下载。',
+  wrongFile: '未收到所选格式的文件，请重试。',
+  incompleteFile: '下载的文件不完整，请重试。',
 };

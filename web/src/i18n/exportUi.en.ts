@@ -93,4 +93,6 @@ export const exportEn = {
   missingFile:
     'No file received. The export is ready. Try downloading again or open the job details.',
   emptyFile: 'The file is empty. Please download it again.',
+  wrongFile: 'The response did not contain a file in the selected format. Try again.',
+  incompleteFile: 'The download was incomplete. Try again.',
 };
