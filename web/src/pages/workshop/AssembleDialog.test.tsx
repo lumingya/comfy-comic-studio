@@ -132,6 +132,7 @@ describe('assembly image service selection', () => {
     await mount();
     next();
     expect(screen.getByLabelText('画册名称')).toHaveValue(expected);
+    expect(screen.getByRole('button', { name: '开始生成' })).toBeEnabled();
     await waitFor(() =>
       expect(
         calls.find((call) => call.url === '/api/workshop/assemble/preview')?.body,
@@ -140,6 +141,9 @@ describe('assembly image service selection', () => {
     fireEvent.click(screen.getByRole('button', { name: '画布连线' }));
     fireEvent.click(screen.getByRole('button', { name: '调入分镜' }));
     expect(screen.getByLabelText('输出画册名称')).toHaveValue(expected);
+    const output = screen.getByLabelText('输出画册名称');
+    fireEvent.change(output, { target: { value: '📮'.repeat(121) } });
+    expect(output).toHaveValue('📮'.repeat(120));
   });
 
   it('keeps the storyboard selected when it is on the second page', async () => {
@@ -412,7 +416,9 @@ describe('assembly review and durable retry intent', () => {
         .map((item) => item.textContent),
     ).toEqual(['Beta', 'Alpha']);
     next();
-    expect(screen.getByLabelText('画册名称')).toHaveAttribute('maxlength', '120');
+    const title = screen.getByLabelText('画册名称');
+    fireEvent.change(title, { target: { value: '风'.repeat(119) + '📮尾声' } });
+    expect(title).toHaveValue('风'.repeat(119) + '📮');
     const missing = await screen.findByRole('button', {
       name: /第 1 幕.*原始提示词.*weather.*未定义/,
     });

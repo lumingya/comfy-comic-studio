@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next';
 import type { Preset } from '../../api/workshop';
 import { limitTitle } from '../../app/format';
+import { TitleInput } from '../../components/TitleInput';
 import { Icon } from '../../app/icons';
 import { manualHref } from '../../components/HelpDrawer';
 
@@ -295,15 +296,13 @@ export function AssemblyCanvas({
               </header>
               <label>
                 {t('ws.canvas.outputName')}
-                <input
+                <TitleInput
+                  className=""
                   value={n.title}
-                  maxLength={120}
-                  onChange={(e) =>
+                  onChange={(title) =>
                     onChange({
                       ...d,
-                      stories: d.stories.map((x) =>
-                        x.id === n.id ? { ...x, title: e.target.value } : x,
-                      ),
+                      stories: d.stories.map((x) => (x.id === n.id ? { ...x, title } : x)),
                     })
                   }
                 />

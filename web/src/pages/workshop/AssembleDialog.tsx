@@ -14,6 +14,7 @@ import {
   type Preset,
 } from '../../api/workshop';
 import { limitTitle } from '../../app/format';
+import { TitleInput } from '../../components/TitleInput';
 import { Icon } from '../../app/icons';
 import { toast, toastError } from '../../components/toast';
 import { ownCancel } from '../../components/topLayer';
@@ -480,14 +481,12 @@ export default function AssembleDialog({
                         <label className="label" htmlFor="designer-title">
                           {t('ws.assemble.albumName')}
                         </label>
-                        <input
-                          className="input"
+                        <TitleInput
                           id="designer-title"
                           value={name}
                           disabled={busy}
-                          maxLength={120}
                           placeholder={t('ws.assemble.albumNameHint')}
-                          onChange={(e) => setTitle(e.target.value)}
+                          onChange={setTitle}
                         />
                       </div>
                       <div className="field">
@@ -631,13 +630,7 @@ export default function AssembleDialog({
             className="btn primary"
             aria-describedby={serviceNotice ? 'designer-service-reason' : undefined}
             disabled={
-              !source ||
-              !storyReady ||
-              !serviceReady ||
-              !readyToStart ||
-              name.length > 120 ||
-              assemble.isPending ||
-              busy
+              !source || !storyReady || !serviceReady || !readyToStart || assemble.isPending || busy
             }
             onClick={() => void submit(true)}
           >
