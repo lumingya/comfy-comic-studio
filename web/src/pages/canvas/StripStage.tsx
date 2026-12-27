@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { useTranslation } from 'react-i18next';
 import { Group, Layer, Rect, Stage, Transformer } from 'react-konva';
 import type { LetteringLayer, Panel, Strip } from '../../api/types';
-import { colorAt, konvaStops, stripBackground, trackBands } from './backdrop';
+import { konvaStops, stripBackground, trackBands } from './backdrop';
 import { Letter, TailHandle } from './Letter';
 import { PanelImage } from './PanelImage';
 import { StripDecorations } from './StripDecorations';
@@ -155,10 +155,6 @@ export function StripStage(props: {
                   image={previews.get(props.images[id])?.data}
                   crop={strip.crops[id] as Box | undefined}
                   selected={selectedPanel === id}
-                  edge={{
-                    top: colorAt(bands, box[1], strip.background),
-                    bottom: colorAt(bands, box[3], strip.background),
-                  }}
                   onSelect={() => props.onSelect({ type: 'panel', id })}
                   onChange={(b, crop) => props.onPanelBox(id, b, crop)}
                 />
