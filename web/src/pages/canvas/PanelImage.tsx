@@ -2,6 +2,7 @@ import { Group, Image as KImage, Rect } from 'react-konva';
 import type { Panel } from '../../api/types';
 import { css, type RGB } from './backdrop';
 import { cropFor, framingFor, previewCrop } from './crop';
+import { commitTransform } from './canvasTransform';
 
 type Box = [number, number, number, number];
 
@@ -81,7 +82,7 @@ export function PanelImage(props: {
         image && props.onChange([e.target.x(), e.target.y(), e.target.x() + w, e.target.y() + h])
       }
       onTransformEnd={(e) => {
-        if (!image) return;
+        if (!commitTransform(e, x0, y0) || !image) return;
         const n = e.target;
         const nw = Math.max(40, w * n.scaleX());
         const nh = Math.max(40, h * n.scaleY());

@@ -70,10 +70,11 @@ export function StripStage(props: {
   const { strip, scale } = props;
   const { t } = useTranslation();
   const stage = useRef<Konva.Stage>(null);
-  useLayoutEffect(() => {
-    if (stage.current) return bindCanvasTouch(stage.current);
-  }, []);
   const tr = useRef<Konva.Transformer>(null);
+  useLayoutEffect(() => {
+    if (stage.current && tr.current)
+      return bindCanvasTouch(stage.current, tr.current, () => props.onSelect(null));
+  }, [props.onSelect]);
   const height = Math.max(strip.height, 400);
   const track = useRef<HTMLDivElement>(null);
   const viewport = useCanvasWindow(track, height * scale);
@@ -121,7 +122,6 @@ export function StripStage(props: {
           scaleX={scale}
           scaleY={scale}
           onMouseDown={(e) => e.target === e.target.getStage() && props.onSelect(null)}
-          onTap={(e) => e.target === e.target.getStage() && props.onSelect(null)}
         >
           <Layer>
             <Rect

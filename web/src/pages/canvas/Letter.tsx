@@ -3,6 +3,7 @@ import { Circle, Ellipse, Group, Line, Rect, Text } from 'react-konva';
 import type { LetteringLayer } from '../../api/types';
 import { DEFAULT_STYLE, extent, glyphLayout } from './sfx';
 import { cellCenters, columns } from './vertical';
+import { commitTransform } from './canvasTransform';
 
 type Box = [number, number, number, number];
 type Pt = [number, number];
@@ -212,6 +213,7 @@ export function Letter(props: {
         rotation={style.rotation}
         onDragEnd={(e) => props.onChange(shift(e.target.x() - cx, e.target.y() - cy))}
         onTransformEnd={(e) => {
+          if (!commitTransform(e, cx, cy, style.rotation)) return;
           const n = e.target;
           const k = Math.max(0.2, (Math.abs(n.scaleX()) + Math.abs(n.scaleY())) / 2);
           const rotation = Math.round(((n.rotation() + 540) % 360) - 180);
@@ -248,6 +250,7 @@ export function Letter(props: {
       y={y0}
       onDragEnd={(e) => props.onChange(shift(e.target.x() - x0, e.target.y() - y0))}
       onTransformEnd={(e) => {
+        if (!commitTransform(e, x0, y0)) return;
         const n = e.target;
         const nw = Math.max(24, w * n.scaleX());
         const nh = Math.max(24, h * n.scaleY());
@@ -285,7 +288,13 @@ export function TailHandle(props: { tip: Pt; onChange: (tip: Pt) => void }) {
       stroke="#fff"
       strokeWidth={2}
       draggable
-      onDragEnd={(e) => props.onChange([Math.round(e.target.x()), Math.round(e.target.y())])}
+      onDragEnd={(e) => {
+        if (e.evt?.type === 'touchcancel') {
+          e.target.position({ x: props.tip[0], y: props.tip[1] });
+          return;
+        }
+        props.onChange([Math.round(e.target.x()), Math.round(e.target.y())]);
+      }}
     />
   );
 }

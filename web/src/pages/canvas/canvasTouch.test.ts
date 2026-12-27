@@ -31,7 +31,13 @@ function mount(target: 'layer' | 'handle' | 'blank' | 'missing' = 'layer') {
     },
     fire: vi.fn(),
   };
-  const detach = bindCanvasTouch(stage as unknown as Konva.Stage);
+  const transformer = { stopTransform: vi.fn(), isTransforming: vi.fn(() => false) };
+  const onBlank = vi.fn();
+  const detach = bindCanvasTouch(
+    stage as unknown as Konva.Stage,
+    transformer as unknown as Konva.Transformer,
+    onBlank,
+  );
   cleanups.push(detach);
   const native = vi.fn();
   canvas.addEventListener('touchstart', native);
@@ -44,8 +50,24 @@ function mount(target: 'layer' | 'handle' | 'blank' | 'missing' = 'layer') {
     return event;
   };
   send('touchstart');
-  return { node, stage, send, native, detach, position: () => position };
+  return { node, onBlank, send, native, detach, transformer, position: () => position };
 }
+
+it('stops an abandoned handle resize on touch cancel, blur, or Escape only while editing', () => {
+  const { transformer, send } = mount('handle');
+  const escape = () =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+  expect(escape()).toBe(true);
+  expect(transformer.stopTransform).not.toHaveBeenCalled();
+  transformer.isTransforming.mockReturnValue(true);
+  expect(escape()).toBe(false);
+  expect(transformer.stopTransform).toHaveBeenCalledOnce();
+  send('touchcancel');
+  window.dispatchEvent(new Event('blur'));
+  expect(transformer.stopTransform).toHaveBeenCalledTimes(3);
+  send('touchstart', 20, 30, 2);
+  expect(transformer.stopTransform).toHaveBeenCalledTimes(4);
+});
 
 it('lets native scrolling win over a hold across a panel without selecting it', () => {
   const { native, send, node, position } = mount();
@@ -66,8 +88,11 @@ it('selects just once on tap, clears on blank space and ignores the resize contr
   expect(tap.node.fire.mock.calls.map(([action]) => action)).toEqual(['tap']);
   const blank = mount('blank');
   blank.send('touchend');
-  expect(blank.stage.fire).toHaveBeenCalledWith('tap', expect.anything(), true);
-  expect(mount('handle').native).toHaveBeenCalledOnce();
+  expect(blank.onBlank).toHaveBeenCalledOnce();
+  const handle = mount('handle');
+  handle.send('touchend');
+  expect(handle.native).toHaveBeenCalledOnce();
+  expect(handle.onBlank).not.toHaveBeenCalled();
 });
 
 it('moves from the original position in screen pixels, then commits one drag', () => {
