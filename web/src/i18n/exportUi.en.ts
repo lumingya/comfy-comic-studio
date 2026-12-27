@@ -49,6 +49,7 @@ export const exportEn = {
   noChaptersSkipped: 'Skipped, no episodes yet',
   batchCombined: 'Combined into one file.',
   batchSeparate: 'One file per album.',
+  batchManyFiles: 'One file per album. If prompted, allow multiple downloads in your browser.',
   stopDownload: 'Stop download',
   downloadStopped: 'Download stopped.',
   batchContinue: 'Resume ({{count}} left)',

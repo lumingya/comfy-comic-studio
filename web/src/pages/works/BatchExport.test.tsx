@@ -456,6 +456,48 @@ it('stops mid-batch, preserves completed downloads and ignores a late response a
   expect(calls.filter((c) => c.url === '/api/series/a/bundle')).toHaveLength(1);
 });
 
+it('paces fast local downloads across stop and resume without repeating a file', async () => {
+  const selected = Array.from({ length: 18 }, (_, i) => ({
+    ...books[0],
+    id: 'fast-' + i,
+    title: '画册 ' + (i + 1),
+  }));
+  const calls = mockFetch({
+    ...routes(),
+    ...Object.fromEntries(selected.map(({ id }) => ['GET /api/series/' + id + '/bundle', {}])),
+  });
+  const close = mount(selected);
+  choose('source');
+  expect(screen.getByText(/允许下载多个文件/)).toBeInTheDocument();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  try {
+    run();
+    await advance(0);
+    expect(downloads).toHaveLength(8);
+    expect(calls.filter((call) => call.url.endsWith('/bundle'))).toHaveLength(8);
+    stop();
+    expect(screen.getByRole('status')).toHaveTextContent('8 / 18');
+    fireEvent.click(screen.getByRole('button', { name: '继续导出 10 本' }));
+    await advance(1000);
+    expect(downloads).toHaveLength(8);
+    await advance(200);
+    expect(downloads).toHaveLength(16);
+    expect(close).not.toHaveBeenCalled();
+    await advance(1200);
+    expect(downloads).toEqual(
+      selected.map((book, i) => String(i + 1).padStart(2, '0') + ' · ' + book.title + '.mio.zip'),
+    );
+    expect(calls.filter((call) => call.url.endsWith('/bundle'))).toHaveLength(18);
+    expect(close).toHaveBeenCalledExactlyOnceWith(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('can stop a pending kit lookup and change the selection without a late export', async () => {
   const presets = pendingResponse();
   const calls = mockFetch({ ...routes(), 'GET /api/series/a': () => presets.pending });

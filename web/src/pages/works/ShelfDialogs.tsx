@@ -143,6 +143,11 @@ type BatchFormat = 'html' | 'pdf' | 'zip' | 'source' | 'kit';
 const BATCH_FORMATS: BatchFormat[] = ['html', 'pdf', 'zip', 'source', 'kit'];
 type BookResult = { state: 'done' } | { state: 'failed'; message: string };
 
+// A burst of small local archives can finish before the browser accepts another
+// download. Keep short selections immediate and pace longer runs, including retries.
+const DOWNLOADS_PER_WINDOW = 8;
+const DOWNLOAD_WINDOW_MS = 1200;
+
 /** All batch export choices share one entry point and one explicit download action. */
 export function ExportBooks(props: {
   books: SeriesCard[];
@@ -160,6 +165,7 @@ export function ExportBooks(props: {
   const fallback = useSettings().data?.signature ?? '';
   const [signature, setSignature] = useState<string | null>(null);
   const running = useRef<AbortController | null>(null);
+  const recentDownloads = useRef<number[]>([]);
   const [phase, setPhase] = useState<'ready' | 'busy' | 'stopped'>('ready');
   const [saving, setSaving] = useState<string | null>(null);
   const busy = phase === 'busy';
@@ -295,13 +301,23 @@ export function ExportBooks(props: {
     try {
       if (individual) {
         const batch = new Map(results);
+        const recent = recentDownloads.current;
         for (const [index, book] of props.books.entries()) {
           const id = book.id!;
           if (batch.get(id)?.state === 'done') continue;
           setSaving(id);
           try {
+            if (recent.length === DOWNLOADS_PER_WINDOW) {
+              const wait = recent[0] + DOWNLOAD_WINDOW_MS - performance.now();
+              if (wait > 0) {
+                await new Promise((resolve) => setTimeout(resolve, wait));
+                if (signal.aborted) return;
+              }
+            }
             await exportBook(book, index, signal);
             if (signal.aborted) return;
+            if (recent.length === DOWNLOADS_PER_WINDOW) recent.shift();
+            recent.push(performance.now());
             batch.set(id, { state: 'done' });
           } catch (e) {
             if (signal.aborted) return;
@@ -386,11 +402,13 @@ export function ExportBooks(props: {
         count: props.books.length,
       })}
       description={t(
-        individual
-          ? 'exportUi.batchSeparate'
-          : edition
-            ? 'exportUi.batchCombined'
-            : 'exportUi.canvas.batch',
+        numbered
+          ? 'exportUi.batchManyFiles'
+          : individual
+            ? 'exportUi.batchSeparate'
+            : edition
+              ? 'exportUi.batchCombined'
+              : 'exportUi.canvas.batch',
       )}
       footer={
         <>

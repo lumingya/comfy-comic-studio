@@ -48,6 +48,7 @@ export const exportZh = {
   noChaptersSkipped: '暂无分话，跳过',
   batchCombined: '合并为一个文件。',
   batchSeparate: '每本单独保存。',
+  batchManyFiles: '每本单独保存。若浏览器询问，请允许下载多个文件。',
   stopDownload: '停止下载',
   downloadStopped: '已停止下载。',
   batchContinue: '继续导出 {{count}} 本',
