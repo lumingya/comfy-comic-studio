@@ -757,6 +757,7 @@ const zh = {
     redoHint: '重做（Ctrl / ⌘ + Shift + Z，或 Ctrl + Y）',
     crop: '图片取景',
     cropHint: '保存取景后，将应用于阅读与导出。',
+    touchHint: '滑动浏览，轻点选中。按住图片或文字再拖动可调整位置。',
     cropZoom: '取景放大',
     cropX: '水平取景（左 → 右）',
     cropY: '垂直取景（上 → 下）',

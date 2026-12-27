@@ -183,6 +183,19 @@
 .canvas-viewport {
   position: sticky;
   top: 0;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.canvas-touch-hint {
+  display: none;
+  margin: 0;
+}
+
+@media (any-pointer: coarse) {
+  .canvas-touch-hint {
+    display: block;
+  }
 }
 
 .canvas-image-state {

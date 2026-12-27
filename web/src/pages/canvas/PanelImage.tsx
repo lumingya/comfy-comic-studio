@@ -71,6 +71,7 @@ export function PanelImage(props: {
   return (
     <Group
       id={`panel-${props.id}`}
+      name="canvas-art"
       x={x0}
       y={y0}
       draggable={!!image}

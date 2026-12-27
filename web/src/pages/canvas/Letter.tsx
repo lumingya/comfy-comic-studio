@@ -190,6 +190,7 @@ export function Letter(props: {
   const h = y1 - y0;
   const common = {
     id: `letter-${layer.id}`,
+    name: 'canvas-art',
     draggable: true,
     onMouseDown: props.onSelect,
     onTap: props.onSelect,

@@ -481,6 +481,7 @@ export default function CanvasTab() {
           ) : (
             <div className="col" style={{ gap: 12 }}>
               <h2 style={{ margin: 0 }}>{t('canvas.strip')}</h2>
+              <p className="canvas-touch-hint small muted">{t('canvas.touchHint')}</p>
               <Field label={t('canvas.width')}>
                 <NumberInput
                   value={strip.width}

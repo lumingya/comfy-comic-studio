@@ -10,6 +10,7 @@ import { PanelImage } from './PanelImage';
 import { StripDecorations } from './StripDecorations';
 import { selectedLetterIds, toggleLetter, type CanvasSelection } from './canvasTools';
 import { canvasSize } from './canvasViewport';
+import { bindCanvasTouch } from './canvasTouch';
 import { usePanelImages } from './useImage';
 
 type Box = [number, number, number, number];
@@ -69,6 +70,9 @@ export function StripStage(props: {
   const { strip, scale } = props;
   const { t } = useTranslation();
   const stage = useRef<Konva.Stage>(null);
+  useLayoutEffect(() => {
+    if (stage.current) return bindCanvasTouch(stage.current);
+  }, []);
   const tr = useRef<Konva.Transformer>(null);
   const height = Math.max(strip.height, 400);
   const track = useRef<HTMLDivElement>(null);

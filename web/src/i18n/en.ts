@@ -809,6 +809,7 @@ const en: Widen<Dict> = {
     redoHint: 'Redo (Ctrl / ⌘ + Shift + Z, or Ctrl + Y)',
     crop: 'Image framing',
     cropHint: 'Saved framing applies to reading and exports.',
+    touchHint: 'Swipe to scroll. Tap to select. To move an image or text, hold it and drag.',
     cropZoom: 'Framing zoom',
     cropX: 'Horizontal framing (left → right)',
     cropY: 'Vertical framing (top → bottom)',
