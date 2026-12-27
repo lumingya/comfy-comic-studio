@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LetteringLayer } from '../../api/types';
 import i18n from '../../i18n';
 import { episode, series } from '../../test/fixtures';
-import { renderWithProviders } from '../../test/utils';
-import { LetterInspector } from './LetterInspector';
+import { mockFetch, renderWithProviders } from '../../test/utils';
+import { LetterInspector, SfxEditor } from './LetterInspector';
+import { DEFAULT_STYLE } from './sfx';
 
 function mount(sourceText: string | null) {
   const initial: LetteringLayer = {
@@ -69,5 +70,56 @@ describe('letter inspector source text', () => {
     expect(onEdit).toHaveBeenCalledExactlyOnceWith({ tail_to: [90, 140], locked: true });
     expect(screen.getByRole('textbox')).toHaveValue('Hello {character}');
     expect(screen.getByRole('button', { name: i18n.t('canvas.removeTail') })).toBeInTheDocument();
+  });
+
+  it('only locks valid font sizes and lets a cleared size go back to automatic', () => {
+    const edit = mount('Hello {character}');
+    const size = screen.getByLabelText(i18n.t('canvas.fontSize'));
+    fireEvent.change(size, { target: { value: '2' } });
+    expect(size).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(size, { target: { value: '' } });
+    expect(edit).not.toHaveBeenCalled();
+    expect(size).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(size, { target: { value: '20' } });
+    expect(edit).toHaveBeenCalledExactlyOnceWith({ font_size: 20, locked: true });
+    fireEvent.change(size, { target: { value: '' } });
+    expect(edit).toHaveBeenLastCalledWith({ font_size: null, locked: true });
+  });
+
+  it('can dismiss a native bad input without leaving an automatic font size', () => {
+    const edit = mount(null);
+    const size = screen.getByLabelText(i18n.t('canvas.fontSize'));
+    let incomplete = true;
+    Object.defineProperty(size, 'validity', { get: () => ({ badInput: incomplete }) });
+    fireEvent.input(size);
+    expect(size).toHaveAttribute('aria-invalid', 'true');
+    expect(fireEvent.keyDown(size, { key: 'Escape' })).toBe(false);
+    expect(size).not.toHaveAttribute('aria-invalid');
+    fireEvent.input(size);
+    incomplete = false;
+    fireEvent.input(size);
+    expect(size).not.toHaveAttribute('aria-invalid');
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it('keeps an SFX preset intact for rejected values and accepts negative spacing', () => {
+    mockFetch({ 'GET /api/lettering/sfx-presets': {} });
+    try {
+      const change = vi.fn();
+      renderWithProviders(<SfxEditor style={DEFAULT_STYLE} onChange={change} />);
+      const stroke = screen.getByLabelText(i18n.t('sfx.strokeWidth'));
+      const spacing = screen.getByLabelText(i18n.t('sfx.spacing'));
+      fireEvent.change(stroke, { target: { value: '41' } });
+      fireEvent.change(spacing, { target: { value: '-41' } });
+      expect(change).not.toHaveBeenCalled();
+      fireEvent.change(spacing, { target: { value: '-40' } });
+      expect(change).toHaveBeenCalledExactlyOnceWith({
+        ...DEFAULT_STYLE,
+        letter_spacing: -40,
+        preset: '',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

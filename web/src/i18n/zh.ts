@@ -782,6 +782,8 @@ const zh = {
     text: '文字',
     strip: '画布',
     width: '宽度（像素）',
+    integerRange: '请输入 {{min}} 到 {{max}} 的整数。',
+    restoreValue: '恢复为 {{value}}',
     margin: '边距',
     background: '背景色',
     fontSize: '字号',

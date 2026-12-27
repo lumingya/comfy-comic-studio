@@ -7,7 +7,8 @@ import {
   type LetterStyle,
   type Series,
 } from '../../api/types';
-import { Field, NumberInput, Select, Switch, TextArea } from '../../components/ui';
+import { Field, Select, Switch, TextArea } from '../../components/ui';
+import { CanvasNumberField } from './CanvasNumberField';
 import { DEFAULT_STYLE, EFFECTS } from './sfx';
 
 function Color(props: { label: string; value: string; onChange: (v: string) => void }) {
@@ -51,14 +52,13 @@ export function SfxEditor(props: { style: LetterStyle; onChange: (s: LetterStyle
           onChange={(stroke) => set({ stroke })}
         />
       </div>
-      <Field label={t('sfx.strokeWidth')}>
-        <NumberInput
-          value={style.stroke_width}
-          min={0}
-          max={40}
-          onChange={(v) => set({ stroke_width: v ?? 0 })}
-        />
-      </Field>
+      <CanvasNumberField
+        label={t('sfx.strokeWidth')}
+        value={style.stroke_width}
+        min={0}
+        max={40}
+        onChange={(stroke_width) => set({ stroke_width })}
+      />
       <Field label={`${t('sfx.rotation')} · ${Math.round(style.rotation)}°`}>
         <input
           type="range"
@@ -76,14 +76,13 @@ export function SfxEditor(props: { style: LetterStyle; onChange: (s: LetterStyle
           onChange={(effect) => set({ effect })}
         />
       </Field>
-      <Field label={t('sfx.spacing')}>
-        <NumberInput
-          value={style.letter_spacing}
-          min={-40}
-          max={200}
-          onChange={(v) => set({ letter_spacing: v ?? 0 })}
-        />
-      </Field>
+      <CanvasNumberField
+        label={t('sfx.spacing')}
+        value={style.letter_spacing}
+        min={-40}
+        max={200}
+        onChange={(letter_spacing) => set({ letter_spacing })}
+      />
     </div>
   );
 }
@@ -151,15 +150,14 @@ export function LetterInspector(props: {
             />
           </Field>
         ) : null}
-        <Field label={t('canvas.fontSize')}>
-          <NumberInput
-            value={letter.font_size}
-            min={10}
-            max={200}
-            placeholder={t('common.auto')}
-            onChange={(font_size) => edit({ font_size })}
-          />
-        </Field>
+        <CanvasNumberField
+          label={t('canvas.fontSize')}
+          value={letter.font_size}
+          min={10}
+          max={200}
+          automatic
+          onChange={(font_size) => edit({ font_size })}
+        />
         <Switch
           checked={letter.vertical}
           onChange={(vertical) => edit({ vertical })}

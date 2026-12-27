@@ -140,6 +140,71 @@ describe('saved layout readability', () => {
   });
 });
 
+describe('canvas measurement fields', () => {
+  const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
+  const fill = (field: HTMLElement, value: string) =>
+    fireEvent.change(field, { target: { value } });
+
+  it('keeps partial widths local and undoes a completed edit once', () => {
+    mount();
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    const undo = screen.getByRole('button', { name: i18n.t('canvas.undo') });
+    width.focus();
+    for (const text of ['', '9', '96', '960.5', '2401']) {
+      fill(width, text);
+      expect(width).toHaveAttribute('aria-invalid', 'true');
+      expect(width).toHaveAccessibleDescription(
+        i18n.t('canvas.integerRange', { min: 320, max: 2400 }),
+      );
+      expect(strip().width).toBe(800);
+      expect(undo).toBeDisabled();
+      expect(screen.getByRole('button', { name: i18n.t('common.save') })).toBeDisabled();
+    }
+    fill(width, '960');
+    expect(width).not.toHaveAttribute('aria-invalid');
+    expect(strip().width).toBe(960);
+    fill(width, '96');
+    fireEvent.click(undo);
+    expect(width).toHaveValue(800);
+    expect(undo).toBeDisabled();
+  });
+
+  it('returns to the invalid field before saving other changes, and supports touch and Escape to restore', async () => {
+    const calls = mount({ 'PUT /api/episodes/ep_1/strip': (body: unknown) => body });
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    const margin = screen.getByLabelText(i18n.t('canvas.margin'));
+    const save = screen.getByRole('button', { name: i18n.t('common.save') });
+    fill(width, '320');
+    fill(margin, '');
+    expect(strip().margin).toBe(24);
+    fireEvent.click(save);
+    expect(margin).toHaveFocus();
+    fireEvent.keyDown(margin, { key: 'Escape' });
+    expect(margin).toHaveValue(24);
+    fill(margin, '-1');
+    fireEvent.keyDown(width, { key: 's', ctrlKey: true });
+    expect(margin).toHaveFocus();
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('canvas.restoreValue', { value: 24 }) }),
+    );
+    expect(margin).toHaveValue(24);
+    fill(margin, '0');
+    fireEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(calls.filter((item) => item.method === 'PUT').map((item) => item.body)).toEqual([
+      expect.objectContaining({ width: 320, margin: 0 }),
+    ]);
+  });
+
+  it('does not send an automatic layout while a measurement is incomplete', async () => {
+    const calls = mount();
+    fill(screen.getByLabelText(i18n.t('canvas.margin')), '401');
+    await choose(i18n.t('canvas.autoLayout'), i18n.t('canvas.relayoutAll'));
+    expect(calls.filter((item) => item.method !== 'GET')).toHaveLength(0);
+    expect(strip().margin).toBe(24);
+  });
+});
+
 describe('canvas save and layout ordering', () => {
   it('inserts at the current scroll position, selects the placeholder and leaves other layers alone', async () => {
     const calls = mount();

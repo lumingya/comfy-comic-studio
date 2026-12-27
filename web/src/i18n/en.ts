@@ -835,6 +835,8 @@ const en: Widen<Dict> = {
     text: 'Text',
     strip: 'Canvas',
     width: 'Width (px)',
+    integerRange: 'Enter a whole number from {{min}} to {{max}}.',
+    restoreValue: 'Restore {{value}}',
     margin: 'Margin',
     background: 'Background',
     fontSize: 'Font size',

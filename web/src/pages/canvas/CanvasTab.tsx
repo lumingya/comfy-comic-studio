@@ -20,9 +20,10 @@ import { shortcutBlocked } from '../../app/shortcuts';
 import { useUnsavedGuard } from '../../app/autosave';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { toast, toastError } from '../../components/toast';
-import { ActionMenu, Empty, Field, NumberInput, Select, TextInput } from '../../components/ui';
+import { ActionMenu, Empty, Field, Select, TextInput } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { pickAdopted, visibleStrip } from './adopted';
+import { CanvasNumberField } from './CanvasNumberField';
 import { LetterInspector } from './LetterInspector';
 import { PacingDialog } from './PacingDialog';
 import { PanelInspector } from './PanelInspector';
@@ -90,8 +91,14 @@ export default function CanvasTab() {
       history.receive(episode.strip, episode.revision, episode.takes);
   }, [episode.strip, episode.revision, episode.takes, save.isPending, layout.isPending]);
 
+  const focusInvalidField = () => {
+    const field = inspector.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+    field?.focus();
+    return Boolean(field);
+  };
+
   const saveStrip = () => {
-    if (saving.current || layingOut.current) return;
+    if (saving.current || layingOut.current || focusInvalidField()) return;
     if (needsReview) {
       setReviewOpen(true);
       return;
@@ -189,7 +196,7 @@ export default function CanvasTab() {
   };
 
   const autoLayout = (relayout: boolean) => {
-    if (dirty || saving.current || layingOut.current) return;
+    if (dirty || saving.current || layingOut.current || focusInvalidField()) return;
     const snapshot = history.snapshot();
     layingOut.current = true;
     layout.mutate(
@@ -277,7 +284,9 @@ export default function CanvasTab() {
               {
                 label: t('pacing.open'),
                 icon: <Wand2 size={15} />,
-                onSelect: () => setPacing(true),
+                onSelect: () => {
+                  if (!focusInvalidField()) setPacing(true);
+                },
               },
               {
                 label: t('canvas.relayoutPanels'),
@@ -442,6 +451,7 @@ export default function CanvasTab() {
                 </button>
               ) : null}
               <LetterInspector
+                key={letter.id}
                 letter={letter}
                 series={series}
                 onEdit={(patch) => editLetter(letter.id, patch)}
@@ -482,22 +492,20 @@ export default function CanvasTab() {
             <div className="col" style={{ gap: 12 }}>
               <h2 style={{ margin: 0 }}>{t('canvas.strip')}</h2>
               <p className="canvas-touch-hint small muted">{t('canvas.touchHint')}</p>
-              <Field label={t('canvas.width')}>
-                <NumberInput
-                  value={strip.width}
-                  min={320}
-                  max={2400}
-                  onChange={(v) => v && change({ ...strip, width: v })}
-                />
-              </Field>
-              <Field label={t('canvas.margin')}>
-                <NumberInput
-                  value={strip.margin}
-                  min={0}
-                  max={400}
-                  onChange={(v) => change({ ...strip, margin: v ?? 0 })}
-                />
-              </Field>
+              <CanvasNumberField
+                label={t('canvas.width')}
+                value={strip.width}
+                min={320}
+                max={2400}
+                onChange={(width) => change({ ...strip, width })}
+              />
+              <CanvasNumberField
+                label={t('canvas.margin')}
+                value={strip.margin}
+                min={0}
+                max={400}
+                onChange={(margin) => change({ ...strip, margin })}
+              />
               <Field label={t('canvas.background')}>
                 <TextInput
                   mono
