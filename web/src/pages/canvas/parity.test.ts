@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DialogueKind } from '../../api/types';
 import { letterRows, wrapRows } from './letterRows';
+import { fitsRows } from './letterFit';
 import {
   parseStops,
   sample,
@@ -58,11 +59,16 @@ describe('strip titles', () => {
 });
 
 describe('dialogue and caption rows', () => {
-  it.each(parity.lettering)('matches $kind in $w × $h at $size px', ({ lines, kind, ...box }) => {
-    const measure = (s: string) =>
-      Array.from(s).reduce((total, c) => total + advance(c, box.size), 0);
-    expect(letterRows({ ...box, kind: kind as DialogueKind, gap: 7 }, measure)).toEqual(lines);
-  });
+  it.each(parity.lettering)(
+    'matches $kind in $w × $h at $size px',
+    ({ lines, kind, fits, ...box }) => {
+      const measure = (s: string) =>
+        Array.from(s).reduce((total, c) => total + advance(c, box.size), 0);
+      const frame = { ...box, kind: kind as DialogueKind, gap: 7 };
+      expect(letterRows(frame, measure)).toEqual(lines);
+      expect(fitsRows(frame, lines, measure, 3)).toBe(fits);
+    },
+  );
 
   it('uses the resized box even if a layer still has its original text', () => {
     const box = { ...parity.lettering[0], kind: 'speech' as const, w: 300, gap: 7 };

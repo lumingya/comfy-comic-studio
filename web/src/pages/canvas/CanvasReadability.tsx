@@ -25,7 +25,7 @@ type Canvas = {
 type Issue =
   | { kind: 'missing'; panel: string; text: string; occurrence: number }
   | { kind: 'face_hits'; ids: string[]; ratio: number }
-  | { kind: 'overlaps' | 'order' | 'outside' | 'cut'; ids: string[] };
+  | { kind: 'overlaps' | 'order' | 'outside' | 'text_overflow' | 'cut'; ids: string[] };
 
 const PAGE = 25;
 
@@ -44,7 +44,7 @@ function issues(report: StripReport, limit: number) {
     rows.push({ kind: 'face_hits', ids: [layer_id], ratio });
     if (rows.length === limit) return rows;
   }
-  for (const kind of ['overlaps', 'order', 'outside', 'cut'] as const) {
+  for (const kind of ['overlaps', 'order', 'outside', 'text_overflow', 'cut'] as const) {
     for (const entry of report[kind]) {
       rows.push({ kind, ids: typeof entry === 'string' ? [entry] : entry });
       if (rows.length === limit) return rows;

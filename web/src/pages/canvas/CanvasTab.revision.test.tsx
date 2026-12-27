@@ -80,6 +80,7 @@ it('selects either overlapping layer, recovers only the lost one and undoes in o
       order: [['letter_1', 'lost']],
       overlaps: [['letter_1', 'lost']],
       outside: ['lost'],
+      text_overflow: [],
     },
   });
   const first = initial.strip.lettering[0];
@@ -133,6 +134,7 @@ describe('restoring missing dialogue from the saved report', () => {
     overlaps: [],
     order: [],
     outside: [],
+    text_overflow: [],
     cut: [],
   };
   const layer = {

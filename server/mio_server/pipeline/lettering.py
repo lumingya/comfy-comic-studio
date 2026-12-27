@@ -329,6 +329,29 @@ def layer_lines(layer: LetteringLayer, font, style) -> tuple[list[str], bool]:
     return LY.wrap(layer.text, font, max(40, x1 - x0 - pad)), False
 
 
+def text_fits(layer: LetteringLayer, font, style) -> bool:
+    """Check row or column corners inside the frame, as in the canvas inspector."""
+    x0, y0, x1, y1 = layer.box
+    w, h = x1 - x0 - 6, y1 - y0 - 6  # Allow three pixels for the outline on each side.
+    if w <= 0 or h < font.size:
+        return False
+    lines, vertical = layer_lines(layer, font, style)
+
+    def inside(width, height):
+        if layer.kind in (DialogueKind.speech, DialogueKind.thought):
+            return (width / w) ** 2 + (height / h) ** 2 <= 1
+        return width <= w and height <= h
+
+    if vertical:
+        return inside(*VT.block_size(lines, font.size, style.line_gap))
+    stride = font.size + style.line_gap
+    return all(
+        inside(font.getlength(line), abs(2 * i + 1 - len(lines)) * stride + font.size)
+        for i, line in enumerate(lines)
+        if line
+    )
+
+
 def _check_text_masks(lines, font, vertical):
     """Bound Pillow's actual glyph masks, which are allocated before canvas clipping.
 

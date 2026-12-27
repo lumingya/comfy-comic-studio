@@ -332,6 +332,7 @@ export interface StripReport {
   overlaps: [string, string][];
   order: [string, string][];
   outside: string[];
+  text_overflow: string[];
   cut: string[];
   problems: number;
   readable: boolean;

@@ -33,6 +33,7 @@ const report = {
   overlaps: [],
   order: [],
   outside: [],
+  text_overflow: [],
   cut: [],
 };
 function mount(routes: Record<string, unknown> = {}) {
@@ -60,6 +61,16 @@ describe('saved layout readability', () => {
     screen.findByRole('button', {
       name: i18n.t('canvas.problemsN', { count }),
     });
+  it('finds text that exceeds its own frame without offering to move it onto the canvas', async () => {
+    mount({ [route]: { ...report, problems: 1, text_overflow: ['letter_1'] } });
+    fireEvent.click(await issueButton(1));
+    expect(screen.getByText(i18n.t('canvas.problems.text_overflow'))).toBeVisible();
+    expect(screen.getByText(i18n.t('canvas.issueHint.text_overflow'))).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /欢迎光临/ }));
+    expect(await screen.findByDisplayValue('欢迎光临')).toBeVisible();
+    expect(screen.queryByRole('button', { name: i18n.t('canvas.moveIntoView') })).toBeNull();
+    expect(screen.getByRole('button', { name: i18n.t('canvas.undo') })).toBeDisabled();
+  });
   it('locates a panel and a lettering layer without creating an edit or stealing typing focus', async () => {
     const calls = mount({
       [route]: {

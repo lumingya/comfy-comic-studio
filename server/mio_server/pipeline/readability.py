@@ -7,6 +7,7 @@ Checks, all geometric and cheap enough to run after every layout:
 * ``overlaps``     – pairs of lettering layers that overlap each other;
 * ``order``        – consecutive bubbles of a panel that read backwards (next one clearly above);
 * ``outside``      – layers leaving the strip;
+* ``text_overflow`` – text reaching the edge of its own frame;
 * ``cut``          – layers a slice boundary would cut through.
 """
 
@@ -17,6 +18,7 @@ from dataclasses import dataclass
 
 from ..models import Dialogue, DialogueKind, Episode, LetteringLayer, Panel, Series, Strip
 from . import layout as LY
+from . import lettering as LT
 from . import strip as SP
 from . import variables as V
 from .face_geometry import detected_faces
@@ -94,6 +96,34 @@ def _face_coverage(box: tuple, faces: list[tuple]) -> float:
     return area
 
 
+def _overflow(layers: list[LetteringLayer], width: int) -> list[str]:
+    """Use the export fonts and line breaks without drawing any masks or images."""
+    style = LY.Style(width=width)
+    fonts = {}
+    overflow = []
+    for layer in layers:
+        if layer.kind == DialogueKind.sfx or not layer.text.strip():
+            continue
+        key = "caption" if layer.kind == DialogueKind.caption else "text"
+        if key not in fonts:
+            if key == "caption":
+                fonts[key] = LY.load_font(style.bold_path or style.font_path, style.caption_size)
+            else:
+                fonts[key] = LY.load_font(style.font_path, style.font_size)
+        size = layer.font_size or fonts[key].size
+        if size < 1 or size > layer.box[3] - layer.box[1] - 6:
+            overflow.append(layer.id)
+            continue
+        try:
+            fits = LT.text_fits(layer, LT.layer_font(layer, fonts, style), style)
+        except (ValueError, OverflowError, OSError):
+            # An oversized saved word or font must not hide problems on other layers.
+            fits = False
+        if not fits:
+            overflow.append(layer.id)
+    return overflow
+
+
 def report(
     series: Series,
     episode: Episode,
@@ -136,7 +166,8 @@ def report(
                 order.append([a.id, b.id])
     cuts = SP.cut_points(strip.model_copy(update={"lettering": layers}), slice_height)
     cut = [l.id for l in layers if any(l.box[1] < y < l.box[3] for y in cuts)]
-    problems = len(missing) + len(face_hits) + len(overlaps) + len(order) + len(outside) + len(cut)
+    text_overflow = _overflow(layers, strip.width)
+    problems = sum(map(len, (missing, face_hits, overlaps, order, outside, text_overflow, cut)))
     return {
         "panels": len(strip.panel_boxes),
         "layers": len(layers),
@@ -145,6 +176,7 @@ def report(
         "overlaps": overlaps,
         "order": order,
         "outside": outside,
+        "text_overflow": text_overflow,
         "cut": cut,
         "problems": problems,
         "readable": problems == 0,

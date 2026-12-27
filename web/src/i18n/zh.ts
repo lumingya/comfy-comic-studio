@@ -800,7 +800,8 @@ const zh = {
     addTail: '加尾巴',
     removeTail: '去掉尾巴',
     readable: '可读',
-    readableHint: '已保存的文字排版未发现漏字、重叠、越界、顺序、已检测人脸遮挡或默认切片问题。',
+    readableHint:
+      '已保存的排版未发现漏字、重叠、超出文字框或画布、顺序、已检测人脸遮挡或默认切片问题。',
     problemsN: '{{count}} 处可读性问题',
     problemsN_one: '{{count}} 处可读性问题',
     issueCount: '{{count}} 处问题',
@@ -825,6 +826,7 @@ const zh = {
       overlaps: '选中其中一句，拖到附近的空白处。',
       order: '下面列出的后一句在画面中更靠上。请核对阅读顺序。',
       outside: '选中文字后，点「移回画布」找回越界的部分。',
+      text_overflow: '选中这句，查看建议字号。也可以拉大文字框或精简内容。',
       cut: '默认切片会经过这个文字框。试着上下移动文字。',
     },
     problems: {
@@ -833,6 +835,7 @@ const zh = {
       overlaps: '文字互相重叠',
       order: '阅读顺序颠倒',
       outside: '超出画布',
+      text_overflow: '文字可能超出边框',
       cut: '会被切片切开',
     },
     direction: '文字方向',

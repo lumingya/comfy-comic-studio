@@ -854,7 +854,7 @@ const en: Widen<Dict> = {
     removeTail: 'Remove tail',
     readable: 'Readable',
     readableHint:
-      'No missing, overlapping or out-of-bounds text, reading-order issues, detected face overlaps or default slice cuts in the saved layout.',
+      'No missing, overlapping or overflowing text, off-canvas boxes, reading-order issues, detected face overlaps or default slice cuts in the saved layout.',
     problemsN: '{{count}} readability issues',
     problemsN_one: '{{count}} readability issue',
     issueCount: '{{count}} issues',
@@ -881,6 +881,8 @@ const en: Widen<Dict> = {
       overlaps: 'Select one line and drag it to a clear spot.',
       order: 'The second line appears higher on the canvas. Check which line should come first.',
       outside: 'Select the text, then move it back onto the canvas.',
+      text_overflow:
+        'Select the line to check the suggested size. You can also enlarge the box or shorten the text.',
       cut: 'A default slice boundary crosses this text box. Try moving the text up or down.',
     },
     problems: {
@@ -889,6 +891,7 @@ const en: Widen<Dict> = {
       overlaps: 'Text overlaps',
       order: 'Reading order reversed',
       outside: 'Outside the canvas',
+      text_overflow: 'Text may spill out of its box',
       cut: 'Cut by a slice',
     },
     direction: 'Text direction',

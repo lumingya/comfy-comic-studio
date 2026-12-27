@@ -180,7 +180,8 @@
    "lines": [
     "她听",
     "见了。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "speech",
@@ -197,7 +198,8 @@
     "要搭 Midnight",
     "Express",
     "去海边。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "thought",
@@ -214,7 +216,8 @@
     "eMoonligh",
     "tThroughT",
     "heLeaves。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "speech",
@@ -230,7 +233,8 @@
     "要忘了。",
     "第二班车，",
     "九点四十。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "speech",
@@ -247,7 +251,8 @@
     "你就能在春天抵",
     "达以前听见那棵",
     "树上风铃的声音。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "narration",
@@ -264,7 +269,8 @@
     "你就能在春天抵",
     "达以前听见那棵",
     "树上风铃的声音。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "caption",
@@ -278,7 +284,8 @@
    "lines": [
     "从街道的尽头，传来了欢",
     "呼声。"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "speech",
@@ -297,7 +304,8 @@
     "之前把信寄出去︐你就能在",
     "春天抵达以前听见那棵树上",
     "风铃的声音︒"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "thought",
@@ -321,7 +329,8 @@
     "霜",
     "月",
     "光"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "narration",
@@ -335,7 +344,8 @@
    "lines": [
     "等一下‼",
     "真的吗⁈"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "speech",
@@ -352,7 +362,8 @@
     "",
     "不用等我",
     "了。"
-   ]
+   ],
+   "fits": false
   },
   {
    "kind": "thought",
@@ -370,7 +381,8 @@
     "！！！！！！",
     "！！！！！！",
     "！！！"
-   ]
+   ],
+   "fits": true
   },
   {
    "kind": "narration",
@@ -386,7 +398,56 @@
     "车站的风",
     "铃又响了起",
     "来︒"
-   ]
+   ],
+   "fits": true
+  },
+  {
+   "kind": "caption",
+   "text": "天亮了。\n我们该走了。",
+   "size": 28,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": false,
+   "w": 174,
+   "h": 46,
+   "lines": [
+    "天亮了。",
+    "我们该走",
+    "了。"
+   ],
+   "fits": false
+  },
+  {
+   "kind": "speech",
+   "text": "她听见风铃响了两声，轻轻推开了门。",
+   "size": 30,
+   "vertical": false,
+   "stripWidth": 320,
+   "generated": false,
+   "w": 232,
+   "h": 125,
+   "lines": [
+    "她听见风铃响",
+    "了两声，轻轻",
+    "推开了门。"
+   ],
+   "fits": false
+  },
+  {
+   "kind": "thought",
+   "text": "还有一场雨，明天出发。",
+   "size": 31,
+   "vertical": true,
+   "stripWidth": 320,
+   "generated": false,
+   "w": 144,
+   "h": 192,
+   "lines": [
+    "还有一场",
+    "雨︐明天",
+    "出发︒"
+   ],
+   "fits": false
   }
  ],
  "vertical": [

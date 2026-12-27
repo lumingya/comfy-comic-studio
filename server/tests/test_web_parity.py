@@ -25,7 +25,7 @@ from PIL import Image  # noqa: E402
 from mio_server.imaging import crop_box  # noqa: E402
 from mio_server.models import LetteringLayer, LetterStyle  # noqa: E402
 from mio_server.pipeline import backdrop, layout, vertical  # noqa: E402
-from mio_server.pipeline.lettering import glyph_layout, layer_lines  # noqa: E402
+from mio_server.pipeline.lettering import glyph_layout, layer_lines, text_fits  # noqa: E402
 from mio_server.pipeline.strip_titles import title_lines  # noqa: E402
 
 VERTICAL_TEXTS = [
@@ -72,6 +72,9 @@ def lettering_samples() -> list[dict]:
         ("speech", "别忘了带伞。\r\n\n不用等我了。", 22, False, 800, (146, 150)),
         ("thought", "夏天" + "！" * 26, 18, False, 320, (168, 170)),
         ("narration", "一阵风吹过，车站的风铃又响了起来。", 27, True, 800, (200, 182)),
+        ("caption", "天亮了。\n我们该走了。", 28, False, 320, (174, 46)),
+        ("speech", "她听见风铃响了两声，轻轻推开了门。", 30, False, 320, (232, 125)),
+        ("thought", "还有一场雨，明天出发。", 31, True, 320, (144, 192)),
     ):
         style = layout.Style(width=strip_width)
         font = SimpleNamespace(size=size, getlength=lambda s, z=size: sum(advance(c, z) for c in s))
@@ -101,6 +104,7 @@ def lettering_samples() -> list[dict]:
                 "w": w,
                 "h": h,
                 "lines": lines,
+                "fits": text_fits(layer, font, style),
             }
         )
     return rows
