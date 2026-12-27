@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditionOrder } from '../../api/edition';
 import { QueryError } from '../../app/errors';
@@ -7,6 +7,7 @@ import type { PresentationDrawerProps } from './exportTypes';
 import { EditionSample } from './EditionSample';
 import { EditionOrderDialog } from './EditionOrderDialog';
 import { exportControls } from './edition';
+import { navigateTemplates, revealLayout } from './templateNavigation';
 
 export function AlbumTemplatePicker(
   props: Pick<
@@ -36,15 +37,49 @@ export function AlbumTemplatePicker(
   const { draft: d, accent, images = [], portable } = props;
   const [editing, setEditing] = useState(false);
   const pickerId = useId();
+  const cards = useRef<HTMLDivElement>(null);
+  const openingList = useRef(false);
   const [expanded, setExpanded] = useState(true);
+  const [focused, setFocused] = useState<string | null>(null);
   useEffect(() => {
-    if (!props.open) setExpanded(true);
+    if (!props.open) {
+      setExpanded(true);
+      setFocused(null);
+    }
   }, [props.open]);
   const editions = props.infos.filter((item) => item.edition);
   const selected = editions.find((item) => item.id === props.look);
   const currentName =
     selected?.title ?? props.templates.find((item) => item.id === props.look)?.title;
   const collapsible = !portable && props.templates.length > 6 && !!currentName;
+  useLayoutEffect(() => {
+    const list = cards.current;
+    const fromToggle = openingList.current;
+    openingList.current = false;
+    if (!list || !props.open || !expanded || !collapsible || props.loadingTemplates) return;
+    const reveal = () => revealLayout(list);
+    reveal();
+    // On short screens the list itself can sit below the fold. Keep the format
+    // control in view on first open, but bring the list up when explicitly requested.
+    if (fromToggle) list.scrollIntoView?.({ block: 'nearest' });
+    window.addEventListener('resize', reveal);
+    return () => window.removeEventListener('resize', reveal);
+  }, [
+    props.open,
+    props.look,
+    expanded,
+    collapsible,
+    props.loadingTemplates,
+    props.templates.length,
+  ]);
+  const active =
+    focused &&
+    (props.templates.some((item) => item.id === focused) ||
+      editions.some((item) => item.id === focused))
+      ? focused
+      : props.look;
+  const tabStop = (id: string) =>
+    collapsible ? { tabIndex: active === id ? 0 : -1, onFocus: () => setFocused(id) } : {};
   const reorder = !!selected?.edition?.actions.includes('reorder') && images.length > 1;
   const { order, save } = useEditionOrder(
     props.seriesId,
@@ -98,9 +133,15 @@ export function AlbumTemplatePicker(
         <button
           type="button"
           className="btn export-template-toggle"
+          aria-label={t(expanded ? 'exportUi.collapseLayouts' : 'exportUi.expandLayouts', {
+            name: currentName,
+          })}
           aria-expanded={expanded}
           aria-controls={pickerId}
-          onClick={() => setExpanded((open) => !open)}
+          onClick={() => {
+            openingList.current = !expanded;
+            setExpanded(!expanded);
+          }}
         >
           <Icon name="book" sm />
           <span>{currentName}</span>
@@ -109,9 +150,19 @@ export function AlbumTemplatePicker(
       ) : null}
       <div
         id={pickerId}
+        ref={cards}
         className="export-template-cards"
-        role="group"
+        role={collapsible ? 'toolbar' : 'group'}
         aria-label={t('exportUi.layout')}
+        aria-description={collapsible ? t('exportUi.browseLayouts') : undefined}
+        onKeyDown={collapsible ? navigateTemplates : undefined}
+        onBlur={(event) => {
+          if (
+            !(event.relatedTarget instanceof Node) ||
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setFocused(null);
+        }}
         hidden={collapsible && !expanded}
       >
         {editions.length ? (
@@ -123,6 +174,7 @@ export function AlbumTemplatePicker(
                 type="button"
                 aria-label={item.title}
                 aria-pressed={props.look === item.id}
+                {...tabStop(item.id)}
                 onClick={() => props.onLook(item.id)}
               >
                 <EditionSample
@@ -172,6 +224,7 @@ export function AlbumTemplatePicker(
                 className={`export-template-card${selected ? ' selected' : ''}`}
                 aria-label={template.title}
                 aria-pressed={selected}
+                {...tabStop(template.id)}
                 onClick={() => props.onLook(template.id)}
               >
                 <span

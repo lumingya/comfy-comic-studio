@@ -1069,16 +1069,73 @@ it('opens the full gallery and keeps the current choice visible when collapsed',
       description: '',
     })),
   });
-  const toggle = screen.getByRole('button', { name: '画册 0', expanded: true });
-  fireEvent.click(screen.getByRole('button', { name: '画册 7' }));
+  const toggle = screen.getByRole('button', { name: '画册 0，收起版式列表', expanded: true });
+  const list = screen.getByRole('toolbar', { name: '画册版式' });
+  list.scrollIntoView = vi.fn();
+  Object.defineProperty(list, 'clientHeight', { value: 210 });
+  list.getBoundingClientRect = () => new DOMRect(0, 315, 280, 210);
+  const last = screen.getByRole('button', { name: '画册 7' });
+  last.getBoundingClientRect = () => new DOMRect(0, 810 - list.scrollTop, 280, 82);
+  fireEvent.click(last);
+  expect(list.scrollTop).toBe(370);
+  expect(list.scrollIntoView).not.toHaveBeenCalled();
   expect(toggle).toHaveTextContent('画册 7');
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByRole('button', { name: '画册 7' })).toBe(toggle);
+  expect(screen.getByRole('button', { name: '画册 7，展开版式列表' })).toBe(toggle);
+  expect(screen.queryByRole('button', { name: '画册 7' })).toBeNull();
+  list.scrollTop = 0;
+  fireEvent.click(toggle);
+  expect(list.scrollTop).toBe(370);
+  expect(list.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
   expect(screen.getByRole('button', { name: '全屏试读' })).toBeEnabled();
   view.rerender({ open: false });
   view.rerender({ open: true });
   expect(screen.getByRole('button', { name: '画册 0' })).toBeVisible();
+});
+
+it('tabs back to the active layout and browses mixed columns without applying each one', () => {
+  mockFetch(routes());
+  mount({
+    templates: Array.from({ length: 8 }, (_, i) => ({
+      id: i ? `layout-${i}` : 'export-monograph',
+      title: `画册 ${i}`,
+      description: '',
+    })),
+  });
+  const toolbar = screen.getByRole('toolbar', { name: '画册版式' });
+  const cards = Array.from(toolbar.querySelectorAll('button'));
+  const toggle = screen.getByRole('button', { name: '画册 0，收起版式列表' });
+  const stop = () => cards.filter((card) => card.tabIndex === 0);
+  cards.forEach((card, i) => {
+    card.getBoundingClientRect = () =>
+      i < 3
+        ? new DOMRect((i % 3) * 100, 0, 100, 70)
+        : new DOMRect(((i - 3) % 2) * 150, 80 + Math.floor((i - 3) / 2) * 60, 150, 56);
+  });
+  fireEvent.click(cards[7]);
+  expect(stop()).toEqual([cards[7]]);
+  cards[7].focus();
+  fireEvent.keyDown(cards[7], { key: 'Home' });
+  expect(cards[0]).toHaveFocus();
+  fireEvent.keyDown(cards[0], { key: 'ArrowRight' });
+  fireEvent.keyDown(cards[1], { key: 'ArrowRight' });
+  fireEvent.keyDown(cards[2], { key: 'ArrowDown' });
+  expect(cards[4]).toHaveFocus();
+  expect(stop()).toEqual([cards[4]]);
+  fireEvent.keyDown(cards[4], { key: 'ArrowUp' });
+  expect(cards[2]).toHaveFocus();
+  fireEvent.keyDown(cards[2], { key: 'End' });
+  expect(cards[7]).toHaveFocus();
+  expect(fireEvent.keyDown(cards[7], { key: 'ArrowLeft', altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(cards[7], { key: 'ArrowLeft', isComposing: true })).toBe(true);
+  expect(cards[7]).toHaveFocus();
+  fireEvent.keyDown(cards[7], { key: 'ArrowLeft' });
+  expect(cards[6]).toHaveFocus();
+  expect(cards[7]).toHaveAttribute('aria-pressed', 'true');
+  expect(cards[6]).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.blur(cards[6], { relatedTarget: toggle });
+  expect(stop()).toEqual([cards[7]]);
 });
 
 it('selects visual template cards and opens a sandboxed full-screen trial read', async () => {

@@ -825,3 +825,28 @@
     padding: 8px;
   }
 }
+@media (max-height: 680px) {
+  #reader .export-drawer > header {
+    padding-block: 10px;
+  }
+  .export-drawer-body {
+    padding-top: 10px;
+  }
+  .export-drawer-body > fieldset {
+    gap: 10px;
+  }
+  .export-template-picker {
+    gap: 8px;
+  }
+  .export-drawer-footer {
+    padding-block: 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .export-template-toggle + .export-template-cards {
+    max-height: clamp(158px, 100dvh - 398px, 36dvh);
+  }
+  .export-template-cards .edition-sample {
+    padding: min(8%, 8px);
+    max-width: clamp(64px, 17dvh, 88px);
+    justify-self: center;
+  }
+}
