@@ -9,6 +9,33 @@ import { EditionOrderDialog } from './EditionOrderDialog';
 import { exportControls } from './edition';
 import { navigateTemplates, revealLayout } from './templateNavigation';
 
+// The end often carries a version or copy label. Reserve space for it even in a narrow card.
+function cardName(name: string): string {
+  if (name.length <= 16) return name;
+  const width = (part: string) => (part.codePointAt(0)! >= 0x2e80 ? 2 : 1);
+  const letters =
+    typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter().segment(name), (part) => part.segment)
+      : Array.from(name);
+  if (letters.reduce((sum, part) => sum + width(part), 0) <= 32) return name;
+  const edge = (fromEnd: boolean) => {
+    let remaining = 9;
+    let count = 0;
+    while (count < letters.length) {
+      const part = letters[fromEnd ? letters.length - 1 - count : count];
+      remaining -= width(part);
+      if (remaining < 0) break;
+      count++;
+    }
+    const text = (fromEnd ? letters.slice(-count) : letters.slice(0, count)).join('').trim();
+    const next = letters[fromEnd ? letters.length - count - 1 : count];
+    if (!/^[a-z]/i.test(next)) return text;
+    const whole = text.replace(fromEnd ? /^[a-z]+\s+/i : /\s+[a-z]+$/i, '');
+    return whole.length >= 4 ? whole : text;
+  };
+  return `${edge(false)}…${edge(true)}`;
+}
+
 export function AlbumTemplatePicker(
   props: Pick<
     PresentationDrawerProps,
@@ -134,6 +161,7 @@ export function AlbumTemplatePicker(
         <button
           type="button"
           className="btn export-template-toggle"
+          title={currentName}
           aria-label={t(expanded ? 'exportUi.collapseLayouts' : 'exportUi.expandLayouts', {
             name: currentName,
           })}
@@ -145,7 +173,7 @@ export function AlbumTemplatePicker(
           }}
         >
           <Icon name="book" sm />
-          <span>{currentName}</span>
+          <span>{expanded ? cardName(currentName) : currentName}</span>
           <Icon name={expanded ? 'up' : 'down'} sm />
         </button>
       ) : null}
@@ -173,6 +201,7 @@ export function AlbumTemplatePicker(
                 key={item.id}
                 className="edition-card"
                 type="button"
+                title={item.title}
                 aria-label={item.title}
                 aria-pressed={props.look === item.id}
                 {...tabStop(item.id)}
@@ -184,7 +213,7 @@ export function AlbumTemplatePicker(
                   episodeTitle={episodeTitle}
                   images={sampleImages(item)}
                 />
-                <strong>{item.title}</strong>
+                <strong>{cardName(item.title)}</strong>
               </button>
             ))}
           </div>
@@ -223,6 +252,7 @@ export function AlbumTemplatePicker(
                 type="button"
                 key={template.id}
                 className={`export-template-card${selected ? ' selected' : ''}`}
+                title={template.title}
                 aria-label={template.title}
                 aria-pressed={selected}
                 {...tabStop(template.id)}
@@ -246,7 +276,7 @@ export function AlbumTemplatePicker(
                   <i />
                 </span>
                 <span className="export-template-card-copy">
-                  <strong>{template.title}</strong>
+                  <strong>{cardName(template.title)}</strong>
                   <small className="export-template-layout" title={info?.description || layoutName}>
                     {info?.reader && info.description ? info.description : layoutName}
                   </small>

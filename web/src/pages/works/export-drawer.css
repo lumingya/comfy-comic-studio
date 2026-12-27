@@ -102,6 +102,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.export-template-toggle[aria-expanded='false'] span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+  line-height: 1.45;
+}
 .edition-cards {
   grid-column: 1 / -1;
   display: grid;
@@ -808,7 +814,15 @@
     padding-block: 10px max(10px, env(safe-area-inset-bottom));
   }
   .export-template-toggle + .export-template-cards {
-    max-height: clamp(158px, 100dvh - 398px, 36dvh);
+    --picker-height: clamp(158px, 100dvh - 398px, 36dvh);
+    max-height: var(--picker-height);
+  }
+  .export-template-toggle + .export-template-cards .edition-card {
+    grid-template-rows: minmax(0, 1fr) auto;
+    max-height: calc(var(--picker-height) - 6px);
+  }
+  .export-template-toggle + .export-template-cards .edition-sample {
+    max-height: 100%;
   }
   .export-template-cards .edition-sample {
     padding: min(8%, 8px);

@@ -1138,6 +1138,32 @@ it('does not misclassify a rejected submission or a server error as a missing fi
   expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
 });
 
+it('keeps both ends of long names visible and reveals the full selection on collapse', () => {
+  mockFetch(routes());
+  const name = '雨停以后' + '白鹭'.repeat(34) + '📮 副本';
+  const editionName = '青鸟来信' + '回音'.repeat(28) + '👩‍👩‍👧‍👦 第三版';
+  const english = 'Stories from the other side of the harbour · summer sketch';
+  mount({
+    infos: [{ ...fixed, title: editionName }],
+    templates: Array.from({ length: 8 }, (_, i) => ({
+      id: i ? `template-${i}` : 'export-monograph',
+      title: [name, english][i] ?? `画册 ${i}`,
+      description: '',
+    })),
+  });
+  const regular = screen.getByRole('button', { name });
+  const edition = screen.getByRole('button', { name: editionName });
+  expect(screen.getByRole('button', { name: english })).toHaveTextContent('Stories…sketch');
+  expect(regular).toHaveAttribute('title', name);
+  expect(regular.querySelector('strong')).toHaveTextContent(/^雨停以后….*📮 副本$/);
+  expect(edition.querySelector('strong')).toHaveTextContent('青鸟来信…👩‍👩‍👧‍👦 第三版');
+  fireEvent.click(edition);
+  const toggle = screen.getByRole('button', { name: editionName + '，收起版式列表' });
+  expect(toggle).toHaveTextContent('青鸟来信…👩‍👩‍👧‍👦 第三版');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveTextContent(editionName);
+});
+
 it('opens the full gallery and keeps the current choice visible when collapsed', () => {
   mockFetch(routes());
   const view = mount({
