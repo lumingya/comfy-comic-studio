@@ -5,21 +5,22 @@ import type { AutosaveController } from '../../app/useAutoDraft';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { FramePage } from './FramePage';
+import type { PromptSources } from './PromptSurface';
 
 let ep: Episode;
 let save: AutosaveController | null;
 const registerSave = (controller: AutosaveController | null) => (save = controller);
 vi.mock('../episode/EpisodePage', () => ({ useEpisodeContext: () => ({ episode: ep, series }) }));
 
-function editor() {
+function editor(sources: PromptSources = new Map()) {
   return (
     <FramePage
       panel={ep.panels[0]}
       index={0}
       count={ep.panels.length}
       applyNegative={() => {}}
-      known={new Map()}
-      sources={new Map()}
+      known={new Map([...sources].map(([key, list]) => [key, list.some((s) => !!s.value.trim())]))}
+      sources={sources}
       used={new Map()}
       base=""
       onDuplicate={() => {}}
@@ -55,6 +56,39 @@ afterEach(() => {
 });
 
 describe('workshop frame revision protection', () => {
+  it('keeps frame overrides and explicit blanks ahead of the same keys in the preset library', async () => {
+    mockFetch({});
+    ep.panels[0].overrides.raw_prompt = '{character} {outfit} {weather}';
+    ep.panels[0].overrides.values = { $character: '闻舟，提着一盏船灯', $outfit: '' };
+    const library: PromptSources = new Map([
+      ['character', [{ title: '海风', value: 'nanami' }]],
+      ['outfit', [{ title: '海风', value: 'white shirt' }]],
+      ['weather', [{ title: '海风', value: 'drizzle' }]],
+    ]);
+    renderWithProviders(editor(library));
+    expect(document.querySelector('mark[data-prompt-variable="outfit"]')).toHaveAttribute(
+      'data-state',
+      'empty',
+    );
+    expect(document.querySelector('mark[data-prompt-variable="weather"]')).toHaveAttribute(
+      'data-state',
+      'defined',
+    );
+    const input = document.getElementById('workshop-frame-negative')!;
+    fireEvent.change(input, { target: { value: '{cha' } });
+    const cast = await screen.findByRole('option', { name: /\{character\}/ });
+    expect(cast).toHaveTextContent('闻舟，提着一盏船灯');
+    expect(cast).toHaveTextContent('本幕');
+    expect(cast).not.toHaveTextContent('nanami');
+    fireEvent.change(input, { target: { value: '{out' } });
+    const outfit = await screen.findByRole('option', { name: /\{outfit\}/ });
+    expect(outfit).toHaveTextContent('本幕');
+    expect(outfit).not.toHaveTextContent('white shirt');
+    fireEvent.change(input, { target: { value: '{wea' } });
+    expect(await screen.findByRole('option', { name: /\{weather\}/ })).toHaveTextContent('drizzle');
+    expect(library.get('outfit')).toEqual([{ title: '海风', value: 'white shirt' }]);
+  });
+
   it('waits for the episode lettering save before leaving the frame with a new edit', async () => {
     let finish!: (value: Episode) => void;
     const pending = new Promise<Episode>((resolve) => (finish = resolve));

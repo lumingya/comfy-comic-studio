@@ -106,31 +106,26 @@ export function FramePage({
   }, [registerSave, draft.flush]);
   const ov = draft.value.overrides;
   const [repairName, setRepairName] = useState<string | null>(null);
-  const frameSources = useMemo(
-    () =>
-      new Map([
-        ...biblePromptSources(
-          series,
-          { ...panel, ...draft.value },
-          {
-            bible: (name) => t('bibleAssist.bibleSource', { name }),
-            series: t('bibleAssist.seriesSource'),
-            panel: t('render.variables'),
-          },
-        ),
-        ...sources,
-      ]),
-    [series, panel, draft.value, sources, t],
-  );
-  const variableValues = useMemo(
-    () => new Map(Object.entries(variableTable(series, { ...panel, ...draft.value }))),
-    [series, panel, draft.value],
-  );
-  const frameKnown = useMemo(() => {
-    const merged = new Map(known);
-    for (const [key, value] of variableValues) merged.set(key, merged.get(key) || !!value.trim());
-    return merged;
-  }, [known, variableValues]);
+  const { variableValues, frameKnown, frameSources } = useMemo(() => {
+    const current = { ...panel, ...draft.value };
+    const values = new Map(Object.entries(variableTable(series, current)));
+    const assigned = biblePromptSources(series, current, {
+      bible: (name) => t('bibleAssist.bibleSource', { name }),
+      series: t('bibleAssist.seriesSource'),
+      panel: t('ws.assemble.review.sources.panel'),
+    });
+    const defined = new Map(known);
+    for (const [key, value] of values) {
+      // An assigned empty value is intentional. A preset can still supply a missing
+      // built-in when this frame has no character, location or other binding.
+      if (assigned.has(key) || !defined.has(key) || value.trim()) defined.set(key, !!value.trim());
+    }
+    return {
+      variableValues: values,
+      frameKnown: defined,
+      frameSources: new Map([...sources, ...assigned]),
+    };
+  }, [series, panel, draft.value, known, sources, t]);
   const commit = () => {
     void draft.flushAll().catch(toastError);
   };
