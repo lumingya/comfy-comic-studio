@@ -103,6 +103,12 @@ describe('WorksPage', () => {
     renderWithProviders(<WorksPage />);
     const card = (await screen.findByText('晴天修理铺')).closest('article')!;
     expect(within(card).getByText('4 幕')).toBeInTheDocument();
+    const count = within(card).getByRole('img', { name: '1 张已采用的图' });
+    expect(count).toHaveTextContent('1');
+    expect(count.closest('[data-shelf-open]')).toBeNull();
+    const full = screen.getByText('雨夜便利店').closest('article')!;
+    expect(within(full).getByText('3 幕')).toHaveAttribute('title', '3 张已采用的图');
+    expect(full.querySelector('.pic-count')).toBeNull();
     expect(within(card).getByText('待补齐')).toBeInTheDocument();
     expect(within(card).getByText('09.26')).toBeInTheDocument();
     const titles = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);

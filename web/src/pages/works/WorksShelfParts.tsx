@@ -135,6 +135,9 @@ export function SeriesCardView(props: {
 }) {
   const { t, i18n } = useTranslation();
   const { series } = props;
+  const adopted = series.adopted_count ?? 0;
+  const total = series.panel_count ?? 0;
+  const pictures = t('classic.shelf.pics', { count: adopted });
   return (
     <article
       className={`shelf-item ${props.selecting ? 'is-selecting' : ''} ${props.selected ? 'is-selected' : ''} ${props.context ? 'is-context' : ''}`}
@@ -162,12 +165,6 @@ export function SeriesCardView(props: {
         ) : null}
         <ShelfCover key={series.cover_asset_id} series={series} grid />
         <span className="cover-paper" aria-hidden />
-        <span
-          className="pic-count"
-          title={t('classic.shelf.pics', { count: series.adopted_count ?? 0 })}
-        >
-          <Images size={13} /> {series.adopted_count ?? 0}
-        </span>
       </button>
       <div className="edition-tile-footer">
         <h3 title={series.title}>{series.title}</h3>
@@ -176,7 +173,14 @@ export function SeriesCardView(props: {
         <BookMenuButton label={t('classic.shelf.menu')} onMenu={props.onMenu} />
       </div>
       <div className="edition-tile-meta">
-        <span>{t('classic.shelf.frames', { count: series.panel_count ?? 0 })}</span>
+        <span title={adopted === total ? pictures : undefined}>
+          {t('classic.shelf.frames', { count: total })}
+        </span>
+        {adopted !== total ? (
+          <span className="pic-count" role="img" aria-label={pictures} title={pictures}>
+            <Images size={13} /> {adopted}
+          </span>
+        ) : null}
         <span className={`status-label is-${props.state}`}>
           {t(`classic.shelf.state.${props.state}`)}
         </span>

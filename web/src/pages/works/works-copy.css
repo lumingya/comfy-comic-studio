@@ -111,6 +111,35 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
+#collection-home .shelf-grid .shelf-cover {
+  container-type: inline-size;
+}
+#collection-home .shelf-grid :is(.parchment-title, h3) {
+  text-wrap: balance;
+}
+#collection-home .shelf-grid :is(.parchment-title, .parchment-sub) {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 210px) {
+  #collection-home .shelf-grid .parchment {
+    padding: 19px 17px 17px 23px;
+    gap: 8px;
+  }
+  #collection-home .shelf-grid .parchment::before {
+    inset: 10px 10px 10px 16px;
+  }
+  #collection-home .shelf-grid .parchment-title {
+    font-size: clamp(14px, 10cqw, 21px);
+    letter-spacing: 0.05em;
+  }
+}
+@container (max-width: 170px) {
+  #collection-home .shelf-grid .parchment-sub {
+    display: none;
+  }
+}
 #gallery-results .shelf-selection-status {
   padding: 8px 12px;
   background: var(--surface-panel);
