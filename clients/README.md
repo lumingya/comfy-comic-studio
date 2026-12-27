@@ -512,14 +512,22 @@ python clients/python/generate.py --check  # CI 用：不一致时失败
 | --- | --- |
 | `GET /episodes/{id}/strip.png` | 完整合成画布，包含手动留白及跨格文字 |
 | `GET /episodes/{id}/export?fmt=long\|slices\|pdf\|html` | 完整条漫；PDF 沿条漫切页，切片按平台宽高处理 |
-| `POST /export/album` | 选择 HTML 模板，默认取合成单格；模板间距替代条漫间距，格外文字在格界截断 |
-| `POST /export/portable` | ZIP 图片与简单阅读页，或每格一页 PDF；不接受 HTML 模板，不继承双页阅读布局 |
+| `POST /export/album` | 离线 HTML。普通模板接收原图或画布分段，分页模板按 `edition` 组页 |
+| `POST /export/portable` | ZIP 图片与简单阅读页，或 PDF。省略 `template_id` 时每张原图或每段画布一页，指定分页模板时输出整页 PNG 或整页 PDF |
 
-后两种接口默认 `lettered:true`；`false` 直接使用原始采用图，裁切也不应用。
-`deduplicate_captions:true` 只去掉同格中已经完整嵌入且文字匹配的正文，保留其他对白与旁白；
-SFX 和跨边界裁断的文字不触发去重。该参数默认 `false`，应用阅读器默认开启。
-Portable 的 `show_captions` 只控制 ZIP 阅读页，PDF 仅含图片。HTML 画册、ZIP、PDF 和可编辑
-`.mio.zip` 作品包分别服务不同用途，不能互相当作同一格式。
+后两个接口默认 `lettered: true`。按下面的规则预估页数。
+
+- **普通 HTML 或未指定模板的 ZIP / PDF**。已保存格框、裁切或文字层时，沿画布全宽从上到下切分，
+  保留留白和跨格文字。每段在图像缩放前最高 1600 像素，优先避开文字与气泡尾，过长的内容会在上限处切开。
+  一段可以跨多格，一格也可以跨多段。没有上述排版时，每张已采用的原图对应一个阅读页。
+- **[分页模板](../docs/ALBUM_EDITIONS.md)**。按幕取图，保留画面取景和所属文字，再按模板的展示顺序与图框组页。
+  未保存排版时，按采用图比例临时排字。HTML、PDF 和图包沿用同一分页。给 `portable` 传入只支持 HTML 的模板会报错。
+- **`lettered: false`**。两种路径都直接取采用图，跳过画布裁切与本地排字。分页模板仍会把图放入指定图框。
+
+`deduplicate_captions: true` 按同格已完整嵌入的文字逐句去重，保留其他对白与旁白。拟声字不参与匹配。
+此参数默认关闭。模型已画字的图保留图内文字，回导后有独立配文时沿用该配文。
+`portable` 的 `show_captions` 只控制未指定模板时 ZIP 阅读页的独立配文。PDF 和整页 PNG 保留图内文字。
+需要继续编辑原稿时，请导出 `.mio.zip` 作品包。
 
 ### 从离线 HTML 导入阅读页
 
