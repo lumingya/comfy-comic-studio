@@ -1450,6 +1450,7 @@ const zh = {
       exportRun: '导出 HTML',
       exporting: '正在导出…',
       exportDone: '已导出 {{count}} 本画册',
+      exportDone_one: '已导出 {{count}} 本画册',
       exportEmpty: '选中的画册还没有分话。',
     },
     hero: {

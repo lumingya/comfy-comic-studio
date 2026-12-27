@@ -1544,6 +1544,7 @@ const en: Widen<Dict> = {
       exportRun: 'Export HTML',
       exporting: 'Exporting…',
       exportDone: 'Exported {{count}} albums',
+      exportDone_one: 'Exported {{count}} album',
       exportEmpty: 'The selected albums have no episodes yet.',
     },
     hero: {

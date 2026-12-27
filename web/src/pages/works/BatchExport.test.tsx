@@ -207,6 +207,87 @@ it('waits for the current template definition before exporting a remembered edit
   expect(calls.find((call) => call.method === 'POST')?.body).not.toHaveProperty('template_id');
 });
 
+const empty = { items: [], total: 0 };
+const remaining = () => fireEvent.click(screen.getByRole('button', { name: '导出其余 1 本' }));
+
+it.each(['html', 'pdf', 'zip'])(
+  'reviews a newly empty album before merging the remaining book into %s',
+  async (format) => {
+    const calls = mockFetch({
+      ...routes(),
+      'GET /api/series/b/episodes': empty,
+      'POST /api/export/album': {},
+      'POST /api/export/portable': {},
+    });
+    const close = mount(
+      books.map((b, i) => ({
+        ...b,
+        title: '同名',
+        episode_count: 1,
+        imported_episode_count: i === 0 ? 1 : 0,
+      })),
+    );
+    await screen.findByRole('option', { name: '典藏画集' });
+    choose(format);
+    run();
+    const warning = await screen.findByRole('alert');
+    expect(warning).toHaveTextContent('分话目录有变化');
+    expect(warning).toHaveFocus();
+    expect(screen.getByText(/同名 · HTML 回导/)).toBeVisible();
+    expect(screen.getByText('同名 · 暂无分话，跳过')).toBeVisible();
+    expect(close).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    remaining();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([
+      expect.objectContaining({ episode_ids: ['ep-a'] }),
+    ]);
+    expect(useToasts.getState().items.at(-1)?.text).toBe('已导出 1 本画册');
+  },
+);
+
+it('checks the actual skipped books even if the number of empty books has not changed', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/episodes': empty,
+    'POST /api/export/album': {},
+  });
+  const close = mount([
+    { ...books[0], episode_count: 1 },
+    { ...books[1], episode_count: 0 },
+  ]);
+  await screen.findByRole('option', { name: '典藏画集' });
+  expect(screen.getByText(/第二本 · 暂无分话/)).toBeVisible();
+  remaining();
+  expect(await screen.findByText(/第一本 · 暂无分话/)).toBeVisible();
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  remaining();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ episode_ids: ['ep-b'] });
+});
+
+it('can recheck an empty selection and still download all editable sources', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'GET /api/series/a/episodes': empty,
+    'GET /api/series/b/episodes': empty,
+    'GET /api/series/a/bundle': {},
+    'GET /api/series/b/bundle': {},
+  });
+  const close = mount(books.map((b) => ({ ...b, episode_count: 0 })));
+  await screen.findByRole('option', { name: '典藏画集' });
+  expect(screen.getByRole('alert')).toHaveTextContent('选中的画册还没有分话');
+  fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '刷新' })).toBeEnabled());
+  expect(calls.filter((c) => c.url.includes('/episodes'))).toHaveLength(2);
+  expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  choose('source');
+  expect(screen.queryByText(/暂无分话/)).toBeNull();
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.filter((c) => c.url.endsWith('/bundle'))).toHaveLength(2);
+});
+
 it('blocks a merge over 50 episodes without silently truncating or downloading', async () => {
   const calls = mockFetch({
     ...routes(),
