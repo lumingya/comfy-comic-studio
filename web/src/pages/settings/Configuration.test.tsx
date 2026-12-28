@@ -60,6 +60,20 @@ it('shows configuration actions only while changes or a request need attention',
 
 it('scrolls a focused setting clear of the actions when needed and leaves visible fields alone', async () => {
   const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+  const topbar = document.createElement('header');
+  topbar.id = 'topbar';
+  document.body.prepend(topbar);
+  let layoutChanged = () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(reveal: () => void) {
+        layoutChanged = reveal;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   const form = (dirty: boolean) => (
     <form>
       <input aria-label="visible" />
@@ -75,6 +89,7 @@ it('scrolls a focused setting clear of the actions when needed and leaves visibl
   const covered = screen.getByRole('textbox', { name: 'covered' });
   rect(visible, 200, 36);
   rect(covered, 564, 36);
+  rect(topbar, 0, 56);
   try {
     covered.focus();
     rerender(form(true));
@@ -84,13 +99,19 @@ it('scrolls a focused setting clear of the actions when needed and leaves visibl
     visible.focus();
     await new Promise(requestAnimationFrame);
     expect(scrollBy).not.toHaveBeenCalled();
+    rect(visible, 566, 36);
+    layoutChanged();
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: 25, behavior: 'instant' }));
+    scrollBy.mockClear();
+    rect(covered, 19, 36);
     covered.focus();
-    await waitFor(() => expect(scrollBy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: -45, behavior: 'instant' }));
     scrollBy.mockClear();
     screen.getByRole('button', { name: '保存' }).focus();
     await new Promise(requestAnimationFrame);
     expect(scrollBy).not.toHaveBeenCalled();
   } finally {
+    topbar.remove();
     scrollBy.mockRestore();
   }
 });

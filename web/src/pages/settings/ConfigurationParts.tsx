@@ -109,22 +109,31 @@ export function ConfigurationSaveBar({
         if (!(field instanceof HTMLElement) || !form.contains(field) || bar.contains(field)) return;
         const bounds = field.getBoundingClientRect();
         const actions = bar.getBoundingClientRect();
-        if (bounds.right <= actions.left || bounds.left >= actions.right) return;
         const gap = 8;
-        const availableBottom = actions.top - gap;
-        if (bounds.bottom <= availableBottom) return;
         const availableTop =
           (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) + gap;
-        const shift = Math.min(bounds.bottom - availableBottom, bounds.top - availableTop);
-        if (shift > 0) window.scrollBy({ top: Math.ceil(shift), behavior: 'instant' });
+        const overlapsActions = bounds.right > actions.left && bounds.left < actions.right;
+        const availableBottom = (overlapsActions ? actions.top : window.innerHeight) - gap;
+        if (bounds.top < availableTop)
+          window.scrollBy({ top: Math.floor(bounds.top - availableTop), behavior: 'instant' });
+        else if (bounds.bottom > availableBottom) {
+          const shift = Math.min(bounds.bottom - availableBottom, bounds.top - availableTop);
+          if (shift > 0) window.scrollBy({ top: Math.ceil(shift), behavior: 'instant' });
+        }
       });
     };
-    // Native focus scrolling can leave the field under the fixed save bar.
+    // Native focus scrolling and expanding validation hints can both leave a field under the bar.
+    const layout = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal);
+    layout?.observe(form);
+    layout?.observe(bar);
     form.addEventListener('focusin', reveal);
+    window.addEventListener('resize', reveal);
     reveal();
     return () => {
       cancelAnimationFrame(frame);
+      layout?.disconnect();
       form.removeEventListener('focusin', reveal);
+      window.removeEventListener('resize', reveal);
     };
   }, [visible]);
   if (!visible) return null;
