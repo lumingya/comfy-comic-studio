@@ -321,15 +321,6 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
       tab="story"
       actions={
         <>
-          <button
-            type="button"
-            className="btn"
-            disabled={create.isPending}
-            onClick={() => newBoard().catch(toastError)}
-          >
-            <Icon name="plus" />
-            {t('ws.story.new')}
-          </button>
           <CreationKitImport
             label={t('ws.story.menu.libraryGroup')}
             legacyLabel={t('ws.story.importHint')}
@@ -341,6 +332,15 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
               onSelect: exporter.open,
             }}
           />
+          <button
+            type="button"
+            className="btn"
+            disabled={create.isPending}
+            onClick={() => newBoard().catch(toastError)}
+          >
+            <Icon name="plus" />
+            {t('ws.story.new')}
+          </button>
         </>
       }
     >

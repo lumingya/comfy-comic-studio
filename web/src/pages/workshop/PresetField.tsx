@@ -15,6 +15,7 @@ export function PresetField({
   validate?: (value: string) => string | undefined;
   className?: string;
   id?: string;
+  autoFocus?: boolean;
   'aria-label'?: string;
 }) {
   const { t } = useTranslation();
@@ -37,6 +38,7 @@ export function PresetField({
       <input
         {...input}
         value={edit?.text ?? value}
+        onFocus={input.autoFocus ? (event) => event.currentTarget.select() : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => setEdit({ base: edit?.base ?? value, text: event.target.value })}

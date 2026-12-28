@@ -37,6 +37,7 @@ export function Group({
   group,
   entries,
   usedKeys,
+  addedEntry,
   groups,
   editing,
   picked,
@@ -52,6 +53,7 @@ export function Group({
   group: PresetGroup;
   entries: PresetEntry[];
   usedKeys: ReadonlySet<string>;
+  addedEntry?: string;
   groups: PresetGroup[];
   editing: boolean;
   picked: Set<string>;
@@ -115,7 +117,10 @@ export function Group({
             type="button"
             className="btn sm ghost group-add"
             title={t('ws.presets.addToGroup')}
-            onClick={onAdd}
+            onClick={() => {
+              setOpen(true);
+              onAdd();
+            }}
           >
             <Icon name="plus" sm />
             {t('ws.presets.addToGroup')}
@@ -130,6 +135,7 @@ export function Group({
                 key={e.id}
                 entry={e}
                 usedKeys={usedKeys}
+                newlyAdded={addedEntry === e.id}
                 groups={groups}
                 picked={picked.has(e.id!)}
                 onPick={onPick}
@@ -150,6 +156,7 @@ export function Group({
 export function EntryCard({
   entry,
   usedKeys,
+  newlyAdded,
   groups,
   picked,
   onPick,
@@ -159,6 +166,7 @@ export function EntryCard({
 }: {
   entry: PresetEntry;
   usedKeys: ReadonlySet<string>;
+  newlyAdded?: boolean;
   groups: PresetGroup[];
   picked: boolean;
   onPick: (id: string, on: boolean) => void;
@@ -167,7 +175,7 @@ export function EntryCard({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const [meta, setMeta] = useState(false);
+  const [meta, setMeta] = useState(Boolean(newlyAdded));
   const [dragging, setDragging] = useState(false);
   const label = entry.label || entry.key;
   const id = `setting-${entry.id}`;
@@ -240,6 +248,7 @@ export function EntryCard({
             </label>
             <PresetField
               id={`${id}-key`}
+              autoFocus={newlyAdded}
               className="mono"
               value={entry.key}
               normalize={(value) => value.replace(/[\s{}]/g, '')}

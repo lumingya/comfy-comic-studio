@@ -10,12 +10,14 @@ export function PresetVariableEditor({
   current,
   update,
   addEntry,
+  addedEntry,
   editGroups,
   setEditGroups,
 }: {
   current: Preset;
   update: PresetLibrary['update'];
   addEntry: PresetLibrary['addEntry'];
+  addedEntry?: string;
   editGroups: boolean;
   setEditGroups: (editing: boolean) => void;
 }) {
@@ -118,6 +120,7 @@ export function PresetVariableEditor({
           ) : null}
           <ActionMenu
             label={t('ws.presets.groupActions')}
+            triggerIcon={<Icon name="folder" sm />}
             actions={[
               {
                 label: t('ws.presets.newGroup'),
@@ -143,7 +146,13 @@ export function PresetVariableEditor({
           />
         </div>
       </div>
-      <div className={`settings-groups${pickedHere.length ? ' has-picked' : ''}`}>
+      <div
+        className={`settings-groups${pickedHere.length ? ' has-picked' : ''}`}
+        onDragEnd={() => {
+          dragIds.current = [];
+          setDropOver(null);
+        }}
+      >
         {pickedHere.length ? (
           <div
             className="setting-selection-bar"
@@ -190,6 +199,7 @@ export function PresetVariableEditor({
             group={g}
             entries={byGroup(g.id!)}
             usedKeys={usedKeys}
+            addedEntry={addedEntry}
             groups={groups}
             editing={editGroups}
             picked={picked}
@@ -230,6 +240,7 @@ export function PresetVariableEditor({
                     key={e.id}
                     entry={e}
                     usedKeys={usedKeys}
+                    newlyAdded={addedEntry === e.id}
                     groups={groups}
                     picked={picked.has(e.id!)}
                     onPick={togglePick}
@@ -247,7 +258,7 @@ export function PresetVariableEditor({
             </>
           ) : (
             <p className="group-empty setting-loose-empty">
-              {groups.length ? t('ws.presets.allGrouped') : t('ws.presets.noVars')}
+              {groups.length ? t('ws.presets.loose') : t('ws.presets.noVars')}
             </p>
           )}
         </DropArea>

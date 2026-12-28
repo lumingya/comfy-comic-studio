@@ -186,6 +186,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
       <PresetVariableEditor
         key={`variables:${current.id}`}
         current={current}
+        addedEntry={library.addedEntry}
         update={update}
         addEntry={addEntry}
         editGroups={editGroups}

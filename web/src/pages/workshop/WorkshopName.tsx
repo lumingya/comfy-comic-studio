@@ -84,12 +84,15 @@ export function WorkshopName({
           (event.ctrlKey || event.metaKey) &&
           !event.shiftKey &&
           !event.altKey &&
-          event.key.toLowerCase() === 's' &&
-          !inputRef.current?.value.trim()
+          event.key.toLowerCase() === 's'
         ) {
+          if (inputRef.current?.value.trim() && onShortcut) {
+            onShortcut(event);
+            return;
+          }
           event.preventDefault();
-          void commit(true);
-        } else onShortcut?.(event);
+          if (!event.repeat) void commit(true);
+        }
       }}
     >
       <label>
@@ -142,9 +145,10 @@ export function WorkshopName({
         >
           <Icon name="close" />
         </button>
-      ) : (
-        menu
-      )}
+      ) : null}
+      <span className="workshop-item-menu" hidden={editing}>
+        {menu}
+      </span>
       {editing && invalid ? (
         <span id={errorId} className="save-state error" role="alert">
           {t('workshopSource.titleRequired')}

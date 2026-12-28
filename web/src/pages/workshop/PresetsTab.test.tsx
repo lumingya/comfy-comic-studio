@@ -64,6 +64,32 @@ function mount(route = '/workshop/presets') {
 }
 
 describe('preset editing across library and variable controls', () => {
+  it('reveals a variable added to a closed group and selects its placeholder key', async () => {
+    mount();
+    await userEvent.click(await screen.findByRole('button', { name: '添加变量' }));
+    expect(screen.getByRole('button', { name: '收起「first group」' })).toBeInTheDocument();
+    const key = screen.getByRole('textbox', { name: '变量名' }) as HTMLInputElement;
+    expect(key).toHaveFocus();
+    expect(key.value.slice(key.selectionStart!, key.selectionEnd!)).toBe('var3');
+    await userEvent.keyboard('weather{Enter}');
+    await waitFor(() => expect(workshop.presets[0].entries.at(-1)?.key).toBe('weather'));
+    expect(workshop.presets[0].entries.at(-1)?.group_id).toBe('first_group');
+  });
+
+  it('keeps library and group tools together and saves a preset title directly from the selector', async () => {
+    const calls = mount();
+    await userEvent.click(await screen.findByRole('button', { name: '预设库' }));
+    expect(screen.getByRole('menuitem', { name: /导入预设/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: '重命名' }));
+    const name = screen.getByRole('textbox', { name: '预设名称' });
+    fireEvent.change(name, { target: { value: '  旅行节拍  ' } });
+    fireEvent.keyDown(name, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(workshop.presets[0].title).toBe('旅行节拍'));
+    expect(screen.getByLabelText('当前预设')).toHaveValue('first');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('isolates copied metadata by preset even when entry IDs match and never writes an untouched field', async () => {
     const original = structuredClone(workshop.presets[0]);
     workshop.presets[1] = { ...structuredClone(original), id: 'second', title: 'Copy' };

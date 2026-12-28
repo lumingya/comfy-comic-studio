@@ -61,7 +61,11 @@ export function CreationKitImport({
   return (
     <>
       {libraryExport ? (
-        <ActionMenu label={label} actions={[...imports, libraryExport]} />
+        <ActionMenu
+          label={label}
+          triggerIcon={<Icon name="folder" sm />}
+          actions={[...imports, libraryExport]}
+        />
       ) : (
         <Menu.Root>
           <Menu.Trigger asChild>

@@ -180,18 +180,21 @@ export function usePresetLibrary(workshop: Series) {
     }
   };
 
+  const [addedEntry, markAdded] = useState<string>();
+  useEffect(() => {
+    if (addedEntry) markAdded(undefined);
+  }, [addedEntry]);
   const addEntry = (group_id: string | null) => {
     if (!current) return;
     const used = new Set(current.entries.map((e) => e.key));
     let n = current.entries.length + 1;
     while (used.has(`var${n}`)) n += 1;
+    const id = localId('var');
+    markAdded(id);
     update(
       (p) => ({
         ...p,
-        entries: [
-          ...p.entries,
-          { id: localId('var'), key: `var${n}`, label: '', value: '', hint: '', group_id },
-        ],
+        entries: [...p.entries, { id, key: `var${n}`, label: '', value: '', hint: '', group_id }],
       }),
       true,
     );
@@ -211,6 +214,7 @@ export function usePresetLibrary(workshop: Series) {
     removePreset,
     importPresets,
     addEntry,
+    addedEntry,
   };
 }
 
