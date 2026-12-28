@@ -65,6 +65,49 @@ function setup(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('focused assembly review', () => {
+  it('finds blank final positive prompts even with dialogue, negative text or an empty variable', async () => {
+    setup((body) => {
+      const result = report({ ...body, variables: { weather: '' } });
+      result.panels = result.panels.slice(0, 4);
+      result.panels[1].positive = '  \n ';
+      result.panels[1].negative = 'crowds';
+      result.panels[3].positive = '';
+      return result;
+    });
+
+    await screen.findByText('2 / 4 幕的正向提示词为空。');
+    expect(screen.queryByText(/没有未解决的变量/)).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Scene 2.*正向提示词为空/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText('（空）')).toBeVisible();
+    expect(screen.getByText('crowds')).toBeVisible();
+    await userEvent.click(screen.getByRole('checkbox', { name: '仅看待核对的分幕' }));
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: '下一幕' }));
+    expect(screen.getByText('Line 4')).toBeVisible();
+  });
+
+  it('keeps the variable editor and both counts when every positive prompt is blank', async () => {
+    setup((body) => {
+      const result = report(body);
+      result.panels = result.panels.slice(0, 3).map((scene) => ({ ...scene, positive: '' }));
+      return result;
+    });
+
+    await screen.findByText('3 / 3 幕的正向提示词为空。');
+    expect(screen.getByRole('status')).toHaveTextContent('1 处变量待核对');
+    expect(screen.getByRole('textbox', { name: '临时变量 weather' })).toBeVisible();
+    await userEvent.click(screen.getByRole('checkbox', { name: '仅看有问题的分幕' }));
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: '使用空值' }));
+    await screen.findByText('3 / 3 幕的正向提示词为空。');
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByText('Line 2')).toBeVisible();
+  });
+
   it('shows the resolved lettering mode for the selected scene before submitting', async () => {
     setup((body) => {
       const result = report(body);

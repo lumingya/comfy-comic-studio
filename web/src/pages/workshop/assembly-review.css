@@ -16,6 +16,17 @@
 .assembly-review-summary p {
   margin: 0;
 }
+.assembly-review-blank {
+  display: block;
+  font-weight: 600;
+}
+.assembly-review-empty-tag {
+  flex: none;
+  padding-inline: 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 0.75rem;
+}
 .assembly-review-summary [role='alert'] p {
   margin-bottom: 8px;
 }
@@ -23,12 +34,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: var(--button-height);
+  cursor: pointer;
   font-size: 0.8125rem;
-}
-.assembly-review-summary input[type='checkbox'] {
-  width: auto;
-  min-width: auto;
-  margin: 0;
 }
 .assembly-review-navigation [role='tablist'] {
   display: flex;

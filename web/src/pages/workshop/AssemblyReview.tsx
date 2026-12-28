@@ -18,6 +18,7 @@ const needsReview = ({ status }: AssemblyVariable) => status !== 'resolved' && s
 function indexScenes(report: AssemblyPreview | undefined) {
   return (report?.panels ?? []).map((scene) => ({
     scene,
+    blank: !scene.positive.trim(),
     problems: scene.variables.flatMap((variable, index): VariableLocation[] =>
       needsReview(variable) ? [{ scene, index, variable }] : [],
     ),
@@ -67,14 +68,20 @@ export function AssemblyReview({
       : undefined);
   const scenes = useMemo(() => indexScenes(layout), [layout]);
   const problems = useMemo(() => scenes.flatMap((item) => item.problems), [scenes]);
-  const visible = onlyProblems
+  const blankCount = scenes.filter((item) => item.blank).length;
+  const someBlank = blankCount > 0 && blankCount < scenes.length;
+  // With a uniformly blank board only variable issues can narrow the list.
+  const filterActive = onlyProblems && (!blankCount || someBlank || problems.length > 0);
+  const visible = filterActive
     ? scenes.filter(
-        ({ scene, problems }) => problems.length || (editing && scene.panel_id === selectedId),
+        ({ scene, problems, blank }) =>
+          problems.length || (someBlank && blank) || (editing && scene.panel_id === selectedId),
       )
     : scenes;
   const preferred = visible.findIndex(({ scene }) => scene.panel_id === selectedId);
   const firstProblem = visible.findIndex((item) => item.problems.length > 0);
-  const index = preferred >= 0 ? preferred : Math.max(0, firstProblem);
+  const fallback = firstProblem >= 0 ? firstProblem : visible.findIndex((item) => item.blank);
+  const index = preferred >= 0 ? preferred : Math.max(0, fallback);
   const current = visible[index];
   const scene = current?.scene;
   const keys = [
@@ -144,14 +151,19 @@ export function AssemblyReview({
           </div>
         ) : (
           <p role="status">
-            {report
-              ? problems.length
+            {!report
+              ? t('ws.assemble.review.loading')
+              : problems.length
                 ? t('ws.assemble.review.summary', { scenes: scenes.length, count: problems.length })
-                : t('ws.assemble.review.checked', { count: scenes.length })
-              : t('ws.assemble.review.loading')}
+                : !blankCount && t('ws.assemble.review.checked', { count: scenes.length })}
+            {report && blankCount > 0 ? (
+              <span className="assembly-review-blank">
+                {t('ws.assemble.review.blankSummary', { blank: blankCount, total: scenes.length })}
+              </span>
+            ) : null}
           </p>
         )}
-        {layout && (problems.length || onlyProblems) ? (
+        {layout && (problems.length || someBlank || filterActive) ? (
           <label>
             <input
               type="checkbox"
@@ -161,7 +173,7 @@ export function AssemblyReview({
                 setLocation(undefined);
               }}
             />
-            {t('ws.assemble.review.onlyProblems')}
+            {t(someBlank ? 'ws.assemble.review.onlyReview' : 'ws.assemble.review.onlyProblems')}
           </label>
         ) : null}
       </div>
@@ -173,12 +185,18 @@ export function AssemblyReview({
         >
           <div className="assembly-review-navigation">
             <Tabs.List ref={tabList} aria-label={t('ws.assemble.review.scenes')}>
-              {visible.map(({ scene, problems }) => (
+              {visible.map(({ scene, problems, blank }) => (
                 <Tabs.Trigger key={scene.panel_id} value={scene.panel_id}>
                   {String(scene.order + 1).padStart(2, '0')}
                   <span className="assembly-review-scene-title" title={scene.title}>
                     {scene.title}
                   </span>
+                  {report && someBlank && blank ? (
+                    <span className="assembly-review-empty-tag">
+                      <span aria-hidden="true">{t('ws.assemble.review.blankTag')}</span>
+                      <span className="sr-only">{t('ws.assemble.review.blankPositive')}</span>
+                    </span>
+                  ) : null}
                   {report && problems.length ? (
                     <>
                       <span className="assembly-review-count" aria-hidden="true">
@@ -302,9 +320,9 @@ export function AssemblyReview({
                 <h5>{scene.title}</h5>
                 <dl className="assembly-review-text">
                   <dt>{t('ws.assemble.review.positive')}</dt>
-                  <dd>{scene.positive || t('ws.assemble.review.empty')}</dd>
+                  <dd>{current.blank ? t('ws.assemble.review.empty') : scene.positive}</dd>
                   <dt>{t('ws.assemble.review.negative')}</dt>
-                  <dd>{scene.negative || t('ws.assemble.review.empty')}</dd>
+                  <dd>{scene.negative.trim() ? scene.negative : t('ws.assemble.review.empty')}</dd>
                   {scene.dialogues.map((line, i) => (
                     <div key={i}>
                       <dt>
