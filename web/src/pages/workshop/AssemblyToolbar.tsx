@@ -20,11 +20,13 @@ export function AssemblyToolbar({
   queue,
   actions,
   selecting = false,
+  listKnown = true,
 }: {
   tasks: Task[];
   queue: QueueStatus | undefined;
   actions: AssemblyActions;
   selecting?: boolean;
+  listKnown?: boolean;
 }) {
   const { t } = useTranslation();
   const [clearing, setClearing] = useState(false);
@@ -69,6 +71,7 @@ export function AssemblyToolbar({
     ? detailParts.join(' · ')
     : t('ws.queue.detail.idle', { count: tasks.length, n: globalConcurrency });
   const hasActiveControls = canPause || canResume || canCancel;
+  const showBatchControls = (!selecting && tasks.length > 0) || canPause || canResume;
 
   const clearFinished = async () => {
     if (!done.length || clearing) return;
@@ -111,23 +114,25 @@ export function AssemblyToolbar({
       <div className="production-controls-summary">
         <div className="production-controls-title">
           <strong>
-            {title === 'idle' && blocked.length
-              ? t('ws.queue.reviewTitle')
-              : title === 'idle' && awaitingSave.length
-                ? t('ws.queue.saveTitle')
-                : title === 'idle' && failed.length
-                  ? t('ws.queue.failedTitle')
-                  : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
+            {!listKnown && title === 'idle'
+              ? t('ws.head.assembly')
+              : title === 'idle' && blocked.length
+                ? t('ws.queue.reviewTitle')
+                : title === 'idle' && awaitingSave.length
+                  ? t('ws.queue.saveTitle')
+                  : title === 'idle' && failed.length
+                    ? t('ws.queue.failedTitle')
+                    : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
           </strong>
           <SetupRemaining />
         </div>
-        <small>{detail}</small>
+        {listKnown || detailParts.length ? <small>{detail}</small> : null}
       </div>
       <div className="production-toolbar">
-        {!selecting || hasActiveControls ? (
+        {showBatchControls ? (
           <>
             <div className="production-toolbar-group">
-              {!selecting ? (
+              {!selecting && tasks.length ? (
                 <button
                   type="button"
                   className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}
@@ -173,7 +178,9 @@ export function AssemblyToolbar({
         ) : null}
         <div className="production-toolbar-group">
           <QueueSettings queue={queue} />
-          <ActionMenu label={t('ws.queue.moreActions')} actions={overflowActions} />
+          {tasks.length || canCancel ? (
+            <ActionMenu label={t('ws.queue.moreActions')} actions={overflowActions} />
+          ) : null}
         </div>
       </div>
     </section>

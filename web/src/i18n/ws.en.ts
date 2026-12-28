@@ -586,7 +586,8 @@ export const wsEn: Widen<typeof wsZh> = {
     nothingPaused: 'Nothing is paused',
     nothingActive: 'Nothing in progress',
     nothingDone: 'No finished tasks yet',
-    empty: 'The queue is empty. Use “New generation task” to pick a storyboard and presets.',
+    empty: 'No generation tasks yet',
+    emptyHint: 'Pick a storyboard and an image service. Start generating when you’re ready.',
     state: {
       standby: 'Standby',
       ready: 'Ready to generate',

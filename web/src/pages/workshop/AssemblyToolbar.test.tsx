@@ -99,7 +99,7 @@ describe('ConcurrencyInput', () => {
 });
 
 describe('AssemblyToolbar', () => {
-  it('groups idle controls cleanly without flat disabled transport buttons', () => {
+  it('keeps setup available in an empty queue without disabled batch controls', () => {
     const actions = {
       act: { isPending: false, mutate: vi.fn() },
       queueRun: vi.fn(),
@@ -127,11 +127,11 @@ describe('AssemblyToolbar', () => {
         actions={actions}
       />,
     );
-    expect(screen.getByRole('button', { name: '按顺序开始生成' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
     expect(screen.getByRole('button', { name: '开箱检查' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '生成设置' })).toBeVisible();
     expect(screen.queryByRole('spinbutton', { name: '全局默认分幕并发' })).toBeNull();
-    expect(screen.getByRole('button', { name: '更多队列操作' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '更多队列操作' })).toBeNull();
     expect(screen.queryByRole('button', { name: '全部暂停' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '取消全部生成…' })).not.toBeInTheDocument();
   });

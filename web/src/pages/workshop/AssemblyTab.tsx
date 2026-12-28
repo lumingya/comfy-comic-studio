@@ -36,6 +36,9 @@ export default function AssemblyTab() {
   const queueQ = useQueue();
   const queue = queueQ.data;
   const { tasks, isLoading, error, retry } = useAssemblyTasks(queue);
+  const loadError = error || queueQ.error;
+  const loadingList = isLoading || (!tasks.length && queueQ.isLoading);
+  const empty = !tasks.length && !loadingList && !loadError && !queue?.fault;
   const profiles = useProfiles();
   const taskIds = useMemo(() => tasks.map((task) => task.album.id!), [tasks]);
   const selection = useSelection(taskIds);
@@ -88,23 +91,30 @@ export default function AssemblyTab() {
     <WorkshopFrame
       tab="assembly"
       actions={
-        <>
-          {tasks.length ? (
+        !empty && (
+          <>
+            {tasks.length ? (
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={selecting}
+                onClick={selecting ? exitSelection : () => setPicking(true)}
+              >
+                <Icon name={selecting ? 'close' : 'check'} />
+                {t(selecting ? 'ws.queue.pickExit' : 'ws.queue.pick')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn"
-              aria-pressed={selecting}
-              onClick={selecting ? exitSelection : () => setPicking(true)}
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
             >
-              <Icon name={selecting ? 'close' : 'check'} />
-              {t(selecting ? 'ws.queue.pickExit' : 'ws.queue.pick')}
+              <Icon name="plus" />
+              {t('ws.queue.new')}
             </button>
-          ) : null}
-          <button type="button" className="btn" onClick={() => setOpen(true)}>
-            <Icon name="plus" />
-            {t('ws.queue.new')}
-          </button>
-        </>
+          </>
+        )
       }
     >
       <AssemblyToolbar
@@ -112,6 +122,7 @@ export default function AssemblyTab() {
         queue={queue}
         actions={actions}
         selecting={selecting && !!tasks.length}
+        listKnown={!!tasks.length || empty}
       />
       <RenderReceipts
         titles={
@@ -142,16 +153,16 @@ export default function AssemblyTab() {
           <p>{t('ws.queue.storage', { message: queue.fault })}</p>
         </div>
       ) : null}
-      {error || queueQ.error ? (
+      {loadError ? (
         <QueryError
-          error={error || queueQ.error}
+          error={loadError}
           onRetry={() => {
             retry();
             void queueQ.refetch();
           }}
         />
       ) : null}
-      {isLoading ? (
+      {loadingList ? (
         <Loading />
       ) : tasks.length ? (
         <div
@@ -195,11 +206,22 @@ export default function AssemblyTab() {
             );
           })}
         </div>
-      ) : (
-        <div className="eco-empty production-empty">
-          <p>{t('ws.queue.empty')}</p>
-        </div>
-      )}
+      ) : empty ? (
+        <section className="eco-empty production-empty" aria-labelledby="production-empty-title">
+          <Icon name="list" />
+          <h2 id="production-empty-title">{t('ws.queue.empty')}</h2>
+          <p>{t('ws.queue.emptyHint')}</p>
+          <button
+            type="button"
+            className="btn primary"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="plus" />
+            {t('ws.queue.new')}
+          </button>
+        </section>
+      ) : null}
       {view.pages > 1 ? (
         <nav className="production-pager" aria-label={pageLabel}>
           <button

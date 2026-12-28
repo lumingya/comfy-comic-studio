@@ -564,7 +564,8 @@ export const wsZh = {
     nothingPaused: '没有暂停中的任务',
     nothingActive: '没有进行中的任务',
     nothingDone: '没有已完成的任务记录',
-    empty: '队列是空的。点「新建生成任务」，选一份分镜和预设。',
+    empty: '还没有生成任务',
+    emptyHint: '选择分镜和出图方式，准备好后再开始生成。',
     state: {
       standby: '待命',
       ready: '可继续生成',

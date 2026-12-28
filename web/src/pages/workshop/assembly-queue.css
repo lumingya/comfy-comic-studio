@@ -1,3 +1,36 @@
+.assembly-workshop .production-empty {
+  gap: 10px;
+  padding: clamp(32px, 8vh, 72px) 16px;
+}
+
+.production-empty > svg {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.production-empty h2,
+.production-empty p {
+  margin: 0;
+}
+
+.production-empty h2 {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.production-empty p {
+  max-width: 40ch;
+}
+
+.production-empty .btn {
+  margin-top: 6px;
+}
+
 .production-cards,
 .production-cards .production-card {
   grid-template-columns: minmax(0, 1fr);
