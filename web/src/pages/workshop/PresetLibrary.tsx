@@ -20,19 +20,30 @@ export function PresetHeader({
   onPreview: () => void;
 }) {
   const { t } = useTranslation();
-  const { current, presets, draft, choose, commit, renaming, beginRename, finishRename } = library;
+  const {
+    current,
+    presets,
+    draft,
+    choose,
+    commit,
+    renaming,
+    beginRename,
+    saveRename,
+    cancelRename,
+  } = library;
   const focusInputOnClose = useRef(false);
   const returnToMenu = useRef(false);
   const renameButton = useRef<HTMLButtonElement>(null);
   const renameInput = useRef<HTMLInputElement>(null);
+  const isRenaming = Boolean(renaming);
   useLayoutEffect(() => {
-    if (renaming) renameInput.current?.focus({ preventScroll: true });
+    if (isRenaming) renameInput.current?.focus({ preventScroll: true });
     else if (returnToMenu.current) {
       returnToMenu.current = false;
       if (document.activeElement?.closest('.workshop-name'))
         renameButton.current?.focus({ preventScroll: true });
     }
-  }, [renaming]);
+  }, [isRenaming]);
   if (!current) return null;
   return (
     <div className="workshop-asset-head" ref={headRef}>
@@ -40,11 +51,13 @@ export function PresetHeader({
         label={t('ws.presets.current')}
         inputLabel={t('ws.presets.name')}
         inputRef={renameInput}
-        editing={Boolean(renaming)}
+        editing={isRenaming}
         name={renaming?.title ?? current.title}
+        failed={draft.state === 'error'}
         onStart={beginRename}
-        onCommit={finishRename}
-        onCancel={() => finishRename()}
+        onCommit={(title) => saveRename(title, true)}
+        onSave={saveRename}
+        onCancel={cancelRename}
         menu={
           <ActionMenu
             triggerRef={renameButton}
@@ -115,7 +128,7 @@ export function PresetHeader({
           ))}
         </select>
       </WorkshopName>
-      {draft.state !== 'idle' && !renaming ? (
+      {draft.state !== 'idle' ? (
         <div className="preset-save">
           <SaveState state={draft.state} />
           {draft.state === 'error' ? (

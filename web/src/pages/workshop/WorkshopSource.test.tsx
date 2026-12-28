@@ -581,6 +581,27 @@ describe('workshop creation-kit sources', () => {
     ).toEqual([originalRevision, originalRevision + 1, originalRevision + 2]);
   });
 
+  it('saves an inline title through Ctrl+S without moving focus or closing the field', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    fireEvent.click(await screen.findByRole('button', { name: '重命名' }));
+    const title = screen.getByRole('textbox', { name: '分镜名称' });
+    fireEvent.change(title, { target: { value: '   ' } });
+    expect(fireEvent.keyDown(title, { key: 's', ctrlKey: true })).toBe(false);
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    fireEvent.change(title, { target: { value: '间章 · 试拍' } });
+    expect(fireEvent.keyDown(title, { key: 's', ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(board.title).toBe('间章 · 试拍'));
+    expect(title).toHaveFocus();
+    expect(title).toBeInTheDocument();
+    fireEvent.change(title, { target: { value: '放弃的名字' } });
+    fireEvent.keyDown(title, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: '分镜名称' })).not.toBeInTheDocument();
+    expect(board.title).toBe('间章 · 试拍');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('waits for a kit save before switching, preserves the default library and does not reuse the draft', async () => {
     let finish!: () => void;
     const calls = mockFetch(

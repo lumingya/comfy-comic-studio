@@ -118,21 +118,29 @@ export function usePresetLibrary(workshop: Series) {
       toast(t('ws.presets.renameTargetChanged'));
     }
   }, [current?.id, renaming, t]);
-  const finishRename = (value?: string) => {
-    setRenaming(null);
-    const title = value?.trim();
-    if (!renaming || !title || title === renaming.title) return;
+  const cancelRename = () => setRenaming(null);
+  const saveRename = async (title: string, close = false) => {
+    if (!renaming) return;
+    const finish = () => {
+      if (close) setRenaming((active) => (active?.id === renaming.id ? null : active));
+    };
     const latest = draft.read().find((p) => p.id === renaming.id);
     if (!latest || current?.id !== renaming.id) {
+      finish();
       toast(t('ws.presets.renameTargetChanged'));
       return;
     }
-    if (latest.title === title) return;
-    if (latest.title !== renaming.title) {
+    if (title !== latest.title && latest.title !== renaming.title) {
+      finish();
       toast(t('ws.presets.renameChanged', { title: latest.title, draft: title }));
       return;
     }
-    update((p) => ({ ...p, title }), true);
+    if (title !== latest.title) {
+      update((p) => ({ ...p, title }));
+      setRenaming({ ...renaming, title });
+    }
+    await draft.flushAll();
+    finish();
   };
 
   // Legacy workshop-new: the name is asked first (blank names are refused).
@@ -209,7 +217,8 @@ export function usePresetLibrary(workshop: Series) {
     update,
     renaming,
     beginRename,
-    finishRename,
+    saveRename,
+    cancelRename,
     addPreset,
     removePreset,
     importPresets,

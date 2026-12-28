@@ -360,7 +360,7 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
           failed={titleDraft.state === 'error'}
           onStart={startRename}
           onChange={titleDraft.change}
-          onShortcut={saveStoryShortcut}
+          onSave={flushEditors}
           onCommit={async () => {
             try {
               await titleDraft.flushAll();

@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../app/icons';
+import { shortcutBlocked } from '../../app/shortcuts';
 import { toastError } from '../../components/toast';
 
 /** The name field and its two actions are one focus boundary. */
@@ -14,8 +15,8 @@ export function WorkshopName({
   onStart,
   onChange,
   onCommit,
+  onSave,
   onCancel,
-  onShortcut,
   children,
   menu,
 }: {
@@ -28,8 +29,8 @@ export function WorkshopName({
   onStart: () => void;
   onChange?: (value: string) => void;
   onCommit: (value: string) => void | Promise<void>;
+  onSave: (value: string) => void | Promise<void>;
   onCancel: () => void;
-  onShortcut?: (event: KeyboardEvent) => boolean;
   children: ReactNode;
   menu: ReactNode;
 }) {
@@ -46,7 +47,7 @@ export function WorkshopName({
     restore();
     onCancel();
   };
-  const commit = async (explicit: boolean) => {
+  const commit = async (explicit: boolean, keepEditing = false) => {
     const field = inputRef.current;
     if (!field || committing.current || (!explicit && failed)) return;
     if (!field.value.trim()) {
@@ -55,9 +56,9 @@ export function WorkshopName({
       return;
     }
     committing.current = true;
-    if (explicit) restore();
+    if (explicit && !keepEditing) restore();
     try {
-      await onCommit(field.value.trim());
+      await (keepEditing ? onSave : onCommit)(field.value.trim());
     } catch (error) {
       toastError(error);
     } finally {
@@ -84,14 +85,11 @@ export function WorkshopName({
           (event.ctrlKey || event.metaKey) &&
           !event.shiftKey &&
           !event.altKey &&
-          event.key.toLowerCase() === 's'
+          event.key.toLowerCase() === 's' &&
+          !shortcutBlocked(event, event.currentTarget, true)
         ) {
-          if (inputRef.current?.value.trim() && onShortcut) {
-            onShortcut(event);
-            return;
-          }
           event.preventDefault();
-          if (!event.repeat) void commit(true);
+          if (!event.repeat) void commit(true, true);
         }
       }}
     >

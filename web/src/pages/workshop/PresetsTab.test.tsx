@@ -86,8 +86,25 @@ describe('preset editing across library and variable controls', () => {
     fireEvent.change(name, { target: { value: '  旅行节拍  ' } });
     fireEvent.keyDown(name, { key: 's', ctrlKey: true });
     await waitFor(() => expect(workshop.presets[0].title).toBe('旅行节拍'));
-    expect(screen.getByLabelText('当前预设')).toHaveValue('first');
+    await screen.findByText('已保存');
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue('  旅行节拍  ');
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+
+    fireEvent.change(name, { target: { value: '放弃的名字' } });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByLabelText('当前预设')).toHaveValue('first');
+    expect(screen.getByRole('option', { name: '旅行节拍' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole('button', { name: '重命名' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '预设名称' }), {
+      target: { value: '旅行节拍 · 草稿' },
+    });
+    await userEvent.keyboard('{Enter}');
+    await screen.findByRole('option', { name: '旅行节拍 · 草稿' });
+    expect(screen.getByRole('button', { name: '重命名' })).toHaveFocus();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2);
   });
 
   it('isolates copied metadata by preset even when entry IDs match and never writes an untouched field', async () => {
