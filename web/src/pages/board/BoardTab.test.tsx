@@ -510,6 +510,32 @@ describe('candidate board updates', () => {
     expect(actions.mutate).not.toHaveBeenCalled();
   });
 
+  it('shows the board position of the selected side, including a filtered-out pin', () => {
+    ep.takes[4].status = 'adopted';
+    const view = renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[4]));
+    fireEvent.keyDown(window, { key: 'c' });
+    const heading = within(screen.getByRole('dialog')).getByRole('heading');
+    expect(heading).toHaveTextContent('5 / 12');
+    fireEvent.keyDown(window, { key: '1' });
+    expect(heading).toHaveTextContent('8 / 12');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expectComparison('t4', 't6');
+    expect(heading).toHaveTextContent('6 / 12');
+    fireEvent.click(screen.getByRole('button', { name: '并排对比' }));
+    fireEvent.focus(screen.getByRole('region', { name: '固定候选' }));
+    expect(heading).toHaveTextContent('8 / 12');
+    ep = {
+      ...ep,
+      takes: ep.takes.map((item) => (item.id === 't4' ? { ...item, status: 'rejected' } : item)),
+    };
+    view.rerender(<BoardTab />);
+    expect(heading).not.toHaveTextContent('/');
+    fireEvent.keyDown(window, { key: '2' });
+    expect(heading).toHaveTextContent('6 / 11');
+    expect(actions.mutate).not.toHaveBeenCalled();
+  });
+
   it('keeps two different images when the opened image is already adopted', () => {
     ep.takes[3].status = 'adopted';
     renderWithProviders(<BoardTab />);

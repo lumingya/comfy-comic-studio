@@ -48,8 +48,7 @@ export function BoardReview(props: {
   take: Take;
   takes: ReadonlyMap<string, Take>;
   panelTakes: Take[];
-  index: number;
-  total: number;
+  visible: readonly Take[];
   panelNumber: number;
   onClose: () => void;
   onStep: (delta: number, candidates?: Take[]) => void;
@@ -63,6 +62,8 @@ export function BoardReview(props: {
   const [splitMode, setSplitMode] = useState(true);
   const pinned = pinnedId ? props.takes.get(pinnedId) : undefined;
   const selected = side === 0 && pinned ? pinned : props.take;
+  const selectedIndex = props.visible.indexOf(selected);
+  const total = props.visible.length;
   const mode = !pinned ? 'single' : splitMode ? 'split' : 'side';
   const reference = useReviewImage(pinned, mode, t('board.compareReference'));
   const candidate = useReviewImage(props.take, mode, pinned ? t('board.compareCandidate') : '');
@@ -70,7 +71,7 @@ export function BoardReview(props: {
   const alternatives = props.panelTakes.filter((take) => take.id !== pinnedId);
   const canStep = pinned
     ? alternatives.some((take) => take.id !== props.take.id)
-    : props.total > (props.index < 0 ? 0 : 1);
+    : total > (selectedIndex < 0 ? 0 : 1);
   const step = (delta: number) => {
     if (!canStep) return;
     if (!pinned) return props.onStep(delta);
@@ -175,7 +176,7 @@ export function BoardReview(props: {
       open
       comparing={!!pinned}
       onOpenChange={(open) => !open && props.onClose()}
-      title={`${t('script.panelNo', { n: props.panelNumber })}${props.index >= 0 ? ` · ${props.index + 1} / ${props.total}` : ''}`}
+      title={`${t('script.panelNo', { n: props.panelNumber })}${selectedIndex >= 0 ? ` · ${selectedIndex + 1} / ${total}` : ''}`}
       description={
         <>
           {selected.stage} · <TakeParameterSummary take={selected} />

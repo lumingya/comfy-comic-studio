@@ -117,11 +117,10 @@ export default function BoardTab() {
 
   const takeById = (id: string) => takeIndex.byId.get(id);
   const zoom = zoomId ? takeIndex.byId.get(zoomId) : undefined;
-  const zoomIndex = zoom ? visible.indexOf(zoom) : -1;
   const zoomPanel = zoom ? panels.findIndex((p) => p.id === zoom.panel_id) : -1;
   const adjacent = (delta: number, candidates = visible) => {
     if (!zoom || !candidates.length) return;
-    let index = candidates === visible ? zoomIndex : candidates.indexOf(zoom);
+    let index = candidates.indexOf(zoom);
     if (index < 0) {
       // The open image can leave the filter after adoption or rejection. Temporarily
       // include just that image in board order so either direction starts beside it.
@@ -136,7 +135,7 @@ export default function BoardTab() {
   const boardRef = desktop.ref;
   const closeFocus = useRef<number | null>(null);
   const closeZoom = () => {
-    const next = zoomIndex < 0 ? adjacent(1) : zoom;
+    const next = zoom && visible.includes(zoom) ? zoom : adjacent(1);
     closeFocus.current = next ? visible.indexOf(next) : -1;
     setZoomId(null);
   };
@@ -438,8 +437,7 @@ export default function BoardTab() {
           panelTakes={(takeIndex.byPanel.get(zoom.panel_id) ?? []).filter(
             (take) => showRejected || take.status !== 'rejected',
           )}
-          index={zoomIndex}
-          total={visible.length}
+          visible={visible}
           panelNumber={zoomPanel + 1}
           onClose={closeZoom}
           onStep={(delta, candidates) => {
