@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCreationKits } from '../../api/creationKits';
@@ -6,6 +6,7 @@ import { useSeries } from '../../api/series';
 import type { Series } from '../../api/types';
 import { useWorkshop } from '../../api/workshop';
 import { QueryError } from '../../app/errors';
+import { shortDateTime } from '../../app/format';
 import { flushEditors } from '../../app/useAutoDraft';
 import { toastError } from '../../components/toast';
 
@@ -32,6 +33,35 @@ export function useWorkshopSource() {
   };
 }
 
+// Editing a kit moves it up the list. Disambiguate copies by import time, never list position.
+function kitLabels(kits: Series[], workshop: string, locale: string) {
+  const counts = new Map([[workshop, 1]]);
+  const key = (kit: Series) => kit.title.trim().normalize();
+  for (const kit of kits) counts.set(key(kit), (counts.get(key(kit)) ?? 0) + 1);
+  const labels = new Map<string, string>();
+  const copies = new Map<string, Series[]>();
+  for (const kit of kits) {
+    if (counts.get(key(kit)) === 1) {
+      labels.set(kit.id, kit.title);
+      continue;
+    }
+    const time = Date.parse(kit.created_at);
+    const stamp = Number.isFinite(time) ? shortDateTime(time / 1000, locale) : '';
+    const label = stamp ? `${stamp} · ${kit.title}` : kit.title;
+    labels.set(kit.id, label);
+    const group = `${stamp} · ${key(kit)}`;
+    const sameMinute = copies.get(group) ?? [];
+    sameMinute.push(kit);
+    copies.set(group, sameMinute);
+  }
+  for (const group of copies.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    group.forEach((kit, i) => labels.set(kit.id, `#${i + 1} · ${labels.get(kit.id)}`));
+  }
+  return labels;
+}
+
 /** Keep the native menu and its full searchable labels. Only the closed view clips in the middle. */
 export function KitSourceSelect({
   id,
@@ -48,12 +78,20 @@ export function KitSourceSelect({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const { t } = useTranslation();
-  const selected = kits.find((kit) => kit.id === value)?.title;
-  const letters =
-    selected && typeof Intl.Segmenter === 'function'
-      ? Array.from(new Intl.Segmenter().segment(selected), (part) => part.segment)
-      : Array.from(selected ?? '');
+  const { t, i18n } = useTranslation();
+  const workshop = t('kits.workshop');
+  const labels = useMemo(
+    () => kitLabels(kits, workshop, i18n.language),
+    [kits, workshop, i18n.language],
+  );
+  const selected = labels.get(value);
+  const letters = useMemo(
+    () =>
+      selected && typeof Intl.Segmenter === 'function'
+        ? Array.from(new Intl.Segmenter().segment(selected), (part) => part.segment)
+        : Array.from(selected ?? ''),
+    [selected],
+  );
   const keepEnd = letters.length > 8;
   return (
     <span className="select-wrap kit-source-choice">
@@ -65,13 +103,13 @@ export function KitSourceSelect({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">{t('kits.workshop')}</option>
+        <option value="">{workshop}</option>
         {value && !selected ? (
           <option value={value}>{t(loading ? 'kits.loadingSource' : 'kits.missingSource')}</option>
         ) : null}
         {kits.map((item) => (
           <option key={item.id} value={item.id}>
-            {item.title}
+            {labels.get(item.id)}
           </option>
         ))}
       </select>

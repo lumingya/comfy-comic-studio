@@ -13,6 +13,7 @@ import { configProfile } from '../../test/configuration';
 import { blankBinding } from './bindingRules';
 import PresetsTab from './PresetsTab';
 import { StoryBody, StoryIndex, StoryTab } from './WorkshopPage';
+import { KitSourceSelect } from './workshopSource';
 
 vi.mock('../../components/confirm', () => ({
   confirm: vi.fn().mockResolvedValue(false),
@@ -132,6 +133,36 @@ function mount(path = '/workshop/presets?kit=kit') {
   );
   return { router, qc };
 }
+
+it('keeps namesakes distinct across source reordering and leaves other kit titles untouched', () => {
+  const copy = { ...kit, id: 'kit_b', created_at: '2026-09-01T10:00:19' };
+  const earlier = { ...kit, id: 'earlier', created_at: '2026-08-30T12:34:56' };
+  const unique = { ...kit, id: 'other', title: 'Winter morning' };
+  const clash = { ...kit, id: 'like_ws', title: '我的工坊' };
+  const picker = (kits: Series[]) => (
+    <KitSourceSelect
+      kits={kits}
+      value={copy.id}
+      loading={false}
+      disabled={false}
+      onChange={vi.fn()}
+    />
+  );
+  const view = render(picker([copy, unique, kit, earlier, clash]));
+  const label = (id: string) => view.container.querySelector(`option[value="${id}"]`)!.textContent!;
+  expect(label(kit.id)).toMatch(/^#1 · .*10:00.*Rain kit$/);
+  expect(label(copy.id)).toMatch(/^#2 · .*10:00.*Rain kit$/);
+  expect(label(earlier.id)).toMatch(/12:34.*Rain kit$/);
+  expect(label(unique.id)).toBe(unique.title);
+  expect(label(clash.id)).not.toBe(label(''));
+  const selected = label(copy.id);
+  view.rerender(picker([earlier, { ...kit, updated_at: '2026-12-28T10:00:00' }, copy]));
+  expect(label(copy.id)).toBe(selected);
+  expect(screen.getByRole('combobox')).toHaveValue(copy.id);
+  expect(screen.getByRole('combobox')).toHaveAttribute('title', selected);
+  view.rerender(picker([copy]));
+  expect(label(copy.id)).toBe(copy.title);
+});
 
 it.each(['renamed', 'replaced', 'unrelated'])(
   'uses the inline editor from the preset context menu and checks the target after a %s refresh',
