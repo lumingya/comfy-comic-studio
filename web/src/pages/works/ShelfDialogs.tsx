@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, data, download, downloadPost } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
@@ -8,7 +8,7 @@ import { listEpisodeDirectory } from '../../api/episodeDirectory';
 import type { SeriesCard } from '../../api/types';
 import { toast, toastError } from '../../components/toast';
 import { TitleInput } from '../../components/TitleInput';
-import { Field, Modal, Select, TextInput } from '../../components/ui';
+import { Field, Modal, Select } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
@@ -34,10 +34,20 @@ export function RenameBooks(props: {
   const [saved, setSaved] = useState(() => props.books.map((b) => b.title));
   const [names, setNames] = useState(saved);
   const [failedAt, setFailedAt] = useState<number | null>(null);
+  const hintPrefix = useId();
   const fields = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const single = props.books.length === 1;
-  const invalid = names.some((n) => !n.trim() || n.trim().length > MAX_TITLE);
+  // Imported names can be longer or contain surrounding spaces. Leave them alone
+  // until the user edits that particular book.
+  const titles = names.map((name, i) => (name === saved[i] ? name : name.trim()));
+  const issues = titles.map((title, i) => {
+    if (title === saved[i]) return '';
+    if (!title) return t('classic.shelf.renameEmpty');
+    const excess = Array.from(title).length - MAX_TITLE;
+    return excess > 0 ? t('classic.shelf.renameShorten', { count: excess }) : '';
+  });
+  const invalid = issues.some(Boolean);
   const save = async () => {
     if (invalid || busy) return;
     setBusy(true);
@@ -47,7 +57,7 @@ export function RenameBooks(props: {
     let pending = 0;
     try {
       for (const [i, b] of props.books.entries()) {
-        const title = names[i].trim();
+        const title = titles[i];
         if (title === saved[i]) continue;
         pending = i;
         data(
@@ -109,24 +119,35 @@ export function RenameBooks(props: {
           const status =
             failedAt === i
               ? t('classic.shelf.renameFailed')
-              : saved[i] !== b.title && names[i].trim() === saved[i]
+              : saved[i] !== b.title && titles[i] === saved[i]
                 ? t('common.saved')
                 : '';
+          const fieldLabel = [label, albumOrigin(b, t), status].filter(Boolean).join(' · ');
+          const hintId = issues[i] ? `${hintPrefix}-${i}` : undefined;
           return (
             <Field
               key={b.id}
-              label={[label, albumOrigin(b, t), status].filter(Boolean).join(' · ')}
+              label={fieldLabel}
+              hint={hintId ? <span id={hintId}>{issues[i]}</span> : undefined}
             >
-              <TextInput
+              <TitleInput
                 value={names[i]}
-                maxLength={MAX_TITLE}
+                limit={Math.max(MAX_TITLE, Array.from(b.title).length)}
+                aria-label={fieldLabel}
+                aria-describedby={hintId}
+                aria-invalid={!!issues[i]}
                 autoFocus={i === 0}
                 readOnly={busy}
                 onChange={(v) => {
                   if (failedAt === i) setFailedAt(null);
                   setNames((all) => all.map((n, j) => (j === i ? v : n)));
                 }}
-                onEnter={() => void save()}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!e.repeat) void save();
+                }}
               />
             </Field>
           );

@@ -18,6 +18,56 @@ afterEach(() => {
   useToasts.setState({ items: [] });
 });
 
+it('leaves untouched imported titles intact while saving a 150-character name with emoji', async () => {
+  const imported = [
+    { ...books[0], title: '风'.repeat(160) },
+    { ...books[0], id: 'spaced', title: ' 原样保留 ' },
+    { ...books[0], id: 'empty', title: '' },
+  ];
+  const calls = mockFetch({ 'PATCH /api/series/original': books[1] });
+  const close = vi.fn();
+  renderWithProviders(<RenameBooks books={[...imported, books[1]]} open onOpenChange={close} />);
+  const original = screen.getByRole('textbox', { name: '画册 4' });
+  const title = '海'.repeat(149) + '🎐';
+  fireEvent.change(original, { target: { value: title } });
+  fireEvent.keyDown(original, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(original, { key: 'Enter', keyCode: 229 });
+  fireEvent.keyDown(original, { key: 'Enter', repeat: true });
+  expect(calls).toHaveLength(0);
+  fireEvent.keyDown(original, { key: 'Enter' });
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
+    ['PATCH', '/api/series/original', { title }],
+  ]);
+});
+
+it('preserves the suffix while shortening an overlong title and explains invalid edits', async () => {
+  const book = { ...books[1], title: '海'.repeat(155) + '📮' };
+  const calls = mockFetch({ 'PATCH /api/series/original': book });
+  const close = vi.fn();
+  renderWithProviders(<RenameBooks books={[book]} open onOpenChange={close} />);
+  const input = screen.getByRole('textbox', { name: '画册名称' });
+  const save = screen.getByRole('button', { name: '保存名称' });
+  expect(input).toBeValid();
+  expect(input).toHaveValue(book.title);
+  fireEvent.change(input, { target: { value: book.title.slice(1) } });
+  expect(input).toHaveValue(book.title.slice(1));
+  expect(input).toBeInvalid();
+  expect(input).toHaveAccessibleDescription('请再缩短 5 个字符。');
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: '  ' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(input).toHaveAccessibleDescription('请输入画册名称。');
+  expect(save).toBeDisabled();
+  expect(calls).toHaveLength(0);
+  fireEvent.change(input, { target: { value: book.title.slice(6) } });
+  expect(input).toBeValid();
+  expect(input).not.toHaveAccessibleDescription();
+  fireEvent.click(save);
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.map((c) => c.body)).toEqual([{ title: book.title.slice(6) }]);
+});
+
 function interruptedRename() {
   let fail = true;
   const calls = mockFetch({
