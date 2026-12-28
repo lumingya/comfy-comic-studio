@@ -204,6 +204,29 @@ class ProviderParameterTests(unittest.TestCase):
         self.assertEqual(params["seed"], reply.image_request["effective"]["seed"])
         self.assertIsNone(reply.image_request["requested"]["seed"])
 
+    def test_chat_dimensions_come_from_the_request_with_legacy_frozen_options_preserved(self):
+        client = PV.build(PV.ImageChannel(id="chat", kind="chat_image"), lambda: L.Client(pace=0))
+        for dimensions, suffix in (
+            ({}, ""),
+            ({"width": 1536}, "\nRequested image width: 1536 pixels."),
+            ({"height": 1024}, "\nRequested image height: 1024 pixels."),
+            (
+                {"width": 1536, "height": 1024},
+                "\nRequested image dimensions: 1536 x 1024 pixels.",
+            ),
+        ):
+            with self.subTest(dimensions=dimensions):
+                request = CR.freeze_request(client, {"prompt": "paper boat", **dimensions})
+                self.assertNotIn("width", request["options"])
+                self.assertNotIn("height", request["options"])
+                self.assertEqual(CR.snapshot(request)["effective"]["prompt"], "paper boat" + suffix)
+        request = CR.freeze_request(client, {"prompt": "paper boat"})
+        request["options"].update(width=832, height=1216)
+        self.assertEqual(
+            CR.snapshot(request)["effective"]["prompt"],
+            "paper boat\nRequested image dimensions: 832 x 1216 pixels.",
+        )
+
     def test_chat_custom_model_receives_all_refs_and_reports_actual_prompt(self):
         client = PV.build(
             PV.ImageChannel(id="chat", kind="chat_image", model="custom-image", negative="channel"),

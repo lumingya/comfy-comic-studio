@@ -74,10 +74,16 @@ def channel_options(channel) -> dict:
     """Copy the ordinary settings shared by task snapshots and image requests."""
     if channel is None:
         return {}
-    return {
+    options = {
         **{key: getattr(channel, key) for key in OPTION_KEYS},
         "extra_options": _without_secrets(channel.extra_options),
     }
+    if channel.kind == "chat_image":
+        # These fields are NovelAI defaults. Chat size hints come from render requests.
+        # Leave existing frozen options alone so retries can reproduce the original request.
+        options.pop("width")
+        options.pop("height")
+    return options
 
 
 def channel_of(client):
@@ -231,6 +237,9 @@ def snapshot(request: dict) -> dict:
                     effective["prompt"] += (
                         f"\nRequested image dimensions: {width} x {height} pixels."
                     )
+                elif width is not None or height is not None:
+                    axis, pixels = ("width", width) if width is not None else ("height", height)
+                    effective["prompt"] += f"\nRequested image {axis}: {pixels} pixels."
     return {
         "channel_id": request["channel_id"],
         "kind": kind,

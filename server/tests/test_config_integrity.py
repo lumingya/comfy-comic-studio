@@ -51,7 +51,7 @@ class ChatChannelTests(unittest.TestCase):
         self.assertEqual(path, "/chat/completions")
         self.assertEqual(body["model"], "image-model")
         prompt = body["messages"][0]["content"]
-        self.assertTrue(prompt.startswith("a cat\nAvoid: blur\nRequested image dimensions:"))
+        self.assertEqual(prompt, "a cat\nAvoid: blur。")
         self.assertEqual(prompt.count("Avoid: blur"), 1)
         self.assertEqual(reply.image_request["effective"]["prompt"], prompt)
         self.assertEqual(post.call_count, 1)
