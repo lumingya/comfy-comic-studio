@@ -1,3 +1,18 @@
+/* Let the image give up space to the actual controls, including wrapped translations.
+   Keep the dialog scrollable for expanded request details and large text. */
+#board-zoom[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+#board-zoom .zoom {
+  min-height: 96px;
+}
+
+#board-zoom .zoom img {
+  min-height: 0;
+}
+
 #board-zoom.board-zoom-comparing {
   width: min(1320px, calc(100vw - 32px));
 }
@@ -29,11 +44,17 @@
 .board-compare {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: min(56dvh + 40px, 720px);
+  min-height: 140px;
+  column-gap: 12px;
 }
 
 .board-compare-side {
+  /* The two images start on the same line even when only one title wraps. */
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-template-rows: subgrid;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--control-border);
@@ -77,7 +98,7 @@
 .board-compare-viewport {
   display: flex;
   min-width: 0;
-  max-height: min(56dvh, 680px);
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -87,7 +108,7 @@
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: min(56dvh, 680px);
+  max-height: 100%;
   margin: auto;
   object-fit: contain;
 }
@@ -102,12 +123,6 @@
   order: 1;
   width: 100%;
   margin: 0;
-}
-
-.board-split-compare {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
 }
 
 .board-split-choices {
@@ -131,7 +146,8 @@
   position: relative;
   width: 100%;
   height: min(60dvh, 700px);
-  min-height: 240px;
+  min-height: 96px;
+  margin-block: 8px;
   overflow: hidden;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
@@ -230,7 +246,7 @@
 
 .board-split-controls label {
   display: grid;
-  grid-template-columns: auto minmax(80px, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -239,25 +255,55 @@
 .board-split-controls input {
   width: 100%;
   min-width: 0;
+  margin: 0;
   accent-color: var(--accent);
 }
 
-@media (max-width: 600px) {
-  #board-zoom.board-zoom-comparing {
-    padding: 18px 12px;
+@media (max-width: 640px), (max-height: 540px) {
+  #board-zoom.board-zoom-dialog {
+    width: min(1320px, calc(100vw - 16px));
+    max-width: calc(100% - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 10px;
   }
 
-  .board-compare {
-    gap: 8px;
+  #board-zoom .dialog-close {
+    top: 10px;
+    right: 10px;
   }
 
-  .board-compare-choice {
-    flex-direction: column;
-    align-items: stretch;
+  #board-zoom h2 {
+    margin-bottom: 0;
+    font-size: 17px;
   }
 
-  .board-compare-choice > button:first-child {
-    text-align: center;
+  #board-zoom .dialog-desc {
+    margin-bottom: 8px;
+    padding-right: 28px;
+    line-height: 1.4;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+
+  #board-zoom .dialog-foot {
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+
+  #board-zoom .dialog-foot .btn:not(.icon) {
+    gap: 4px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+
+  #board-zoom .dialog-foot .kbd,
+  .board-compare-hint {
+    display: none;
+  }
+
+  #board-zoom .cloud-request {
+    margin-top: 6px;
   }
 
   .board-review-nav {
@@ -265,17 +311,56 @@
     border: 0;
   }
 
-  .board-compare-hint {
-    line-height: 1.8;
+  .board-compare {
+    column-gap: 8px;
+  }
+}
+
+@media (min-width: 481px) and (max-height: 440px) {
+  .board-zoom-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    margin-bottom: 8px;
+    padding-right: 32px;
+  }
+
+  #board-zoom .board-zoom-heading > * {
+    margin: 0;
+    padding: 0;
   }
 
   .board-split-viewport {
-    height: min(52dvh, 560px);
-    min-height: 180px;
+    margin-block: 5px;
   }
 
-  .board-split-controls {
+  #board-zoom .dialog-foot {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+}
+
+@media (max-width: 360px), (max-height: 440px) {
+  #board-zoom .dialog-foot .btn:not(.icon) svg {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .board-compare-choice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .board-compare-choice > button:first-child {
+    flex: auto;
+    padding: 0;
+    text-align: center;
+  }
+
+  .board-split-controls label {
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: 2px;
   }
 }

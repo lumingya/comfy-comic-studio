@@ -232,13 +232,13 @@ export function BoardReview(props: {
     >
       {pinned ? (
         splitMode ? (
-          <div className="board-split-compare">
+          <>
             <div className="board-split-choices">
               {choice(pinned, 0)}
               {choice(props.take, 1)}
             </div>
             <SplitCompare reference={pinned} candidate={props.take} onSelect={setSide} />
-          </div>
+          </>
         ) : (
           <div className="board-compare" data-detail={detail || undefined}>
             {[pinned, props.take].map((take, index) => {

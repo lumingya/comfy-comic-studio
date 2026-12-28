@@ -106,12 +106,14 @@ export function BoardZoomDialog(props: {
       >
         <X size={16} />
       </button>
-      <h2 id={titleId}>{props.title}</h2>
-      {props.description ? (
-        <p id={descriptionId} className="dialog-desc">
-          {props.description}
-        </p>
-      ) : null}
+      <div className="board-zoom-heading">
+        <h2 id={titleId}>{props.title}</h2>
+        {props.description ? (
+          <p id={descriptionId} className="dialog-desc">
+            {props.description}
+          </p>
+        ) : null}
+      </div>
       {props.children}
       <div className="dialog-foot">{props.footer}</div>
     </dialog>,
