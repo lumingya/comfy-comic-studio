@@ -15,9 +15,10 @@ import type {
 } from './types';
 
 // ---------------------------------------------------------------- settings
-export function useSettings() {
+export function useSettings(enabled = true) {
   return useQuery({
     queryKey: keys.settings,
+    enabled,
     queryFn: async () => data(await api.GET('/api/settings')) as unknown as AppSettings,
   });
 }
@@ -223,9 +224,10 @@ export function useDeleteProfile() {
 }
 
 // --------------------------------------------------------------- instances
-export function useInstances() {
+export function useInstances(enabled = true) {
   return useQuery({
     queryKey: keys.instances,
+    enabled,
     queryFn: async () =>
       data(await api.GET('/api/instances')) as unknown as {
         instances: ComfyInstance[];

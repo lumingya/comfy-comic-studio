@@ -67,7 +67,85 @@ describe('creation kit import', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(inspections).toHaveLength(1);
-    expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('does not load service lists when the kit needs no bindings or the user defers them', async () => {
+    const { calls } = kitFetch(
+      { 'GET /api/instances': fail, 'GET /api/settings': fail },
+      { ...kitReport, external: [] },
+    );
+    const preview = renderWithProviders(
+      <CreationKitImportPreview file={file()} onClose={vi.fn()} />,
+    );
+    await screen.findByTitle(kitReport.title);
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toEqual([]);
+    preview.unmount();
+
+    const deferred = kitFetch({ 'GET /api/instances': fail, 'GET /api/settings': fail });
+    renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
+    await userEvent.selectOptions(await screen.findByLabelText('Mixed profile'), 'unbound');
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(deferred.calls).toEqual([]);
+  });
+
+  it('distinguishes a pending local lookup from a failure and retries without reading channels', async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(pending)
+      .mockReturnValue({ instances: [configInstance], pool: {} });
+    const { calls } = kitFetch(
+      { 'GET /api/instances': read },
+      {
+        ...kitReport,
+        external: [{ ...kitReport.external[0], cloud: false }],
+      },
+    );
+    renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
+    await userEvent.selectOptions(await screen.findByLabelText('Mixed profile'), 'bind');
+    const submit = screen.getByRole('button', { name: '确认导入' });
+    expect(await screen.findByRole('status')).toHaveTextContent('加载中');
+    expect(screen.queryByText(/暂无已启用/)).toBeNull();
+    expect(submit).toBeDisabled();
+    finish(fail());
+    expect(await screen.findByRole('alert')).toHaveTextContent('offline');
+    expect(screen.queryByText(/暂无已启用/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '重试' }));
+    await userEvent.click(await screen.findByLabelText('测试 ComfyUI'));
+    expect(submit).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls.map((c) => c.url)).toEqual(['/api/instances', '/api/instances']);
+  });
+
+  it('shows an empty cloud list only after a successful response, and clears a previous error on deferral', async () => {
+    const read = vi.fn().mockImplementationOnce(fail).mockReturnValue({ image_channels: [] });
+    const { calls } = kitFetch(
+      { 'GET /api/settings': read },
+      {
+        ...kitReport,
+        external: [{ ...kitReport.external[0], local: false }],
+      },
+    );
+    renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
+    const mode = await screen.findByLabelText('Mixed profile');
+    await userEvent.selectOptions(mode, 'bind');
+    expect(await screen.findByRole('alert')).toHaveTextContent('offline');
+    expect(screen.queryByText(/暂无已保存/)).toBeNull();
+    await userEvent.selectOptions(mode, 'unbound');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled();
+    await userEvent.selectOptions(mode, 'bind');
+    expect(await screen.findByText(/暂无已保存的云端渠道/)).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: '云端渠道' })).toBeNull();
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
+    expect(calls.map((c) => c.url)).toEqual(['/api/settings', '/api/settings']);
   });
 
   it('keeps a long kit name out of the fixed header and exposes the full title in details', async () => {

@@ -126,8 +126,6 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
     staleTime: Infinity,
     gcTime: 0,
   });
-  const instances = useInstances();
-  const settings = useSettings();
   const importing = useImportCreationKit();
   const [bindings, setBindings] = useState<Record<string, Binding>>({});
   const [reading, setReading] = useState(false);
@@ -135,6 +133,9 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
   const archive = useRef<Promise<string> | null>(null);
   const intents = useRef(new AssemblyIntents());
   const report = inspection.data;
+  const bindingNow = report?.external.filter((r) => bindings[r.profile_id]?.mode === 'bind') ?? [];
+  const instances = useInstances(bindingNow.some((r) => r.local));
+  const settings = useSettings(bindingNow.some((r) => r.cloud));
   const name = report?.title || file.name;
   const shortName = compactTitle(name, 'summary');
   const local = (instances.data?.instances ?? []).filter((instance) => instance.enabled);
@@ -146,9 +147,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
     if (binding.mode === 'unbound') destinations[requirement.profile_id] = { unbound: true };
     else if (binding.mode === 'bind') {
       const validLocal =
+        instances.isSuccess &&
         binding.instances.length > 0 &&
         binding.instances.every((id) => local.some((instance) => instance.id === id));
-      const validCloud = channels.some((channel) => channel.id === binding.cloud_channel);
+      const validCloud =
+        settings.isSuccess && channels.some((channel) => channel.id === binding.cloud_channel);
       ready &&= (!requirement.local || validLocal) && (!requirement.cloud || validCloud);
       destinations[requirement.profile_id] = {
         ...(requirement.local ? { instances: binding.instances } : {}),
@@ -277,12 +280,6 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                 </p>
               ))}
             </Advanced>
-            {instances.isError ? (
-              <QueryError error={instances.error} onRetry={instances.refetch} />
-            ) : null}
-            {settings.isError ? (
-              <QueryError error={settings.error} onRetry={settings.refetch} />
-            ) : null}
             <fieldset
               disabled={busy}
               className="creation-kit-bindings"
@@ -319,7 +316,13 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                     {binding.mode === 'bind' && requirement.local ? (
                       <fieldset>
                         <legend>{t('kits.local')}</legend>
-                        {local.length ? (
+                        {instances.isPending ? (
+                          <p className="small muted" role="status">
+                            {t('common.loading')}
+                          </p>
+                        ) : instances.isError ? (
+                          <QueryError error={instances.error} onRetry={instances.refetch} />
+                        ) : local.length ? (
                           local.map((instance) => (
                             <label className="creation-kit-check" key={instance.id}>
                               <input
@@ -342,24 +345,33 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                       </fieldset>
                     ) : null}
                     {binding.mode === 'bind' && requirement.cloud ? (
-                      <Field label={t('kits.cloud')}>
-                        <Select
-                          value={binding.cloud_channel}
-                          onChange={(cloud_channel) =>
-                            change(requirement.profile_id, { cloud_channel })
-                          }
-                          options={[
-                            { value: '', label: t('kits.chooseCloud') },
-                            ...channels.map((channel) => ({
-                              value: channel.id,
-                              label: channel.label || channel.id,
-                            })),
-                          ]}
-                        />
-                        {!channels.length ? (
+                      <fieldset>
+                        <legend>{t('kits.cloud')}</legend>
+                        {settings.isPending ? (
+                          <p className="small muted" role="status">
+                            {t('common.loading')}
+                          </p>
+                        ) : settings.isError ? (
+                          <QueryError error={settings.error} onRetry={settings.refetch} />
+                        ) : channels.length ? (
+                          <Select
+                            aria-label={t('kits.cloud')}
+                            value={binding.cloud_channel}
+                            onChange={(cloud_channel) =>
+                              change(requirement.profile_id, { cloud_channel })
+                            }
+                            options={[
+                              { value: '', label: t('kits.chooseCloud') },
+                              ...channels.map((channel) => ({
+                                value: channel.id,
+                                label: channel.label || channel.id,
+                              })),
+                            ]}
+                          />
+                        ) : (
                           <p className="small muted">{t('kits.noCloud')}</p>
-                        ) : null}
-                      </Field>
+                        )}
+                      </fieldset>
                     ) : null}
                   </section>
                 );
