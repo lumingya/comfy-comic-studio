@@ -259,7 +259,6 @@ def write_export(
     dimension limit; choose PNG or slices above it. Extension exporters retain their own
     contract and are selected by the caller, never silently replaced here.
     """
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in title)[:60] or "episode"
     path = Path(path)
     try:
         checkpoint()
@@ -275,9 +274,9 @@ def write_export(
                     im.save(path, "JPEG", quality=quality)
                 checkpoint()
                 progress(1, 1)
-                return "image/jpeg", f"{safe}.jpg"
+                return "image/jpeg", X.episode_filename(title, ".jpg")
             write_png(snapshot, path, checkpoint=checkpoint, progress=progress)
-            return "image/png", f"{safe}.png"
+            return "image/png", X.episode_filename(title, ".png")
         if fmt == "pdf":
             p = X.SlicePreset("pdf", "PDF", 0, 1280)
         elif fmt == "html":
@@ -300,8 +299,9 @@ def write_export(
                 checkpoint=checkpoint,
                 progress=lambda done: progress(done, len(ranges)),
             )
-            return "application/pdf", f"{safe}.pdf"
+            return "application/pdf", X.episode_filename(title, ".pdf")
         if fmt == "slices":
+            safe = X.slice_basename(title)
             manifest = {"preset": p.id, "width": width, "count": len(ranges), "files": []}
             with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
                 for i, image in enumerate(images(), 1):
@@ -314,7 +314,7 @@ def write_export(
                 archive.writestr(
                     "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2)
                 )
-            return "application/zip", f"{safe}_{p.id}.zip"
+            return "application/zip", X.episode_filename(title, f"_{p.id}.zip")
         with path.open("w", encoding="utf-8", newline="") as stream:
             t = html.escape(title)
             sub = f"<small>{html.escape(subtitle)}</small>" if subtitle else ""
@@ -333,7 +333,7 @@ def write_export(
             stream.write(
                 f"</main><footer>— 完 —</footer><script>{X.READER_JS}</script></body></html>"
             )
-        return "text/html", f"{safe}.html"
+        return "text/html", X.episode_filename(title, ".html")
     except BaseException:
         path.unlink(missing_ok=True)
         raise

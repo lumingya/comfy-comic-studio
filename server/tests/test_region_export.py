@@ -11,6 +11,7 @@ from PIL import Image
 
 from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, Series, Strip, Take
 from mio_server.pipeline import episode_strip as ES
+from mio_server.pipeline import export as X
 from mio_server.pipeline import file_export as F
 from mio_server.pipeline import lettering as LT
 from mio_server.pipeline import regions as R
@@ -191,6 +192,42 @@ class RegionExportTests(ApiCase):
                     self.assertEqual(data[start : start + 4], b"xref")
                 else:
                     self.assertIn("data:image/jpeg;base64,", self.path.read_text(encoding="utf-8"))
+
+    def test_download_keeps_episode_suffix_and_slice_manifest_keeps_original_names(self):
+        series = "《雨停以后》 · " + "长街的老邮局" * 13
+        title = series + "_第27话 · 📮完结"
+        with (
+            R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot,
+            snapshot.render_region((0, 0, 320, 1300)) as image,
+        ):
+            for fmt, quality, suffix in (
+                ("long", None, ".png"),
+                ("long", 88, ".jpg"),
+                ("slices", None, "_webtoon.zip"),
+                ("pdf", None, ".pdf"),
+                ("html", None, ".html"),
+            ):
+                with self.subTest(suffix=suffix):
+                    data, mime, name = X.export(
+                        image, snapshot.strip, fmt, title=title, quality=quality
+                    )
+                    self.assertEqual(
+                        F.write_export(
+                            snapshot, fmt, "webtoon", self.path, title=title, quality=quality
+                        ),
+                        (mime, name),
+                    )
+                    self.assertTrue(name.startswith("《雨停以后》 · "))
+                    self.assertTrue(name.endswith("_第27话 · 📮完结" + suffix))
+                    self.assertLessEqual(len(name.encode()), 220)
+                    self.assertNotEqual(name, X.episode_filename(series + "_第26话 · 远行", suffix))
+                    if fmt == "slices":
+                        first = ("_雨停以后____" + "长街的老邮局" * 13)[:60] + "_001.jpg"
+                        for source in (io.BytesIO(data), self.path):
+                            with zipfile.ZipFile(source) as archive:
+                                manifest = json.loads(archive.read("manifest.json"))
+                                self.assertEqual(manifest["files"][0]["name"], first)
+                                self.assertIn(first, archive.namelist())
 
     def test_noninteger_scaled_slices_match_global_sampling(self):
         _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)

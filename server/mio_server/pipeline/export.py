@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 
 from PIL import Image
 
+from ..export_names import download_filename
 from ..models import Strip
 from .strip import cut_points
 
@@ -164,6 +165,15 @@ def html_reader(image: Image.Image, strip: Strip, title: str, subtitle: str = ""
 FORMATS = ("slices", "long", "pdf", "html")
 
 
+def episode_filename(title: str, suffix: str) -> str:
+    return download_filename(title, suffix, fallback="episode")
+
+
+def slice_basename(title: str) -> str:
+    """Keep the existing per-slice names in the archive and its manifest."""
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in title)[:60] or "episode"
+
+
 def export(
     image: Image.Image,
     strip: Strip,
@@ -175,19 +185,26 @@ def export(
     quality: int | None = None,
 ) -> tuple[bytes, str, str]:
     """Return ``(bytes, mime, filename)`` for one export format."""
-    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in title)[:60] or "episode"
     if fmt == "slices":
         return (
-            slices_zip(image, strip, preset_id, safe),
+            slices_zip(image, strip, preset_id, slice_basename(title)),
             "application/zip",
-            f"{safe}_{preset(preset_id).id}.zip",
+            episode_filename(title, f"_{preset(preset_id).id}.zip"),
         )
     if fmt == "long":
         if quality:  # lossy long image (JPEG); default / 0 = lossless PNG
-            return long_image(image, "JPEG", quality=quality), "image/jpeg", f"{safe}.jpg"
-        return long_image(image), "image/png", f"{safe}.png"
+            return (
+                long_image(image, "JPEG", quality=quality),
+                "image/jpeg",
+                episode_filename(title, ".jpg"),
+            )
+        return long_image(image), "image/png", episode_filename(title, ".png")
     if fmt == "pdf":
-        return pdf(image, strip), "application/pdf", f"{safe}.pdf"
+        return pdf(image, strip), "application/pdf", episode_filename(title, ".pdf")
     if fmt == "html":
-        return html_reader(image, strip, title, subtitle), "text/html", f"{safe}.html"
+        return (
+            html_reader(image, strip, title, subtitle),
+            "text/html",
+            episode_filename(title, ".html"),
+        )
     raise ValueError(f"unknown export format: {fmt}")
