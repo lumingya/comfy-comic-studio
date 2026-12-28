@@ -539,6 +539,44 @@ describe('canvas save and layout ordering', () => {
     expect(screen.getByRole('button', { name: i18n.t('canvas.undo') })).toBeDisabled();
   });
 
+  it('keeps shortcuts on the canvas after clicking the last undo and redo steps', async () => {
+    const calls = mount({ 'PUT /api/episodes/ep_1/strip': (body: unknown) => body });
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    const scope = width.closest('.canvas-layout')!;
+    fireEvent.change(width, { target: { value: '960' } });
+    for (const action of ['canvas.undo', 'canvas.redo'] as const) {
+      const button = screen.getByRole('button', { name: i18n.t(action) });
+      button.focus();
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      await waitFor(() => expect(scope).toHaveFocus());
+    }
+    for (const mod of [
+      { altKey: true },
+      { shiftKey: true },
+      { keyCode: 229 },
+      { isComposing: true },
+    ]) {
+      expect(fireEvent.keyDown(scope, { ctrlKey: true, key: 's', ...mod })).toBe(true);
+    }
+    expect(calls.some((item) => item.method === 'PUT')).toBe(false);
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await waitFor(() => expect(calls.filter((item) => item.method === 'PUT')).toHaveLength(1));
+    expect(calls.find((item) => item.method === 'PUT')?.body).toMatchObject({ width: 960 });
+  });
+
+  it('does not steal focus from another control after a history click', async () => {
+    mount();
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    fireEvent.change(width, { target: { value: '960' } });
+    const undo = screen.getByRole('button', { name: i18n.t('canvas.undo') });
+    undo.focus();
+    fireEvent.click(undo);
+    width.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(width).toHaveFocus();
+  });
+
   it('handles canvas shortcuts without taking undo from typing, IME or dialogs', () => {
     mount();
     const width = screen.getByLabelText(i18n.t('canvas.width'));

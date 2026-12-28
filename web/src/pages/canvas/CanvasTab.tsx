@@ -233,6 +233,21 @@ export default function CanvasTab() {
     <div
       className="canvas-layout"
       tabIndex={0}
+      onClickCapture={(event) => {
+        // The last undo/redo step disables its own button. Inspector actions can also
+        // remove themselves. Chrome then sends the next shortcut to the document body.
+        const scope = event.currentTarget;
+        const button = (event.target as Element).closest('button');
+        if (!button || !scope.contains(button) || document.activeElement !== button) return;
+        requestAnimationFrame(() => {
+          if (
+            scope.isConnected &&
+            (!button.isConnected || button.disabled) &&
+            (document.activeElement === document.body || document.activeElement === button)
+          )
+            scope.focus({ preventScroll: true });
+        });
+      }}
       onKeyDown={(e) => {
         if (
           e.key === 'Escape' &&
@@ -255,14 +270,22 @@ export default function CanvasTab() {
         }
         if (
           !shortcutBlocked(e, e.currentTarget, true) &&
+          !e.altKey &&
+          !e.shiftKey &&
+          e.nativeEvent.keyCode !== 229 &&
           (e.metaKey || e.ctrlKey) &&
           e.key.toLowerCase() === 's'
         ) {
           e.preventDefault();
-          if (dirty && !save.isPending && !layout.isPending) saveStrip();
+          if (!e.repeat && dirty && !save.isPending && !layout.isPending) saveStrip();
           return;
         }
-        if (!shortcutBlocked(e, e.currentTarget) && (e.metaKey || e.ctrlKey) && !e.altKey) {
+        if (
+          !shortcutBlocked(e, e.currentTarget) &&
+          e.nativeEvent.keyCode !== 229 &&
+          (e.metaKey || e.ctrlKey) &&
+          !e.altKey
+        ) {
           const key = e.key.toLowerCase();
           if (key === 'z' || key === 'y') {
             e.preventDefault();
