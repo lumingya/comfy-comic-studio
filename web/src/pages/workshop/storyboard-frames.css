@@ -30,7 +30,30 @@
 }
 
 .workshop-frame-summary {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.9;
+}
+
+/* Make the small labels legible from the lightest to the darkest area of a wallpaper. */
+:root[data-theme-background='true'] .workshop-frame-filters input[type='search'] {
+  background: color-mix(in srgb, var(--modal-surface) 92%, transparent);
+}
+
+:root[data-theme-background='true'] .workshop-frame-filters input[type='search']::placeholder {
+  color: color-mix(in srgb, var(--text) 68%, var(--muted));
+  opacity: 1;
+}
+
+:root[data-theme-background='true'] .workshop-frame-summary {
+  justify-self: start;
+  max-width: 100%;
   margin: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--modal-surface) 86%, transparent);
+  color: color-mix(in srgb, var(--text) 76%, var(--muted));
 }
 
 .workshop-editor .workshop-frames-list {

@@ -198,7 +198,7 @@ export function StoryboardFramesList({
           <option value="empty">{t('ws.story.frameFilter.empty')}</option>
           <option value="variables">{t('ws.story.frameFilter.variables')}</option>
         </select>
-        <p className="help workshop-frame-summary">
+        <p className="workshop-frame-summary">
           {t('ws.story.frameSummary', { filled, total: panelIds.length })}
           {filtered ? <> · {t('ws.story.frameMatches', { count: visible.length })}</> : null}
         </p>
