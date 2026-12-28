@@ -173,6 +173,7 @@ export const guideEn: Widen<typeof guideZh> = {
     sub: 'About 5 minutes · reopen it any time from the “?” at the top right.',
     close: 'Close quick start',
     steps: 'Quick-start steps',
+    progress: 'Guide progress · {{done}} / {{total}}',
     more: 'Next steps',
     done: 'Close',
     intro: {
@@ -197,7 +198,7 @@ export const guideEn: Widen<typeof guideZh> = {
       },
     },
     onboarding: {
-      lede: 'Walk through the creation flow in four steps. Reopen it from Help any time.',
+      lede: 'Choose a step below and return to this guide from Help whenever you need it.',
       serviceTitle: 'Connect an image service',
       serviceIntro: 'Connect local ComfyUI or configure a cloud image service.',
       openService: 'Choose a service',

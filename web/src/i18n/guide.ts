@@ -163,6 +163,7 @@ export const guideZh = {
     sub: '约 5 分钟 · 之后可以在右上角的“?”里重新打开。',
     close: '关闭快速开始',
     steps: '快速开始步骤',
+    progress: '教程进度 · {{done}} / {{total}}',
     more: '进阶',
     done: '关闭',
     intro: {
@@ -177,7 +178,7 @@ export const guideZh = {
       handbook: { title: '使用教程', intro: '首次生成、图片变量、手机访问与常见问题。' },
     },
     onboarding: {
-      lede: '四步走完一遍创作流程，跳过后可从帮助菜单再次打开。',
+      lede: '按需要选择下面的步骤，随时可以从帮助菜单回来继续。',
       serviceTitle: '连通图像服务',
       serviceIntro: '连接本机 ComfyUI，或配置云端图像服务。',
       openService: '选择服务',

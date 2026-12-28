@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hasOpenedBook, rememberOpenedBook } from '../app/onboarding';
+import { hasOpenedBook, quickStartDismissed, rememberOpenedBook } from '../app/onboarding';
+import { useUI } from '../app/ui-store';
 import HomePage from '../pages/home/HomePage';
 import {
   configInstance,
@@ -17,10 +18,14 @@ const rain = { ...series, id: 'series_album_edition_rain_letter', adopted_count:
 const letter = { ...series, id: 'series_album_edition_letter', adopted_count: 1 };
 const personal = { ...series, id: 'series_album_personal', adopted_count: 1 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  useUI.setState({ homeGuideHidden: false });
+  localStorage.clear();
+});
 
 afterEach(() => {
   useQuickStart.setState({ open: false });
+  useUI.setState({ homeGuideHidden: false });
   vi.unstubAllGlobals();
 });
 
@@ -95,6 +100,40 @@ it('uses the same readable sample priority on the home page', async () => {
   expect(open).toBeEnabled();
   fireEvent.click(open);
   expect(screen.getByRole('status')).toHaveTextContent(`/gallery/${letter.id}`);
+});
+
+it('keeps home setup visible when the guide is closed or a step is opened', async () => {
+  withBooks([rain]);
+  renderWithProviders(
+    <>
+      <HomePage />
+      <Guide />
+    </>,
+  );
+  const home = screen.getByRole('region', { name: '开始前的检查' });
+  const open = within(home).getByRole('button', { name: '快速开始教程' });
+  const cancel = (dialog: HTMLElement) =>
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  const actions: ((dialog: HTMLElement) => void)[] = [
+    cancel,
+    (dialog) => fireEvent.click(within(dialog).getByRole('button', { name: '关闭快速开始' })),
+    (dialog) => fireEvent.click(within(dialog).getByRole('button', { name: '关闭' })),
+    (dialog) => fireEvent.click(within(dialog).getByRole('button', { name: '阅读与编辑' })),
+  ];
+  for (const close of actions) {
+    fireEvent.click(open);
+    close(await screen.findByRole('dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(home).toHaveAttribute('data-folded', 'false');
+    expect(quickStartDismissed()).toBe(false);
+  }
+  const collapse = within(home).getByRole('button', { expanded: true });
+  fireEvent.click(collapse);
+  expect(home).toHaveAttribute('data-folded', 'true');
+  expect(quickStartDismissed()).toBe(true);
+  fireEvent.click(open);
+  cancel(await screen.findByRole('dialog'));
+  expect(home).toHaveAttribute('data-folded', 'true');
 });
 
 it('opens the configured cloud channel from the completed service step', async () => {

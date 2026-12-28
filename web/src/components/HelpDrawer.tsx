@@ -8,13 +8,7 @@ import { useEpisodes, useSeriesList } from '../api/series';
 import { useSettings, useWorkflows } from '../api/system';
 import { useWorkshop } from '../api/workshop';
 import { useSetupRoute } from '../app/setupRoute';
-import {
-  hasOpenedBook,
-  isSampleAlbum,
-  quickStartBook,
-  setQuickStartDismissed,
-} from '../app/onboarding';
-import { useUI } from '../app/ui-store';
+import { hasOpenedBook, isSampleAlbum, quickStartBook } from '../app/onboarding';
 import { Icon, type IconName } from '../app/icons';
 import { NAV } from '../app/nav';
 import { isMac } from '../app/shortcuts';
@@ -197,8 +191,20 @@ function useModal(onClose: () => void) {
   useEffect(() => {
     const d = ref.current;
     if (!d || d.open) return;
+    const trigger = document.activeElement;
     if (typeof d.showModal === 'function') d.showModal();
     else d.setAttribute('open', '');
+    return () => {
+      // React can detach the dialog before the browser returns focus to its opener.
+      if (d.isConnected && typeof d.close === 'function') d.close();
+      else d.removeAttribute('open');
+      if (
+        trigger instanceof HTMLElement &&
+        trigger.isConnected &&
+        document.activeElement === document.body
+      )
+        trigger.focus({ preventScroll: true });
+    };
   }, []);
   const props = {
     ref,
@@ -212,8 +218,10 @@ function useModal(onClose: () => void) {
     onPointerDown: (e: React.PointerEvent<HTMLDialogElement>) => {
       if (e.target !== e.currentTarget) return;
       const r = e.currentTarget.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+        e.preventDefault();
         onClose();
+      }
     },
   };
   return props;
@@ -599,14 +607,9 @@ function QuickStartBody() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const set = useQuickStart((s) => s.set);
-  const setHomeGuideHidden = useUI((s) => s.setHomeGuideHidden);
   const checks = useSetupChecks();
   const books = useSeriesList();
-  const close = () => {
-    set(false);
-    setQuickStartDismissed(true);
-    setHomeGuideHidden(true);
-  };
+  const close = () => set(false);
   const modal = useModal(close);
   const service = checks.find((check) => check.id === 'service')!;
   const workflow = checks.find((check) => check.id === 'workflow')!;
@@ -756,7 +759,7 @@ function QuickStartBody() {
       </div>
       <footer className="service-footer">
         <span className="grow service-status">
-          {t('guide.progress', { done, total: steps.length })}
+          {t('guide.quick.progress', { done, total: steps.length })}
         </span>
         <button type="button" className="btn ghost" onClick={close}>
           {t('guide.quick.done')}
