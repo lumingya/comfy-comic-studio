@@ -114,9 +114,23 @@
   padding-block: 16px;
   color: var(--muted);
 }
-.assembly-review h5 {
-  margin: 0 0 12px;
+.assembly-review-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+}
+.assembly-review-heading h5 {
+  margin: 0;
   font-size: 0.9rem;
+}
+.assembly-review-heading a {
+  display: inline-block;
+  padding-block: 6px;
+  font-size: 0.8125rem;
+  text-underline-offset: 3px;
 }
 .assembly-review-problems,
 .assembly-review-values {

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { api, data, raw } from './client';
 import { keys } from './keys';
-import type { QueueStatus, Series } from './types';
+import type { Episode, QueueStatus, Series } from './types';
 import type { components } from './schema';
 import { creationKitsKey, type KitAssembly } from './creationKits';
 import type { LoraSlotOverrides } from './workflowLoras';
@@ -78,10 +78,58 @@ function kitAssembly(body: AssembleVars): KitAssembly & { slot_overrides?: LoraS
   };
 }
 
+function storyboardChannel(id: string) {
+  try {
+    return new BroadcastChannel(`mio.storyboard.${id}`);
+  } catch {
+    // When the browser blocks channels, the preview can still refresh on return.
+    return null;
+  }
+}
+
+const boardPreviews = (id: string, kitId?: string) =>
+  ['workshop', 'assembly-preview', kitId ?? '', { storyboard_id: id }] as const;
+
+/** Notify open previews only after the server has published a new storyboard revision. */
+export function useStoryboardChanges(board: Episode | undefined, kitId?: string) {
+  const qc = useQueryClient();
+  const previous = useRef(board?.revision);
+  const id = board?.id;
+  const revision = board?.revision;
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = revision;
+    if (!id || revision == null || before == null || revision === before) return;
+    void qc.invalidateQueries({ queryKey: boardPreviews(id, kitId) });
+    const channel = storyboardChannel(id);
+    channel?.postMessage('saved');
+    channel?.close();
+  }, [qc, id, revision, kitId]);
+}
+
 export function useAssemblyPreview(body: AssembleVars, enabled: boolean, kitId?: string) {
+  const qc = useQueryClient();
+  const id = body.storyboard_id;
+  useEffect(() => {
+    if (!enabled || !id) return;
+    const channel = storyboardChannel(id);
+    if (!channel) return;
+    channel.onmessage = ({ data }) => {
+      if (data !== 'saved') return;
+      const seriesId = kitId || qc.getQueryData<Series>(workshopKey)?.id;
+      if (seriesId) void qc.invalidateQueries({ queryKey: keys.episodesOf(seriesId) });
+      const queryKey = boardPreviews(id, kitId);
+      // A request already in flight could return the old text, even on first load.
+      void qc.cancelQueries({ queryKey });
+      void qc.invalidateQueries({ queryKey, refetchType: document.hidden ? 'none' : 'active' });
+    };
+    return () => channel.close();
+  }, [qc, enabled, id, kitId]);
   return useQuery({
     queryKey: ['workshop', 'assembly-preview', kitId ?? '', body],
     enabled: enabled && !!body.storyboard_id,
+    // The original storyboard can be edited in another tab while this form stays open.
+    refetchOnWindowFocus: 'always',
     retry: false,
     queryFn: async ({ signal }) => {
       await waitForPreviewInput(signal);

@@ -1,6 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import {
   useAssemblyPreview,
   type AssembleVars,
@@ -8,6 +9,7 @@ import {
   type AssemblyVariable,
 } from '../../api/workshop';
 import { Icon } from '../../app/icons';
+import { workshopHref } from './workshopSource';
 import './assembly-review.css';
 
 type Scene = AssemblyPreview['panels'][number];
@@ -317,7 +319,20 @@ export function AssemblyReview({
             ) : null}
             {report ? (
               <article aria-label={t('ws.assemble.review.scene', { n: scene.order + 1 })}>
-                <h5>{scene.title}</h5>
+                <div className="assembly-review-heading">
+                  <h5>{scene.title}</h5>
+                  <Link
+                    to={workshopHref(`/workshop/story/${body.storyboard_id}`, kitId, {
+                      frame: scene.panel_id,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
+                    title={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
+                  >
+                    {t('ws.assemble.review.editFrame')} <span aria-hidden="true">↗</span>
+                  </Link>
+                </div>
                 <dl className="assembly-review-text">
                   <dt>{t('ws.assemble.review.positive')}</dt>
                   <dd>{current.blank ? t('ws.assemble.review.empty') : scene.positive}</dd>

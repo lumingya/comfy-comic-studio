@@ -14,7 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/client';
 import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { useCreateEpisode, useEpisode, usePatchEpisode, useSeries } from '../../api/series';
-import { useWorkshop } from '../../api/workshop';
+import { useStoryboardChanges, useWorkshop } from '../../api/workshop';
 import type { Series } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
@@ -246,6 +246,7 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   const { visit, forget } = useRecents();
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
+  useStoryboardChanges(loaded, ws.kitId);
   useEffect(() => {
     if (loaded) drafts.sync(loaded);
   }, [loaded, drafts]);

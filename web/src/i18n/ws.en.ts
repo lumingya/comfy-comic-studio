@@ -107,6 +107,7 @@ export const wsEn: Widen<typeof wsZh> = {
     noFrameMatches: 'No frames match these filters.',
     clearFilters: 'Clear filters',
     frameSummary: '{{filled}} / {{total}} frames filled',
+    frameMissing: 'The linked frame is no longer in this storyboard.',
     frameMatches: 'Showing {{count}} frames',
     dragFrame: 'Move frame {{n}}',
     dragInstructions:
@@ -741,6 +742,8 @@ export const wsEn: Widen<typeof wsZh> = {
       blankTag: 'Blank',
       blankPositive: 'Blank positive prompt',
       onlyReview: 'Only scenes to review',
+      editFrame: 'Edit storyboard',
+      editFrameLabel: 'Edit scene {{n}} in the original storyboard in a new tab',
       scene: 'Scene {{n}}',
       summary: '{{scenes}} scenes · {{count}} variable locations to review',
       onlyProblems: 'Only scenes with issues',

@@ -523,6 +523,10 @@ describe('kit assembly source', () => {
     next();
     await screen.findByText('已核对 1 幕，没有未解决的变量。');
     await screen.findByRole('tab', { name: /01/ });
+    expect(screen.getByRole('link', { name: /在新标签页编辑分镜原稿/ })).toHaveAttribute(
+      'href',
+      '/workshop/story/kit_board?frame=kit_panel&kit=kit_new',
+    );
     expect(screen.getByText('SERVER COMPOSED')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '稍后生成' }));
     await waitFor(() =>

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -51,9 +51,11 @@ interface Props {
   kitId?: string;
 }
 
-function mount(initialProps: Props) {
+function mount(initialProps: Props, staleTime = 0) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity, refetchOnWindowFocus: false } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity, staleTime, refetchOnWindowFocus: false },
+    },
   });
   clients.push(client);
   return renderHook(
@@ -79,6 +81,57 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('refreshes a visible preview on save and ignores an older pending result', async () => {
+  const requests = previewServer();
+  const close = vi.fn();
+  const channels: { name: string; onmessage?: (event: { data: string }) => void }[] = [];
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class {
+      close = close;
+      constructor(public name: string) {
+        channels.push(this);
+      }
+    },
+  );
+  const view = mount({ body, kitId: 'kit-1' }, 10_000);
+  await advance(250);
+  expect(channels.map((c) => c.name)).toEqual(['mio.storyboard.story']);
+  act(() => channels[0].onmessage?.({ data: 'saved' }));
+  await advance(260);
+  expect(requests[0].request.signal.aborted).toBe(true);
+  expect(requests).toHaveLength(2);
+  requests[1].finish(report('Updated'));
+  await advance(5);
+  requests[0].finish(report('Older'));
+  await advance(5);
+  expect(view.result.current.data?.title).toBe('Updated');
+  view.unmount();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('checks the same request again when returning from another tab, even with a fresh preview', async () => {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  const requests = previewServer();
+  const view = mount({ body, kitId: 'kit-1' }, 10_000);
+  await advance(250);
+  requests[0].finish(report('First'));
+  await advance(5);
+  expect(view.result.current.data?.title).toBe('First');
+  try {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await advance(260);
+    expect(requests).toHaveLength(2);
+    expect(await requests[1].request.json()).toEqual(await requests[0].request.json());
+    requests[1].finish(report('Updated'));
+    await advance(5);
+    expect(view.result.current.data?.title).toBe('Updated');
+  } finally {
+    focusManager.setFocused(undefined);
+  }
 });
 
 it.each([undefined, 'kit-1'])(

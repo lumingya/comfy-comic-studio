@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
 import { useContextMenu } from '../../components/ContextMenu';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { toast } from '../../components/toast';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { TransferDialog } from '../longform/TransferDialog';
 import { BatchFramesDialog } from './BatchFramesDialog';
@@ -40,13 +42,30 @@ export default function StoryboardEditor({
   const { episode, series } = useEpisodeContext();
   const known = useKnownVariables(series);
   const sources = usePromptSources(series);
+  const [params] = useSearchParams();
+  // A saved in-page position wins when the draft guard remounts this editor.
+  const [linkedFrame] = useState(() => {
+    const id = position && position.current?.episodeId !== episode.id && params.get('frame');
+    return id ? { id, found: episode.panels.some((panel) => panel.id === id) } : null;
+  });
+  const missingLink = useRef(linkedFrame && !linkedFrame.found);
+  useEffect(() => {
+    if (!missingLink.current) return;
+    missingLink.current = false;
+    toast(t('ws.story.frameMissing'));
+  }, [t]);
   const pendingFocus = useRef<{
     id: string;
-    target: 'created' | 'prompt' | 'row' | 'list' | Step;
-  } | null>(null);
-  const frames = useStoryboardFrames(episode, position, (id) => {
-    pendingFocus.current = { id, target: 'created' };
-  });
+    target: 'reveal' | 'prompt' | 'row' | 'list' | Step;
+  } | null>(linkedFrame?.found ? { id: linkedFrame.id, target: 'reveal' } : null);
+  const frames = useStoryboardFrames(
+    episode,
+    position,
+    (id) => {
+      pendingFocus.current = { id, target: 'reveal' };
+    },
+    linkedFrame?.found ? linkedFrame.id : undefined,
+  );
   const {
     active,
     panels,
@@ -138,8 +157,8 @@ export default function StoryboardEditor({
     }
     const focus = pendingFocus.current;
     if (!focus || focus.id !== active?.id) return;
-    const created = focus.target === 'created';
-    if (created) {
+    const reveal = focus.target === 'reveal';
+    if (reveal) {
       if (busy || batch) return;
       if (!visibleIds.includes(focus.id)) {
         revealCreated(active);
@@ -167,7 +186,7 @@ export default function StoryboardEditor({
         : [
             ...(desktop.ref.current?.querySelectorAll<HTMLElement>('[data-selection-id]') ?? []),
           ].find((row) => row.dataset.selectionId === focus.id);
-    next?.focus({ preventScroll: created });
+    next?.focus({ preventScroll: reveal });
   }, [active, desktop.ref, busy, batch, revealCreated, visibleIds]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

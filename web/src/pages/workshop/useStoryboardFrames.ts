@@ -41,6 +41,7 @@ export function useStoryboardFrames(
   episode: Episode,
   position: FramePositionRef | undefined,
   onCreated: (id: string) => void,
+  initialPanelId?: string,
 ) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -49,8 +50,12 @@ export function useStoryboardFrames(
     () => [...episode.panels].sort((a, b) => a.order - b.order),
     [episode.panels],
   );
-  const [initial] = useState(() => (position ? readPosition(episode.id, position) : null));
-  const [activeId, setActiveId] = useState<string | undefined>(initial?.panelId ?? panels[0]?.id);
+  const [initial] = useState(() =>
+    position && !initialPanelId ? readPosition(episode.id, position) : null,
+  );
+  const [activeId, setActiveId] = useState<string | undefined>(
+    initialPanelId ?? initial?.panelId ?? panels[0]?.id,
+  );
   const lastIndex = useRef(initial?.index ?? 0);
   const found = panels.findIndex((p) => p.id === activeId);
   const index = found >= 0 ? found : Math.min(lastIndex.current, panels.length - 1);

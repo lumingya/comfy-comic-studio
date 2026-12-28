@@ -87,6 +87,9 @@ describe('focused assembly review', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: '下一幕' }));
     expect(screen.getByText('Line 4')).toBeVisible();
+    const link = screen.getByRole('link', { name: '在新标签页编辑分镜原稿的第 4 幕' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('href', '/workshop/story/story?frame=scene-4');
   });
 
   it('keeps the variable editor and both counts when every positive prompt is blank', async () => {

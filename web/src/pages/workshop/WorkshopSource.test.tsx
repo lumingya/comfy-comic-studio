@@ -399,6 +399,33 @@ describe('workshop creation-kit sources', () => {
     expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
   });
 
+  it('opens the linked frame ahead of the remembered one and still allows changing frames', async () => {
+    const key = 'mio.workshop.frame.kit_board';
+    localStorage.setItem(key, JSON.stringify({ episodeId: board.id, panelId: 'p0', index: 0 }));
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?frame=p1&kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1');
+    expect(JSON.parse(localStorage.getItem(key)!).index).toBe(1);
+    fireEvent.click(document.querySelector('[data-selection-id="p0"]')!);
+    await waitFor(() =>
+      expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p0'),
+    );
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('falls back to the remembered frame when the linked one was removed', async () => {
+    localStorage.setItem(
+      'mio.workshop.frame.kit_board',
+      JSON.stringify({ episodeId: board.id, panelId: 'p1', index: 1 }),
+    );
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit&frame=removed');
+    await screen.findByDisplayValue('kit synopsis');
+    expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1');
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
   it('remembers a storyboard frame by ID across visits without storing its text', async () => {
     const calls = mockFetch(routes());
     const { router } = mount('/workshop/story/kit_board?kit=kit');
