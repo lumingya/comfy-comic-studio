@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UNSAFE_DataRouterContext } from 'react-router-dom';
 import { useUnsavedGuard } from '../../app/autosave';
@@ -95,9 +95,41 @@ export function ConfigurationSaveBar({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  if (!dirty && !pending) return null;
+  const barRef = useRef<HTMLDivElement>(null);
+  const visible = dirty || pending;
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const form = bar?.closest('form');
+    if (!visible || !bar || !form) return;
+    let frame = 0;
+    const reveal = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!(field instanceof HTMLElement) || !form.contains(field) || bar.contains(field)) return;
+        const bounds = field.getBoundingClientRect();
+        const actions = bar.getBoundingClientRect();
+        if (bounds.right <= actions.left || bounds.left >= actions.right) return;
+        const gap = 8;
+        const availableBottom = actions.top - gap;
+        if (bounds.bottom <= availableBottom) return;
+        const availableTop =
+          (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) + gap;
+        const shift = Math.min(bounds.bottom - availableBottom, bounds.top - availableTop);
+        if (shift > 0) window.scrollBy({ top: Math.ceil(shift), behavior: 'instant' });
+      });
+    };
+    // Native focus scrolling can leave the field under the fixed save bar.
+    form.addEventListener('focusin', reveal);
+    reveal();
+    return () => {
+      cancelAnimationFrame(frame);
+      form.removeEventListener('focusin', reveal);
+    };
+  }, [visible]);
+  if (!visible) return null;
   return (
-    <div className="config-save-bar" role="status">
+    <div ref={barRef} className="config-save-bar" role="status">
       <span className={`grow small ${dirty ? 'warn-text' : 'muted'}`}>
         {pending ? t('config.saving') : t('config.unsaved')}
       </span>

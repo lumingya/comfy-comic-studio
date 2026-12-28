@@ -58,6 +58,43 @@ it('shows configuration actions only while changes or a request need attention',
   expect(screen.queryByRole('status')).toBeNull();
 });
 
+it('scrolls a focused setting clear of the actions when needed and leaves visible fields alone', async () => {
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+  const form = (dirty: boolean) => (
+    <form>
+      <input aria-label="visible" />
+      <input aria-label="covered" />
+      <ConfigurationSaveBar dirty={dirty} pending={false} onCancel={() => undefined} />
+    </form>
+  );
+  const { rerender } = render(form(false));
+  const rect = (field: HTMLElement, top: number, height: number) => {
+    field.getBoundingClientRect = () => new DOMRect(30, top, 200, height);
+  };
+  const visible = screen.getByRole('textbox', { name: 'visible' });
+  const covered = screen.getByRole('textbox', { name: 'covered' });
+  rect(visible, 200, 36);
+  rect(covered, 564, 36);
+  try {
+    covered.focus();
+    rerender(form(true));
+    rect(screen.getByRole('status'), 585, 60);
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: 23, behavior: 'instant' }));
+    scrollBy.mockClear();
+    visible.focus();
+    await new Promise(requestAnimationFrame);
+    expect(scrollBy).not.toHaveBeenCalled();
+    covered.focus();
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledTimes(1));
+    scrollBy.mockClear();
+    screen.getByRole('button', { name: '保存' }).focus();
+    await new Promise(requestAnimationFrame);
+    expect(scrollBy).not.toHaveBeenCalled();
+  } finally {
+    scrollBy.mockRestore();
+  }
+});
+
 it('saves settings with Enter, then leaves only transient success feedback', async () => {
   let finish!: (value: AppSettings) => void;
   const calls = mockFetch(
