@@ -106,6 +106,14 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const template = props.infos.find((item) => item.id === props.look);
   const edition = template?.edition;
   const [format, setFormat] = useState<Format>('html');
+  const formatLabel = (value: Format) =>
+    t(value === 'zip' && edition ? 'exportUi.edition.zip' : `exportUi.formats.${value}`);
+  const deliveryLayout =
+    format === 'html'
+      ? (template?.title ?? props.templates.find((item) => item.id === props.look)?.title)
+      : (format === 'pdf' || format === 'zip') && edition
+        ? template.title
+        : undefined;
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [failure, setFailure] = useState<Error | null>(null);
@@ -340,14 +348,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
               <Select
                 value={format}
                 onChange={choose}
-                options={FORMATS.map((value) => ({
-                  value,
-                  label: t(
-                    value === 'zip' && edition
-                      ? 'exportUi.edition.zip'
-                      : `exportUi.formats.${value}`,
-                  ),
-                }))}
+                options={FORMATS.map((value) => ({ value, label: formatLabel(value) }))}
               />
             </Field>
             <ConceptHint concept="editableExport" />
@@ -426,6 +427,14 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         </fieldset>
       </div>
       <footer className="export-drawer-footer">
+        {!busy && !recover && !failure && !matching?.missing ? (
+          <div className="export-delivery" title={deliveryLayout}>
+            <span>{formatLabel(format)}</span>
+            {deliveryLayout ? (
+              <span className="export-delivery-layout">{deliveryLayout}</span>
+            ) : null}
+          </div>
+        ) : null}
         {busy && exportJob && ['running', 'queued'].includes(exportJob.state) ? (
           <div className="row">
             <span role="status">

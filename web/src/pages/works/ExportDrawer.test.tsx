@@ -1184,6 +1184,24 @@ it('keeps both ends of long names visible and reveals the full selection on coll
   expect(toggle).toHaveTextContent(editionName);
 });
 
+it('summarizes the format and only the layout that will be used by the export', () => {
+  mockFetch(routes());
+  mount(editionProps);
+  const summary = () => document.querySelector('.export-delivery');
+  expect(summary()).toHaveTextContent('离线画册 · HTML');
+  expect(summary()).toHaveTextContent('典藏画集');
+
+  fireEvent.click(screen.getByRole('button', { name: fixed.title }));
+  expect(summary()).toHaveTextContent(fixed.title);
+  choose('pdf');
+  expect(summary()).toHaveTextContent('PDF 画册');
+  expect(summary()).toHaveTextContent(fixed.title);
+
+  choose('source');
+  expect(summary()).toHaveTextContent('可编辑源文件');
+  expect(summary()).not.toHaveTextContent(fixed.title);
+});
+
 it('opens the full gallery and keeps the current choice visible when collapsed', () => {
   mockFetch(routes());
   const view = mount({
