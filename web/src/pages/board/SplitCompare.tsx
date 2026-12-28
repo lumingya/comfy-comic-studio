@@ -23,16 +23,17 @@ export function SplitCompare(props: {
         tabIndex={0}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          props.onSelect(event.clientX < bounds.left + (bounds.width * divider) / 100 ? 0 : 1);
+          const splitting =
+            event.target instanceof Element && event.target.closest('.board-split-handle');
+          if (!splitting) {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            props.onSelect(event.clientX < bounds.left + (bounds.width * divider) / 100 ? 0 : 1);
+          }
           drag.current = {
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
-            mode:
-              event.target instanceof Element && event.target.closest('.board-split-handle')
-                ? 'split'
-                : 'pan',
+            mode: splitting ? 'split' : 'pan',
           };
           event.currentTarget.setPointerCapture?.(event.pointerId);
         }}

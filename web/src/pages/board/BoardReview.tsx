@@ -33,8 +33,8 @@ export function BoardReview(props: {
   const alternatives = props.panelTakes.filter((take) => take.id !== pinnedId);
   const canStep = !pinned || alternatives.some((take) => take.id !== props.take.id);
   const step = (delta: number) => {
+    if (!canStep) return;
     if (!pinned) return props.onStep(delta);
-    if (!alternatives.length) return;
     const current = alternatives.findIndex((take) => take.id === props.take.id);
     const base = current < 0 ? (delta > 0 ? -1 : 0) : current;
     props.onOpen(alternatives[(base + delta + alternatives.length) % alternatives.length].id);

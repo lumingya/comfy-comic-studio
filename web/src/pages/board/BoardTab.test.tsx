@@ -386,6 +386,27 @@ describe('candidate board updates', () => {
     expect(actions.mutate).not.toHaveBeenCalled();
   });
 
+  it('keeps the selected side when there is no other image to browse', () => {
+    ep.takes = ep.takes.slice(0, 2);
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[0]));
+    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: '1' });
+    for (const key of ['ArrowRight', 'ArrowLeft']) {
+      fireEvent.keyDown(window, { key });
+      expectComparison('t1', 't0');
+      expect(screen.getByRole('button', { name: '1 固定候选' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    }
+    fireEvent.keyDown(window, { key: 'x' });
+    expect(actions.mutate).toHaveBeenCalledExactlyOnceWith(
+      { takeId: 't1', action: 'reject' },
+      expect.anything(),
+    );
+  });
+
   it('repins the browsing candidate by keyboard and keeps any same-panel pair available', async () => {
     const user = userEvent.setup();
     ep.takes[0].status = 'adopted';
@@ -489,6 +510,16 @@ describe('candidate board updates', () => {
       Object.defineProperty(event, 'pointerId', { value: 7 });
       return event;
     };
+    // Grabbing the right edge of the divider must not transfer actions to the right image.
+    fireEvent.keyDown(window, { key: '1' });
+    fireEvent(dividerHandle, pointerEvent('pointerdown', { clientX: 630, clientY: 250 }));
+    fireEvent(comparisonViewport, pointerEvent('pointermove', { clientX: 400, clientY: 250 }));
+    fireEvent(comparisonViewport, pointerEvent('pointerup', {}));
+    expect(dividerHandle).toHaveAttribute('aria-valuenow', '40');
+    expect(screen.getByRole('button', { name: '1 固定候选' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     fireEvent(
       comparisonViewport,
       pointerEvent('pointerdown', { button: 0, clientX: 800, clientY: 250 }),
