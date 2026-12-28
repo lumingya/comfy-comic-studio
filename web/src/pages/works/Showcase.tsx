@@ -231,9 +231,10 @@ export function Showcase(props: {
             {t('classic.shelf.open')} <ArrowRight size={14} />
           </Link>
           <ContinueEditing seriesId={b.id} />
-          <span className="spacer" />
-          <StarButton series={b} />
-          <BookMenuButton label={t('classic.shelf.manage')} onMenu={(e) => props.onMenu(b, e)} />
+          <div className="edition-entry-tools">
+            <StarButton series={b} />
+            <BookMenuButton label={t('classic.shelf.manage')} onMenu={(e) => props.onMenu(b, e)} />
+          </div>
         </div>
         <div className="shelf-meta-line">
           <i className={`dot ${missing ? 'is-amber' : ''}`} />

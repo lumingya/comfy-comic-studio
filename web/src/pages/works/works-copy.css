@@ -114,8 +114,24 @@
 #collection-home .shelf-grid .shelf-cover {
   container-type: inline-size;
 }
+#gallery-results {
+  container: gallery-results / inline-size;
+}
+#collection-home .shelf-grid .shelf-item {
+  container: shelf-item / inline-size;
+}
 #collection-home .shelf-grid :is(.parchment-title, h3) {
   text-wrap: balance;
+}
+@container shelf-item (max-width: 205px) {
+  #collection-home .shelf-grid .edition-tile-footer {
+    flex-wrap: wrap;
+    gap: 3px 5px;
+  }
+  #collection-home .shelf-grid .edition-tile-footer h3 {
+    flex-basis: 100%;
+    text-wrap: wrap;
+  }
 }
 #collection-home .shelf-grid :is(.parchment-title, .parchment-sub) {
   flex: none;
@@ -228,7 +244,59 @@
   margin: 14px 0 18px;
 }
 #collection-home .edition-entry {
+  flex-wrap: wrap;
+  gap: 5px 10px;
   padding-top: 16px;
+}
+#collection-home .edition-entry > :is(.read-link, .btn) {
+  flex: none;
+  min-height: var(--button-small-height);
+  white-space: nowrap;
+}
+#collection-home .edition-entry > .read-link {
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  transition: color 0.16s var(--ease);
+}
+#collection-home .edition-entry > .read-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.edition-entry-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+@container gallery-results (max-width: 690px) {
+  #collection-home .shelf-exhibit {
+    grid-template-columns: minmax(0, 1fr) minmax(215px, 1fr);
+    gap: 22px;
+  }
+  #collection-home .shelf-exhibit .edition-info {
+    padding-top: 0;
+  }
+  #collection-home .shelf-exhibit .edition-info h2 {
+    font-size: clamp(1.5rem, 4.1cqw, 1.8125rem);
+    line-height: 1.4;
+    letter-spacing: 0.07em;
+  }
+  #collection-home .edition-entry {
+    padding-top: 12px;
+  }
+}
+@container gallery-results (max-width: 465px) {
+  #collection-home .shelf-exhibit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+@container gallery-results (max-width: 600px) {
+  #collection-home .shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 14px;
+  }
 }
 #collection-home .works-hero .hero-copy h2 {
   margin-bottom: 20px;
