@@ -1,6 +1,6 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
 import { Check, Image, Maximize2, Play, RotateCcw, X } from 'lucide-react';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isGenerating, usePanelRequests } from '../../api/jobs';
@@ -119,13 +119,38 @@ export default function BoardTab() {
   const zoom = zoomId ? takeIndex.byId.get(zoomId) : undefined;
   const zoomIndex = zoom ? visible.indexOf(zoom) : -1;
   const zoomPanel = zoom ? panels.findIndex((p) => p.id === zoom.panel_id) : -1;
-  const step = (delta: number) => {
-    if (!visible.length) return;
-    const base = zoomIndex < 0 ? (delta > 0 ? -1 : 0) : zoomIndex;
-    const next = visible[(base + delta + visible.length) % visible.length];
-    setZoomId(next.id);
+  const adjacent = (delta: number, candidates = visible) => {
+    if (!zoom || !candidates.length) return;
+    let index = candidates === visible ? zoomIndex : candidates.indexOf(zoom);
+    if (index < 0) {
+      // The open image can leave the filter after adoption or rejection. Temporarily
+      // include just that image in board order so either direction starts beside it.
+      const included = new Set([...candidates, zoom]);
+      candidates = panels
+        .flatMap(({ id }) => takeIndex.byPanel.get(id) ?? [])
+        .filter((take) => included.has(take));
+      index = candidates.indexOf(zoom);
+    }
+    return candidates[(index + delta + candidates.length) % candidates.length];
   };
   const boardRef = desktop.ref;
+  const closeFocus = useRef<number | null>(null);
+  const closeZoom = () => {
+    const next = zoomIndex < 0 ? adjacent(1) : zoom;
+    closeFocus.current = next ? visible.indexOf(next) : -1;
+    setZoomId(null);
+  };
+  useLayoutEffect(() => {
+    const index = closeFocus.current;
+    if (zoomId || index === null) return;
+    closeFocus.current = null;
+    // The native dialog normally restores its trigger. If that card disappeared,
+    // resume at the current visible image, its successor, or the empty board.
+    if (document.activeElement !== document.body) return;
+    const board = boardRef.current;
+    const trigger = board?.querySelectorAll<HTMLElement>('[data-selection-open]')[index];
+    (trigger ?? board)?.focus();
+  }, [zoomId, boardRef]);
   const jumpTo = useCallback(
     (id: string) => {
       const row = Array.from(
@@ -416,8 +441,11 @@ export default function BoardTab() {
           index={zoomIndex}
           total={visible.length}
           panelNumber={zoomPanel + 1}
-          onClose={() => setZoomId(null)}
-          onStep={step}
+          onClose={closeZoom}
+          onStep={(delta, candidates) => {
+            const next = adjacent(delta, candidates);
+            if (next) setZoomId(next.id);
+          }}
           onOpen={setZoomId}
           onAction={act}
         />

@@ -19,7 +19,7 @@ export function BoardReview(props: {
   total: number;
   panelNumber: number;
   onClose: () => void;
-  onStep: (delta: number) => void;
+  onStep: (delta: number, candidates?: Take[]) => void;
   onOpen: (id: string) => void;
   onAction: (take: Take, action: TakeAction) => void;
 }) {
@@ -31,13 +31,13 @@ export function BoardReview(props: {
   const pinned = pinnedId ? props.takes.get(pinnedId) : undefined;
   const selected = side === 0 && pinned ? pinned : props.take;
   const alternatives = props.panelTakes.filter((take) => take.id !== pinnedId);
-  const canStep = !pinned || alternatives.some((take) => take.id !== props.take.id);
+  const canStep = pinned
+    ? alternatives.some((take) => take.id !== props.take.id)
+    : props.total > (props.index < 0 ? 0 : 1);
   const step = (delta: number) => {
     if (!canStep) return;
     if (!pinned) return props.onStep(delta);
-    const current = alternatives.findIndex((take) => take.id === props.take.id);
-    const base = current < 0 ? (delta > 0 ? -1 : 0) : current;
-    props.onOpen(alternatives[(base + delta + alternatives.length) % alternatives.length].id);
+    props.onStep(delta, alternatives);
     setSide(1);
   };
   const pinCandidate = () => {

@@ -364,6 +364,79 @@ describe('candidate board updates', () => {
     expect(screen.getByText('所有分幕均已采用画面')).toBeInTheDocument();
   });
 
+  it.each([
+    ['ArrowRight', 't11'],
+    ['ArrowLeft', 't0'],
+  ])('moves to the adjacent unadopted panel with %s after adoption', (key, expected) => {
+    const view = renderWithProviders(<BoardTab />);
+    fireEvent.click(screen.getByRole('switch', { name: '未采用分幕' }));
+    const opener = imageButton(cards()[4]);
+    opener.focus();
+    fireEvent.click(opener);
+    ep = {
+      ...ep,
+      takes: ep.takes.map((item) => (item.id === 't7' ? { ...item, status: 'adopted' } : item)),
+    };
+    view.rerender(<BoardTab />);
+    expect(opener).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key });
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('presentation')).toHaveAttribute(
+      'src',
+      expect.stringContaining(`asset_${expected}`),
+    );
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(document.activeElement?.closest('.take')).toHaveAttribute('data-selection-id', expected);
+  });
+
+  it('resumes at the next visible image if the rejected opener is hidden on close', () => {
+    const view = renderWithProviders(<BoardTab />);
+    const opener = imageButton(cards()[5]);
+    opener.focus();
+    fireEvent.click(opener);
+    ep = {
+      ...ep,
+      takes: ep.takes.map((item) => (item.id === 't6' ? { ...item, status: 'rejected' } : item)),
+    };
+    view.rerender(<BoardTab />);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: '撤销弃用' })).toBeEnabled();
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(document.activeElement?.closest('.take')).toHaveAttribute('data-selection-id', 't5');
+  });
+
+  it('steps past a hidden candidate inside the same comparison without moving the pin', () => {
+    const view = renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[4]));
+    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expectComparison('t7', 't5');
+    ep = {
+      ...ep,
+      takes: ep.takes.map((item) => (item.id === 't5' ? { ...item, status: 'rejected' } : item)),
+    };
+    view.rerender(<BoardTab />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expectComparison('t7', 't4');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expectComparison('t7', 't6');
+  });
+
+  it('keeps restore available and returns focus to the board when the last image disappears', () => {
+    ep.takes = ep.takes.slice(0, 1);
+    const view = renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[0]));
+    ep = { ...ep, takes: [{ ...ep.takes[0], status: 'rejected' }] };
+    view.rerender(<BoardTab />);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: '下一页' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: '上一页' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(within(dialog).getByRole('button', { name: '撤销弃用' })).toBeEnabled();
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(document.querySelector('.desktop-list')).toHaveFocus();
+  });
+
   it('defaults to the non-adjacent adopted image against the selected candidate without adopting', () => {
     ep.takes[0].status = 'adopted';
     renderWithProviders(<BoardTab />);
