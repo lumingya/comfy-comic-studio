@@ -32,6 +32,8 @@ export const kitsEn = {
   local: 'Local ComfyUI',
   cloud: 'Cloud channel',
   chooseCloud: 'Choose a cloud channel',
+  missingLocal: '“{{name}}” is unavailable. Uncheck to remove it.',
+  missingCloud: '“{{name}}” is unavailable. Choose another channel.',
   noLocal: 'No enabled ComfyUI server. You can import with configuration pending.',
   noCloud: 'No saved cloud channel. You can import with configuration pending.',
   confirm: 'Confirm import',

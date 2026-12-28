@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { ApiError } from '../../api/client';
 import {
   inspectCreationKit,
   kitBase64,
@@ -112,8 +113,13 @@ export function CreationKitImport({
   );
 }
 
-type Binding = { mode: '' | 'bind' | 'unbound'; instances: string[]; cloud_channel: string };
-const emptyBinding = (): Binding => ({ mode: '', instances: [], cloud_channel: '' });
+type ServiceChoice = { id: string; name: string };
+type Binding = {
+  mode: '' | 'bind' | 'unbound';
+  instances: ServiceChoice[];
+  channel: ServiceChoice | null;
+};
+const emptyBinding = (): Binding => ({ mode: '', instances: [], channel: null });
 
 export function CreationKitImportPreview({ file, onClose }: { file: File; onClose: () => void }) {
   const { t } = useTranslation();
@@ -134,14 +140,20 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
   const intents = useRef(new AssemblyIntents());
   const report = inspection.data;
   const bindingNow = report?.external.filter((r) => bindings[r.profile_id]?.mode === 'bind') ?? [];
-  const instances = useInstances(bindingNow.some((r) => r.local));
-  const settings = useSettings(bindingNow.some((r) => r.cloud));
+  const needLocal = bindingNow.some((r) => r.local);
+  const needCloud = bindingNow.some((r) => r.cloud);
+  const instances = useInstances(needLocal);
+  const settings = useSettings(needCloud);
   const name = report?.title || file.name;
   const shortName = compactTitle(name, 'summary');
   const local = (instances.data?.instances ?? []).filter((instance) => instance.enabled);
   const channels = settings.data?.image_channels ?? [];
+  const localIds = new Set(local.map((instance) => instance.id));
+  const cloudIds = new Set(channels.map((channel) => channel.id));
   const destinations: Record<string, ProfileDestination> = {};
-  let ready = !!report;
+  const rechecking =
+    !!error && ((needLocal && instances.isFetching) || (needCloud && settings.isFetching));
+  let ready = !!report && !rechecking;
   for (const requirement of report?.external ?? []) {
     const binding = bindings[requirement.profile_id] ?? emptyBinding();
     if (binding.mode === 'unbound') destinations[requirement.profile_id] = { unbound: true };
@@ -149,13 +161,13 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
       const validLocal =
         instances.isSuccess &&
         binding.instances.length > 0 &&
-        binding.instances.every((id) => local.some((instance) => instance.id === id));
+        binding.instances.every(({ id }) => localIds.has(id));
       const validCloud =
-        settings.isSuccess && channels.some((channel) => channel.id === binding.cloud_channel);
+        settings.isSuccess && !!binding.channel && cloudIds.has(binding.channel.id);
       ready &&= (!requirement.local || validLocal) && (!requirement.cloud || validCloud);
       destinations[requirement.profile_id] = {
-        ...(requirement.local ? { instances: binding.instances } : {}),
-        ...(requirement.cloud ? { cloud_channel: binding.cloud_channel } : {}),
+        ...(requirement.local ? { instances: binding.instances.map(({ id }) => id) } : {}),
+        ...(requirement.cloud ? { cloud_channel: binding.channel?.id } : {}),
       };
     } else ready = false;
   }
@@ -188,6 +200,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
       navigate(`/workshop/assembly?new=1&kit=${encodeURIComponent(result.series_id)}`);
     } catch (failure) {
       setError(failure);
+      // A service may have been disabled or removed in a different window.
+      if (failure instanceof ApiError && [400, 404, 422].includes(failure.status)) {
+        if (needLocal) void instances.refetch();
+        if (needCloud) void settings.refetch();
+      }
     } finally {
       setReading(false);
     }
@@ -213,7 +230,7 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
             disabled={!ready || busy}
             onClick={() => void submit()}
           >
-            {busy ? t('config.saving') : t('kits.confirm')}
+            {busy ? t('config.saving') : rechecking ? t('common.loading') : t('kits.confirm')}
           </button>
         </>
       }
@@ -294,6 +311,12 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
               <legend>{t('kits.binding')}</legend>
               {report.external.map((requirement) => {
                 const binding = bindings[requirement.profile_id] ?? emptyBinding();
+                const missingLocal = binding.instances.filter(({ id }) => !localIds.has(id));
+                const missingCloud = binding.channel && !cloudIds.has(binding.channel.id);
+                const uncheck = (id: string) =>
+                  change(requirement.profile_id, {
+                    instances: binding.instances.filter((selected) => selected.id !== id),
+                  });
                 const bindLabel = requirement.cloud
                   ? requirement.local
                     ? t('kits.bindBoth')
@@ -311,7 +334,7 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                           change(requirement.profile_id, {
                             mode: mode as Binding['mode'],
                             instances: [],
-                            cloud_channel: '',
+                            channel: null,
                           })
                         }
                         options={[
@@ -327,6 +350,13 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                     {binding.mode === 'bind' && requirement.local ? (
                       <fieldset>
                         <legend>{t('kits.local')}</legend>
+                        {instances.isSuccess &&
+                          missingLocal.map(({ id, name }) => (
+                            <label className="creation-kit-check is-missing" key={id}>
+                              <input type="checkbox" checked onChange={() => uncheck(id)} />
+                              <span role="status">{t('kits.missingLocal', { name })}</span>
+                            </label>
+                          ))}
                         {instances.isPending ? (
                           <p className="small muted" role="status">
                             {t('common.loading')}
@@ -338,14 +368,16 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                             <label className="creation-kit-check" key={instance.id}>
                               <input
                                 type="checkbox"
-                                checked={binding.instances.includes(instance.id)}
-                                onChange={(event) =>
+                                checked={binding.instances.some(({ id }) => id === instance.id)}
+                                onChange={(event) => {
+                                  if (!event.target.checked) return uncheck(instance.id);
                                   change(requirement.profile_id, {
-                                    instances: event.target.checked
-                                      ? [...binding.instances, instance.id]
-                                      : binding.instances.filter((id) => id !== instance.id),
-                                  })
-                                }
+                                    instances: [
+                                      ...binding.instances,
+                                      { id: instance.id, name: instance.name },
+                                    ],
+                                  });
+                                }}
                               />
                               {instance.name}
                             </label>
@@ -358,6 +390,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                     {binding.mode === 'bind' && requirement.cloud ? (
                       <fieldset>
                         <legend>{t('kits.cloud')}</legend>
+                        {settings.isSuccess && missingCloud && channels.length > 0 ? (
+                          <p className="small creation-kit-missing" role="status">
+                            {t('kits.missingCloud', { name: binding.channel?.name })}
+                          </p>
+                        ) : null}
                         {settings.isPending ? (
                           <p className="small muted" role="status">
                             {t('common.loading')}
@@ -367,10 +404,13 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                         ) : channels.length ? (
                           <Select
                             aria-label={t('kits.cloud')}
-                            value={binding.cloud_channel}
-                            onChange={(cloud_channel) =>
-                              change(requirement.profile_id, { cloud_channel })
-                            }
+                            value={missingCloud ? '' : (binding.channel?.id ?? '')}
+                            onChange={(id) => {
+                              const selected = channels.find((channel) => channel.id === id);
+                              change(requirement.profile_id, {
+                                channel: selected ? { id, name: selected.label || id } : null,
+                              });
+                            }}
                             options={[
                               { value: '', label: t('kits.chooseCloud') },
                               ...channels.map((channel) => ({

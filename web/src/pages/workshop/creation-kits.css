@@ -72,6 +72,16 @@
   background: var(--tint);
 }
 
+.creation-kit-check.is-missing {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 6%, transparent);
+}
+
+.creation-kit-missing {
+  color: var(--red);
+  margin: 0 0 6px;
+}
+
 .creation-kit-details {
   display: grid;
   gap: 8px;

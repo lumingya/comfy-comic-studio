@@ -6,7 +6,12 @@ import type { KitImport, KitInspection } from '../../api/creationKits';
 import { keys } from '../../api/keys';
 import type { AssemblyPreview } from '../../api/workshop';
 import { setLocale } from '../../i18n';
-import { configInstance, configProfile, configurationRoutes } from '../../test/configuration';
+import {
+  configInstance,
+  configProfile,
+  configSettings,
+  configurationRoutes,
+} from '../../test/configuration';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { CreationKitImport, CreationKitImportPreview } from './CreationKitImport';
@@ -231,6 +236,60 @@ describe('creation kit import', () => {
     });
     expect(atob(body.archive_base64)).toBe('opaque archive');
     expect(body.idempotency_key).toEqual(expect.any(String));
+  });
+
+  it('keeps missing services identifiable after a rejected binding and never auto-selects replacements', async () => {
+    const backup = { ...configInstance, id: 'backup', name: '本机备用' };
+    const instances = vi
+      .fn()
+      .mockReturnValueOnce({ instances: [configInstance, backup], pool: {} })
+      .mockReturnValue({ instances: [backup], pool: {} });
+    const settings = vi
+      .fn()
+      .mockReturnValueOnce(configSettings)
+      .mockReturnValue({
+        ...configSettings,
+        image_channels: configSettings.image_channels?.slice(1),
+      });
+    const submitImport = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Response(JSON.stringify({ detail: '所选实例已停用' }), { status: 400 }),
+      )
+      .mockReturnValue({ series_id: 'new_kit', unbound_profile_ids: [] });
+    kitFetch({
+      'GET /api/instances': instances,
+      'GET /api/settings': settings,
+      'POST /api/creation-kits/import': submitImport,
+    });
+    const close = vi.fn();
+    renderWithProviders(<CreationKitImportPreview file={file()} onClose={close} />);
+    await userEvent.selectOptions(await screen.findByLabelText('Mixed profile'), 'bind');
+    await userEvent.click(await screen.findByLabelText('测试 ComfyUI'));
+    await userEvent.click(screen.getByLabelText('本机备用'));
+    const channel = screen.getByLabelText('云端渠道');
+    await userEvent.selectOptions(channel, 'images');
+    const submit = screen.getByRole('button', { name: '确认导入' });
+    await userEvent.click(submit);
+    const missing = await screen.findByRole('checkbox', { name: /测试 ComfyUI.*不可用/ });
+    expect(missing).toBeChecked();
+    expect(screen.getByLabelText('本机备用')).toBeChecked();
+    expect(await screen.findByText(/主力图像服务.*不可用/)).toBeVisible();
+    expect(channel).toHaveValue('');
+    expect(submit).toBeDisabled();
+    await userEvent.selectOptions(channel, 'chat');
+    expect(submit).toBeDisabled();
+    await userEvent.click(missing);
+    expect(screen.queryByText(/已不可用/)).toBeNull();
+    expect(submit).toBeEnabled();
+    expect(submitImport).toHaveBeenCalledOnce();
+    await userEvent.click(submit);
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(submitImport.mock.calls[1][0].profiles).toEqual({
+      old_profile: { instances: ['backup'], cloud_channel: 'chat' },
+    });
+    expect(instances).toHaveBeenCalledTimes(2);
+    expect(settings).toHaveBeenCalledTimes(2);
   });
 
   it('allows explicit pending configuration and reuses a failed import intent until bindings change', async () => {

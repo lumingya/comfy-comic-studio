@@ -31,6 +31,8 @@ export const kitsZh = {
   local: '本地 ComfyUI',
   cloud: '云端渠道',
   chooseCloud: '请选择云端渠道',
+  missingLocal: '「{{name}}」已不可用，取消勾选以移除。',
+  missingCloud: '「{{name}}」已不可用，请重新选择渠道。',
   noLocal: '暂无已启用的 ComfyUI，可先以待配置状态导入。',
   noCloud: '暂无已保存的云端渠道，可先以待配置状态导入。',
   confirm: '确认导入',
