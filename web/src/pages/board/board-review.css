@@ -6,11 +6,27 @@
 }
 
 #board-zoom .zoom {
+  position: relative;
   min-height: 96px;
 }
 
 #board-zoom .zoom img {
+  height: auto;
   min-height: 0;
+}
+
+#board-zoom img[data-status]:not([data-status='ready']) {
+  opacity: 0;
+}
+
+.board-preview-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--bg-deep);
+  border-radius: var(--radius-sm);
 }
 
 #board-zoom.board-zoom-comparing {

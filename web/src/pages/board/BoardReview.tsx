@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Columns2, Pin, Scan, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Columns2, Pin, RefreshCw, Scan, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
@@ -9,6 +9,39 @@ import { CloudRequestDetails, TakeParameterSummary } from '../../components/Clou
 import { BoardZoomDialog } from './BoardZoomDialog';
 import './board-review.css';
 import { SplitCompare } from './SplitCompare';
+
+type ImageStatus = 'loading' | 'ready' | 'failed';
+
+function useReviewImage(take: Take | undefined, mode: string, alt: string) {
+  const src = take ? assetUrl(take.asset_id) : '';
+  const source = `${mode}:${src}`;
+  const initial = { source, attempt: 0, status: 'loading' as const };
+  const [state, setState] = useState<{ source: string; attempt: number; status: ImageStatus }>(
+    initial,
+  );
+  if (state.source !== source) setState(initial);
+
+  // Replace the element when browsing. Updating src in place lets the browser keep
+  // painting the previous take underneath the next take's title and actions.
+  const finish = (status: ImageStatus) =>
+    setState((current) => (current === state ? { ...state, status } : current));
+  return {
+    status: state.status,
+    retry: () => setState({ ...initial, attempt: state.attempt + 1 }),
+    image: (
+      <img
+        key={`${source}:${state.attempt}`}
+        src={src || undefined}
+        width={take?.width ?? undefined}
+        height={take?.height ?? undefined}
+        alt={alt}
+        data-status={state.status}
+        onLoad={() => finish('ready')}
+        onError={() => finish('failed')}
+      />
+    ),
+  };
+}
 
 /** A comparison pins one take; navigation never compares unrelated panels. */
 export function BoardReview(props: {
@@ -30,6 +63,10 @@ export function BoardReview(props: {
   const [splitMode, setSplitMode] = useState(true);
   const pinned = pinnedId ? props.takes.get(pinnedId) : undefined;
   const selected = side === 0 && pinned ? pinned : props.take;
+  const mode = !pinned ? 'single' : splitMode ? 'split' : 'side';
+  const reference = useReviewImage(pinned, mode, t('board.compareReference'));
+  const candidate = useReviewImage(props.take, mode, pinned ? t('board.compareCandidate') : '');
+  const selectedReady = (selected === pinned ? reference : candidate).status === 'ready';
   const alternatives = props.panelTakes.filter((take) => take.id !== pinnedId);
   const canStep = pinned
     ? alternatives.some((take) => take.id !== props.take.id)
@@ -92,9 +129,9 @@ export function BoardReview(props: {
       else if (event.key === 'ArrowLeft') step(-1);
       else if (event.key.toLowerCase() === 'c') compare();
       else if (pinned && ['1', '2'].includes(event.key)) setSide(Number(event.key) - 1);
-      else if (event.key.toLowerCase() === 'a' && selected.status !== 'adopted')
+      else if (selectedReady && event.key.toLowerCase() === 'a' && selected.status !== 'adopted')
         props.onAction(selected, 'adopt');
-      else if (event.key.toLowerCase() === 'x' && selected.status !== 'rejected')
+      else if (selectedReady && event.key.toLowerCase() === 'x' && selected.status !== 'rejected')
         props.onAction(selected, 'reject');
       else return;
       event.preventDefault();
@@ -106,6 +143,11 @@ export function BoardReview(props: {
   const choice = (take: Take, index: number) => {
     const label = t(index === 0 ? 'board.compareReference' : 'board.compareCandidate');
     const adopted = take.status === 'adopted';
+    const preview = index === 0 ? reference : candidate;
+    const ready = preview.status === 'ready';
+    const action = ready
+      ? t(adopted ? 'board.adopted' : 'board.adopt')
+      : t(preview.status === 'failed' ? 'board.retryPreview' : 'common.loading');
     return (
       <div className="board-compare-choice" data-selected={side === index}>
         <button type="button" aria-pressed={side === index} onClick={() => setSide(index)}>
@@ -113,15 +155,16 @@ export function BoardReview(props: {
         </button>
         <button
           type="button"
-          className={side === index && !adopted ? 'btn sm primary' : 'btn sm ghost'}
-          aria-label={`${t(adopted ? 'board.adopted' : 'board.adopt')} · ${label}`}
-          disabled={adopted}
+          className={ready && side === index && !adopted ? 'btn sm primary' : 'btn sm ghost'}
+          aria-label={`${action} · ${label}`}
+          disabled={ready ? adopted : preview.status === 'loading'}
           onClick={() => {
+            if (!ready) return preview.retry();
             setSide(index);
             props.onAction(take, 'adopt');
           }}
         >
-          <Check size={14} /> {t(adopted ? 'board.adopted' : 'board.adopt')}
+          {ready ? <Check size={14} /> : null} {action}
         </button>
       </div>
     );
@@ -210,6 +253,7 @@ export function BoardReview(props: {
             ) : (
               <button
                 className="btn ghost danger"
+                disabled={!selectedReady}
                 onClick={() => props.onAction(selected, 'reject')}
               >
                 <X size={15} /> {t('board.reject')} <span className="kbd">X</span>
@@ -218,7 +262,7 @@ export function BoardReview(props: {
             {!pinned ? (
               <button
                 className="btn primary"
-                disabled={selected.status === 'adopted'}
+                disabled={!selectedReady || selected.status === 'adopted'}
                 onClick={() => props.onAction(selected, 'adopt')}
               >
                 <Check size={15} />
@@ -237,7 +281,11 @@ export function BoardReview(props: {
               {choice(pinned, 0)}
               {choice(props.take, 1)}
             </div>
-            <SplitCompare reference={pinned} candidate={props.take} onSelect={setSide} />
+            <SplitCompare
+              reference={reference.image}
+              candidate={candidate.image}
+              onSelect={setSide}
+            />
           </>
         ) : (
           <div className="board-compare" data-detail={detail || undefined}>
@@ -258,7 +306,7 @@ export function BoardReview(props: {
                     onPointerDown={() => setSide(index)}
                     onFocus={() => setSide(index)}
                   >
-                    <img src={assetUrl(take.asset_id)} alt={label} />
+                    {index === 0 ? reference.image : candidate.image}
                   </div>
                 </section>
               );
@@ -267,7 +315,18 @@ export function BoardReview(props: {
         )
       ) : (
         <div className="zoom">
-          <img src={assetUrl(props.take.asset_id)} alt="" />
+          {candidate.image}
+          {candidate.status !== 'ready' ? (
+            <div className="board-preview-status" role="status">
+              {candidate.status === 'failed' ? (
+                <button type="button" className="btn" onClick={candidate.retry}>
+                  <RefreshCw size={15} /> {t('board.retryPreview')}
+                </button>
+              ) : (
+                t('common.loading')
+              )}
+            </div>
+          ) : null}
         </div>
       )}
       <CloudRequestDetails snapshot={selected.cloud_request} />

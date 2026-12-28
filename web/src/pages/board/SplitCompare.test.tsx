@@ -1,6 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { take } from '../../test/fixtures';
 import { renderWithProviders } from '../../test/utils';
 import { SplitCompare } from './SplitCompare';
 
@@ -8,8 +7,8 @@ it('keeps a panned pair in view across zoom, resize and differently shaped image
   const select = vi.fn();
   renderWithProviders(
     <SplitCompare
-      reference={take('a', 'p1', 'candidate')}
-      candidate={take('b', 'p1', 'candidate')}
+      reference={<img src="/a" alt="A" />}
+      candidate={<img src="/b" alt="B" />}
       onSelect={select}
     />,
   );

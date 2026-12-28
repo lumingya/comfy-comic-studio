@@ -63,6 +63,10 @@ const selected = () => cards().filter((card) => card.getAttribute('aria-selected
 const thumbnailsRendered = () =>
   vi.mocked(assetUrl).mock.calls.filter(([, width]) => width === 480);
 const imageButton = (card: HTMLElement) => card.querySelector<HTMLButtonElement>('.take-image')!;
+const loadPreviews = () => {
+  for (const image of document.querySelectorAll('#board-zoom img[data-status="loading"]'))
+    fireEvent.load(image);
+};
 const expectComparison = (reference: string, candidate: string) => {
   expect(screen.getByRole('img', { name: '固定候选' })).toHaveAttribute(
     'src',
@@ -278,6 +282,7 @@ describe('candidate board updates', () => {
   it('updates live takes, hidden rejects, pending rows and action targets after memoization', () => {
     const view = renderWithProviders(<BoardTab />);
     fireEvent.click(imageButton(cards()[0]));
+    loadPreviews();
     ep = {
       ...ep,
       takes: ep.takes.map((item) => (item.id === 't3' ? { ...item, status: 'adopted' } : item)),
@@ -337,6 +342,7 @@ describe('candidate board updates', () => {
       '03',
     ]);
     fireEvent.click(imageButton(cards()[0]));
+    loadPreviews();
     fireEvent.keyDown(window, { key: 'a' });
     expect(actions.mutate).toHaveBeenLastCalledWith(
       { takeId: 't7', action: 'adopt' },
@@ -437,6 +443,64 @@ describe('candidate board updates', () => {
     expect(document.querySelector('.desktop-list')).toHaveFocus();
   });
 
+  it('blocks actions on a slow or failed image and retries the same take in place', () => {
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[0]));
+    const review = within(screen.getByRole('dialog'));
+    const first = review.getByRole('presentation');
+    fireEvent.load(first);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const slow = review.getByRole('presentation');
+    expect(first).not.toBeInTheDocument();
+    expect(slow).toHaveAttribute('src', expect.stringContaining('asset_t2'));
+    expect(review.getByRole('button', { name: '采用 A' })).toBeDisabled();
+    expect(review.getByRole('button', { name: '弃用 X' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.error(slow);
+    fireEvent.keyDown(window, { key: 'x' });
+    fireEvent.click(review.getByRole('button', { name: '载入失败，重试' }));
+    const retried = review.getByRole('presentation');
+    expect(retried).not.toBe(slow);
+    expect(retried).toHaveAttribute('src', slow.getAttribute('src'));
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(actions.mutate).not.toHaveBeenCalled();
+    fireEvent.load(retried);
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(actions.mutate).toHaveBeenCalledExactlyOnceWith(
+      { takeId: 't2', action: 'adopt' },
+      expect.anything(),
+    );
+  });
+
+  it.each(['split', 'side'])(
+    'retries only the failed %s comparison without moving the pin',
+    (mode) => {
+      renderWithProviders(<BoardTab />);
+      fireEvent.click(imageButton(cards()[0]));
+      fireEvent.keyDown(window, { key: 'c' });
+      const review = within(screen.getByRole('dialog'));
+      if (mode === 'side') fireEvent.click(review.getByRole('button', { name: '并排对比' }));
+      const left = review.getByRole('img', { name: '固定候选' });
+      const right = review.getByRole('img', { name: '浏览候选' });
+      fireEvent.load(left);
+      fireEvent.error(right);
+      expect(review.getByRole('button', { name: '采用 · 固定候选' })).toBeEnabled();
+      fireEvent.keyDown(window, { key: 'a' });
+      fireEvent.keyDown(window, { key: 'x' });
+      fireEvent.click(review.getByRole('button', { name: '载入失败，重试 · 浏览候选' }));
+      expect(left).toBeInTheDocument();
+      expect(right).not.toBeInTheDocument();
+      expect(actions.mutate).not.toHaveBeenCalled();
+      loadPreviews();
+      expectComparison('t3', 't2');
+      fireEvent.click(review.getByRole('button', { name: '采用 · 浏览候选' }));
+      expect(actions.mutate).toHaveBeenCalledExactlyOnceWith(
+        { takeId: 't2', action: 'adopt' },
+        expect.anything(),
+      );
+    },
+  );
+
   it('defaults to the non-adjacent adopted image against the selected candidate without adopting', () => {
     ep.takes[0].status = 'adopted';
     renderWithProviders(<BoardTab />);
@@ -452,6 +516,7 @@ describe('candidate board updates', () => {
     fireEvent.click(imageButton(cards()[0]));
     fireEvent.keyDown(window, { key: 'c' });
     expectComparison('t3', 't2');
+    loadPreviews();
     const review = within(screen.getByRole('dialog'));
     expect(review.getByRole('button', { name: '已采用 · 固定候选' })).toBeDisabled();
     expect(review.getByRole('button', { name: '采用 · 浏览候选' })).toBeEnabled();
@@ -464,6 +529,7 @@ describe('candidate board updates', () => {
     renderWithProviders(<BoardTab />);
     fireEvent.click(imageButton(cards()[0]));
     fireEvent.keyDown(window, { key: 'c' });
+    loadPreviews();
     fireEvent.keyDown(window, { key: '1' });
     for (const key of ['ArrowRight', 'ArrowLeft']) {
       fireEvent.keyDown(window, { key });
@@ -496,6 +562,7 @@ describe('candidate board updates', () => {
       fireEvent.keyDown(window, { key: 'ArrowRight' });
       expectComparison('t3', candidate);
     }
+    loadPreviews();
     expect(actions.mutate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '采用 · 浏览候选' }));
     expect(actions.mutate).toHaveBeenCalledTimes(1);
@@ -521,18 +588,19 @@ describe('candidate board updates', () => {
     fireEvent.click(imageButton(cards()[0]));
     fireEvent.click(screen.getByRole('button', { name: '对比 C' }));
     const left = screen.getByRole('img', { name: '固定候选' });
-    const right = screen.getByRole('img', { name: '浏览候选' });
+    const right = () => screen.getByRole('img', { name: '浏览候选' });
     expect(left).toHaveAttribute('src', expect.stringContaining('asset_t3'));
-    expect(right).toHaveAttribute('src', expect.stringContaining('asset_t2'));
+    expect(right()).toHaveAttribute('src', expect.stringContaining('asset_t2'));
     expect(actions.mutate).not.toHaveBeenCalled();
     expect(vi.mocked(assetUrl)).toHaveBeenCalledWith('asset_t3');
     expect(vi.mocked(assetUrl)).toHaveBeenCalledWith('asset_t2');
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(right).toHaveAttribute('src', expect.stringContaining('asset_t1'));
+    expect(right()).toHaveAttribute('src', expect.stringContaining('asset_t1'));
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(right).toHaveAttribute('src', expect.stringContaining('asset_t2'));
+    expect(right()).toHaveAttribute('src', expect.stringContaining('asset_t2'));
     expect(left).toHaveAttribute('src', expect.stringContaining('asset_t3'));
+    loadPreviews();
     fireEvent.keyDown(window, { key: '1' });
     fireEvent.keyDown(window, { key: 'a' });
     expect(actions.mutate).toHaveBeenLastCalledWith(
@@ -627,7 +695,7 @@ describe('candidate board updates', () => {
     expect(document.querySelector('.board-compare')).toHaveAttribute('data-detail', 'true');
     const viewport = screen.getByRole('region', { name: '固定候选' });
     fireEvent.keyDown(viewport, { key: 'ArrowRight' });
-    expect(right).toHaveAttribute('src', expect.stringContaining('asset_t2'));
+    expect(right()).toHaveAttribute('src', expect.stringContaining('asset_t2'));
     fireEvent.keyDown(window, { key: 'c' });
     expect(screen.queryByRole('img', { name: '固定候选' })).not.toBeInTheDocument();
     expect(within(screen.getByRole('dialog')).getByRole('presentation')).toHaveAttribute(

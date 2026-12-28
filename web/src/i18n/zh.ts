@@ -685,6 +685,7 @@ const zh = {
     noTakes: '还没有候选图',
     noPanels: '这一集还没有分格，先去写剧本。',
     zoom: '查看大图',
+    retryPreview: '载入失败，重试',
     showRejected: '显示弃用的候选',
     unadoptedOnly: '未采用分幕',
     selectionComplete: '所有分幕均已采用画面',

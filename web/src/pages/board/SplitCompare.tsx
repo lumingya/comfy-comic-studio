@@ -1,7 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { assetUrl } from '../../api/client';
-import type { Take } from '../../api/types';
 
 // Measure the image inside object-fit: contain. The empty margins of a portrait
 // on a wide screen must not count towards the distance it can be dragged.
@@ -19,8 +17,8 @@ function move(position: number, pixels: number, limit: number) {
 }
 
 export function SplitCompare(props: {
-  reference: Take;
-  candidate: Take;
+  reference: ReactElement;
+  candidate: ReactElement;
   onSelect: (side: number) => void;
 }) {
   const { t } = useTranslation();
@@ -68,6 +66,7 @@ export function SplitCompare(props: {
     <>
       <div
         ref={viewport}
+        onLoadCapture={measure}
         className="board-split-viewport"
         role="region"
         aria-label={t('board.compareSplit')}
@@ -124,20 +123,12 @@ export function SplitCompare(props: {
       >
         <div className="board-split-overlay" style={{ clipPath: `inset(0 ${100 - divider}% 0 0)` }}>
           <div className="board-split-frame" style={{ transform: transform(left) }}>
-            <img
-              src={assetUrl(props.reference.asset_id)}
-              alt={t('board.compareReference')}
-              onLoad={measure}
-            />
+            {props.reference}
           </div>
         </div>
         <div className="board-split-overlay" style={{ clipPath: `inset(0 0 0 ${divider}%)` }}>
           <div className="board-split-frame" style={{ transform: transform(right) }}>
-            <img
-              src={assetUrl(props.candidate.asset_id)}
-              alt={t('board.compareCandidate')}
-              onLoad={measure}
-            />
+            {props.candidate}
           </div>
         </div>
         <span className="board-split-divider" style={{ left: `${divider}%` }} aria-hidden="true" />
