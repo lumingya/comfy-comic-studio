@@ -26,6 +26,50 @@
   flex: 1 1 min(100%, 280px);
 }
 
+.workshop-asset-head > .workshop-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 300px;
+  max-width: 510px;
+}
+
+.workshop-name label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--soft);
+}
+
+.workshop-name :is(select, input) {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.workshop-name .save-state {
+  grid-column: 1 / -1;
+}
+
+.workshop-name input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.assembly-workshop .workshop-asset-head:has(> .workshop-name) {
+  container: asset-head / inline-size;
+}
+
+/* Leave feedback beside the action below, without moving the name when typing starts. */
+@container asset-head (width < 740px) {
+  .workshop-asset-head > .workshop-name {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
 .kit-source-choice.select-wrap {
   font: inherit;
   color: var(--text);

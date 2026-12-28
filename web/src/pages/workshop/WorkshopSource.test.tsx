@@ -399,6 +399,40 @@ describe('workshop creation-kit sources', () => {
     expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
   });
 
+  it('keeps the name open while focus moves to Done and commits just once on double click', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    await userEvent.click(await screen.findByRole('button', { name: '重命名' }));
+    const title = screen.getByRole('textbox', { name: '分镜名称' });
+    fireEvent.change(title, { target: { value: '  夜航  ' } });
+    const done = screen.getByRole('button', { name: '完成' });
+    await userEvent.tab();
+    expect(done).toHaveFocus();
+    expect(title).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    await userEvent.dblClick(done);
+    await waitFor(() => expect(title).not.toBeInTheDocument());
+    expect(board.title).toBe('夜航');
+    expect(screen.getByRole('button', { name: '重命名' })).toHaveFocus();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('explains a blank name in place, respects composition, and cancels without writing', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    fireEvent.click(await screen.findByRole('button', { name: '重命名' }));
+    const title = screen.getByRole('textbox', { name: '分镜名称' });
+    fireEvent.change(title, { target: { value: '  ' } });
+    fireEvent.keyDown(title, { key: 'Enter', isComposing: true });
+    expect(title).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(screen.getByRole('button', { name: '完成' }));
+    expect(title).toHaveFocus();
+    expect(title).toHaveAccessibleDescription('名称不能为空。');
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(title).not.toBeInTheDocument();
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
   it('opens the linked frame ahead of the remembered one and still allows changing frames', async () => {
     const key = 'mio.workshop.frame.kit_board';
     localStorage.setItem(key, JSON.stringify({ episodeId: board.id, panelId: 'p0', index: 0 }));

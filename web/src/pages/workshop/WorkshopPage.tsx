@@ -36,6 +36,7 @@ import { chapterReaderPath } from './taskChapter';
 import { RenderReceipts } from '../jobs/RenderReceipts';
 import { EpisodeOrganizeMenu } from '../longform/EpisodeOrganizeMenu';
 import { PromptSurface } from './PromptSurface';
+import { WorkshopName } from './WorkshopName';
 import { EpisodeExtensionMenu } from '../../extensions/hostSlots';
 import StoryboardEditor, { useKnownVariables, usePromptSources } from './StoryboardEditor';
 import type { FramePositionRef } from './useStoryboardFrames';
@@ -227,9 +228,7 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   const create = useCreateEpisode(ws.data?.id ?? '');
   const [renaming, setRenaming] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
-  const cancelRename = useRef(false);
   const titleInput = useRef<HTMLInputElement>(null);
-  const renameButton = useRef<HTMLButtonElement>(null);
   const titleDraft = useAutoDraft(
     episode.data?.title ?? '',
     async (value) => {
@@ -300,20 +299,6 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
     if (renaming) titleInput.current?.focus();
     else setRenaming(true);
   };
-  const saveTitle = () => {
-    if (cancelRename.current) {
-      cancelRename.current = false;
-      titleDraft.change(ep.title);
-      titleDraft.discard();
-      patch.reset();
-      setRenaming(false);
-      return;
-    }
-    void titleDraft
-      .flushAll()
-      .then(() => setRenaming(false))
-      .catch(toastError);
-  };
   const newBoard = async () => {
     const e = await createStoryboard(create, t);
     if (!e) return;
@@ -366,65 +351,75 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
         />
       ) : null}
       <div className="workshop-asset-head">
-        <label>
-          {t('ws.story.current')}
-          {renaming ? (
-            <input
-              ref={titleInput}
-              autoFocus
-              onFocus={() => {
-                cancelRename.current = false;
-              }}
-              value={titleDraft.value}
-              aria-label={t('ws.story.name')}
-              onChange={(e) => titleDraft.change(e.target.value)}
-              onBlur={saveTitle}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                if (saveStoryShortcut(e)) return;
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  renameButton.current?.focus({ preventScroll: true });
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  cancelRename.current = true;
-                  renameButton.current?.focus({ preventScroll: true });
-                }
-              }}
+        <WorkshopName
+          label={t('ws.story.current')}
+          inputLabel={t('ws.story.name')}
+          inputRef={titleInput}
+          editing={renaming}
+          name={titleDraft.value}
+          failed={titleDraft.state === 'error'}
+          onStart={startRename}
+          onChange={titleDraft.change}
+          onShortcut={saveStoryShortcut}
+          onCommit={async () => {
+            try {
+              await titleDraft.flushAll();
+            } catch (error) {
+              // The adjacent review action explains this conflict and keeps the typed title.
+              if (error instanceof ApiError && error.status === 409 && drafts.conflict) return;
+              throw error;
+            }
+            setRenaming(false);
+          }}
+          onCancel={() => {
+            titleDraft.change(ep.title);
+            titleDraft.discard();
+            patch.reset();
+            setRenaming(false);
+          }}
+          menu={
+            <EpisodeOrganizeMenu
+              episode={ep}
+              onCopied={(copy) => navigate(workshopHref(`/workshop/story/${copy.id}`, ws.kitId))}
+              actions={[
+                {
+                  label: t('recovery.title'),
+                  icon: <Icon name="clock" sm />,
+                  onSelect: () => setCheckpointsOpen(true),
+                },
+              ]}
             />
-          ) : (
-            <select
-              id="workshop-story-select"
-              title={ep.title}
-              value={ep.id}
-              disabled={!boards.data?.length}
-              onChange={(e) =>
-                navigate(workshopHref(`/workshop/story/${e.target.value}`, ws.kitId))
-              }
-            >
-              {!boards.data?.some((b) => b.id === ep.id) && (
-                <option value={ep.id}>
-                  {ep.title} · {t('ws.story.frames', { count: ep.panels.length })}
-                </option>
-              )}
-              {(boards.data ?? []).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.id === ep.id ? ep.title : b.title}
-                  {' · '}
-                  {t('ws.story.frames', {
-                    count: b.id === ep.id ? ep.panels.length : b.panel_count,
-                  })}
-                </option>
-              ))}
-            </select>
-          )}
-        </label>
-        <SaveState
-          state={patch.isError ? 'error' : patch.isPending ? 'saving' : titleDraft.state}
-        />
+          }
+        >
+          <select
+            id="workshop-story-select"
+            title={ep.title}
+            value={ep.id}
+            disabled={!boards.data?.length}
+            onChange={(e) => navigate(workshopHref(`/workshop/story/${e.target.value}`, ws.kitId))}
+          >
+            {!boards.data?.some((b) => b.id === ep.id) && (
+              <option value={ep.id}>
+                {ep.title} · {t('ws.story.frames', { count: ep.panels.length })}
+              </option>
+            )}
+            {(boards.data ?? []).map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.id === ep.id ? ep.title : b.title}
+                {' · '}
+                {t('ws.story.frames', {
+                  count: b.id === ep.id ? ep.panels.length : b.panel_count,
+                })}
+              </option>
+            ))}
+          </select>
+        </WorkshopName>
+        {titleDraft.state !== 'idle' ? (
+          <SaveState
+            state={titleDraft.state}
+            errorLabel={drafts.conflict ? t('draftReview.title') : undefined}
+          />
+        ) : null}
         <EpisodeDraftGuard
           save={titleDraft}
           read={() => {
@@ -435,19 +430,6 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
         />
         <div>
           <button
-            ref={renameButton}
-            type="button"
-            className="btn ghost icon"
-            aria-label={renaming ? t('ws.done') : t('ws.rename')}
-            title={renaming ? t('ws.done') : t('ws.rename')}
-            onClick={() => {
-              if (renaming) return saveTitle();
-              startRename();
-            }}
-          >
-            <Icon name={renaming ? 'check' : 'edit'} />
-          </button>
-          <button
             type="button"
             className="btn primary"
             onClick={() => navigate(workshopHref('/workshop/assembly', ws.kitId, { story: ep.id }))}
@@ -455,17 +437,6 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
             <Icon name="arrow" />
             {t('ws.story.toAssembly')}
           </button>
-          <EpisodeOrganizeMenu
-            episode={ep}
-            onCopied={(copy) => navigate(workshopHref(`/workshop/story/${copy.id}`, ws.kitId))}
-            actions={[
-              {
-                label: t('recovery.title'),
-                icon: <Icon name="clock" sm />,
-                onSelect: () => setCheckpointsOpen(true),
-              },
-            ]}
-          />
         </div>
       </div>
       <Synopsis
