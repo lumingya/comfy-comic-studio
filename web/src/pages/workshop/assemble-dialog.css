@@ -50,10 +50,7 @@
   margin: 0;
 }
 
-#modal.assembly-designer .creation-kit-source select {
-  flex: 1 1 auto;
-  width: 0;
-  min-width: 0;
+#modal.assembly-designer .creation-kit-source .select {
   min-height: 36px;
 }
 
@@ -439,6 +436,28 @@
 
   #modal.assembly-designer > .designer-footer > .btn.primary:nth-child(5) {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  #modal.assembly-designer .creation-kit-source:has(a) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+
+  #modal.assembly-designer .creation-kit-source:has(a) .kit-source-choice {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  #modal.assembly-designer .creation-kit-source a.btn {
+    color: var(--accent);
+    min-height: 32px;
+    height: auto;
+    padding-inline: 6px;
+    border-color: transparent;
+    background: transparent;
   }
 }
 

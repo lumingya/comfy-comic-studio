@@ -373,6 +373,30 @@ const assemblyRoutes = () =>
 const next = () => fireEvent.click(screen.getByRole('button', { name: '下一步' }));
 
 describe('kit assembly source', () => {
+  it('keeps the original kit name in the native menu and preserves complete suffix characters', async () => {
+    const title = '雨停以后，沿岸的灯一盏接一盏亮起 · 👩🏽‍🎨完结篇';
+    const longKit = { ...kit, title };
+    mockFetch({
+      ...assemblyRoutes(),
+      'GET /api/creation-kits': [longKit],
+      'GET /api/series/kit_new': longKit,
+    });
+    renderWithProviders(
+      <AssembleDialog onClose={vi.fn()} />,
+      '/workshop/assembly?new=1&kit=kit_new',
+    );
+    const source = screen.getByRole('combobox', { name: '分镜来源' });
+    expect(await within(source).findByRole('option', { name: title })).toHaveValue('kit_new');
+    expect(source).toHaveAttribute('title', title);
+    const display = source.nextElementSibling!;
+    expect(display).toHaveAttribute('aria-hidden', 'true');
+    expect(display.lastElementChild).toHaveTextContent('👩🏽‍🎨完结篇');
+    expect(display.textContent).toBe(title);
+    await userEvent.selectOptions(source, '');
+    expect(source).not.toHaveAttribute('title');
+    expect(source.nextElementSibling).toBeNull();
+  });
+
   it('only offers a preset step for sources with available presets', async () => {
     const emptyKit = { ...kit, presets: [] };
     const calls = mockFetch({

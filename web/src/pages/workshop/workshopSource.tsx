@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCreationKits } from '../../api/creationKits';
 import { useSeries } from '../../api/series';
+import type { Series } from '../../api/types';
 import { useWorkshop } from '../../api/workshop';
 import { QueryError } from '../../app/errors';
 import { flushEditors } from '../../app/useAutoDraft';
@@ -31,6 +32,59 @@ export function useWorkshopSource() {
   };
 }
 
+/** Keep the native menu and its full searchable labels. Only the closed view clips in the middle. */
+export function KitSourceSelect({
+  id,
+  kits = [],
+  value,
+  loading,
+  disabled,
+  onChange,
+}: {
+  id?: string;
+  kits?: Series[];
+  value: string;
+  loading: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const selected = kits.find((kit) => kit.id === value)?.title;
+  const letters =
+    selected && typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter().segment(selected), (part) => part.segment)
+      : Array.from(selected ?? '');
+  const keepEnd = letters.length > 8;
+  return (
+    <span className="select-wrap kit-source-choice">
+      <select
+        id={id}
+        className="select"
+        title={selected}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{t('kits.workshop')}</option>
+        {value && !selected ? (
+          <option value={value}>{t(loading ? 'kits.loadingSource' : 'kits.missingSource')}</option>
+        ) : null}
+        {kits.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.title}
+          </option>
+        ))}
+      </select>
+      {keepEnd ? (
+        <span className="kit-source-value" aria-hidden="true">
+          <span>{letters.slice(0, -4).join('')}</span>
+          <span>{letters.slice(-4).join('')}</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** Quiet, shared library selector inside the existing workshop frame. */
 export function WorkshopSourcePicker({ tab }: { tab: 'story' | 'presets' }) {
   const { t } = useTranslation();
@@ -57,24 +111,13 @@ export function WorkshopSourcePicker({ tab }: { tab: 'story' | 'presets' }) {
     <div className="workshop-asset-head">
       <label>
         {t('workshopSource.label')}
-        <select
-          className="input"
+        <KitSourceSelect
+          kits={kits.data}
+          loading={kits.isPending}
           value={kitId}
           disabled={busy}
-          onChange={(event) => void change(event.target.value)}
-        >
-          <option value="">{t('kits.workshop')}</option>
-          {kitId && !kits.data?.some((item) => item.id === kitId) ? (
-            <option value={kitId}>
-              {t(kits.isPending ? 'kits.loadingSource' : 'kits.missingSource')}
-            </option>
-          ) : null}
-          {(kits.data ?? []).map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.title}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => void change(next)}
+        />
       </label>
       {kitId ? <span className="small muted">{t('workshopSource.hint')}</span> : null}
       {kits.error ? <QueryError error={kits.error} onRetry={kits.refetch} /> : null}

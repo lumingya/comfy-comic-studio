@@ -26,9 +26,43 @@
   flex: 1 1 min(100%, 280px);
 }
 
-.workshop-asset-head > label > select {
-  min-width: 0;
-  text-overflow: ellipsis;
+.kit-source-choice.select-wrap {
+  font: inherit;
+  color: var(--text);
+}
+
+.kit-source-value {
+  display: none;
+}
+
+@media (forced-colors: none) {
+  .kit-source-choice:has(.kit-source-value) .select {
+    color: transparent;
+  }
+
+  .kit-source-value {
+    position: absolute;
+    inset: 0 32px 0 12px;
+    display: flex;
+    align-items: center;
+    white-space: pre;
+    pointer-events: none;
+  }
+
+  .kit-source-value > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .kit-source-value > span:last-child {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+  }
+
+  .select:disabled + .kit-source-value {
+    opacity: 0.55;
+  }
 }
 
 .workshop-asset-head > .small {

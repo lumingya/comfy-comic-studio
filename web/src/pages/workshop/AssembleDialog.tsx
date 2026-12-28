@@ -24,7 +24,7 @@ import { AssemblyReview } from './AssemblyReview';
 import { AssemblyIntents } from './assemblyIntent';
 import { AssemblePresets } from './AssemblePresets';
 import { GenerationSettings, GenerationSummary, useGenerationServices } from './GenerationSettings';
-import { workshopHref } from './workshopSource';
+import { KitSourceSelect, workshopHref } from './workshopSource';
 import './creation-kits.css';
 import './assemble-dialog.css';
 
@@ -309,25 +309,14 @@ export default function AssembleDialog({
             <label className="label" htmlFor="designer-source">
               {t('kits.source')}
             </label>
-            <select
-              className="input"
+            <KitSourceSelect
               id="designer-source"
+              kits={kits.data}
+              loading={sourcePending || kits.isPending}
               value={kitId}
               disabled={assemble.isPending || busy}
-              onChange={(event) => changeSource(event.target.value)}
-            >
-              <option value="">{t('kits.workshop')}</option>
-              {kitId && !kits.data?.some((kit) => kit.id === kitId) ? (
-                <option value={kitId}>
-                  {sourcePending ? t('kits.loadingSource') : t('kits.missingSource')}
-                </option>
-              ) : null}
-              {(kits.data ?? []).map((kit) => (
-                <option key={kit.id} value={kit.id}>
-                  {kit.title}
-                </option>
-              ))}
-            </select>
+              onChange={changeSource}
+            />
             {kitId && source ? (
               <Link
                 className="btn small"
