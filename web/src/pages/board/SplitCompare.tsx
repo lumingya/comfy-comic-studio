@@ -1,7 +1,22 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import type { Take } from '../../api/types';
+
+// Measure the image inside object-fit: contain. The empty margins of a portrait
+// on a wide screen must not count towards the distance it can be dragged.
+function panLimits(width: number, height: number, ratio: number, zoom: number) {
+  const fittedWidth = ratio ? Math.min(width, height * ratio) : width;
+  const fittedHeight = ratio ? Math.min(height, width / ratio) : height;
+  return {
+    x: Math.max(0, (fittedWidth * zoom - width) / 2),
+    y: Math.max(0, (fittedHeight * zoom - height) / 2),
+  };
+}
+
+function move(position: number, pixels: number, limit: number) {
+  return limit ? Math.max(-1, Math.min(1, position + pixels / limit)) : 0;
+}
 
 export function SplitCompare(props: {
   reference: Take;
@@ -11,37 +26,70 @@ export function SplitCompare(props: {
   const { t } = useTranslation();
   const [divider, setDivider] = useState(50);
   const [zoom, setZoom] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0, reference: 0, candidate: 0 });
+  const measure = () => {
+    const node = viewport.current;
+    if (!node) return;
+    const [reference, candidate] = node.querySelectorAll('img');
+    const bounds = node.getBoundingClientRect();
+    setSize({
+      width: node.clientWidth || bounds.width,
+      height: node.clientHeight || bounds.height,
+      reference: reference.naturalWidth / reference.naturalHeight || 0,
+      candidate: candidate.naturalWidth / candidate.naturalHeight || 0,
+    });
+  };
+  useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node) return;
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  // A shared fraction keeps both images anchored to the same edge as the zoom,
+  // aspect ratio or available space changes.
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const drag = useRef<{ id: number; x: number; y: number; mode: 'pan' | 'split' } | null>(null);
+  const left = panLimits(size.width, size.height, size.reference, zoom);
+  const right = panLimits(size.width, size.height, size.candidate, zoom);
+  const transform = (limit: typeof pan) =>
+    `translate(${pan.x * limit.x}px, ${pan.y * limit.y}px) scale(${zoom})`;
+  const drag = useRef<{ id: number; x: number; y: number; mode: 'tap' | 'pan' | 'split' } | null>(
+    null,
+  );
 
   return (
     <>
       <div
+        ref={viewport}
         className="board-split-viewport"
         role="region"
         aria-label={t('board.compareSplit')}
         tabIndex={0}
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || drag.current) return;
           const splitting =
             event.target instanceof Element && event.target.closest('.board-split-handle');
-          if (!splitting) {
-            const bounds = event.currentTarget.getBoundingClientRect();
-            props.onSelect(event.clientX < bounds.left + (bounds.width * divider) / 100 ? 0 : 1);
-          }
+          if (!splitting) measure();
           drag.current = {
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
-            mode: splitting ? 'split' : 'pan',
+            mode: splitting ? 'split' : 'tap',
           };
           event.currentTarget.setPointerCapture?.(event.pointerId);
         }}
         onPointerMove={(event) => {
           const current = drag.current;
           if (!current || current.id !== event.pointerId) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
           if (current.mode === 'split') {
+            const bounds = event.currentTarget.getBoundingClientRect();
             setDivider(
               Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100)),
             );
@@ -49,38 +97,47 @@ export function SplitCompare(props: {
           }
           const dx = event.clientX - current.x;
           const dy = event.clientY - current.y;
+          if (current.mode === 'tap' && Math.hypot(dx, dy) < 4) return;
+          current.mode = 'pan';
           current.x = event.clientX;
           current.y = event.clientY;
           setPan((position) => ({
-            x: Math.max(
-              (-bounds.width * (zoom - 1)) / 2,
-              Math.min((bounds.width * (zoom - 1)) / 2, position.x + dx),
-            ),
-            y: Math.max(
-              (-bounds.height * (zoom - 1)) / 2,
-              Math.min((bounds.height * (zoom - 1)) / 2, position.y + dy),
-            ),
+            x: move(position.x, dx, Math.max(left.x, right.x)),
+            y: move(position.y, dy, Math.max(left.y, right.y)),
           }));
         }}
         onPointerUp={(event) => {
-          if (drag.current?.id === event.pointerId) drag.current = null;
-        }}
-        onPointerCancel={() => {
+          const current = drag.current;
+          if (!current || current.id !== event.pointerId) return;
+          if (current.mode === 'tap') {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            props.onSelect(current.x < bounds.left + (bounds.width * divider) / 100 ? 0 : 1);
+          }
           drag.current = null;
         }}
+        onLostPointerCapture={(event) => {
+          if (drag.current?.id === event.pointerId) drag.current = null;
+        }}
+        onPointerCancel={(event) => {
+          if (drag.current?.id === event.pointerId) drag.current = null;
+        }}
       >
-        <div
-          className="board-split-frame"
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
-        >
-          <img src={assetUrl(props.reference.asset_id)} alt={t('board.compareReference')} />
+        <div className="board-split-overlay" style={{ clipPath: `inset(0 ${100 - divider}% 0 0)` }}>
+          <div className="board-split-frame" style={{ transform: transform(left) }}>
+            <img
+              src={assetUrl(props.reference.asset_id)}
+              alt={t('board.compareReference')}
+              onLoad={measure}
+            />
+          </div>
         </div>
         <div className="board-split-overlay" style={{ clipPath: `inset(0 0 0 ${divider}%)` }}>
-          <div
-            className="board-split-frame"
-            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
-          >
-            <img src={assetUrl(props.candidate.asset_id)} alt={t('board.compareCandidate')} />
+          <div className="board-split-frame" style={{ transform: transform(right) }}>
+            <img
+              src={assetUrl(props.candidate.asset_id)}
+              alt={t('board.compareCandidate')}
+              onLoad={measure}
+            />
           </div>
         </div>
         <span className="board-split-divider" style={{ left: `${divider}%` }} aria-hidden="true" />

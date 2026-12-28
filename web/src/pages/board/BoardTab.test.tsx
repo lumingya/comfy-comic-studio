@@ -556,6 +556,9 @@ describe('candidate board updates', () => {
     expect(splitSlider).toHaveValue('54');
     fireEvent.change(splitSlider, { target: { value: '64' } });
     expect(document.querySelector('.board-split-divider')).toHaveStyle({ left: '64%' });
+    const overlays = document.querySelectorAll('.board-split-overlay');
+    expect(overlays[0]).toHaveStyle({ clipPath: 'inset(0 36% 0 0)' });
+    expect(overlays[1]).toHaveStyle({ clipPath: 'inset(0 0 0 64%)' });
     fireEvent.keyDown(dividerHandle, { key: 'ArrowLeft' });
     expect(dividerHandle).toHaveAttribute('aria-valuenow', '62');
     const zoomSlider = document.querySelectorAll<HTMLInputElement>(
@@ -601,6 +604,16 @@ describe('candidate board updates', () => {
     fireEvent(comparisonViewport, pointerEvent('pointerup', {}));
     for (const frame of document.querySelectorAll('.board-split-frame'))
       expect(frame).toHaveStyle({ transform: 'translate(40px, 25px) scale(2)' });
+    expect(screen.getByRole('button', { name: '1 固定候选' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent(comparisonViewport, pointerEvent('pointerdown', { clientX: 800, clientY: 250 }));
+    fireEvent(comparisonViewport, pointerEvent('pointerup', { clientX: 800, clientY: 250 }));
+    expect(screen.getByRole('button', { name: '2 浏览候选' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: /采用.*固定候选|board\.adopt.*board\.compareReference/ }),
