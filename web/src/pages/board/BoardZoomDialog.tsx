@@ -81,7 +81,10 @@ export function BoardZoomDialog(props: {
         props.onOpenChange(false);
       }}
       onClose={(event) => {
-        if (event.target === event.currentTarget) props.onOpenChange(false);
+        // A native close event is queued. The effect can reopen the same dialog first,
+        // for example when React StrictMode replays the layout effect.
+        if (event.target === event.currentTarget && !event.currentTarget.open)
+          props.onOpenChange(false);
       }}
       onPointerDown={(event) => {
         backdropDown.current = event.button === 0 && outside(event);

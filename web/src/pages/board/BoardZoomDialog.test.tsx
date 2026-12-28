@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from '../../components/ui';
@@ -71,6 +71,29 @@ function open() {
 }
 
 describe('native candidate zoom dialog', () => {
+  it('ignores a queued close after StrictMode reopens the dialog', () => {
+    render(
+      <StrictMode>
+        <Harness />
+      </StrictMode>,
+    );
+    const trigger = screen.getByRole('button', { name: 'View candidate' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Candidate' }) as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+
+    // The browser delivers the close from the first effect after the second showModal.
+    fireEvent(dialog, new Event('close'));
+    expect(dialog.open).toBe(true);
+    expect(within(dialog).getByRole('button', { name: '关闭' })).toHaveFocus();
+
+    dialog.close();
+    fireEvent(dialog, new Event('close'));
+    expect(dialog).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it('uses the browser modal layer without changing body pointer events or scroll styles', () => {
     const before = document.body.style.cssText;
     const { trigger, dialog } = open();
