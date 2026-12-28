@@ -226,11 +226,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
           </strong>
           {report ? (
             <span className="small muted">
-              {t('kits.summary', {
-                episodes: report.episodes.length,
-                presets: report.presets.length,
-                assets: report.asset_count,
-              })}
+              {[
+                t('kits.storyboardCount', { count: report.episodes.length }),
+                t('kits.presetCount', { count: report.presets.length }),
+                t('kits.assetCount', { count: report.asset_count }),
+              ].join(' · ')}
             </span>
           ) : null}
         </div>
@@ -241,48 +241,50 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
         ) : report ? (
           <>
             <Advanced title={t('kits.contents')}>
-              {shortName !== name ? <strong>{name}</strong> : null}
-              {report.episodes.length ? (
-                <>
-                  <strong>{t('kits.episodes')}</strong>
-                  <ul>
-                    {report.episodes.map((episode) => (
-                      <li key={episode.id}>
-                        {episode.title} · {t('kits.frames', { count: episode.panels })}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {report.presets.length ? (
-                <>
-                  <strong>{t('kits.presets')}</strong>
-                  <ul>
-                    {report.presets.map((preset) => (
-                      <li key={preset.id}>{preset.title}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {report.workflows.length ? (
-                <>
-                  <strong>{t('kits.workflows')}</strong>
-                  <ul>
-                    {report.workflows.map((workflow) => (
-                      <li key={workflow.id}>{workflow.name}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-              {report.warnings.map((warning, i) => (
-                <p className="small muted" key={i}>
-                  {warning === 'independent_copy'
-                    ? t('kits.independentCopy')
-                    : warning === 'service_binding'
-                      ? t('kits.serviceBinding')
-                      : warning}
-                </p>
-              ))}
+              <div className="creation-kit-details">
+                {shortName !== name ? <strong>{name}</strong> : null}
+                {report.episodes.length ? (
+                  <>
+                    <strong>{t('kits.episodes')}</strong>
+                    <ul>
+                      {report.episodes.map((episode) => (
+                        <li key={episode.id}>
+                          {episode.title} · {t('kits.frames', { count: episode.panels })}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+                {report.presets.length ? (
+                  <>
+                    <strong>{t('kits.presets')}</strong>
+                    <ul>
+                      {report.presets.map((preset) => (
+                        <li key={preset.id}>{preset.title}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+                {report.workflows.length ? (
+                  <>
+                    <strong>{t('kits.workflows')}</strong>
+                    <ul>
+                      {report.workflows.map((workflow) => (
+                        <li key={workflow.id}>{workflow.name}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+                {report.warnings.map((warning, i) => (
+                  <p className="small muted" key={i}>
+                    {warning === 'independent_copy'
+                      ? t('kits.independentCopy')
+                      : warning === 'service_binding'
+                        ? t('kits.serviceBinding')
+                        : warning}
+                  </p>
+                ))}
+              </div>
             </Advanced>
             <fieldset
               disabled={busy}

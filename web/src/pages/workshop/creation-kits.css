@@ -72,7 +72,17 @@
   background: var(--tint);
 }
 
-.creation-kit-form ul {
+.creation-kit-details {
+  display: grid;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.creation-kit-details :is(ul, p) {
+  margin: 0;
+}
+
+.creation-kit-details ul {
   padding-left: 20px;
 }
 

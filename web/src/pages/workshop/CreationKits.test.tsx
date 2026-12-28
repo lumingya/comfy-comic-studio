@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KitImport, KitInspection } from '../../api/creationKits';
 import { keys } from '../../api/keys';
 import type { AssemblyPreview } from '../../api/workshop';
+import { setLocale } from '../../i18n';
 import { configInstance, configProfile, configurationRoutes } from '../../test/configuration';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
@@ -68,6 +69,29 @@ describe('creation kit import', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(inspections).toHaveLength(1);
     expect(calls).toHaveLength(0);
+  });
+
+  it('uses independent English counts for each kind of content and each storyboard', async () => {
+    kitFetch(
+      {},
+      {
+        ...kitReport,
+        episodes: [{ ...kitReport.episodes[0], panels: 1 }],
+        asset_count: 1,
+      },
+    );
+    await setLocale('en');
+    const preview = renderWithProviders(
+      <CreationKitImportPreview file={file()} onClose={vi.fn()} />,
+    );
+    try {
+      await screen.findByText('1 storyboard · 1 preset · 1 referenced asset');
+      await userEvent.click(screen.getByText('View kit details'));
+      expect(screen.getByText('Rainy street · 1 panel')).toBeVisible();
+    } finally {
+      preview.unmount();
+      await setLocale('zh-CN');
+    }
   });
 
   it('does not load service lists when the kit needs no bindings or the user defers them', async () => {
