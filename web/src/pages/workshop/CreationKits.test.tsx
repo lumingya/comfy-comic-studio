@@ -22,7 +22,7 @@ const kitReport: KitInspection = {
   workflows: [{ id: 'old_workflow', name: 'Custom workflow' }],
   external: [{ profile_id: 'old_profile', local: true, cloud: true }],
   asset_count: 2,
-  warnings: ['Server inspection warning'],
+  warnings: ['independent_copy', 'service_binding', 'Server inspection warning'],
 };
 const fail = () => new Response(JSON.stringify({ detail: 'offline' }), { status: 503 });
 
@@ -109,6 +109,7 @@ describe('creation kit import', () => {
       },
     );
     renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
+    expect(await screen.findByRole('option', { name: '选择本地 ComfyUI' })).toHaveValue('bind');
     await userEvent.selectOptions(await screen.findByLabelText('Mixed profile'), 'bind');
     const submit = screen.getByRole('button', { name: '确认导入' });
     expect(await screen.findByRole('status')).toHaveTextContent('加载中');
@@ -135,6 +136,7 @@ describe('creation kit import', () => {
     );
     renderWithProviders(<CreationKitImportPreview file={file()} onClose={vi.fn()} />);
     const mode = await screen.findByLabelText('Mixed profile');
+    expect(within(mode).getByRole('option', { name: '选择云端渠道' })).toHaveValue('bind');
     await userEvent.selectOptions(mode, 'bind');
     expect(await screen.findByRole('alert')).toHaveTextContent('offline');
     expect(screen.queryByText(/暂无已保存/)).toBeNull();
@@ -163,6 +165,10 @@ describe('creation kit import', () => {
     expect(details.getByText(/Rainy street · 2 幕/)).toBeVisible();
     expect(details.queryByText('随包预设')).toBeNull();
     expect(details.queryByText('工作流')).toBeNull();
+    expect(details.getByText(/导入会创建独立副本/)).toBeVisible();
+    expect(details.getByText(/出图服务需要重新选择/)).toBeVisible();
+    expect(details.getByText('Server inspection warning')).toBeVisible();
+    expect(screen.getByRole('option', { name: '选择本地 ComfyUI 和云端渠道' })).toHaveValue('bind');
     expect(within(dialog).getByRole('button', { name: '确认导入' })).toBeDisabled();
   });
 

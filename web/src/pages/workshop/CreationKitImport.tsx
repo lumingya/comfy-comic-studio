@@ -276,7 +276,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
               ) : null}
               {report.warnings.map((warning, i) => (
                 <p className="small muted" key={i}>
-                  {warning}
+                  {warning === 'independent_copy'
+                    ? t('kits.independentCopy')
+                    : warning === 'service_binding'
+                      ? t('kits.serviceBinding')
+                      : warning}
                 </p>
               ))}
             </Advanced>
@@ -288,6 +292,11 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
               <legend>{t('kits.binding')}</legend>
               {report.external.map((requirement) => {
                 const binding = bindings[requirement.profile_id] ?? emptyBinding();
+                const bindLabel = requirement.cloud
+                  ? requirement.local
+                    ? t('kits.bindBoth')
+                    : t('kits.bindCloud')
+                  : t('kits.bindLocal');
                 const name =
                   report.profiles.find((profile) => profile.id === requirement.profile_id)?.name ??
                   requirement.profile_id;
@@ -306,7 +315,7 @@ export function CreationKitImportPreview({ file, onClose }: { file: File; onClos
                         options={[
                           { value: '', label: t('kits.chooseBinding') },
                           { value: 'unbound', label: t('kits.unbound') },
-                          { value: 'bind', label: t('kits.bind') },
+                          { value: 'bind', label: bindLabel },
                         ]}
                       />
                     </Field>

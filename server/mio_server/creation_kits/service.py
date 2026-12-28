@@ -131,6 +131,9 @@ def export_named_kit(ctx, selection: KitSelection) -> tuple[str, bytes]:
 
 def inspect_kit(data: bytes) -> KitInspection:
     payload, _ = unpack(data)
+    warnings = ["independent_copy"]
+    if payload.external:
+        warnings.append("service_binding")
     return KitInspection(
         title=payload.title,
         sha256=hashlib.sha256(data).hexdigest(),
@@ -142,7 +145,7 @@ def inspect_kit(data: bytes) -> KitInspection:
         workflows=[{"id": w.id, "name": w.name} for w in payload.workflows],
         asset_count=len(payload.assets),
         external=payload.external,
-        warnings=["导入使用新的 ID；实例和云端渠道需显式绑定，不随套装携带。"],
+        warnings=warnings,
     )
 
 

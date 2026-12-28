@@ -170,6 +170,7 @@ class CreationKitTests(unittest.TestCase):
         self.assertEqual([p.id for p in report.presets], ["blue", "red"])
         self.assertEqual(report.asset_count, 1)
         self.assertTrue(report.external[0].local)
+        self.assertEqual(report.warnings, ["independent_copy", "service_binding"])
         self.assertEqual(self.counts(), before)
         with zipfile.ZipFile(io.BytesIO(self.archive)) as zf:
             payload = json.loads(zf.read("kit.json"))
@@ -484,6 +485,7 @@ class CreationKitTests(unittest.TestCase):
                 "/api/v2/creation-kits/inspect", headers=headers, content=self.archive
             )
             self.assertEqual(report.status_code, 200, report.text)
+            self.assertEqual(report.json()["warnings"], ["independent_copy", "service_binding"])
             self.assertEqual(self.counts()[0], 0)
             imported = client.post(
                 "/api/v2/creation-kits/import", headers=headers, json=self.request().model_dump()

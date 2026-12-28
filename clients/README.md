@@ -363,6 +363,7 @@ print(saved)
 
 `POST /creation-kits/export` 按 `series_id/episode_ids/preset_ids/title` 导出 `.mio-kit.zip`。下载时优先读取 `Content-Disposition` 的 UTF-8 `filename*`。文件名采用套装标题，未指定标题时采用作品名。路径分隔符会替换成下划线，过长的标题会省略中段，包内标题完整保留。
 `POST /creation-kits/inspect` 接受原始 zip，只读返回内容与外部服务依赖。
+`warnings` 是提示码列表，客户端按语言展示。`independent_copy` 表示导入时会为套装内容分配新 ID，保留原有分镜与预设。`service_binding` 在 `external` 非空时出现，表示服务绑定不随包携带。根据每项的 `local` 和 `cloud` 决定需要选择的服务，两者都为真时须同时选择，也可以对整个配置选择稍后绑定。
 `POST /creation-kits/import` 接收 `archive_base64`、`idempotency_key` 和 `profiles` 目标映射。
 每个源配置必须明确选择 `instances` / `cloud_channel`，或明确 `{"unbound":true}` 延后绑定。
 套装不包含服务密钥；同 ID 工作流会重新映射，避免误用目标工作区的另一份配置。
