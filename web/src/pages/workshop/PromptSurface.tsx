@@ -372,6 +372,23 @@ export function PromptSurface({
     };
   }, [completion, move, accept, close]);
 
+  useLayoutEffect(() => {
+    const field = area.current;
+    const paint = pre.current;
+    if (!field || !paint) return;
+
+    const matchWidth = () => {
+      // The textarea may lose usable width to a native scrollbar. Wrap the painted
+      // text (and the caret mirror) at the same position as the real input.
+      paint.style.width = field.clientWidth ? `${field.clientWidth}px` : '';
+    };
+    matchWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(matchWidth);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
+
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = area.current;

@@ -87,6 +87,31 @@
   }
 }
 
+/* Keep short prompts in view and let longer notes grow until they need to scroll. */
+.is-story .prompt-surface:has(> :is(.workshop-prompt, .workshop-negative, .workshop-caption)) {
+  min-height: 0;
+}
+
+.is-story .prompt-surface > :is(.workshop-prompt, .workshop-negative, .workshop-caption) {
+  --prompt-min-height: 5.5rem;
+  min-height: var(--prompt-min-height);
+  height: calc(var(--prompt-min-height) + 1rem);
+  max-height: clamp(12rem, 48dvh, 24rem);
+}
+
+.is-story .prompt-surface > .workshop-prompt {
+  --prompt-min-height: 7rem;
+  /* The generated legacy stylesheet also sets a minimum with !important. */
+  min-height: var(--prompt-min-height) !important;
+}
+
+@supports (field-sizing: content) {
+  .is-story .prompt-surface > :is(.workshop-prompt, .workshop-negative, .workshop-caption) {
+    height: auto;
+    field-sizing: content;
+  }
+}
+
 .kit-source-choice.select-wrap {
   font: inherit;
   color: var(--text);
