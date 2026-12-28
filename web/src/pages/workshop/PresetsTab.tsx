@@ -6,6 +6,7 @@ import { PREVIEW_SUBTITLE, localId } from '../../api/workshop';
 import type { Series } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { Icon } from '../../app/icons';
+import { shortcutBlocked } from '../../app/shortcuts';
 import { AutoSaveGuard } from '../../app/useAutoDraft';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
@@ -38,6 +39,25 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
   const library = usePresetLibrary(workshop);
   const { draft, kitId, presets, current, update, addPreset, importPresets, addEntry } = library;
   const [editGroups, setEditGroups] = useState(false);
+  useEffect(() => setEditGroups(false), [current?.id]);
+  const { flush } = draft;
+  useEffect(() => {
+    const save = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.keyCode === 229 ||
+        event.key.toLowerCase() !== 's' ||
+        shortcutBlocked(event, null, true)
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) void flush().catch(toastError);
+    };
+    window.addEventListener('keydown', save);
+    return () => window.removeEventListener('keydown', save);
+  }, [flush]);
   const [previewing, setPreviewing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bindingEdit, setBindingEdit] = useState<{
@@ -164,6 +184,7 @@ function PresetsEditor({ workshop, refreshError }: { workshop: Series; refreshEr
         />
       ) : null}
       <PresetVariableEditor
+        key={`variables:${current.id}`}
         current={current}
         update={update}
         addEntry={addEntry}

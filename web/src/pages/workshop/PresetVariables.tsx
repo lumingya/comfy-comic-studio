@@ -3,6 +3,7 @@ import { useState, type DragEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PresetEntry, PresetGroup } from '../../api/workshop';
 import { Icon } from '../../app/icons';
+import { PresetField } from './PresetField';
 
 export interface DropZone {
   'data-drop-group': string;
@@ -35,6 +36,7 @@ export function DropArea({
 export function Group({
   group,
   entries,
+  usedKeys,
   groups,
   editing,
   picked,
@@ -49,6 +51,7 @@ export function Group({
 }: {
   group: PresetGroup;
   entries: PresetEntry[];
+  usedKeys: ReadonlySet<string>;
   groups: PresetGroup[];
   editing: boolean;
   picked: Set<string>;
@@ -88,11 +91,12 @@ export function Group({
           {!editing ? <span className="group-title">{group.title}</span> : null}
         </button>
         {editing ? (
-          <input
+          <PresetField
             className="group-title-input"
-            defaultValue={group.title}
+            value={group.title}
             aria-label={t('ws.presets.groupName')}
-            onBlur={(e) => e.target.value.trim() && onRename(e.target.value.trim())}
+            validate={(value) => (!value ? t('workshopSource.titleRequired') : undefined)}
+            onCommit={onRename}
           />
         ) : null}
         <span className="setting-count">{t('ws.presets.count', { count: entries.length })}</span>
@@ -125,6 +129,7 @@ export function Group({
               <EntryCard
                 key={e.id}
                 entry={e}
+                usedKeys={usedKeys}
                 groups={groups}
                 picked={picked.has(e.id!)}
                 onPick={onPick}
@@ -144,6 +149,7 @@ export function Group({
 
 export function EntryCard({
   entry,
+  usedKeys,
   groups,
   picked,
   onPick,
@@ -152,6 +158,7 @@ export function EntryCard({
   onRemove,
 }: {
   entry: PresetEntry;
+  usedKeys: ReadonlySet<string>;
   groups: PresetGroup[];
   picked: boolean;
   onPick: (id: string, on: boolean) => void;
@@ -221,24 +228,27 @@ export function EntryCard({
             <label className="label" htmlFor={`${id}-label`}>
               {t('ws.presets.metaLabel')}
             </label>
-            <input
+            <PresetField
               id={`${id}-label`}
-              defaultValue={entry.label}
-              onBlur={(e) => onChange(entry.id!, { label: e.target.value.trim() }, true)}
+              value={entry.label}
+              onCommit={(label) => onChange(entry.id!, { label }, true)}
             />
           </div>
           <div className="field">
             <label className="label" htmlFor={`${id}-key`}>
               {t('ws.presets.metaKey')}
             </label>
-            <input
+            <PresetField
               id={`${id}-key`}
               className="mono"
-              defaultValue={entry.key}
-              onBlur={(e) => {
-                const key = e.target.value.trim().replace(/[\s{}]/g, '');
-                if (key && key !== entry.key) onChange(entry.id!, { key }, true);
+              value={entry.key}
+              normalize={(value) => value.replace(/[\s{}]/g, '')}
+              validate={(key) => {
+                if (!key || Array.from(key).length > 64) return t('ws.presets.keyLength');
+                if (key !== entry.key && usedKeys.has(key))
+                  return t('ws.presets.keyTaken', { key });
               }}
+              onCommit={(key) => onChange(entry.id!, { key }, true)}
             />
           </div>
           <div className="field">

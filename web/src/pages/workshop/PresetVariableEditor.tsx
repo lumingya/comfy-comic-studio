@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localId, type Preset, type PresetEntry, type PresetGroup } from '../../api/workshop';
 import { Icon } from '../../app/icons';
@@ -24,11 +24,7 @@ export function PresetVariableEditor({
   const [moveTarget, setMoveTarget] = useState('');
   const [dropOver, setDropOver] = useState<string | null>(null);
   const dragIds = useRef<string[]>([]);
-  const currentId = current?.id;
-  useEffect(() => {
-    setPicked(new Set());
-    setMoveTarget('');
-  }, [currentId]);
+  const usedKeys = new Set(current.entries.map((entry) => entry.key));
   const groups = current.groups;
   const byGroup = (gid: string | null) =>
     current.entries.filter((e) => (e.group_id ?? null) === gid);
@@ -193,6 +189,7 @@ export function PresetVariableEditor({
             key={g.id}
             group={g}
             entries={byGroup(g.id!)}
+            usedKeys={usedKeys}
             groups={groups}
             editing={editGroups}
             picked={picked}
@@ -232,6 +229,7 @@ export function PresetVariableEditor({
                   <EntryCard
                     key={e.id}
                     entry={e}
+                    usedKeys={usedKeys}
                     groups={groups}
                     picked={picked.has(e.id!)}
                     onPick={togglePick}

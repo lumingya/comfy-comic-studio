@@ -287,6 +287,11 @@ export const wsEn: Widen<typeof wsZh> = {
     removeVarOf: 'Delete variable “{{label}}”',
     metaLabel: 'Label',
     metaKey: 'Variable name',
+    keyTaken:
+      '“{{key}}” is already in this preset. Choose a different name or press Esc to revert.',
+    keyLength: 'Use 1–64 characters, excluding spaces and braces.',
+    fieldChanged:
+      'Changed elsewhere to “{{value}}”. This edit is unsaved. Press Esc to see the latest value.',
     metaGroup: 'Group',
     noGroup: 'No group',
     bindings: 'LoRA / node input bindings',

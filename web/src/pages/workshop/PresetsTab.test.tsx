@@ -64,6 +64,65 @@ function mount(route = '/workshop/presets') {
 }
 
 describe('preset editing across library and variable controls', () => {
+  it('isolates copied metadata by preset even when entry IDs match and never writes an untouched field', async () => {
+    const original = structuredClone(workshop.presets[0]);
+    workshop.presets[1] = { ...structuredClone(original), id: 'second', title: 'Copy' };
+    const calls = mount();
+    const select = await screen.findByLabelText('当前预设');
+    fireEvent.change(select, { target: { value: 'second' } });
+    const open = () =>
+      fireEvent.click(screen.getAllByRole('button', { name: /编辑名称、变量/ })[0]);
+    open();
+    const name = screen.getByLabelText('显示名称');
+    fireEvent.change(name, { target: { value: 'Only in the copy' } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(workshop.presets[1].entries[0].label).toBe('Only in the copy'));
+    fireEvent.change(select, { target: { value: 'first' } });
+    expect(screen.queryByLabelText('显示名称')).toBeNull();
+    open();
+    const restored = screen.getByLabelText('显示名称');
+    expect(restored).toHaveValue('first hero');
+    await userEvent.click(restored);
+    await userEvent.tab();
+    expect(workshop.presets[0]).toEqual(original);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('checks keys before saving, cancels invalid edits, and normalizes a committed key', async () => {
+    const calls = mount();
+    fireEvent.click((await screen.findAllByRole('button', { name: /编辑名称、变量/ }))[0]);
+    const key = screen.getByLabelText('变量名');
+    await userEvent.click(key);
+    for (const value of ['{outfit}', '  {} ', '界'.repeat(65)]) {
+      fireEvent.change(key, { target: { value } });
+      fireEvent.keyDown(key, { key: 'Enter' });
+      expect(key).toHaveAttribute('aria-invalid', 'true');
+      expect(key).toHaveFocus();
+      fireEvent.keyDown(key, { key: 'Escape' });
+      expect(key).toHaveValue('hero');
+    }
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    fireEvent.change(key, { target: { value: ' {海 风} ' } });
+    fireEvent.keyDown(key, { key: 'Enter', isComposing: true });
+    expect(key).toHaveFocus();
+    fireEvent.keyDown(key, { key: 'Enter' });
+    await waitFor(() => expect(workshop.presets[0].entries[0].key).toBe('海风'));
+    expect(key).toHaveValue('海风');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('flushes the active metadata field with Ctrl+S and ignores an IME save shortcut', async () => {
+    const calls = mount();
+    fireEvent.click((await screen.findAllByRole('button', { name: /编辑名称、变量/ }))[0]);
+    const name = screen.getByLabelText('显示名称');
+    fireEvent.change(name, { target: { value: '  导航员  ' } });
+    expect(fireEvent.keyDown(name, { key: 's', ctrlKey: true, isComposing: true })).toBe(true);
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
+    expect(fireEvent.keyDown(name, { key: 's', ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(workshop.presets[0].entries[0].label).toBe('导航员'));
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('opens the library and saves edits when browser storage cannot be read', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Storage is disabled', 'SecurityError');
