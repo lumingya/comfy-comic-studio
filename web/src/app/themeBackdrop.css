@@ -14,12 +14,28 @@
   display: none;
 }
 
-/* Long-form settings copy needs a stable surface even on bright wallpaper frames. */
-:root[data-theme-dynamic-background='true'] .settings-layout {
-  background: var(--wallpaper-surface);
+/* Keep settings legible over both still images and moving wallpaper. */
+:root[data-theme-background='true'] .settings-layout {
+  background: var(--wallpaper-editor, var(--modal-surface));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: clamp(12px, 2vw, 20px);
+}
+
+:root[data-theme-background='true'] :is(.assembly-workshop, .config-page) {
+  background: var(--wallpaper-toolbar, var(--panel-solid));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: clamp(12px, 2vw, 20px);
+}
+
+/* Sticky bars also sit above scrolling page content. */
+:root[data-theme-background='true'] :is(.topbar, .statusbar) {
+  background: var(--wallpaper-overlay, var(--modal-surface));
+}
+
+:root[data-theme-background='true'] .sidebar {
+  background: var(--wallpaper-navigation, var(--side));
 }
 
 /* Reading and editing overlays must hide competing artwork and text below them. */
@@ -40,8 +56,7 @@
 
 /* The moving image is one backdrop. Navigation and editing surfaces share four semantic
    layers so the same intensity means the same visual weight across every theme. */
-:root[data-theme-dynamic-background='true']
-  :is(.sidebar, .topbar, .statusbar, .side-search, .side-section, .side-bottom) {
+:root[data-theme-dynamic-background='true'] :is(.side-search, .side-section, .side-bottom) {
   background: var(--wallpaper-navigation);
 }
 
@@ -51,7 +66,7 @@
 }
 
 :root[data-theme-dynamic-background='true']
-  :is(.prompt-surface, .panel-editor, .editor-main, .settings-layout, .workspace-body) {
+  :is(.prompt-surface, .panel-editor, .editor-main, .workspace-body) {
   background-color: var(--wallpaper-editor);
 }
 

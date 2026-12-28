@@ -1627,7 +1627,7 @@ const en: Widen<Dict> = {
   },
   legacy: {
     brandSub: 'Pages',
-    search: 'Search & quick actions',
+    search: 'Search',
     searchLabel: 'Search and quick actions',
     navLabel: 'Main sections',
     nav: {

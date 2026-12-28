@@ -136,7 +136,7 @@ export function applyTheme(
   }
   if (backgroundEnabled) {
     const surfaces: Record<string, [string, number]> = {
-      'wallpaper-navigation': ['--wallpaper-navigation', 68],
+      'wallpaper-navigation': ['--wallpaper-navigation', 84],
       'wallpaper-toolbar': ['--wallpaper-toolbar', 76],
       'wallpaper-editor': ['--wallpaper-editor', 88],
       'wallpaper-overlay': ['--wallpaper-overlay', 96],

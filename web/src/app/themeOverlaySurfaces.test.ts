@@ -33,12 +33,21 @@ const surfaces = [
   ],
 ] as const;
 
-function mount(markup: string, selector: string, mode: string, dynamic?: boolean) {
+function mount(
+  markup: string,
+  selector: string,
+  mode: string,
+  dynamic?: boolean,
+  background = dynamic,
+) {
   const frame = document.createElement('iframe');
   frames.push(frame);
   document.body.append(frame);
   const doc = frame.contentDocument!;
   doc.documentElement.dataset.theme = mode;
+  if (background !== undefined) {
+    doc.documentElement.dataset.themeBackground = String(background);
+  }
   if (dynamic !== undefined) {
     doc.documentElement.dataset.themeDynamicBackground = String(dynamic);
   }
@@ -56,6 +65,27 @@ function mount(markup: string, selector: string, mode: string, dynamic?: boolean
   );
   return { rules, matchingRules };
 }
+
+describe('wallpaper navigation and workspace surfaces', () => {
+  it.each([
+    ['sidebar', 'var(--wallpaper-navigation, var(--side))'],
+    ['topbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
+    ['statusbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
+    ['settings-layout', 'var(--wallpaper-editor, var(--modal-surface))'],
+    ['assembly-workshop', 'var(--wallpaper-toolbar, var(--panel-solid))'],
+    ['config-page', 'var(--wallpaper-toolbar, var(--panel-solid))'],
+  ])('protects %s whenever a wallpaper is visible', (surface, expected) => {
+    const backgrounds = (mode: string, dynamic: boolean, background: boolean) =>
+      mount(`<div class="${surface}"></div>`, `.${surface}`, mode, dynamic, background)
+        .matchingRules.map((rule) => rule.style.getPropertyValue('background'))
+        .filter(Boolean);
+    for (const mode of ['dark', 'light']) {
+      expect(backgrounds(mode, false, false)).toEqual([]);
+      expect(backgrounds(mode, false, true)).toEqual([expected]);
+      expect(backgrounds(mode, true, true)).toEqual([expected]);
+    }
+  });
+});
 
 describe('dynamic wallpaper overlay surfaces', () => {
   it.each(surfaces)('gives the %s a stable surface in both theme modes', (_, markup, selector) => {

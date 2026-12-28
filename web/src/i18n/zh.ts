@@ -1532,7 +1532,7 @@ const zh = {
   },
   legacy: {
     brandSub: '绘页',
-    search: '搜索与快速操作',
+    search: '搜索',
     searchLabel: '搜索和快捷操作',
     navLabel: '主要功能',
     nav: {
