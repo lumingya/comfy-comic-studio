@@ -289,6 +289,36 @@ describe('AssemblyTaskActions', () => {
     expect(screen.getByRole('menuitem', { name: label })).toBeEnabled();
   });
 
+  it('keeps both destinations after the remaining-frame action and labels the overflow', () => {
+    const current = task('standby');
+    current.episode = productionEpisode();
+    current.adopted.add(current.episode.panels[0].id);
+    renderWithProviders(<TaskButtons current={current} />);
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '生成其余 1 幕',
+      '挑选画面',
+      '查看画册',
+      '更多任务操作',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '挑选画面' }));
+    expect(screen.getByText(`/workshop/assembly/${episode.id}`)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '查看画册' }));
+    expect(screen.getByText(`/gallery/ser_1?ep=${episode.id}`)).toBeVisible();
+  });
+
+  it('keeps cancellation in the menu when a blocked task has no primary action', async () => {
+    const current = task('running');
+    current.jobs = [renderJob('j', 'blocked', [renderItem(0, 'p0', 'uncertain')])];
+    renderWithProviders(<TaskButtons current={current} />);
+
+    expect(screen.getByRole('button', { name: '挑选画面' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '查看画册' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /暂停派发|继续生成|取消本轮/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('button', { name: '更多任务操作' }), { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: '取消本轮生成…' })).toBeEnabled();
+  });
+
   it('promotes View Album as the primary button on completed tasks', () => {
     mountActions(task('done'));
     expect(screen.queryByRole('button', { name: /开始生成|生成其余/ })).toBeNull();

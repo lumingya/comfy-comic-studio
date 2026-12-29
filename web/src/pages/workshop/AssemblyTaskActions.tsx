@@ -144,27 +144,29 @@ export function AssemblyTaskActions({
           {taskStartLabel(t, task, a.missingCount)}
         </button>
       )}
-      <button
-        type="button"
-        className="btn ghost sm"
-        disabled={!episode}
-        title={t('ws.queue.candidatesHint')}
-        onClick={() => navigate(`/workshop/assembly/${episode!.id}`)}
-      >
-        <Icon name="image" sm />
-        {t('ws.queue.candidates')}
-      </button>
-      {!readFirst || a.busy || a.queued ? (
+      <div className="production-task-links">
         <button
           type="button"
           className="btn ghost sm"
-          disabled={!reader}
-          onClick={() => reader && navigate(reader)}
+          disabled={!episode}
+          title={t('ws.queue.candidatesHint')}
+          onClick={() => navigate(`/workshop/assembly/${episode!.id}`)}
         >
-          <Icon name="book" sm />
-          {t('ws.queue.read')}
+          <Icon name="image" sm />
+          {t('ws.queue.candidates')}
         </button>
-      ) : null}
+        {!readFirst || a.busy || a.queued ? (
+          <button
+            type="button"
+            className="btn ghost sm"
+            disabled={!reader}
+            onClick={() => reader && navigate(reader)}
+          >
+            <Icon name="book" sm />
+            {t('ws.queue.read')}
+          </button>
+        ) : null}
+      </div>
       <div className="production-task-options">
         <ConcurrencyInput
           caption={t('ws.queue.concurrency')}

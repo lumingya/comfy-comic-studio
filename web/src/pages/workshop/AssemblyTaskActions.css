@@ -1,8 +1,34 @@
+.production-card-actions {
+  container: task-actions / inline-size;
+}
+
+/* Keep both destinations together when the primary action needs its own line. */
+.production-task-links {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: inherit;
+}
+
 .production-task-options .menu-trigger {
   gap: 5px;
   padding-inline: 10px;
   color: var(--soft);
   font-size: 12px;
+}
+
+.production-task-options .menu-trigger > svg:first-child {
+  display: none;
+}
+
+.production-task-options .menu-trigger > svg {
+  flex: none;
+}
+
+/* Leave room for "Default 128" and the native number stepper. */
+.production-task-options .production-concurrency input:lang(en) {
+  width: calc(11ch + 28px);
+  padding-inline: 4px;
 }
 
 .production-option-label {
@@ -17,12 +43,40 @@
   white-space: normal;
 }
 
-@media (max-width: 760px) {
-  .production-task-options .menu-trigger {
-    min-height: 44px;
+@container task-actions (width < 32rem) {
+  .production-card-actions > .btn,
+  .production-task-links {
+    flex: auto;
+    min-width: 0;
   }
 
-  .production-task-options .menu-trigger > svg:first-child {
-    display: none;
+  .production-card-actions .btn {
+    padding-inline: 4px;
+    gap: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .production-card-actions .production-task-options {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    align-items: end;
+  }
+
+  .production-task-options .production-concurrency {
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    margin-inline-end: auto;
+  }
+
+  .production-task-options .production-concurrency input {
+    flex: none;
+  }
+}
+
+@media (max-width: 950px), (pointer: coarse) {
+  .production-card-actions :is(.btn, .input) {
+    min-height: 44px;
   }
 }
