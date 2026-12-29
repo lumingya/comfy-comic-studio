@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { Modal } from './ui';
@@ -9,6 +9,8 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   /** Red confirm button for irreversible actions. */
   danger?: boolean;
+  /** Restore a caller-owned trigger after a dismissed dialog releases its focus scope. */
+  onCancelAutoFocus?: () => void;
 }
 
 interface Pending extends ConfirmOptions {
@@ -21,12 +23,6 @@ const useConfirmStore = create<{ pending: Pending | null }>(() => ({ pending: nu
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   useConfirmStore.getState().pending?.resolve(false);
   return new Promise((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
-}
-
-function settle(ok: boolean) {
-  const { pending } = useConfirmStore.getState();
-  useConfirmStore.setState({ pending: null });
-  pending?.resolve(ok);
 }
 
 export interface PromptOptions {
@@ -112,11 +108,27 @@ function PromptHost() {
 export function ConfirmHost() {
   const { t } = useTranslation();
   const pending = useConfirmStore((s) => s.pending);
+  const cancelFocus = useRef<ConfirmOptions['onCancelAutoFocus']>(undefined);
+  function settle(ok: boolean) {
+    const current = useConfirmStore.getState().pending;
+    if (!current) return;
+    // Radix unmounts the focus scope after the closing animation, once pending is null.
+    cancelFocus.current = ok ? undefined : current.onCancelAutoFocus;
+    useConfirmStore.setState({ pending: null });
+    current.resolve(ok);
+  }
   return (
     <>
       <Modal
         open={!!pending}
         onOpenChange={(open) => !open && settle(false)}
+        onCloseAutoFocus={(event) => {
+          const restore = cancelFocus.current;
+          cancelFocus.current = undefined;
+          if (!restore || useConfirmStore.getState().pending) return;
+          event.preventDefault();
+          restore();
+        }}
         title={pending?.title ?? ''}
         description={pending?.description}
         footer={

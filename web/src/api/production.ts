@@ -1,4 +1,5 @@
 import { CancelledError, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { confirm } from '../components/confirm';
 import i18n from '../i18n';
 import { api, ApiError, data } from './client';
@@ -40,7 +41,8 @@ export function sentFrames(numbers: number[]) {
 async function submitRender(
   episodeId: string,
   vars: RenderVars,
-  panels?: readonly { id: string; order: number }[],
+  panels: readonly { id: string; order: number }[] | undefined,
+  onCancelAutoFocus: () => void,
 ) {
   const key = newKey();
   const send = (reviewVersion?: string) =>
@@ -87,6 +89,7 @@ async function submitRender(
       description,
       confirmLabel: i18n.t('jobs.resubmit'),
       danger: true,
+      onCancelAutoFocus,
     });
     if (!accepted) throw new CancelledError({ silent: true });
     return send(error.reviewVersion);
@@ -104,8 +107,17 @@ function useRefreshRender() {
 
 export function useRender(episodeId: string, panels?: readonly { id: string; order: number }[]) {
   const refresh = useRefreshRender();
-  return useMutation({
-    mutationFn: (vars: RenderVars) => submitRender(episodeId, vars, panels),
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [dismissed, setDismissed] = useState<RenderVars>();
+  const mutation = useMutation({
+    onMutate: () => {
+      // The board and queue disable the trigger as soon as the request is pending.
+      const active = document.activeElement;
+      trigger.current = active instanceof HTMLButtonElement ? active : null;
+      setDismissed(undefined);
+    },
+    mutationFn: (vars: RenderVars) =>
+      submitRender(episodeId, vars, panels, () => setDismissed(vars)),
     retry: false,
     onSuccess: () => refresh(episodeId),
     onError: (error) => {
@@ -117,6 +129,18 @@ export function useRender(episodeId: string, panels?: readonly { id: string; ord
         return refresh(episodeId);
     },
   });
+  useLayoutEffect(() => {
+    // The mutation and Radix's closing animation may finish in either order.
+    if (mutation.isPending) return;
+    const button = trigger.current;
+    if (mutation.error instanceof CancelledError) {
+      if (dismissed !== mutation.variables) return;
+      if (button?.isConnected && !button.disabled && document.activeElement === document.body)
+        button.focus({ preventScroll: true });
+    }
+    trigger.current = null;
+  }, [dismissed, mutation.isPending, mutation.error, mutation.variables]);
+  return mutation;
 }
 
 // ------------------------------------------------------------------- strip
