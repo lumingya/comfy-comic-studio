@@ -12,8 +12,8 @@ afterEach(() => {
   localStorage.removeItem('mio.unconfirmed-renders.v1');
 });
 
-function mount() {
-  const albums = ['海岸来信', '雨后', '小镇日记', '春日列车'].map((title, i) => ({
+function mount(extraTitles: string[] = []) {
+  const albums = ['海岸来信', '雨后', '小镇日记', '春日列车', ...extraTitles].map((title, i) => ({
     ...series,
     id: 's' + i,
     title,
@@ -65,6 +65,23 @@ const pick = async () => {
   fireEvent.click(button('多选'));
   expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
 };
+
+it('keeps cross-page selection and moves focus to the first task after paging', async () => {
+  const posts = mount(['灯塔', '远航', '归途', '重逢']);
+  await screen.findByRole('heading', { name: '归途' });
+  fireEvent.click(button('多选'));
+  fireEvent.click(button('全选 8 本'));
+  for (const [action, title] of [
+    ['上一页', '海岸来信'],
+    ['下一页', '归途'],
+  ]) {
+    fireEvent.click(button(action));
+    expect(screen.getByRole('heading', { name: title }).closest('article')).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: `选择《${title}》` })).toBeChecked();
+    expect(button('同时开始 8 本')).toBeEnabled();
+  }
+  expect(posts()).toEqual([]);
+});
 
 it('routes the affected frame to its receipt, blocks the overlapping tail and keeps unrelated frames available', async () => {
   localStorage.setItem(

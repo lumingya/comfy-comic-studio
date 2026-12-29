@@ -1,7 +1,9 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -19,6 +21,29 @@ interface Drag {
   y: number;
   target: string | null;
   after: boolean;
+}
+
+// Native Tab scrolling treats the area behind the sticky bars as visible.
+function revealTaskControl(target: HTMLElement) {
+  const bounds = target.getBoundingClientRect();
+  if (!bounds.height) return;
+  const selection = target.closest('.assembly-workshop')?.querySelector('.production-selection');
+  const top = (selection ?? document.getElementById('topbar'))?.getBoundingClientRect().bottom ?? 0;
+  const bottom = document.getElementById('statusbar')?.getBoundingClientRect().top ?? innerHeight;
+  const gap = 8;
+  const toStart = Math.floor(bounds.top - top - gap);
+  const toEnd = Math.ceil(bounds.bottom - bottom + gap);
+  // Align the start of an expanded card if the whole thing can't fit.
+  const offset = toStart < 0 ? toStart : Math.min(toStart, Math.max(0, toEnd));
+  if (offset) window.scrollBy({ top: offset, behavior: 'instant' });
+}
+
+export function onTaskFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
+  if (target === currentTarget || !currentTarget.contains(target)) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement === target && target.matches(':focus-visible'))
+      revealTaskControl(target);
+  });
 }
 
 export function useAssemblyInteraction(
@@ -80,6 +105,21 @@ export function useAssemblyInteraction(
     onContext: menu.openAt,
     onCloseContext: menu.close,
   });
+  // Only explicit paging moves focus. Background updates must leave the editor alone.
+  const focusFirst = useRef(false);
+  const goToPage = (index: number) => {
+    focusFirst.current = true;
+    setPage(index);
+  };
+  useLayoutEffect(() => {
+    if (!focusFirst.current) return;
+    focusFirst.current = false;
+    const first = desktop.ref.current?.querySelector<HTMLElement>('[data-production-task]');
+    if (first) {
+      first.focus({ preventScroll: true });
+      revealTaskControl(first);
+    }
+  }, [page, desktop.ref]);
   // Right-click on the empty part of the list: the page menu (legacy productionContextItems).
   const onContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     desktop.onContextMenu(e);
@@ -159,5 +199,5 @@ export function useAssemblyInteraction(
     grip.addEventListener('lostpointercapture', cancel);
   };
 
-  return { page, setPage, drag, desktop, onContextMenu, onGripDown };
+  return { page, goToPage, drag, desktop, onContextMenu, onGripDown };
 }

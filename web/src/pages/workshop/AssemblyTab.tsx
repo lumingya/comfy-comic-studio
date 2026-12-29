@@ -15,7 +15,7 @@ import { WorkshopFrame } from './WorkshopPage';
 import { overridesSummary, pageNumbers, paging } from './queueView';
 import { assemblyQueueState, useAssemblyTasks } from './assemblyTasks';
 import { useAssemblyActions } from './assemblyActions';
-import { useAssemblyInteraction } from './assemblyInteraction';
+import { onTaskFocus, useAssemblyInteraction } from './assemblyInteraction';
 import { useAssemblyMenus } from './assemblyMenus';
 import { AssemblyToolbar } from './AssemblyToolbar';
 import { AssemblyTaskCard } from './AssemblyTaskCard';
@@ -61,7 +61,7 @@ export default function AssemblyTab() {
     cancelTasks,
     removeTasks,
   } = actions;
-  const { page, setPage, drag, desktop, onContextMenu, onGripDown } = useAssemblyInteraction(
+  const { page, goToPage, drag, desktop, onContextMenu, onGripDown } = useAssemblyInteraction(
     tasks,
     taskIds,
     selection,
@@ -171,6 +171,7 @@ export default function AssemblyTab() {
           tabIndex={0}
           role="region"
           aria-label={t('interaction.list')}
+          onFocusCapture={onTaskFocus}
           onClickCapture={desktop.onClickCapture}
           onContextMenu={onContextMenu}
           onPointerDown={desktop.onPointerDown}
@@ -223,12 +224,12 @@ export default function AssemblyTab() {
         </section>
       ) : null}
       {view.pages > 1 ? (
-        <nav className="production-pager" aria-label={pageLabel}>
+        <nav className="production-pager" aria-label={pageLabel} onFocusCapture={onTaskFocus}>
           <button
             type="button"
             className="btn ghost small"
             disabled={view.index === 0}
-            onClick={() => setPage(view.index - 1)}
+            onClick={() => goToPage(view.index - 1)}
           >
             {t('ws.queue.pager.prev')}
           </button>
@@ -244,7 +245,7 @@ export default function AssemblyTab() {
                   type="button"
                   className={`production-pager-number ${i === view.index ? 'active' : ''}`}
                   aria-current={i === view.index ? 'page' : undefined}
-                  onClick={() => setPage(i)}
+                  onClick={() => i !== view.index && goToPage(i)}
                 >
                   {i + 1}
                 </button>
@@ -255,7 +256,7 @@ export default function AssemblyTab() {
             type="button"
             className="btn ghost small"
             disabled={view.index === view.pages - 1}
-            onClick={() => setPage(view.index + 1)}
+            onClick={() => goToPage(view.index + 1)}
           >
             {t('ws.queue.pager.next')}
           </button>

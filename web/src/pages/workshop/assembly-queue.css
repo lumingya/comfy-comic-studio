@@ -59,11 +59,16 @@
 }
 
 .selection-bar.production-selection {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 5;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 10px 14px;
   margin: 0 0 14px;
-  gap: 12px;
+  gap: 8px 12px;
   font-size: 14px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel-solid));
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.08);
 }
 
 .production-pick-summary,
@@ -150,11 +155,26 @@
 
 @media (max-width: 600px) {
   .selection-bar.production-selection {
-    padding: 10px;
+    padding: 8px;
+  }
+
+  .production-pick-summary {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .production-pick-summary button {
+    flex: none;
+  }
+
+  .production-pick-summary small {
+    line-height: 1.4;
   }
 
   .production-pick-actions {
     flex: 1 0 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
     gap: 6px;
   }
 
@@ -163,9 +183,18 @@
   }
 
   .production-pick-actions .btn:not(.icon) {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: 0;
     white-space: normal;
-    padding-inline: 8px;
+    height: auto;
+    padding: 6px;
+    line-height: 1.35;
+  }
+}
+
+@media (max-width: 380px) {
+  .production-pick-actions .btn:not(.icon) svg {
+    display: none;
   }
 }
 
