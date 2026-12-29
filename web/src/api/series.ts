@@ -507,17 +507,20 @@ export function useTakeAction(episodeId: string) {
   );
 }
 
+export const promptQuery = (episodeId: string, panelId: string) => ({
+  queryKey: keys.prompt(episodeId, panelId),
+  // Keep the same in-flight read across observer remounts, including React Strict Mode.
+  queryFn: async () =>
+    data(
+      await api.GET('/api/episodes/{episode_id}/panels/{panel_id}/prompt', {
+        params: { path: { episode_id: episodeId, panel_id: panelId } },
+      }),
+    ) as unknown as PromptPreview,
+});
+
 export function usePrompt(episodeId: string, panelId: string | undefined) {
   return useQuery({
-    queryKey: keys.prompt(episodeId, panelId ?? ''),
+    ...promptQuery(episodeId, panelId ?? ''),
     enabled: !!panelId,
-    queryFn: async () =>
-      data(
-        await api.GET('/api/episodes/{episode_id}/panels/{panel_id}/prompt', {
-          params: {
-            path: { episode_id: episodeId, panel_id: panelId! },
-          },
-        }),
-      ) as unknown as PromptPreview,
   });
 }

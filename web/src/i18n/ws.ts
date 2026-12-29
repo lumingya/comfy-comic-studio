@@ -454,6 +454,8 @@ export const wsZh = {
       skipHelp:
         '已有成图或候选、已锁定、上次失败或缺少参考图的分幕会跳过。展开分幕进度可查看详情。',
       skipped: '已跳过{{frames}}',
+      waitingFor: '{{frames}}需要第 {{source}} 幕的采用图',
+      openSource: '查看第 {{source}} 幕',
       save: '第 {{n}} 幕已有图片待保存，这批分幕未提交。',
       review: '第 {{n}} 幕的结果待核对，这批分幕未提交。',
       unknown: '{{frames}}的回执未确认，请先核对任务，避免重复计费。',

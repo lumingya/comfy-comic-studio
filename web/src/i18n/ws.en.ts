@@ -471,6 +471,8 @@ export const wsEn: Widen<typeof wsZh> = {
       skipHelp:
         'Only empty frames with available references are queued. Expand frame progress to see existing images, failed attempts and missing references.',
       skipped: 'Skipped · {{frames}}',
+      waitingFor: '{{frames}} · Waiting for an adopted image from frame {{source}}.',
+      openSource: 'View frame {{source}}',
       save: 'Frame {{n}} has an image waiting to be saved. This batch was not submitted.',
       review: 'Check the previous result for frame {{n}}. This batch was not submitted.',
       unknown:
