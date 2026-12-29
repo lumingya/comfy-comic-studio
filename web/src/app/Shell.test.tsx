@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Navigate, RouterProvider, useBlocker } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockFetch, renderWithProviders } from '../test/utils';
@@ -20,6 +20,37 @@ function mockShell() {
     'GET /api/extension-surfaces': { items: [] },
   });
 }
+
+it('keeps number edits focused and leaves native wheel scrolling available inside a portal', async () => {
+  mockShell();
+  const onBlur = vi.fn();
+  renderWithProviders(<Shell />);
+  render(
+    <div role="dialog">
+      <input type="number" aria-label="并发" defaultValue={3} onBlur={onBlur} />
+      <input type="number" aria-label="只读" readOnly defaultValue={5} />
+    </div>,
+  );
+  const field = screen.getByLabelText('并发');
+  const locked = screen.getByLabelText('只读');
+  fireEvent.wheel(field, { deltaY: 80 });
+  expect(field).not.toHaveAttribute('readonly');
+  field.focus();
+  fireEvent.wheel(field, { ctrlKey: true, deltaY: -80 });
+  expect(field).not.toHaveAttribute('readonly');
+  expect(fireEvent.wheel(field, { deltaY: -80 })).toBe(true);
+  expect(field).toHaveAttribute('readonly');
+  fireEvent.wheel(field, { deltaY: -80 });
+  await waitFor(() => expect(field).not.toHaveAttribute('readonly'));
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue(3);
+  expect(onBlur).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: '4' } });
+  expect(field).toHaveValue(4);
+  locked.focus();
+  fireEvent.wheel(locked, { deltaY: -80 });
+  expect(locked).toHaveAttribute('readonly');
+});
 
 describe('Shell page scroll', () => {
   function UnsavedSettings() {

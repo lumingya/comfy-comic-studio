@@ -60,6 +60,33 @@ function usePageScroll() {
   }, [page, action, search, hash]);
 }
 
+function useNumberFieldScroll() {
+  useEffect(() => {
+    function scroll(event: WheelEvent) {
+      const field = event.target;
+      if (
+        !(field instanceof HTMLInputElement) ||
+        field.type !== 'number' ||
+        field !== document.activeElement ||
+        field.readOnly ||
+        field.disabled ||
+        !event.deltaY ||
+        event.ctrlKey
+      )
+        return;
+
+      // Let the browser scroll the page or the containing dialog. Blurring would
+      // commit drafts, and a microtask runs before the native numeric step.
+      field.readOnly = true;
+      window.setTimeout(() => {
+        field.readOnly = false;
+      }, 0);
+    }
+    document.addEventListener('wheel', scroll, { capture: true, passive: true });
+    return () => document.removeEventListener('wheel', scroll, true);
+  }, []);
+}
+
 /** The legacy Mio mark: four tilted comic panels. */
 export function BrandMark() {
   return (
@@ -312,6 +339,7 @@ export function Shell() {
   useJobEvents();
   useHelpShortcut();
   usePageScroll();
+  useNumberFieldScroll();
 
   const density = useUI((s) => s.density);
   const fontScale = useUI((s) => s.fontScale);
