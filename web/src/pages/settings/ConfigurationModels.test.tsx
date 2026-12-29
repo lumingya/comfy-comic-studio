@@ -122,6 +122,10 @@ it('identifies the invalid channel after switching to a healthy one', async () =
   const address = await screen.findByDisplayValue('https://images.test/v1');
   await userEvent.clear(address);
   await userEvent.type(address, 'broken-address');
+  expect(screen.getByRole('alert')).toHaveTextContent('请填写完整的');
+  expect(screen.getByRole('button', { name: /主力图像服务.*地址有误/ })).toHaveTextContent(
+    'OpenAI',
+  );
   await userEvent.click(screen.getByRole('button', { name: /备用代理/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('主力图像服务');
   expect(screen.getByRole('button', { name: /主力图像服务/ })).toHaveTextContent('地址有误');

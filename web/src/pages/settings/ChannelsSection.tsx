@@ -1,5 +1,5 @@
 import { ResizableSplit } from '../../components/ResizableSplit';
-import { Cloud, Plus, Trash2 } from 'lucide-react';
+import { CircleAlert, Cloud, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -79,13 +79,22 @@ export function ChannelsSection() {
     ]),
   );
   const duplicate = new Set(list.map((c) => c.id)).size !== list.length;
-  const invalidUrls = list.filter((c) => !validHttpUrl(c.base_url, true));
-  const invalidUrl = invalidUrls.length > 0;
+  const channels = list.map((channel) => ({
+    channel,
+    invalidUrl: !validHttpUrl(channel.base_url, true),
+    invalidRetry: !!retryProblem(channel.retry_policy),
+  }));
+  const otherInvalidUrls = channels.filter(
+    ({ channel, invalidUrl }) => invalidUrl && channel !== active,
+  );
   const users = (profiles.data ?? []).filter((p) => p.cloud_channel === active?.id);
   const used = active && (active.id === current || users.length > 0);
   const invalidDefault = !!current && !list.some((c) => c.id === current);
-  const invalidRetry = list.some((c) => retryProblem(c.retry_policy));
-  const invalid = duplicate || invalidUrl || invalidDefault || invalidOptions || invalidRetry;
+  const invalid =
+    duplicate ||
+    invalidDefault ||
+    invalidOptions ||
+    channels.some(({ invalidUrl, invalidRetry }) => invalidUrl || invalidRetry);
 
   if (settings.isError) return <QueryError error={settings.error} onRetry={settings.refetch} />;
   if (!settings.data) return <Loading />;
@@ -183,7 +192,7 @@ export function ChannelsSection() {
             label={t('config.cloud.list')}
           >
             <nav className="config-rail" aria-label={t('config.cloud.list')}>
-              {list.map((c) => (
+              {channels.map(({ channel: c, invalidUrl, invalidRetry }) => (
                 <button
                   type="button"
                   key={c.id}
@@ -191,17 +200,14 @@ export function ChannelsSection() {
                   className={`config-rail-item ${active?.id === c.id ? 'active' : ''}`}
                   onClick={() => setSelected(c.id)}
                 >
-                  <strong>{channelName(c)}</strong>
+                  <strong className="config-channel-name">
+                    {channelName(c)}
+                    <ChannelWarning invalidUrl={invalidUrl} invalidRetry={invalidRetry} />
+                  </strong>
                   <small>
                     {t(`settings.channels.kinds.${c.kind}`, { defaultValue: c.kind })}
                     {c.id === current ? ` · ${t('config.cloud.defaultBadge')}` : ''}
                   </small>
-                  {!validHttpUrl(c.base_url, true) ? (
-                    <small className="danger">{t('config.cloud.invalidAddress')}</small>
-                  ) : null}
-                  {retryProblem(c.retry_policy) ? (
-                    <small className="danger">{t('config.retry.invalid')}</small>
-                  ) : null}
                 </button>
               ))}
             </nav>
@@ -256,10 +262,10 @@ export function ChannelsSection() {
             {t('settings.channels.duplicate')}
           </p>
         ) : null}
-        {invalidUrl ? (
+        {otherInvalidUrls.length ? (
           <p className="notice error" role="alert">
             {t('config.cloud.invalidAddresses', {
-              names: invalidUrls.map(channelName).join('、'),
+              names: otherInvalidUrls.map(({ channel }) => channelName(channel)).join('、'),
             })}
           </p>
         ) : null}
@@ -280,5 +286,28 @@ export function ChannelsSection() {
         }}
       />
     </form>
+  );
+}
+
+function ChannelWarning({
+  invalidUrl,
+  invalidRetry,
+}: {
+  invalidUrl: boolean;
+  invalidRetry: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!invalidUrl && !invalidRetry) return null;
+  const warning = [
+    invalidUrl && t('config.cloud.invalidAddress'),
+    invalidRetry && t('config.retry.invalid'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <span className="config-channel-alert" title={warning}>
+      <CircleAlert size={15} aria-hidden />
+      <span className="sr-only">{warning}</span>
+    </span>
   );
 }

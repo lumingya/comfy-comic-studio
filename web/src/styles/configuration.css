@@ -253,6 +253,18 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* Stacked channel cards sit above the editor. Validation must not grow the row. */
+.config-channel-name {
+  position: relative;
+  padding-inline-end: 20px;
+}
+.config-channel-alert {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 2px;
+  display: flex;
+  color: var(--red);
+}
 .config-rail > p {
   padding: 10px 12px;
 }

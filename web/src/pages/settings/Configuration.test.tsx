@@ -77,7 +77,10 @@ it('scrolls a focused setting clear of the actions when needed and leaves visibl
   const form = (dirty: boolean) => (
     <form>
       <input aria-label="visible" />
-      <input aria-label="covered" />
+      <label className="field">
+        <span>Address</span>
+        <input aria-label="covered" />
+      </label>
       <ConfigurationSaveBar dirty={dirty} pending={false} onCancel={() => undefined} />
     </form>
   );
@@ -89,6 +92,7 @@ it('scrolls a focused setting clear of the actions when needed and leaves visibl
   const covered = screen.getByRole('textbox', { name: 'covered' });
   rect(visible, 200, 36);
   rect(covered, 564, 36);
+  rect(screen.getByText('Address'), 538, 20);
   rect(topbar, 0, 56);
   try {
     covered.focus();
@@ -101,11 +105,17 @@ it('scrolls a focused setting clear of the actions when needed and leaves visibl
     expect(scrollBy).not.toHaveBeenCalled();
     rect(visible, 566, 36);
     layoutChanged();
-    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: 25, behavior: 'instant' }));
+    expect(scrollBy).toHaveBeenCalledWith({ top: 25, behavior: 'instant' });
     scrollBy.mockClear();
-    rect(covered, 19, 36);
+    rect(screen.getByText('Address'), 44, 20);
+    rect(covered, 70, 36);
     covered.focus();
-    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: -45, behavior: 'instant' }));
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith({ top: -20, behavior: 'instant' }));
+    scrollBy.mockClear();
+    rect(screen.getByText('Address'), -620, 20);
+    rect(covered, 19, 36);
+    layoutChanged();
+    expect(scrollBy).toHaveBeenCalledWith({ top: -45, behavior: 'instant' });
     scrollBy.mockClear();
     screen.getByRole('button', { name: '保存' }).focus();
     await new Promise(requestAnimationFrame);

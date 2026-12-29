@@ -103,37 +103,47 @@ export function ConfigurationSaveBar({
     if (!visible || !bar || !form) return;
     let frame = 0;
     const reveal = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const field = document.activeElement;
-        if (!(field instanceof HTMLElement) || !form.contains(field) || bar.contains(field)) return;
-        const bounds = field.getBoundingClientRect();
-        const actions = bar.getBoundingClientRect();
-        const gap = 8;
-        const availableTop =
-          (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) + gap;
-        const overlapsActions = bounds.right > actions.left && bounds.left < actions.right;
-        const availableBottom = (overlapsActions ? actions.top : window.innerHeight) - gap;
-        if (bounds.top < availableTop)
-          window.scrollBy({ top: Math.floor(bounds.top - availableTop), behavior: 'instant' });
-        else if (bounds.bottom > availableBottom) {
-          const shift = Math.min(bounds.bottom - availableBottom, bounds.top - availableTop);
-          if (shift > 0) window.scrollBy({ top: Math.ceil(shift), behavior: 'instant' });
-        }
-      });
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !form.contains(field) || bar.contains(field)) return;
+      const bounds = field.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const actions = bar.getBoundingClientRect();
+      const gap = 8;
+      const availableTop =
+        (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) + gap;
+      const overlapsActions = bounds.right > actions.left && bounds.left < actions.right;
+      const availableBottom = (overlapsActions ? actions.top : window.innerHeight) - gap;
+      const label = field
+        .closest('label.field')
+        ?.querySelector(':scope > span')
+        ?.getBoundingClientRect();
+      const top =
+        label && bounds.bottom - label.top <= availableBottom - availableTop
+          ? Math.min(label.top, bounds.top)
+          : bounds.top;
+      if (top < availableTop)
+        window.scrollBy({ top: Math.floor(top - availableTop), behavior: 'instant' });
+      else if (bounds.bottom > availableBottom) {
+        const shift = Math.min(bounds.bottom - availableBottom, top - availableTop);
+        if (shift > 0) window.scrollBy({ top: Math.ceil(shift), behavior: 'instant' });
+      }
     };
-    // Native focus scrolling and expanding validation hints can both leave a field under the bar.
+    const afterFocus = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(reveal);
+    };
+    // Wait for native focus scrolling, but correct layout changes in the same paint.
     const layout = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal);
     layout?.observe(form);
     layout?.observe(bar);
-    form.addEventListener('focusin', reveal);
-    window.addEventListener('resize', reveal);
-    reveal();
+    form.addEventListener('focusin', afterFocus);
+    window.addEventListener('resize', afterFocus);
+    afterFocus();
     return () => {
       cancelAnimationFrame(frame);
       layout?.disconnect();
-      form.removeEventListener('focusin', reveal);
-      window.removeEventListener('resize', reveal);
+      form.removeEventListener('focusin', afterFocus);
+      window.removeEventListener('resize', afterFocus);
     };
   }, [visible]);
   if (!visible) return null;
