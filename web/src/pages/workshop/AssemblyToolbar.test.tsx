@@ -258,9 +258,41 @@ function TaskMenu({ tasks }: { tasks: Task[] }) {
 }
 
 describe('AssemblyTaskActions', () => {
+  function mountActions(current: Task) {
+    renderWithProviders(
+      <>
+        <TaskButtons current={current} />
+        <TaskMenu tasks={[current]} />
+      </>,
+    );
+  }
+
+  it.each([
+    { panels: [{}, {}, {}], label: '开始生成' },
+    { panels: [{ asset_id: 'a' }, { asset_id: 'b' }, {}], label: '生成其余 1 幕' },
+    { panels: [{ has_candidate: true }, {}, {}], label: '生成其余 2 幕' },
+    { panels: [{ has_candidate: true }, { locked: true }, {}], label: '生成其余 1 幕' },
+  ])('labels the card and context menu by startable frames for $panels', ({ panels, label }) => {
+    const current = task('standby');
+    current.episode = {
+      ...episode,
+      panels: panels.map((panel, order) => ({
+        ...episode.panels[0],
+        id: `p${order}`,
+        order,
+        ...panel,
+      })),
+    };
+    current.adopted = new Set(current.episode.panels.filter((p) => p.asset_id).map((p) => p.id));
+    mountActions(current);
+    expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    expect(screen.getByRole('menuitem', { name: label })).toBeEnabled();
+  });
+
   it('promotes View Album as the primary button on completed tasks', () => {
-    renderWithProviders(<TaskButtons current={task('done')} />);
-    expect(screen.queryByRole('button', { name: '开始生成' })).toBeNull();
+    mountActions(task('done'));
+    expect(screen.queryByRole('button', { name: /开始生成|生成其余/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /开始生成|生成其余/ })).toBeNull();
     const readButtons = screen.getAllByRole('button', { name: '查看画册' });
     expect(readButtons).toHaveLength(1);
     expect(readButtons[0]).toBeEnabled();

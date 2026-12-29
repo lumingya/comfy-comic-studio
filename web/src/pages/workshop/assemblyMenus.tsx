@@ -11,6 +11,7 @@ import { pageProgress, pendingSaves } from './taskProgress';
 import { access, assemblyQueueState, type Task } from './assemblyTasks';
 import type { AssemblyActions } from './assemblyActions';
 import { cloneRestriction, taskReaderPath } from './taskChapter';
+import { taskStartLabel } from './taskStartLabel';
 
 type MenuPayload = DesktopContext;
 
@@ -141,11 +142,7 @@ export function useAssemblyMenus(
               onSelect: () => dequeue(task),
             }
           : {
-              label:
-                save ||
-                (a.canStart && a.missingCount + task.adopted.size < task.episode!.panels.length)
-                  ? t('ws.queue.startRemaining', { count: a.missingCount })
-                  : t('ws.queue.start'),
+              label: taskStartLabel(t, task, a.missingCount),
               icon: <Icon name="play" sm />,
               primary: true,
               disabled: !a.canStart || bulkBusy || controllingAll || act.isPending,

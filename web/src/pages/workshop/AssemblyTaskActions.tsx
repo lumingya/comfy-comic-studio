@@ -8,6 +8,7 @@ import { ActionMenu, type MenuAction } from '../../components/ui';
 import { ConcurrencyInput } from './AssemblyToolbar';
 import { access, type Task } from './assemblyTasks';
 import { cloneRestriction, taskReaderPath } from './taskChapter';
+import { taskStartLabel } from './taskStartLabel';
 import './AssemblyTaskActions.css';
 
 export interface AssemblyTaskActionsProps {
@@ -140,10 +141,7 @@ export function AssemblyTaskActions({
           onClick={() => onStart()}
         >
           <Icon name="play" />
-          {partialStart ||
-          (a.canStart && a.missingCount + task.adopted.size < episode!.panels.length)
-            ? t('ws.queue.startRemaining', { count: a.missingCount })
-            : t('ws.queue.start')}
+          {taskStartLabel(t, task, a.missingCount)}
         </button>
       )}
       <button

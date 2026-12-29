@@ -448,10 +448,10 @@ it('blocks submissions on a failed snapshot and recovers at the batch boundary',
   });
   renderWithProviders(<Overview />);
   expect(await screen.findByRole('alert')).toHaveTextContent('任务暂不可读');
-  expect(screen.queryByRole('button', { name: '开始生成' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /开始生成|生成其余/ })).toBeNull();
   up = true;
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
-  expect(await screen.findByRole('button', { name: '开始生成' })).toBeEnabled();
+  expect(await screen.findByRole('button', { name: '生成其余 1 幕' })).toBeEnabled();
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
 });
 
@@ -511,7 +511,7 @@ it('allows an explicit new child request after adoption, keeping the original fa
   });
   renderWithProviders(<Overview />);
   expect(await screen.findByText('可继续生成')).toBeVisible();
-  expect(screen.getByRole('button', { name: '开始生成' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '生成其余 1 幕' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: '重试失败分幕' })).toBeNull();
   expect(calls.some((c) => c.method === 'POST')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: '单幕生成' }));
