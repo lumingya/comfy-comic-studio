@@ -14,19 +14,49 @@
   display: none;
 }
 
-/* Keep settings legible over both still images and moving wallpaper. */
-:root[data-theme-background='true'] .settings-layout {
+/* Text sits directly on these surfaces, including the small labels outside form fields. */
+:root[data-theme-background='true'] :is(.settings-layout, .assembly-workshop, .config-page) {
   background: var(--wallpaper-editor, var(--modal-surface));
+  --muted: var(--soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: clamp(12px, 2vw, 20px);
 }
 
-:root[data-theme-background='true'] :is(.assembly-workshop, .config-page) {
-  background: var(--wallpaper-toolbar, var(--panel-solid));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: clamp(12px, 2vw, 20px);
+:root[data-theme-background='true']
+  :is(
+    .workshop-tabs button.active,
+    .workshop-frames button.active,
+    .workshop-frames button.active small,
+    .generation-settings-trigger
+  ) {
+  color: color-mix(in srgb, var(--accent) 65%, var(--text));
+}
+
+:root[data-theme-background='true'] .workshop-tabs button.active {
+  font-weight: 600;
+}
+
+:root[data-theme-background='true'] .production-controls .setup-remaining {
+  color: color-mix(in srgb, var(--amber) 55%, var(--text));
+}
+
+/* Filtering a form itself anchors its fixed save bar to the form instead of the viewport. */
+:root[data-theme-background='true'][data-theme-dynamic-background='false']
+  :is(.settings-layout, .assembly-workshop, .config-page) {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-theme-background='true'][data-theme-dynamic-background='false']
+  :is(.sidebar, .settings-layout, .assembly-workshop, .config-page)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  backdrop-filter: blur(8px);
 }
 
 /* Sticky bars also sit above scrolling page content. */

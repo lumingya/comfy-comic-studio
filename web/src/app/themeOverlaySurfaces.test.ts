@@ -63,7 +63,7 @@ function mount(
   const matchingRules = rules.filter(
     (rule) => !rule.selectorText.includes('::') && target.matches(rule.selectorText),
   );
-  return { rules, matchingRules };
+  return { rules, matchingRules, target };
 }
 
 describe('wallpaper navigation and workspace surfaces', () => {
@@ -72,8 +72,8 @@ describe('wallpaper navigation and workspace surfaces', () => {
     ['topbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
     ['statusbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
     ['settings-layout', 'var(--wallpaper-editor, var(--modal-surface))'],
-    ['assembly-workshop', 'var(--wallpaper-toolbar, var(--panel-solid))'],
-    ['config-page', 'var(--wallpaper-toolbar, var(--panel-solid))'],
+    ['assembly-workshop', 'var(--wallpaper-editor, var(--modal-surface))'],
+    ['config-page', 'var(--wallpaper-editor, var(--modal-surface))'],
   ])('protects %s whenever a wallpaper is visible', (surface, expected) => {
     const backgrounds = (mode: string, dynamic: boolean, background: boolean) =>
       mount(`<div class="${surface}"></div>`, `.${surface}`, mode, dynamic, background)
@@ -85,6 +85,35 @@ describe('wallpaper navigation and workspace surfaces', () => {
       expect(backgrounds(mode, true, true)).toEqual([expected]);
     }
   });
+
+  it.each(['sidebar', 'assembly-workshop', 'config-page', 'settings-layout'])(
+    'softens the wallpaper behind %s only for still images',
+    (surface) => {
+      const filters = (dynamic: boolean, background: boolean) => {
+        const { rules, matchingRules, target } = mount(
+          `<div class="${surface}"></div>`,
+          `.${surface}`,
+          'light',
+          dynamic,
+          background,
+        );
+        for (const rule of matchingRules) {
+          expect(rule.style.getPropertyValue('backdrop-filter')).toBe('');
+        }
+        return rules
+          .filter(
+            (rule) =>
+              rule.selectorText.endsWith('::before') &&
+              target.matches(rule.selectorText.slice(0, -'::before'.length)),
+          )
+          .map((rule) => rule.style.getPropertyValue('backdrop-filter'))
+          .filter(Boolean);
+      };
+      expect(filters(false, true)).toEqual(['blur(8px)']);
+      expect(filters(false, false)).toEqual([]);
+      expect(filters(true, true)).toEqual([]);
+    },
+  );
 });
 
 describe('dynamic wallpaper overlay surfaces', () => {
@@ -119,11 +148,13 @@ describe('dynamic wallpaper overlay surfaces', () => {
     }
   });
 
-  it('does not add wallpaper blur to the overlay surfaces', () => {
-    const { rules } = mount('<div class="dialog"></div>', '.dialog', 'dark', true);
-    for (const rule of rules) {
-      for (const property of ['backdrop-filter', '-webkit-backdrop-filter']) {
-        expect(['', 'none']).toContain(rule.style.getPropertyValue(property));
+  it.each(surfaces)('keeps the %s free of wallpaper blur', (_, markup, selector) => {
+    for (const dynamic of [true, false]) {
+      const { matchingRules } = mount(markup, selector, 'dark', dynamic, true);
+      for (const rule of matchingRules) {
+        for (const property of ['backdrop-filter', '-webkit-backdrop-filter']) {
+          expect(['', 'none']).toContain(rule.style.getPropertyValue(property));
+        }
       }
     }
   });

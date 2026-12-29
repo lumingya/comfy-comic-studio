@@ -134,6 +134,29 @@ function mount(path = '/workshop/presets?kit=kit') {
   return { router, qc };
 }
 
+it('keeps workshop navigation available while the storyboard directory loads', async () => {
+  let resolve!: () => void;
+  const pending = new Promise<void>((done) => {
+    resolve = done;
+  });
+  mockFetch(
+    routes({
+      'GET /api/series/kit/episodes': async () => {
+        await pending;
+        return { items: [{ id: board.id, title: board.title }], total: 1 };
+      },
+    }),
+  );
+  const { router } = mount('/workshop/story?kit=kit');
+  const tab = await screen.findByRole('button', { name: '分镜工坊' });
+  expect(tab).toHaveAttribute('aria-current', 'page');
+  await userEvent.click(screen.getByRole('button', { name: '预设工坊' }));
+  await screen.findByDisplayValue('kit hero');
+  await act(async () => resolve());
+  expect(router.state.location.pathname).toBe('/workshop/presets');
+  expect(router.state.location.search).toBe('?kit=kit');
+});
+
 it('keeps namesakes distinct across source reordering and leaves other kit titles untouched', () => {
   const copy = { ...kit, id: 'kit_b', created_at: '2026-09-01T10:00:19' };
   const earlier = { ...kit, id: 'earlier', created_at: '2026-08-30T12:34:56' };

@@ -64,32 +64,30 @@ export function WorkshopFrame({
   const [params] = useSearchParams();
   usePageTitle(t(`ws.head.${tab}`));
   return (
-    <div className="art-fade">
-      <div className={`assembly-workshop is-${tab}`}>
-        <h1 className="sr-only">{t(`ws.head.${tab}`)}</h1>
-        <div className="workshop-toolbar">
-          <nav className="quiet-tabs workshop-tabs" aria-label={t('ws.tabsLabel')}>
-            {TABS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={tab === id ? 'active' : ''}
-                aria-current={tab === id ? 'page' : undefined}
-                onClick={() => navigate(workshopHref(`/workshop/${id}`, params.get('kit') ?? ''))}
-              >
-                {t(`ws.tab.${id}`)}
-              </button>
-            ))}
-          </nav>
-          {actions ? (
-            <div className="workshop-heading-actions" role="group">
-              {actions}
-            </div>
-          ) : null}
-        </div>
-        {tab !== 'assembly' ? <WorkshopSourcePicker key={tab} tab={tab} /> : null}
-        {children}
+    <div className={`assembly-workshop is-${tab}`}>
+      <h1 className="sr-only">{t(`ws.head.${tab}`)}</h1>
+      <div className="workshop-toolbar">
+        <nav className="quiet-tabs workshop-tabs" aria-label={t('ws.tabsLabel')}>
+          {TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id ? 'active' : ''}
+              aria-current={tab === id ? 'page' : undefined}
+              onClick={() => navigate(workshopHref(`/workshop/${id}`, params.get('kit') ?? ''))}
+            >
+              {t(`ws.tab.${id}`)}
+            </button>
+          ))}
+        </nav>
+        {actions ? (
+          <div className="workshop-heading-actions" role="group">
+            {actions}
+          </div>
+        ) : null}
       </div>
+      {tab !== 'assembly' ? <WorkshopSourcePicker key={tab} tab={tab} /> : null}
+      {children}
     </div>
   );
 }
@@ -108,16 +106,26 @@ export function StoryIndex() {
     );
   if (!ws.data || boards.isLoading)
     return (
-      <div className="assembly-workshop">
+      <WorkshopFrame tab="story">
         <Loading />
-      </div>
+      </WorkshopFrame>
     );
-  if (boards.error) return <QueryError error={boards.error} onRetry={boards.refetch} />;
+  if (boards.error)
+    return (
+      <WorkshopFrame tab="story">
+        <QueryError error={boards.error} onRetry={boards.refetch} />
+      </WorkshopFrame>
+    );
   const items = boards.data ?? [];
   const pick = recents.find((r) => items.some((e) => e.id === r.id))?.id ?? items[0]?.id;
   if (params.get('new') === '1')
     return <CreateStoryboardEntry workshopId={ws.data.id} kitId={ws.kitId} existing={pick} />;
-  if (pick) return <Navigate to={workshopHref(`/workshop/story/${pick}`, ws.kitId)} replace />;
+  if (pick)
+    return (
+      <WorkshopFrame tab="story">
+        <Navigate to={workshopHref(`/workshop/story/${pick}`, ws.kitId)} replace />
+      </WorkshopFrame>
+    );
   return <StoryEmpty />;
 }
 
