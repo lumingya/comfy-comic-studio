@@ -304,7 +304,7 @@ describe('render routes', () => {
     );
   });
 
-  it('shows the selected assembly route in the final summary and only creates a snapshot', async () => {
+  it('skips an empty preset step and keeps the selected route in a standby snapshot', async () => {
     const calls = mockFetch({
       ...base(),
       'POST /api/workshop/assemble': { series, episode },
@@ -333,12 +333,16 @@ describe('render routes', () => {
       target: { value: `profile:${cloud.id}` },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }));
+    expect(within(dialog).getByRole('heading', { name: '确认生成' })).toBeVisible();
+    expect(within(dialog).queryByRole('button', { name: '下一步' })).toBeNull();
     expect(within(dialog).getByText(cloud.name)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: '稍后生成' }));
+    const standby = within(dialog).getByRole('button', { name: '稍后生成' });
+    await waitFor(() => expect(standby).toBeEnabled());
+    fireEvent.click(standby);
     await waitFor(() =>
       expect(calls.find((call) => call.url === '/api/workshop/assemble')?.body).toMatchObject({
         generation: { profile_id: cloud.id },
+        preset_ids: [],
       }),
     );
     expect(
