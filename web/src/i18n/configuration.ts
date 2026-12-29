@@ -75,7 +75,8 @@ export const configZh = {
     invalid: '请检查重试设置',
     invalidCount: '最大重试次数需为 1 到 10 的整数。',
     noCodes: '请至少选中一种错误、添加一个错误码或重试关键词。',
-    invalidDelay: '延迟需为 100 到 300000 毫秒的整数，最大延迟不能小于初始延迟。',
+    invalidDelay: '请输入 100 到 300000 之间的整数。',
+    delayOrder: '最大延迟不能小于初始延迟。',
     invalidJitter: '抖动比例需在 0 到 1 之间。',
   },
   secret: {

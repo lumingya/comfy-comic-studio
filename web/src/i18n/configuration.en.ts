@@ -77,8 +77,8 @@ export const configEn = {
     invalid: 'Check retry settings',
     invalidCount: 'Enter a whole number from 1 to 10.',
     noCodes: 'Select an error or add a code or retry keyword.',
-    invalidDelay:
-      'Use whole milliseconds from 100 to 300000. The maximum must be at least the initial delay.',
+    invalidDelay: 'Enter a whole number from 100 to 300000.',
+    delayOrder: 'The maximum delay must be at least the initial delay.',
     invalidJitter: 'Enter a jitter ratio between 0 and 1.',
   },
   secret: {

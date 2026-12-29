@@ -1,8 +1,8 @@
 import { Plus, RotateCcw, X } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RetryPolicy } from '../../api/types';
-import { Field, NumberInput, Select, Switch, TextInput } from '../../components/ui';
+import { Field, Select, Switch, TextInput } from '../../components/ui';
 import { Advanced } from './ConfigurationParts';
 import './ChannelRetryPolicy.css';
 
@@ -47,19 +47,57 @@ export const DEFAULTS: RetryPolicy = {
   retry_uncertain: false,
 };
 
-const validDelay = (ms: number) => Number.isInteger(ms) && ms >= 100 && ms <= 300000;
+const DELAY = { min: 100, max: 300000, step: 1 } as const;
+const NUMBERS = {
+  max_retries: { label: 'attempts', min: 1, max: 10, step: 1 },
+  initial_delay_ms: { label: 'initialDelay', ...DELAY },
+  backoff_multiplier: { label: 'multiplier', min: 1, max: 10, step: 'any' },
+  max_delay_ms: { label: 'maxDelay', ...DELAY },
+  jitter: { label: 'jitter', min: 0, max: 1, step: 'any' },
+} as const;
+type RetryNumber = keyof typeof NUMBERS;
+export type RetryIssue = {
+  field: RetryNumber | 'codes';
+  message:
+    | 'invalidCount'
+    | 'noCodes'
+    | 'invalidMultiplier'
+    | 'invalidDelay'
+    | 'delayOrder'
+    | 'invalidJitter';
+};
+
+const retryNumber = (value: RetryPolicy, key: RetryNumber) =>
+  key === 'backoff_multiplier' ? (value.backoff_multiplier ?? 2) : value[key];
+
+export function retryIssue(value?: RetryPolicy | null): RetryIssue | null {
+  if (!value || value.mode === 'off') return null;
+  const valid = (key: RetryNumber) => {
+    const n = retryNumber(value, key);
+    const { min, max, step } = NUMBERS[key];
+    return (step === 'any' ? Number.isFinite(n) : Number.isInteger(n)) && n >= min && n <= max;
+  };
+  if (!valid('max_retries')) return { field: 'max_retries', message: 'invalidCount' };
+  if (value.mode === 'custom' && !value.codes.length && !value.retry_keywords?.length)
+    return { field: 'codes', message: 'noCodes' };
+  if (!valid('backoff_multiplier'))
+    return { field: 'backoff_multiplier', message: 'invalidMultiplier' };
+  if (!valid('initial_delay_ms')) return { field: 'initial_delay_ms', message: 'invalidDelay' };
+  if (!valid('max_delay_ms')) return { field: 'max_delay_ms', message: 'invalidDelay' };
+  if (value.initial_delay_ms > value.max_delay_ms)
+    return { field: 'max_delay_ms', message: 'delayOrder' };
+  if (!valid('jitter')) return { field: 'jitter', message: 'invalidJitter' };
+  return null;
+}
 
 export function retryProblem(value?: RetryPolicy | null) {
-  if (!value || value.mode === 'off') return;
-  const { max_retries, initial_delay_ms, max_delay_ms, jitter } = value;
-  if (!Number.isInteger(max_retries) || max_retries < 1 || max_retries > 10) return 'invalidCount';
-  if (value.mode === 'custom' && !value.codes.length && !value.retry_keywords?.length)
-    return 'noCodes';
-  const multiplier = value.backoff_multiplier ?? 2;
-  if (!Number.isFinite(multiplier) || multiplier < 1 || multiplier > 10) return 'invalidMultiplier';
-  if (!validDelay(initial_delay_ms) || !validDelay(max_delay_ms) || initial_delay_ms > max_delay_ms)
-    return 'invalidDelay';
-  if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1) return 'invalidJitter';
+  return retryIssue(value)?.message;
+}
+
+function invalidField(errorId?: string) {
+  return errorId
+    ? { 'aria-invalid': true, 'aria-describedby': errorId, 'data-retry-error': '' }
+    : undefined;
 }
 
 type Props = {
@@ -79,12 +117,11 @@ export function sharedRule(policy: RetryPolicy | null | undefined, count: number
   );
 }
 
-export function ChannelRetryPolicy(props: Props) {
-  const { value, sharedRetries, sharedPolicy } = props;
+export function ChannelRetryPolicy(props: Props & { problem: RetryIssue | null }) {
+  const { value, sharedRetries, sharedPolicy, problem } = props;
   const { t } = useTranslation();
   const actual = value ?? sharedRule(sharedPolicy, sharedRetries);
   const count = actual.mode === 'off' ? 0 : actual.max_retries;
-  const problem = retryProblem(value);
   const summary = problem
     ? t('config.retry.invalid')
     : [
@@ -109,43 +146,55 @@ export function RetryFields({
   onChange,
   global = false,
   expanded = false,
-}: Props & { global?: boolean; expanded?: boolean }) {
+  problem = retryIssue(value),
+}: Props & { global?: boolean; expanded?: boolean; problem?: RetryIssue | null }) {
   const { t } = useTranslation();
+  const errorId = useId();
   const mode = value?.mode ?? 'inherit';
   const active = value && mode !== 'off';
-  const problem = retryProblem(value);
   const inherited = sharedRule(sharedPolicy, sharedRetries);
   const base = value ?? inherited;
   const set = (change: Partial<RetryPolicy>) => onChange({ ...base, ...change });
   const modes = ['off', 'transient', 'custom', 'all'] as const;
+  const notice = problem ? (
+    <p
+      id={errorId}
+      className={problem.field === 'codes' ? 'notice error' : 'small danger'}
+      role="alert"
+    >
+      {t(`config.retry.${problem.message}`)}
+    </p>
+  ) : null;
+  const numberField = (key: RetryNumber) => {
+    const { label, ...limits } = NUMBERS[key];
+    const n = retryNumber(base, key);
+    return (
+      <div className="retry-number">
+        <Field
+          label={t(`config.retry.${label}`)}
+          hint={key === 'max_retries' ? t('config.retry.attemptsHint') : undefined}
+        >
+          <input
+            className="input"
+            type="number"
+            {...limits}
+            {...invalidField(problem?.field === key ? errorId : undefined)}
+            value={Number.isFinite(n) ? n : ''}
+            onChange={(e) => set({ [key]: e.target.valueAsNumber })}
+          />
+        </Field>
+        {problem?.field === key && notice}
+      </div>
+    );
+  };
+  const backoffProblem = problem && problem.field !== 'max_retries' && problem.field !== 'codes';
   const backoff = active ? (
     <>
       <div className="retry-delays">
-        {(['initial_delay_ms', 'backoff_multiplier', 'max_delay_ms', 'jitter'] as const).map(
-          (key) => {
-            const multiplier = key === 'backoff_multiplier';
-            const jitter = key === 'jitter';
-            const n = value[key] ?? 2;
-            return (
-              <Field
-                key={key}
-                label={t(
-                  `config.retry.${({ initial_delay_ms: 'initialDelay', max_delay_ms: 'maxDelay', jitter: 'jitter', backoff_multiplier: 'multiplier' } as const)[key]}`,
-                )}
-              >
-                <input
-                  className="input"
-                  type="number"
-                  min={multiplier ? 1 : jitter ? 0 : 100}
-                  max={multiplier ? 10 : jitter ? 1 : 300000}
-                  step={multiplier || jitter ? 'any' : 1}
-                  value={Number.isFinite(n) ? n : ''}
-                  onChange={(e) => set({ [key]: e.target.valueAsNumber })}
-                />
-              </Field>
-            );
-          },
-        )}
+        {numberField('initial_delay_ms')}
+        {numberField('backoff_multiplier')}
+        {numberField('max_delay_ms')}
+        {numberField('jitter')}
       </div>
       <p className="small muted">{t('config.retry.backoffHint')}</p>
     </>
@@ -170,23 +219,18 @@ export function RetryFields({
             }}
           />
         </Field>
-        {active ? (
-          <Field label={t('config.retry.attempts')} hint={t('config.retry.attemptsHint')}>
-            <NumberInput
-              value={Number.isFinite(value.max_retries) ? value.max_retries : null}
-              min={1}
-              max={10}
-              step={1}
-              onChange={(n) => set({ max_retries: n ?? NaN })}
-            />
-          </Field>
-        ) : null}
+        {active ? numberField('max_retries') : null}
       </div>
       {active ? (
         <>
+          {problem?.field === 'codes' && notice}
           {mode === 'custom' ? (
             <>
-              <RetryCodes codes={value.codes} onChange={(codes) => set({ codes })} />
+              <RetryCodes
+                codes={value.codes}
+                errorId={problem?.field === 'codes' ? errorId : undefined}
+                onChange={(codes) => set({ codes })}
+              />
               <Keywords
                 kind="retry_keywords"
                 value={value.retry_keywords ?? []}
@@ -219,7 +263,7 @@ export function RetryFields({
             <Advanced
               title={t('config.retry.backoff')}
               hint={
-                problem === 'invalidDelay' || problem === 'invalidJitter'
+                backoffProblem
                   ? t('config.retry.invalid')
                   : t('config.retry.interval', {
                       start: value.initial_delay_ms,
@@ -231,18 +275,21 @@ export function RetryFields({
               {backoff}
             </Advanced>
           )}
-          {problem ? (
-            <p className="notice error" role="alert">
-              {t(`config.retry.${problem}`)}
-            </p>
-          ) : null}
         </>
       ) : null}
     </div>
   );
 }
 
-function RetryCodes({ codes, onChange }: { codes: string[]; onChange: (codes: string[]) => void }) {
+function RetryCodes({
+  codes,
+  errorId,
+  onChange,
+}: {
+  codes: string[];
+  errorId?: string;
+  onChange: (codes: string[]) => void;
+}) {
   const { t } = useTranslation();
   const extra = codes.filter((current) => !ERRORS.includes(current));
   return (
@@ -255,10 +302,11 @@ function RetryCodes({ codes, onChange }: { codes: string[]; onChange: (codes: st
       </div>
       <p className="small muted">{t('config.retry.excluded')}</p>
       <div className="retry-options">
-        {ERRORS.map((item) => (
+        {ERRORS.map((item, index) => (
           <label key={item}>
             <input
               type="checkbox"
+              {...invalidField(index === 0 ? errorId : undefined)}
               checked={codes.includes(item)}
               disabled={codes.length >= 32 && !codes.includes(item)}
               onChange={(e) =>

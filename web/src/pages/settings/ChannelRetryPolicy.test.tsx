@@ -46,6 +46,8 @@ async function start(retry_count: number, policy: RetryPolicy | null = null) {
 }
 
 const heading = () => screen.getByText('失败自动重试', { selector: 'summary strong' });
+const interval = () => screen.getByText('重试间隔', { selector: 'summary strong' });
+const locate = () => screen.getByRole('button', { name: '检查重试设置 · 主力图像服务' });
 const mode = () => screen.getByRole('combobox', { name: '重试策略' });
 const save = () => screen.getByRole('button', { name: '保存' });
 const changeNumber = (name: RegExp, value: string) =>
@@ -83,7 +85,7 @@ describe('cloud image retry policy', () => {
     expect(uncertain).not.toBeChecked();
     await user.click(uncertain);
     expect(screen.getByText(/可能重复计费/)).toBeInTheDocument();
-    await user.click(screen.getByText('重试间隔', { selector: 'summary strong' }));
+    await user.click(interval());
     changeNumber(/^初始延迟/, '500');
     changeNumber(/^最大延迟/, '10000');
     changeNumber(/^抖动比例/, '0.25');
@@ -129,16 +131,24 @@ describe('cloud image retry policy', () => {
   it('keeps empty custom rules invalid across channel switches and can cancel or restore inheritance', async () => {
     const { user, patches } = await start(0, customPolicy);
     await user.click(heading());
+    changeNumber(/^最大重试次数/, '6');
     await user.click(screen.getByRole('checkbox', { name: '超时' }));
     expect(screen.getByRole('alert')).toHaveTextContent('至少');
     expect(save()).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /备用代理/ }));
     expect(heading().closest('summary')).toHaveTextContent('跟随通用设置 · 关闭');
     expect(save()).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: '检查重试设置 · 主力图像服务' }));
-    expect(heading().closest('summary')).toHaveFocus();
+    await user.click(locate());
     expect(heading().closest('details')).toHaveAttribute('open');
-    expect(screen.getByRole('alert')).toHaveTextContent('至少');
+    expect(interval().closest('details')).not.toHaveAttribute('open');
+    const firstCode = screen.getByRole('checkbox', { name: '超时' });
+    expect(firstCode).toHaveFocus();
+    expect(firstCode).toHaveAttribute('aria-invalid', 'true');
+    expect(firstCode).toHaveAccessibleDescription(/至少选中一种错误/);
+    await user.keyboard(' ');
+    expect(firstCode).toBeChecked();
+    expect(firstCode).not.toHaveAttribute('aria-invalid');
+    expect(save()).toBeEnabled();
     expect(patches()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: '取消' }));
     await user.click(screen.getByRole('button', { name: /主力图像服务/ }));
@@ -161,6 +171,95 @@ describe('cloud image retry policy', () => {
     );
   });
 
+  it.each([
+    ['最大重试次数', '11', '3', 'click'],
+    ['初始延迟', '99', '1000', '{Enter}'],
+    ['退避倍率', '0.5', '1.5', ' '],
+    ['最大延迟', '300001', '5000', 'click'],
+    ['最大延迟', '500', '1000', '{Enter}'],
+    ['抖动比例', '1.1', '0.25', ' '],
+  ])(
+    'returns to %s = %s in another channel and allows correction',
+    async (field, bad, good, key) => {
+      const { user, patches } = await start(2);
+      await user.click(heading());
+      await user.selectOptions(mode(), 'transient');
+      const nested = field !== '最大重试次数';
+      if (nested) await user.click(interval());
+      const name = new RegExp('^' + field);
+      changeNumber(name, bad);
+      expect(save()).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: /备用代理/ }));
+      expect(heading().closest('details')).not.toHaveAttribute('open');
+      if (key === 'click') {
+        await user.click(locate());
+      } else {
+        screen.getByRole('button', { name: '取消' }).focus();
+        await user.tab({ shift: true });
+        expect(locate()).toHaveFocus();
+        await user.keyboard(key);
+      }
+
+      expect(heading().closest('details')).toHaveAttribute('open');
+      expect(interval().closest('details')?.open).toBe(nested);
+      const input = screen.getByRole('spinbutton', { name });
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue(Number(bad));
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(screen.getByRole('alert').textContent!);
+      expect(input.closest('label')?.nextElementSibling).toBe(screen.getByRole('alert'));
+      if (bad === '99' || bad === '300001') {
+        expect(screen.getByRole('alert')).toHaveTextContent('100 到 300000');
+        expect(screen.getByRole('alert')).not.toHaveTextContent('不能小于');
+      }
+      await user.clear(input);
+      await user.keyboard(good);
+      expect(input).toHaveValue(Number(good));
+      expect(input).not.toHaveAttribute('aria-invalid');
+      expect(input).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByRole('button', { name: /检查重试设置/ })).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(save()).toBeEnabled();
+      expect(patches()).toHaveLength(0);
+    },
+  );
+
+  it('centers successive policy errors in the active channel even with an invalid code draft', async () => {
+    const { user, patches } = await start(2, customPolicy);
+    await user.click(heading());
+    await user.click(interval());
+    changeNumber(/^退避倍率/, '11');
+    changeNumber(/^抖动比例/, '2');
+    const factor = screen.getByRole('spinbutton', { name: '退避倍率' });
+    const jitter = screen.getByRole('spinbutton', { name: /^抖动比例/ });
+    factor.scrollIntoView = vi.fn();
+    jitter.scrollIntoView = vi.fn();
+    await user.type(screen.getByRole('textbox', { name: '自定义错误码' }), '!');
+    await user.click(interval());
+    expect(interval().closest('summary')).toHaveTextContent('请检查重试设置');
+    await user.click(heading());
+
+    await user.click(locate());
+    expect(heading().closest('details')).toHaveAttribute('open');
+    expect(interval().closest('details')).toHaveAttribute('open');
+    expect(factor).toHaveFocus();
+    expect(factor.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
+    changeNumber(/^退避倍率/, '1.5');
+    expect(save()).toBeDisabled();
+    await user.click(locate());
+    expect(jitter).toHaveFocus();
+    expect(jitter.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
+    changeNumber(/^抖动比例/, '0');
+    expect(save()).toBeEnabled();
+    await user.click(save());
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0]).toMatchObject({
+      image_channel_edits: [
+        { after: { retry_policy: { ...customPolicy, backoff_multiplier: 1.5, jitter: 0 } } },
+      ],
+    });
+  });
+
   it('validates numeric limits and can turn off a channel without resending risky options', async () => {
     const { user, patches } = await start(2);
     await user.click(heading());
@@ -170,7 +269,7 @@ describe('cloud image retry policy', () => {
     changeNumber(/^最大重试次数/, '11');
     expect(save()).toBeDisabled();
     changeNumber(/^最大重试次数/, '3');
-    await user.click(screen.getByText('重试间隔', { selector: 'summary strong' }));
+    await user.click(interval());
     changeNumber(/^最大延迟/, '500');
     expect(screen.getByRole('alert')).toHaveTextContent('最大延迟不能小于初始延迟');
     expect(save()).toBeDisabled();

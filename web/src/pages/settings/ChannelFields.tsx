@@ -4,12 +4,13 @@ import { Field, NumberInput, Select, TextInput } from '../../components/ui';
 import { Advanced, SecretInput, validHttpUrl } from './ConfigurationParts';
 import { ModelCatalog } from './ModelCatalog';
 import { ExtensionOptions } from './ChannelExtensionOptions';
-import { ChannelRetryPolicy } from './ChannelRetryPolicy';
+import { ChannelRetryPolicy, type RetryIssue } from './ChannelRetryPolicy';
 
 export const BUILTIN_KINDS = ['openai_images', 'novelai', 'chat_image'];
 
 export function ChannelFields({
   channel: c,
+  retryError,
   sharedRetries,
   sharedPolicy,
   kinds,
@@ -18,6 +19,7 @@ export function ChannelFields({
   onInvalidChange,
 }: {
   channel: ImageChannel;
+  retryError: RetryIssue | null;
   sharedRetries: number;
   sharedPolicy?: RetryPolicy | null;
   kinds: string[];
@@ -178,6 +180,7 @@ export function ChannelFields({
       ) : null}
       {chat ? <p className="small muted">{t('config.cloud.noChatSize')}</p> : null}
       <ChannelRetryPolicy
+        problem={retryError}
         value={c.retry_policy}
         sharedRetries={sharedRetries}
         sharedPolicy={sharedPolicy}

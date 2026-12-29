@@ -37,7 +37,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
   gap: 6px 14px;
-  align-items: end;
+  align-items: start;
+}
+.retry-number {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
 }
 .retry-options {
   margin: 2px 0;
@@ -54,6 +59,10 @@
 .retry-options input {
   flex-shrink: 0;
   margin: 0;
+}
+.retry-options input[aria-invalid='true']:focus {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
 }
 .retry-add {
   display: grid;

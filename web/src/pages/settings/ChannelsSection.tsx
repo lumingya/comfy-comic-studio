@@ -17,7 +17,7 @@ import { toast, toastError } from '../../components/toast';
 import { Empty, Field, Loading, Select } from '../../components/ui';
 import { ConfigurationGuard, ConfigurationSaveBar, validHttpUrl } from './ConfigurationParts';
 import { BUILTIN_KINDS, ChannelFields } from './ChannelFields';
-import { retryProblem } from './ChannelRetryPolicy';
+import { retryIssue } from './ChannelRetryPolicy';
 import { settingsIntentBody, useSettingsDraft } from './settingsDraft';
 
 export type { ImageChannel } from '../../api/types';
@@ -72,7 +72,6 @@ export function ChannelsSection() {
     channel.label || `${t('config.cloud.unnamed')} ${list.indexOf(channel) + 1}`;
   const current = draft.view?.image_channel ?? '';
   const dirty = invalidOptions || draft.dirty;
-  const active = list.find((c) => c.id === selected) ?? list[0];
   const kinds = Array.from(
     new Set([
       ...BUILTIN_KINDS,
@@ -84,29 +83,34 @@ export function ChannelsSection() {
   const channels = list.map((channel) => ({
     channel,
     invalidUrl: !validHttpUrl(channel.base_url, true),
-    invalidRetry: !!retryProblem(channel.retry_policy),
+    retry: retryIssue(channel.retry_policy),
   }));
+  const currentEntry = channels.find(({ channel }) => channel.id === selected) ?? channels[0];
+  const active = currentEntry?.channel;
   const otherInvalidUrls = channels.filter(
     ({ channel, invalidUrl }) => invalidUrl && channel !== active,
   );
   const users = (profiles.data ?? []).filter((p) => p.cloud_channel === active?.id);
   const used = active && (active.id === current || users.length > 0);
   const invalidDefault = !!current && !list.some((c) => c.id === current);
-  const problem = channels.find(({ invalidUrl, invalidRetry }) => invalidUrl || invalidRetry);
+  const problem = channels.find(({ invalidUrl, retry }) => invalidUrl || retry);
   const invalid = duplicate || invalidDefault || invalidOptions || !!problem;
   const revealIssue = () => {
     const field = requestedIssue.current;
     requestedIssue.current = null;
     if (!field || !editor.current) return;
-    const retry = editor.current.querySelector('.retry-fields')?.closest('details');
-    if (field === 'retry' && retry) retry.open = true;
-    const target =
-      field === 'url'
-        ? editor.current.querySelector<HTMLInputElement>('input[type=url]')
-        : retry?.querySelector('summary');
-    target?.focus({ preventScroll: true });
+    const target = editor.current.querySelector<HTMLInputElement>(
+      field === 'url' ? 'input[type=url]' : '[data-retry-error]',
+    );
+    if (!target) return;
+    let parent = target.parentElement;
+    while (parent && parent !== editor.current) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+      parent = parent.parentElement;
+    }
+    target.focus({ preventScroll: true });
     // Leave room for the explanation below the field when jumping from the fixed save bar.
-    target?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
   };
   useLayoutEffect(revealIssue, [active?.id]);
   const issue = problem
@@ -218,7 +222,7 @@ export function ChannelsSection() {
             label={t('config.cloud.list')}
           >
             <nav className="config-rail config-channels" aria-label={t('config.cloud.list')}>
-              {channels.map(({ channel: c, invalidUrl, invalidRetry }) => (
+              {channels.map(({ channel: c, invalidUrl, retry }) => (
                 <button
                   type="button"
                   key={c.id}
@@ -228,7 +232,7 @@ export function ChannelsSection() {
                 >
                   <strong className="config-channel-name">
                     {channelName(c)}
-                    <ChannelWarning invalidUrl={invalidUrl} invalidRetry={invalidRetry} />
+                    <ChannelWarning invalidUrl={invalidUrl} invalidRetry={!!retry} />
                   </strong>
                   <small>
                     {t(`settings.channels.kinds.${c.kind}`, { defaultValue: c.kind })}
@@ -262,6 +266,7 @@ export function ChannelsSection() {
                 </div>
                 <ChannelFields
                   channel={active}
+                  retryError={currentEntry.retry}
                   sharedRetries={draft.view?.retry_count ?? 2}
                   sharedPolicy={draft.view?.image_retry_policy}
                   kinds={kinds}
