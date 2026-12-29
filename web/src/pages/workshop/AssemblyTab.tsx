@@ -90,6 +90,7 @@ export default function AssemblyTab() {
   return (
     <WorkshopFrame
       tab="assembly"
+      onFocusCapture={onTaskFocus}
       actions={
         !empty && (
           <>
@@ -168,10 +169,9 @@ export default function AssemblyTab() {
         <div
           className="production-cards desktop-list"
           ref={desktop.ref}
-          tabIndex={0}
+          tabIndex={-1}
           role="region"
           aria-label={t('interaction.list')}
-          onFocusCapture={onTaskFocus}
           onClickCapture={desktop.onClickCapture}
           onContextMenu={onContextMenu}
           onPointerDown={desktop.onPointerDown}
@@ -224,7 +224,7 @@ export default function AssemblyTab() {
         </section>
       ) : null}
       {view.pages > 1 ? (
-        <nav className="production-pager" aria-label={pageLabel} onFocusCapture={onTaskFocus}>
+        <nav className="production-pager" aria-label={pageLabel}>
           <button
             type="button"
             className="btn ghost small"

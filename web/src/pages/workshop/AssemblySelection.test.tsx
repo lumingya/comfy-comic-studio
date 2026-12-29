@@ -120,6 +120,21 @@ it('keeps an earlier failure visible but omits it from batch retry while a rerun
   });
 });
 
+it('tabs directly between the bulk actions and tasks and keeps focus on keyboard selection', async () => {
+  const posts = mount();
+  await pick();
+  const article = screen.getByRole('heading', { name: '雨后' }).closest('article')!;
+  expect(screen.getByRole('region', { name: '项目列表' }).tabIndex).toBe(-1);
+  article.focus();
+  fireEvent.keyDown(article, { key: 'a', ctrlKey: true });
+  expect(button('取消全选')).toBeEnabled();
+  expect(article).toHaveFocus();
+  fireEvent.keyDown(article, { key: 'Escape' });
+  expect(article).toHaveFocus();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(posts()).toEqual([]);
+});
+
 it('selects on touch, excludes existing candidates and exits without dispatching', async () => {
   const posts = mount();
   await pick();

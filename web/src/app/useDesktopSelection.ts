@@ -22,6 +22,8 @@ interface Options {
   itemAttribute?: string;
   marqueeFromBlankOnly?: boolean;
   escapeFromFields?: boolean;
+  /** Lists whose items are Tab stops keep the current item on select-all and Escape. */
+  keepItemFocus?: boolean;
   selection: Selection;
   enabled: boolean;
   pinned: boolean;
@@ -105,17 +107,18 @@ export function useDesktopSelection(options: Options) {
         shortcutBlocked(e, undefined, escape && o.escapeFromFields)
       )
         return;
+      const item = el?.closest<HTMLElement>(`[${o.itemAttribute ?? 'data-shelf-id'}]`);
+      const keyboardTarget = o.keepItemFocus && item && root.contains(item) ? item : root;
       if (escape && (o.selection.ids.length || o.pinned || marqueeRef.current.pending())) {
         e.preventDefault();
         e.stopPropagation();
         marqueeRef.current.cancel();
         o.onExit();
-        if (root.contains(el)) focus();
+        if (root.contains(el)) focus(keyboardTarget);
         return;
       }
       if (marqueeRef.current.pending()) return;
       if (!root.contains(el) && !root.contains(document.activeElement)) return;
-      const item = el?.closest<HTMLElement>(`[${latest.current.itemAttribute ?? 'data-shelf-id'}]`);
       const id = item?.getAttribute(latest.current.itemAttribute ?? 'data-shelf-id') ?? undefined;
       const consume = () => {
         e.preventDefault();
@@ -124,7 +127,7 @@ export function useDesktopSelection(options: Options) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a') {
         consume();
         o.selection.all();
-        focus();
+        focus(keyboardTarget);
       } else if (
         e.key === 'Delete' &&
         !e.altKey &&

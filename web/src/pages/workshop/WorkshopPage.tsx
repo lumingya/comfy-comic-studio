@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FocusEventHandler, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Link,
@@ -54,17 +54,19 @@ export function WorkshopFrame({
   tab,
   actions,
   children,
+  onFocusCapture,
 }: {
   tab: WorkshopTab;
   actions?: ReactNode;
   children: ReactNode;
+  onFocusCapture?: FocusEventHandler<HTMLDivElement>;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   usePageTitle(t(`ws.head.${tab}`));
   return (
-    <div className={`assembly-workshop is-${tab}`}>
+    <div className={`assembly-workshop is-${tab}`} onFocusCapture={onFocusCapture}>
       <h1 className="sr-only">{t(`ws.head.${tab}`)}</h1>
       <div className="workshop-toolbar">
         <nav className="quiet-tabs workshop-tabs" aria-label={t('ws.tabsLabel')}>

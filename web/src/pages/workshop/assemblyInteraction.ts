@@ -27,8 +27,14 @@ interface Drag {
 function revealTaskControl(target: HTMLElement) {
   const bounds = target.getBoundingClientRect();
   if (!bounds.height) return;
-  const selection = target.closest('.assembly-workshop')?.querySelector('.production-selection');
-  const top = (selection ?? document.getElementById('topbar'))?.getBoundingClientRect().bottom ?? 0;
+  const selection = target
+    .closest('.production-cards, .production-pager')
+    ?.closest('.assembly-workshop')
+    ?.querySelector('.production-selection');
+  // Reserve the pinned height, not the bar's current offset while it is still in flow.
+  const top =
+    (document.getElementById('topbar')?.getBoundingClientRect().bottom ?? 0) +
+    (selection?.getBoundingClientRect().height ?? 0);
   const bottom = document.getElementById('statusbar')?.getBoundingClientRect().top ?? innerHeight;
   const gap = 8;
   const toStart = Math.floor(bounds.top - top - gap);
@@ -39,7 +45,7 @@ function revealTaskControl(target: HTMLElement) {
 }
 
 export function onTaskFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
-  if (target === currentTarget || !currentTarget.contains(target)) return;
+  if (target.matches('.production-cards') || !currentTarget.contains(target)) return;
   requestAnimationFrame(() => {
     if (document.activeElement === target && target.matches(':focus-visible'))
       revealTaskControl(target);
@@ -96,8 +102,21 @@ export function useAssemblyInteraction(
     pinned,
     marqueeFromBlankOnly: true,
     escapeFromFields: true,
+    keepItemFocus: true,
     contextOpen: !!menu.state,
-    onExit,
+    onExit: () => {
+      // The active bulk command disappears on Escape. Return to a task in view.
+      const bar = document.activeElement?.closest('.production-selection');
+      if (bar) {
+        const top = bar.getBoundingClientRect().bottom;
+        const cards = bar.parentElement?.querySelectorAll<HTMLElement>('[data-production-task]');
+        const visible = Array.from(cards ?? []).find(
+          (card) => card.getBoundingClientRect().bottom > top,
+        );
+        visible?.focus({ preventScroll: true });
+      }
+      onExit();
+    },
     onOpen: () => {},
     onDelete: (ids) => {
       void removeTasks(ids);
@@ -105,6 +124,17 @@ export function useAssemblyInteraction(
     onContext: menu.openAt,
     onCloseContext: menu.close,
   });
+  useLayoutEffect(() => {
+    // Adding/removing the selection bar can move the focused card without a focus event.
+    const current = document.activeElement;
+    if (
+      current instanceof HTMLElement &&
+      current !== desktop.ref.current &&
+      desktop.ref.current?.contains(current) &&
+      current.matches(':focus-visible')
+    )
+      revealTaskControl(current);
+  }, [selection.ids.length, pinned, desktop.ref]);
   // Only explicit paging moves focus. Background updates must leave the editor alone.
   const focusFirst = useRef(false);
   const goToPage = (index: number) => {
