@@ -205,6 +205,43 @@
   border-radius: var(--radius-sm);
 }
 
+/* Paint above the page shadow, independent of the studio wallpaper and stage backdrop. */
+#reader[data-reader-view='native'] #reader-canvas .scroll-caption {
+  position: relative;
+  background: var(--reader-bg);
+  color: var(--reader-text);
+  font: 0.875rem/1.7 var(--sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px clamp(8px, 3vw, 24px);
+}
+
+/* Use the stage gutter between pages instead of the studio's panel colour around each image. */
+#reader[data-reader-view='native'] #reader-canvas .room-scroll:not(.mio-stage-pages) article {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+#reader[data-reader-view='native'] .room-page-number {
+  mix-blend-mode: normal;
+  background: color-mix(in srgb, var(--reader-bg) 80%, transparent);
+  color: var(--reader-text);
+  padding: 3px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.05em;
+  left: 10px;
+  bottom: 10px;
+}
+
+/* Staged pages keep their scrollable caption slot. Continuous captions grow with the text. */
+#reader[data-reader-view='native'] .room-scroll:not(.mio-stage-pages) .scroll-caption {
+  width: min(100%, var(--native-w, 100%));
+  margin-inline: auto;
+}
+#reader[data-reader-view='native'] .reader-strip-captions .scroll-caption > p {
+  margin: 0;
+}
+
 #reader-canvas .room-scroll .reader-saved-strip {
   position: relative;
   width: 100%;
