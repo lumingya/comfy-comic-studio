@@ -128,8 +128,16 @@ it('identifies the invalid channel after switching to a healthy one', async () =
   );
   await userEvent.click(screen.getByRole('button', { name: /备用代理/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('主力图像服务');
-  expect(screen.getByRole('button', { name: /主力图像服务/ })).toHaveTextContent('地址有误');
+  expect(screen.getByRole('button', { name: /主力图像服务.*地址有误/ })).toHaveTextContent(
+    '地址有误',
+  );
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: '检查地址 · 主力图像服务' }));
+  const invalid = screen.getByDisplayValue('broken-address');
+  expect(invalid).toHaveFocus();
+  await userEvent.clear(invalid);
+  expect(screen.queryByRole('button', { name: /检查地址/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
 });
 
 it('browses installed ComfyUI models at an unsaved address without saving the instance', async () => {

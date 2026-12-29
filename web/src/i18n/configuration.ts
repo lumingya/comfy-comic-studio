@@ -135,6 +135,8 @@ export const configZh = {
   },
   cloud: {
     invalidAddress: '地址有误',
+    checkUrl: '检查地址 · {{name}}',
+    checkRetry: '检查重试设置 · {{name}}',
     invalidAddresses: '以下渠道的地址有误：{{names}}。请填写完整的 http:// 或 https:// 基础地址。',
     title: '云端出图渠道',
     intro: '保存配置不会出图或产生费用。',

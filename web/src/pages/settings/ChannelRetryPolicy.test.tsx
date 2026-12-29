@@ -135,6 +135,11 @@ describe('cloud image retry policy', () => {
     await user.click(screen.getByRole('button', { name: /备用代理/ }));
     expect(heading().closest('summary')).toHaveTextContent('跟随通用设置 · 关闭');
     expect(save()).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '检查重试设置 · 主力图像服务' }));
+    expect(heading().closest('summary')).toHaveFocus();
+    expect(heading().closest('details')).toHaveAttribute('open');
+    expect(screen.getByRole('alert')).toHaveTextContent('至少');
+    expect(patches()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: '取消' }));
     await user.click(screen.getByRole('button', { name: /主力图像服务/ }));
     await user.click(heading());

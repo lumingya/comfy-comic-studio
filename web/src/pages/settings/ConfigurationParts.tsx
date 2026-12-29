@@ -86,12 +86,14 @@ export function ConfigurationSaveBar({
   pending,
   busy = false,
   invalid = false,
+  issue,
   onCancel,
 }: {
   dirty: boolean;
   pending: boolean;
   busy?: boolean;
   invalid?: boolean;
+  issue?: { label: string; onClick: () => void };
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
@@ -149,9 +151,20 @@ export function ConfigurationSaveBar({
   if (!visible) return null;
   return (
     <div ref={barRef} className="config-save-bar" role="status">
-      <span className={`grow small ${dirty ? 'warn-text' : 'muted'}`}>
-        {pending ? t('config.saving') : t('config.unsaved')}
-      </span>
+      {issue && !pending ? (
+        <button
+          className="config-save-issue grow"
+          type="button"
+          onClick={issue.onClick}
+          title={issue.label}
+        >
+          {issue.label}
+        </button>
+      ) : (
+        <span className={`grow small ${dirty ? 'warn-text' : 'muted'}`}>
+          {pending ? t('config.saving') : t('config.unsaved')}
+        </span>
+      )}
       {dirty ? (
         <button type="button" className="btn ghost" disabled={pending || busy} onClick={onCancel}>
           {t('common.cancel')}

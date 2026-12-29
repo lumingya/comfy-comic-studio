@@ -140,6 +140,8 @@ export const configEn = {
   },
   cloud: {
     invalidAddress: 'Invalid address',
+    checkUrl: 'Check address · {{name}}',
+    checkRetry: 'Check retry settings · {{name}}',
     invalidAddresses: 'Invalid addresses in: {{names}}. Enter a full http:// or https:// base URL.',
     title: 'Cloud image channels',
     intro: 'Saving does not generate images or incur charges.',

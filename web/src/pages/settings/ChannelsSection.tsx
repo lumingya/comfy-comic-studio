@@ -1,6 +1,6 @@
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { CircleAlert, Cloud, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -65,6 +65,8 @@ export function ChannelsSection() {
   const [selected, setSelected] = useState('');
   const [invalidOptions, setInvalidOptions] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
+  const editor = useRef<HTMLElement>(null);
+  const requestedIssue = useRef<'url' | 'retry' | null>(null);
   const list = draft.view?.image_channels ?? [];
   const channelName = (channel: ImageChannel) =>
     channel.label || `${t('config.cloud.unnamed')} ${list.indexOf(channel) + 1}`;
@@ -90,11 +92,35 @@ export function ChannelsSection() {
   const users = (profiles.data ?? []).filter((p) => p.cloud_channel === active?.id);
   const used = active && (active.id === current || users.length > 0);
   const invalidDefault = !!current && !list.some((c) => c.id === current);
-  const invalid =
-    duplicate ||
-    invalidDefault ||
-    invalidOptions ||
-    channels.some(({ invalidUrl, invalidRetry }) => invalidUrl || invalidRetry);
+  const problem = channels.find(({ invalidUrl, invalidRetry }) => invalidUrl || invalidRetry);
+  const invalid = duplicate || invalidDefault || invalidOptions || !!problem;
+  const revealIssue = () => {
+    const field = requestedIssue.current;
+    requestedIssue.current = null;
+    if (!field || !editor.current) return;
+    const retry = editor.current.querySelector('.retry-fields')?.closest('details');
+    if (field === 'retry' && retry) retry.open = true;
+    const target =
+      field === 'url'
+        ? editor.current.querySelector<HTMLInputElement>('input[type=url]')
+        : retry?.querySelector('summary');
+    target?.focus({ preventScroll: true });
+    // Leave room for the explanation below the field when jumping from the fixed save bar.
+    target?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+  };
+  useLayoutEffect(revealIssue, [active?.id]);
+  const issue = problem
+    ? {
+        label: t(problem.invalidUrl ? 'config.cloud.checkUrl' : 'config.cloud.checkRetry', {
+          name: channelName(problem.channel),
+        }),
+        onClick: () => {
+          requestedIssue.current = problem.invalidUrl ? 'url' : 'retry';
+          if (problem.channel === active) revealIssue();
+          else setSelected(problem.channel.id);
+        },
+      }
+    : undefined;
 
   if (settings.isError) return <QueryError error={settings.error} onRetry={settings.refetch} />;
   if (!settings.data) return <Loading />;
@@ -191,7 +217,7 @@ export function ChannelsSection() {
             storageKey="channels"
             label={t('config.cloud.list')}
           >
-            <nav className="config-rail" aria-label={t('config.cloud.list')}>
+            <nav className="config-rail config-channels" aria-label={t('config.cloud.list')}>
               {channels.map(({ channel: c, invalidUrl, invalidRetry }) => (
                 <button
                   type="button"
@@ -214,6 +240,7 @@ export function ChannelsSection() {
             {active ? (
               <section
                 className="config-editor"
+                ref={editor}
                 key={`${active.id}:${editorRevision}`}
                 aria-label={t('config.cloud.editor')}
               >
@@ -279,6 +306,7 @@ export function ChannelsSection() {
         dirty={dirty}
         pending={patch.isPending}
         invalid={invalid}
+        issue={issue}
         onCancel={() => {
           draft.reset();
           setInvalidOptions(false);
