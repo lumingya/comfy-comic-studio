@@ -89,9 +89,13 @@ describe('theme', () => {
     expect(root.style.getPropertyValue('--bg-deep')).toContain('color-mix');
     expect(root.style.getPropertyValue('--hover')).toContain('color-mix');
     expect(root.style.getPropertyValue('--side')).toContain('color-mix');
+    expect(root.style.getPropertyValue('--wallpaper-navigation')).toBe(
+      'color-mix(in srgb, #121416 84%, transparent)',
+    );
     applyTheme(root, 'dark', selected);
     expect(root.style.getPropertyValue('--panel')).toBe('#222222');
     expect(root.style.getPropertyValue('--side')).toBe('');
+    expect(root.style.getPropertyValue('--wallpaper-navigation')).toBe('');
   });
 
   it('toggles between ink and paper by default', () => {

@@ -170,7 +170,7 @@ it('keeps script-controlled wallpaper surfaces on the shared opacity scale', asy
   const view = await ready();
   message(view.port, { type: 'set-color', name: 'wallpaper-navigation', value: '#123456' });
   expect(document.documentElement.style.getPropertyValue('--wallpaper-navigation')).toBe(
-    'color-mix(in srgb, #123456 68%, transparent)',
+    'color-mix(in srgb, #123456 84%, transparent)',
   );
   view.unmount();
   expect(document.documentElement.style.getPropertyValue('--wallpaper-navigation')).toBe('');

@@ -18,6 +18,22 @@
   outline-offset: -2px;
 }
 
+#sidebar .nav-key {
+  opacity: 1;
+  color: var(--soft);
+}
+
+:root[data-theme-background='true']
+  #sidebar
+  :is(.nav-item, .nav-key, .nav-collapse, .side-search, .kbd, .brand-sub) {
+  color: color-mix(in srgb, var(--soft) 42%, var(--text));
+}
+
+:root[data-theme-background='true'] #sidebar .nav-item.active {
+  color: color-mix(in srgb, var(--accent) 55%, var(--text));
+  font-weight: 600;
+}
+
 #topbar .breadcrumb {
   min-width: 0;
 }

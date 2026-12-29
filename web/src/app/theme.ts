@@ -87,6 +87,14 @@ const SURFACE_OPACITY: Record<string, number> = {
   hover: 0.78,
 };
 
+/** Palette loads and later theme script changes must composite against the same background. */
+export const WALLPAPER_SURFACE_OPACITY: Readonly<Record<string, number>> = {
+  'wallpaper-navigation': 84,
+  'wallpaper-toolbar': 76,
+  'wallpaper-editor': 88,
+  'wallpaper-overlay': 96,
+};
+
 /** Write the resolved theme onto <html>: data-theme for the CSS fallbacks + token variables. */
 export function applyTheme(
   root: HTMLElement,
@@ -135,23 +143,20 @@ export function applyTheme(
     applied.add('wallpaper-surface');
   }
   if (backgroundEnabled) {
-    const surfaces: Record<string, [string, number]> = {
-      'wallpaper-navigation': ['--wallpaper-navigation', 84],
-      'wallpaper-toolbar': ['--wallpaper-toolbar', 76],
-      'wallpaper-editor': ['--wallpaper-editor', 88],
-      'wallpaper-overlay': ['--wallpaper-overlay', 96],
-    };
     const fallbackSurface: Record<string, string | undefined> = {
       'wallpaper-navigation': paletteTokens['bg-deep'],
       'wallpaper-toolbar': paletteTokens.panel,
       'wallpaper-editor': paletteTokens.bg,
       'wallpaper-overlay': paletteTokens['bg-deep'],
     };
-    for (const [token, [name, opacity]] of Object.entries(surfaces)) {
+    for (const [token, opacity] of Object.entries(WALLPAPER_SURFACE_OPACITY)) {
       const value = paletteTokens[token] ?? fallbackSurface[token];
       if (value) {
-        root.style.setProperty(name, `color-mix(in srgb, ${value} ${opacity}%, transparent)`);
-        applied.add(name.slice(2));
+        root.style.setProperty(
+          `--${token}`,
+          `color-mix(in srgb, ${value} ${opacity}%, transparent)`,
+        );
+        applied.add(token);
       }
     }
   }

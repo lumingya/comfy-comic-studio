@@ -1,15 +1,10 @@
 import { useEffect } from 'react';
 import type { ThemeInfo } from '../api/open';
 import { BRIDGE } from '../api/extensionProtocol';
+import { WALLPAPER_SURFACE_OPACITY } from './theme';
 import { themeDiagnosticSession, type ThemeDiagnosticCode } from './themeDiagnostics';
 
 const COLOR_TOKENS = new Set<string>(BRIDGE.colorTokens);
-const WALLPAPER_SURFACE_OPACITY: Record<string, number> = {
-  'wallpaper-navigation': 68,
-  'wallpaper-toolbar': 76,
-  'wallpaper-editor': 88,
-  'wallpaper-overlay': 96,
-};
 const SAFE_COLOR =
   /^(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})|transparent|(?:rgb|rgba|hsl|hsla)\([\d.%\s,/-]+\))$/i;
 const activeColors = new Map<string, { previous: string; value: string }>();
