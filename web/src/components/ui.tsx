@@ -279,16 +279,35 @@ export function ActionMenu(props: {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const host = useTopDialog(open);
+  const pendingTap = useRef(false);
+  const cancelTap = () => {
+    pendingTap.current = false;
+  };
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
-      <Menu.Trigger asChild>
+      <Menu.Trigger
+        asChild
+        disabled={props.disabled}
+        onPointerDown={(e) => {
+          // Radix opens on press. For touch, wait for the browser's click after a tap.
+          pendingTap.current =
+            e.pointerType === 'touch' && e.button === 0 && !e.ctrlKey && !e.defaultPrevented;
+          if (pendingTap.current) e.preventDefault();
+        }}
+        onPointerCancel={cancelTap}
+        onContextMenu={cancelTap}
+        onClick={() => {
+          if (!pendingTap.current) return;
+          cancelTap();
+          setOpen(!open);
+        }}
+      >
         <button
           ref={props.triggerRef}
           type="button"
           className={props.triggerIcon ? 'btn menu-trigger' : 'btn ghost icon sm'}
           aria-label={props.label ?? t('common.more')}
           title={props.title ?? props.label ?? t('common.more')}
-          disabled={props.disabled}
         >
           {props.triggerIcon ? (
             <>
