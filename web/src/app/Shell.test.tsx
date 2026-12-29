@@ -1,4 +1,6 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { createMemoryRouter, Navigate, RouterProvider, useBlocker } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockFetch, renderWithProviders } from '../test/utils';
 import { Shell } from './Shell';
@@ -9,7 +11,7 @@ afterEach(() => {
   useCommand.setState({ open: false });
 });
 
-it('connects the compact search trigger to the current command and resets it after filtering', async () => {
+function mockShell() {
   mockFetch({
     'GET /api/settings': { studio_name: 'Mio Studio', collection_title: 'Test' },
     'GET /api/update': { current: '4.0.0' },
@@ -17,6 +19,98 @@ it('connects the compact search trigger to the current command and resets it aft
     'GET /api/series': [],
     'GET /api/extension-surfaces': { items: [] },
   });
+}
+
+describe('Shell page scroll', () => {
+  function UnsavedSettings() {
+    const blocker = useBlocker(true);
+    return blocker.state === 'blocked' ? <button onClick={blocker.proceed}>离开</button> : null;
+  }
+
+  function renderNavigation(path: string, scrollY = 351) {
+    mockShell();
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollY', scrollY);
+    vi.stubGlobal('scrollTo', scrollTo);
+    const router = createMemoryRouter(
+      [
+        {
+          element: <Shell />,
+          children: [
+            { path: 'settings', element: <UnsavedSettings /> },
+            { path: 'workshop', element: <Navigate to="/workshop/story" replace /> },
+            { path: 'workshop/story', element: <Navigate to="/workshop/story/one" replace /> },
+            { path: '*', element: null },
+          ],
+        },
+      ],
+      { initialEntries: [path] },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { router, scrollTo };
+  }
+
+  it('waits for navigation to commit and starts the workshop at the top once', async () => {
+    const { router, scrollTo } = renderNavigation('/settings?tab=themes');
+    fireEvent.click(screen.getByRole('link', { name: '创作工坊' }));
+    const leave = await screen.findByRole('button', { name: '离开' });
+    expect(scrollTo).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(leave);
+    });
+    expect(router.state.location.pathname).toBe('/workshop/story/one');
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' });
+  });
+
+  it('skips scrolling at the origin but clears horizontal drift on section changes', async () => {
+    const { router, scrollTo } = renderNavigation('/engine', 0);
+    await act(() => router.navigate('/gallery'));
+    expect(scrollTo).not.toHaveBeenCalled();
+    vi.stubGlobal('scrollX', 20);
+    await act(() => router.navigate('/engine'));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' });
+  });
+
+  it('starts new workshop pages at the top and leaves back and forward to the browser', async () => {
+    const { router, scrollTo } = renderNavigation('/workshop/story/one');
+    await act(() => router.navigate('/workshop/presets?kit=two'));
+    await act(() => router.navigate('/workshop/assembly'));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    await act(() => router.navigate(-1));
+    await act(() => router.navigate(1));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the shelf in place through filtering, reading and exporting', async () => {
+    const { router, scrollTo } = renderNavigation('/gallery');
+    await act(() => router.navigate('/gallery?q=rain&status=all', { replace: true }));
+    for (const path of ['/gallery/book', '/gallery/book/export', '/gallery/book', '/gallery']) {
+      await act(() => router.navigate(path));
+    }
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('lets destination pages reveal explicit targets', async () => {
+    const { router, scrollTo } = renderNavigation('/');
+    for (const path of [
+      '/workshop/story/one?frame=two',
+      '/workshop/assembly/one/board?panel=two',
+      '/workshop/assembly?task=one',
+      '/jobs?job=one&item=2',
+      '/engine#channels',
+    ]) {
+      await act(() => router.navigate(path));
+    }
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+it('connects the compact search trigger to the current command and resets it after filtering', async () => {
+  mockShell();
   renderWithProviders(<Shell />);
   const topbar = within(screen.getByRole('banner'));
   fireEvent.click(topbar.getByRole('button', { name: '搜索和快捷操作' }));

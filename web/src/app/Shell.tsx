@@ -1,7 +1,14 @@
-import { Fragment, useEffect } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import { Puzzle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from 'react-router-dom';
 import { useJobEvents, useJobs, useLive } from '../api/jobs';
 import { useUpdateStatus } from '../api/open';
 import { useSettings } from '../api/system';
@@ -27,6 +34,30 @@ function selectedSurface(items: WorkspaceSurface[], path: string) {
         path === `/extensions/${item.extension_id}/${item.id}`,
     )
     .sort(compareSurfaces)[0];
+}
+
+function scrollPage(path: string) {
+  // The reader overlays the shelf. The workshop index redirects to the current storyboard.
+  if (path.startsWith('/gallery/')) return '/gallery';
+  if (path === '/workshop' || path.startsWith('/workshop/story/')) return '/workshop/story';
+  return path;
+}
+
+function usePageScroll() {
+  const { pathname, search, hash } = useLocation();
+  const action = useNavigationType();
+  const page = scrollPage(pathname);
+  const previous = useRef(page);
+  useLayoutEffect(() => {
+    const changed = previous.current !== page;
+    previous.current = page;
+    if (!changed || action === 'POP' || hash) return;
+    // Leave explicit targets to the destination, including its own layout effects.
+    const params = new URLSearchParams(search);
+    if (['frame', 'panel', 'task', 'job', 'item'].some((key) => params.has(key))) return;
+    if (window.scrollX === 0 && window.scrollY === 0) return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [page, action, search, hash]);
 }
 
 /** The legacy Mio mark: four tilted comic panels. */
@@ -280,6 +311,7 @@ export function Shell() {
   const path = useLocation().pathname;
   useJobEvents();
   useHelpShortcut();
+  usePageScroll();
 
   const density = useUI((s) => s.density);
   const fontScale = useUI((s) => s.fontScale);
