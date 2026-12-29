@@ -5,7 +5,11 @@ import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { episode, job, series } from '../test/fixtures';
-import { productionEpisode } from '../pages/workshop/productionFixtures.testdata';
+import {
+  productionEpisode,
+  renderItem,
+  renderJob,
+} from '../pages/workshop/productionFixtures.testdata';
 import type { QueueStatus } from '../api/types';
 import { configInstance, configProfile, configSettings } from '../test/configuration';
 import { cloudRequest } from '../test/cloudRequest';
@@ -147,6 +151,8 @@ const storyboard = {
   takes: [],
   panels: episode.panels.map((p) => ({
     ...p,
+    // Leave {character} to the preset instead of binding the album's empty character tags.
+    characters: [],
     overrides: { ...p.overrides, raw_prompt: '1girl, {character}, {outfit}, {天气}' },
   })),
 };
@@ -181,6 +187,7 @@ beforeEach(() => {
       limit: 50,
     },
     'GET /api/episodes/ep_1': episode,
+    'GET /api/episodes/ep_1/render-status': [],
     'GET /api/episodes/ep_1/reading': {
       revision: 'saved-reading-3',
       width: 800,
@@ -190,6 +197,7 @@ beforeEach(() => {
     },
     'GET /api/workshop': workshop,
     'GET /api/workshop/queue': idleQueue,
+    'GET /api/workshop/production': [productionEpisode()],
     'GET /api/series/ws_1': workshop,
     'GET /api/series/ws_1/episodes': {
       items: [
@@ -225,6 +233,8 @@ beforeEach(() => {
           positive: 'lin xia, {天气}',
           negative: '',
           dialogues: [],
+          lettering_mode: 'local',
+          lettering_texts: [],
           variables: [
             {
               key: '天气',
@@ -520,14 +530,42 @@ describe('every route mounts with API data', () => {
   });
 
   it('episode → board with takes and live items', async () => {
+    responses['GET /api/episodes/ep_1/render-status'] = [
+      renderJob(job.id, job.state, [
+        renderItem(0, 'p0', 'running'),
+        { ...renderItem(1, 'p1', 'uncertain'), error: job.items![1].error },
+      ]),
+    ];
     mount('/workshop/assembly/ep_1/board');
     expect(await screen.findByText('全部生成')).toBeInTheDocument();
-    expect(screen.getAllByText('已采用').length).toBeGreaterThan(0);
+    const first = within(document.querySelector<HTMLElement>('[data-board-panel="p0"]')!);
+    const second = within(document.querySelector<HTMLElement>('[data-board-panel="p1"]')!);
+    expect(first.getAllByText('已采用').length).toBeGreaterThan(0);
+    expect(await first.findByText('进行中')).toBeVisible();
+    const review = second.getByRole('link', {
+      name: /待核对.*服务重启，结果未确认.*到任务详情核对/,
+    });
+    expect(review).toHaveTextContent('请先核对服务商记录，避免重复计费。');
+    expect(review).toHaveAttribute('href', '/jobs?job=job_1&item=1');
+    fireEvent.click(review);
     expect(await screen.findByText('第 1 格 · 候选 1')).toBeInTheDocument();
-    expect(screen.getByText('结果未确认，请到任务页处理')).toBeInTheDocument();
+    expect(screen.getByText('第 2 格 · 候选 1').closest('tr')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   it('episode → canvas', async () => {
+    // The real lettering layout measures glyphs separately from the mocked Konva nodes.
+    const context = {
+      font: '',
+      measureText: (text: string) => ({
+        width: Number(context.font.match(/(\d+)px/)?.[1]) * Array.from(text).length,
+      }),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
     mount('/gallery/ser_1/layout');
     const user = userEvent.setup();
     const layout = await screen.findByRole('button', { name: '自动排版' });
@@ -837,7 +875,6 @@ describe('every route mounts with API data', () => {
     { button: '单幕生成', panelIds: ['p1'], rerun: false },
   ])('task $button requests candidates without replacing adopted frames', async (action) => {
     responses['GET /api/series'] = [{ ...series, status: 'draft' }];
-    responses['GET /api/workshop/production'] = [productionEpisode()];
     responses['GET /api/jobs'] = [];
     responses['GET /api/workshop/queue'] = { order: ['ser_1'], lane: [], notices: {} };
     responses['POST /api/episodes/ep_1/render'] = job;
@@ -870,9 +907,11 @@ describe('every route mounts with API data', () => {
 
   it('装配: the 3-step wizard adds a standby task without generating', async () => {
     responses['GET /api/profiles'] = [configProfile];
+    responses['GET /api/jobs'] = [];
     mount('/workshop/assembly');
     expect(await screen.findByText('等待你的安排')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '新建生成任务' }));
+    const empty = screen.getByRole('region', { name: '还没有生成任务' });
+    fireEvent.click(within(empty).getByRole('button', { name: '新建生成任务' }));
     await screen.findByRole('dialog', { name: '新建生成任务' });
     await screen.findByRole('option', { name: /海风来信/ });
     await waitFor(() => expect(screen.getByLabelText('出图工作流或云端服务')).toBeEnabled());
@@ -899,7 +938,9 @@ describe('every route mounts with API data', () => {
     );
     const call = calls.find((c) => c.url === '/api/workshop/assemble')!;
     expect(call.body).toMatchObject({ storyboard_id: 'sb_1', preset_ids: ['pre_1'] });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建生成任务' })).toBeNull());
     expect(calls.some((c) => c.url.includes('/render'))).toBe(false);
+    expect(calls.some((c) => c.url === '/api/workshop/queue/start')).toBe(false);
   });
 
   it('reader drawer: one export action applies the chosen format and image processing', async () => {
@@ -997,14 +1038,16 @@ describe('every route mounts with API data', () => {
       ...series,
       generation: { candidates: 4, profile: configProfile },
     };
+    responses['POST /api/episodes/ep_1/render'] = job;
     mount('/workshop/assembly/ep_1/script');
-    await screen.findByRole('button', { name: /生成 4 张/ });
+    const generate = await screen.findByRole('button', { name: '生成 4 张' });
+    await waitFor(() => expect(generate).toBeEnabled());
     expect(screen.queryByRole('button', { name: '4', pressed: false })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /生成 4 张/ }));
-    await waitFor(() =>
-      expect(calls.some((c) => c.method === 'POST' && c.url.includes('/render'))).toBe(true),
-    );
-    const call = calls.find((c) => c.method === 'POST' && c.url.includes('/render'))!;
+    fireEvent.click(generate);
+    const renders = () =>
+      calls.filter((c) => c.method === 'POST' && c.url === '/api/episodes/ep_1/render');
+    await waitFor(() => expect(renders()).toHaveLength(1));
+    const [call] = renders();
     expect(call.body).toMatchObject({ panel_ids: ['p0'] });
     expect(call.body).not.toHaveProperty('candidates');
   });
