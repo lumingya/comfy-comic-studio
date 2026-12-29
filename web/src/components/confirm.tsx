@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { Modal } from './ui';
@@ -19,10 +19,25 @@ interface Pending extends ConfirmOptions {
 
 const useConfirmStore = create<{ pending: Pending | null }>(() => ({ pending: null }));
 
+function rememberOpener() {
+  const opener = document.activeElement;
+  return () => {
+    if (
+      opener instanceof HTMLElement &&
+      opener.isConnected &&
+      document.activeElement === document.body
+    )
+      opener.focus({ preventScroll: true });
+  };
+}
+
 /** Ask before an irreversible action: `if (await confirm({...})) doIt()`. */
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   useConfirmStore.getState().pending?.resolve(false);
-  return new Promise((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  const onCancelAutoFocus = options.onCancelAutoFocus ?? rememberOpener();
+  return new Promise((resolve) =>
+    useConfirmStore.setState({ pending: { ...options, onCancelAutoFocus, resolve } }),
+  );
 }
 
 export interface PromptOptions {
@@ -37,6 +52,7 @@ export interface PromptOptions {
 }
 
 interface PendingPrompt extends PromptOptions {
+  onCancelAutoFocus: () => void;
   resolve: (value: string | null) => void;
 }
 
@@ -45,23 +61,33 @@ const usePromptStore = create<{ pending: PendingPrompt | null }>(() => ({ pendin
 /** Ask for one line of text (the legacy `textModal`); resolves `null` when dismissed. */
 export function promptText(options: PromptOptions): Promise<string | null> {
   usePromptStore.getState().pending?.resolve(null);
-  return new Promise((resolve) => usePromptStore.setState({ pending: { ...options, resolve } }));
-}
-
-function settlePrompt(value: string | null) {
-  const { pending } = usePromptStore.getState();
-  usePromptStore.setState({ pending: null });
-  pending?.resolve(value);
+  const onCancelAutoFocus = rememberOpener();
+  return new Promise((resolve) =>
+    usePromptStore.setState({ pending: { ...options, onCancelAutoFocus, resolve } }),
+  );
 }
 
 function PromptHost() {
   const { t } = useTranslation();
   const pending = usePromptStore((s) => s.pending);
+  // Radix keeps the dialog mounted while it fades out. Keep the same copy and layout.
+  const [closing, setClosing] = useState<PromptOptions & { onCancelAutoFocus?: () => void }>();
+  const copy = pending ?? closing;
   const [text, setText] = useState('');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pending) setText(pending.value ?? '');
   }, [pending]);
-  const blocked = !!pending?.required && !text.trim();
+  const blocked = !!copy?.required && !text.trim();
+  function settlePrompt(value: string | null) {
+    const current = usePromptStore.getState().pending;
+    if (!current) return;
+    setClosing({
+      ...current,
+      onCancelAutoFocus: value === null ? current.onCancelAutoFocus : undefined,
+    });
+    usePromptStore.setState({ pending: null });
+    current.resolve(value);
+  }
   const submit = () => {
     if (blocked) return;
     settlePrompt(text.trim());
@@ -70,14 +96,18 @@ function PromptHost() {
     <Modal
       open={!!pending}
       onOpenChange={(open) => !open && settlePrompt(null)}
-      title={pending?.title ?? ''}
+      onCloseAutoFocus={() => {
+        setClosing(undefined);
+        if (!usePromptStore.getState().pending) closing?.onCancelAutoFocus?.();
+      }}
+      title={copy?.title ?? ''}
       footer={
         <>
           <button type="button" className="btn ghost" onClick={() => settlePrompt(null)}>
             {t('common.cancel')}
           </button>
           <button type="submit" form="prompt-text-form" className="btn primary" disabled={blocked}>
-            {pending?.confirmLabel ?? t('common.confirm')}
+            {copy?.confirmLabel ?? t('common.confirm')}
           </button>
         </>
       }
@@ -90,11 +120,11 @@ function PromptHost() {
         }}
       >
         <label className="field">
-          <span className="label">{pending?.label}</span>
+          <span className="label">{copy?.label}</span>
           <input
             autoFocus
             value={text}
-            placeholder={pending?.placeholder}
+            placeholder={copy?.placeholder}
             onChange={(e) => setText(e.target.value)}
             onFocus={(e) => e.currentTarget.select()}
           />
@@ -108,12 +138,13 @@ function PromptHost() {
 export function ConfirmHost() {
   const { t } = useTranslation();
   const pending = useConfirmStore((s) => s.pending);
-  const cancelFocus = useRef<ConfirmOptions['onCancelAutoFocus']>(undefined);
+  const [closing, setClosing] = useState<ConfirmOptions>();
+  const copy = pending ?? closing;
   function settle(ok: boolean) {
     const current = useConfirmStore.getState().pending;
     if (!current) return;
     // Radix unmounts the focus scope after the closing animation, once pending is null.
-    cancelFocus.current = ok ? undefined : current.onCancelAutoFocus;
+    setClosing({ ...current, onCancelAutoFocus: ok ? undefined : current.onCancelAutoFocus });
     useConfirmStore.setState({ pending: null });
     current.resolve(ok);
   }
@@ -123,26 +154,26 @@ export function ConfirmHost() {
         open={!!pending}
         onOpenChange={(open) => !open && settle(false)}
         onCloseAutoFocus={(event) => {
-          const restore = cancelFocus.current;
-          cancelFocus.current = undefined;
+          const restore = closing?.onCancelAutoFocus;
+          setClosing(undefined);
           if (!restore || useConfirmStore.getState().pending) return;
           event.preventDefault();
           restore();
         }}
-        title={pending?.title ?? ''}
-        description={pending?.description}
+        title={copy?.title ?? ''}
+        description={copy?.description}
         footer={
           <>
             {/* Enter must not destroy anything: destructive dialogs start on Cancel. */}
-            <button className="btn ghost" autoFocus={pending?.danger} onClick={() => settle(false)}>
+            <button className="btn ghost" autoFocus={copy?.danger} onClick={() => settle(false)}>
               {t('common.cancel')}
             </button>
             <button
-              className={`btn ${pending?.danger ? 'danger solid' : 'primary'}`}
-              autoFocus={!pending?.danger}
+              className={`btn ${copy?.danger ? 'danger solid' : 'primary'}`}
+              autoFocus={!copy?.danger}
               onClick={() => settle(true)}
             >
-              {pending?.confirmLabel ?? t('common.confirm')}
+              {copy?.confirmLabel ?? t('common.confirm')}
             </button>
           </>
         }

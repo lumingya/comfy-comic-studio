@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { confirm, ConfirmHost } from './confirm';
+import { confirm, ConfirmHost, promptText } from './confirm';
 import { toast, Toaster } from './toast';
 import { FilePick, InlineTitle, TagInput } from './ui';
 
@@ -114,6 +114,47 @@ describe('InlineTitle', () => {
 });
 
 describe('confirm', () => {
+  it('returns to the opener on cancel and never reuses the previous prompt value', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <button
+          onClick={() =>
+            void promptText({
+              title: '新建预设',
+              label: '资产名称',
+              value: '未命名',
+              required: true,
+            })
+          }
+        >
+          预设
+        </button>
+        <button
+          onClick={() => void promptText({ title: '新建分镜', label: '资产名称', required: true })}
+        >
+          分镜
+        </button>
+        <ConfirmHost />
+      </>,
+    );
+    const presets = screen.getByRole('button', { name: '预设' });
+    await user.click(presets);
+    const field = await screen.findByRole('textbox');
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('未命名');
+    await user.clear(field);
+    await user.type(field, '昨日海岸');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(presets).toHaveFocus());
+    const boards = screen.getByRole('button', { name: '分镜' });
+    await user.click(boards);
+    expect(await screen.findByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(boards).toHaveFocus());
+  });
+
   it('resolves with the button the user picked', async () => {
     render(<ConfirmHost />);
     let answer: Promise<boolean>;
