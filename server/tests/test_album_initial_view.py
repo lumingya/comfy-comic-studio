@@ -1,5 +1,6 @@
 """Only an opted-in standard HTML reader accepts a per-export opening view."""
 
+import re
 import unittest
 
 from pydantic import ValidationError
@@ -51,6 +52,44 @@ class InitialViewTests(unittest.TestCase):
             with self.subTest(options=options):
                 document = render_album(FIT, [Book("海风", [Frame("")])], options)
                 self.assertIn('<body data-layout="webtoon">', document)
+
+    def test_paged_captions_share_the_screen_with_wrapped_controls(self):
+        books = [
+            Book("上", [Frame("", caption="第一行\n第二行"), Frame("", caption="海风" * 100)]),
+            Book("下", [Frame(""), Frame("")]),
+        ]
+        document = render_album(FIT, books, AlbumOptions(initial_view="double"))
+        self.assertIn('<body data-layout="webtoon" data-mio-initial-view="double">', document)
+        self.assertIn("<figcaption data-cc-caption>第一行\n第二行</figcaption>", document)
+        self.assertIn("<figcaption data-cc-caption>海风", document)
+        self.assertEqual(document.count("<figcaption data-cc-caption></figcaption>"), 2)
+
+        # Changing the active spread or hiding its text must release the full image area.
+        styles = re.findall(r"<style>(.*?)</style>", document, re.S)
+        css = re.sub(r"\s+", " ", " ".join(styles))
+        scope = (
+            '@media screen { body[data-layout="webtoon"][data-mio-paged]'
+            ":not([data-mio-immersive]) "
+            "[data-cc-book]:has( > [data-cc-pages] > [data-cc-frame]:not([hidden]) "
+            "> img + figcaption[data-cc-caption]:not(:empty) )"
+        )
+        block = re.search(re.escape(scope) + r" \{((?:[^{}]|\{[^{}]*\})*)\}", css)
+        self.assertIsNotNone(block)
+        rules = block[1]
+        self.assertIn("height: 100svh", rules)
+        self.assertIn("padding-bottom: calc(var(--mio-controls-height,", rules)
+        self.assertIn("+ var(--mio-controls-bottom)", rules)
+        self.assertIn("bottom: var(--mio-controls-bottom)", css)
+        self.assertNotIn("data-idle", rules)
+        self.assertRegex(rules, r"> img \{[^}]*height: auto;[^}]*min-height: 0;")
+        self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*max-height: \d+%;[^}]*overflow: auto;")
+        self.assertIn("overflow-wrap: anywhere", rules)
+        script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
+        self.assertRegex(
+            script,
+            r'new ResizeObserver\(.*?"--mio-controls-height", controls\.offsetHeight'
+            r".*?\.observe\(controls\)",
+        )
 
     def test_preview_and_job_validate_identical_view_choices(self):
         for model in (AlbumExport, AlbumExportJob):

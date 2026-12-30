@@ -68,8 +68,11 @@
     inset 0 1px 0 #ffffff08;
   padding: 7px 10px;
 }
+:root {
+  --mio-controls-bottom: max(10px, env(safe-area-inset-bottom));
+}
 .mio-controls {
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: var(--mio-controls-bottom);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -205,6 +208,61 @@ body[data-mio-paged] [data-cc-pages] {
 }
 body[data-mio-paged] [data-cc-frame] {
   min-width: 0;
+}
+/* Centre each picture with its caption in the space above the floating controls.
+   Only the current spread counts. Leave text-free pages at the author's full size. */
+@media screen {
+  body[data-layout="webtoon"][data-mio-paged]:not([data-mio-immersive])
+    [data-cc-book]:has(
+      > [data-cc-pages]
+        > [data-cc-frame]:not([hidden])
+        > img + figcaption[data-cc-caption]:not(:empty)
+    ) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100svh;
+    box-sizing: border-box;
+    padding-bottom: calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom));
+
+    & > header {
+      padding-block: min(2svh, 16px);
+      max-height: 20svh;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    & > header h1 {
+      margin-block: 0;
+    }
+    & > [data-cc-pages] {
+      grid-row: 2;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    & [data-cc-frame] {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      width: 100%;
+      margin-block: 0;
+    }
+    & [data-cc-frame] > img {
+      height: auto;
+      min-height: 0;
+    }
+    & [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]) {
+      flex: none;
+      max-height: 40%;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    & [data-cc-frame] > figcaption[data-cc-caption] {
+      white-space: pre-line;
+      padding-block: 8px 0;
+    }
+    & [data-cc-frame] > [data-cc-prompt] {
+      margin-block: 8px 0;
+      max-height: 25%;
+    }
+  }
 }
 /* Let contact-print turns breathe into the book's gutters without widening the page.
    The outer book retains enough gutter for each card's existing focus outline. */

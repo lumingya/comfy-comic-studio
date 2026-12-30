@@ -188,6 +188,15 @@
       : "隐藏阅读器叠加的文字，保留画内文字";
     immerse.setAttribute("aria-pressed", "false");
     controls.append(immerse);
+    // A wrapped toolbar can take two rows. Its box stays put while it fades.
+    if (layout === "webtoon" && window.ResizeObserver) {
+      new ResizeObserver(() => {
+        body.style.setProperty(
+          "--mio-controls-height",
+          controls.offsetHeight + "px",
+        );
+      }).observe(controls);
+    }
   }
   if (directionControl) controls.append(directionControl);
   const fullscreenAvailable = () =>
