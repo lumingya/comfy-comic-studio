@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from ..export_names import download_filename
+from ..export_names import album_filename, download_filename
 from ..pipeline.file_export import write_pdf
 from . import media
 from .build import Page, episode_book
@@ -152,5 +152,11 @@ def write_edition(ctx, snapshot, path, checkpoint, progress):
             stats.output_bytes = 0
             _write_zip(path, title, template, books, pages(), stats)
             mime = "application/zip"
-    filename = download_filename(title, f"_{template.id}.{fmt}")
+    filename = (
+        album_filename(
+            title, template.id, include_source_data=options.get("include_source_data", False)
+        )
+        if fmt == "html"
+        else download_filename(title, f"_{template.id}.{fmt}")
+    )
     return mime, filename, {"X-Mio-Export": stats.header()}

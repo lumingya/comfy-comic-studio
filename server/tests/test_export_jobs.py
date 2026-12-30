@@ -64,6 +64,17 @@ class ExportJobTests(ApiCase):
         self.addCleanup(self.ctx.close)
         self.client = TestClient(create_app(self.ctx, serve_web=False), base_url=LOCAL)
 
+    def test_album_job_names_distinguish_publication_from_reimportable_copy(self):
+        for source in (False, True):
+            with self.subTest(source=source):
+                job = self.submit(kind="album", title="雨后书店", include_source_data=source)
+                self.drain(job)
+                response = self.ok(self.client.get(f"/api/export/jobs/{job['id']}/file"))
+                filename = unquote(response.headers["Content-Disposition"]).split("''")[-1]
+                marker = "-可回导" if source else ""
+                self.assertEqual(filename, f"雨后书店_export-monograph{marker}.html")
+                self.assertEqual('"sourceData"' in response.text, source)
+
     def test_documents_are_frozen_and_completed_download_is_reusable(self):
         job = self.submit(title="Frozen book", idempotency_key="export-once")
         self.assertEqual(job["owner"], self.ep["id"])

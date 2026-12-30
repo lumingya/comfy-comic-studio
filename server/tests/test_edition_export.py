@@ -115,6 +115,16 @@ class EditionExportTests(ApiCase):
     def album(self, **kwargs):
         return self.ok(self.client.post("/api/export/album", json={**self.body, **kwargs}))
 
+    def test_edition_backup_is_identifiable_even_when_the_title_is_truncated(self):
+        for source in (False, True):
+            with self.subTest(source=source):
+                response = self.album(title="云" * 105, include_source_data=source)
+                filename = unquote(response.headers["Content-Disposition"]).split("''")[-1]
+                marker = "-可回导" if source else ""
+                self.assertTrue(filename.endswith(f"_{self.template_id}{marker}.html"))
+                self.assertLessEqual(len(filename.encode()), 220)
+                self.assertEqual('"sourceData"' in response.text, source)
+
     def test_preview_uses_the_same_positions_and_pdf_zip_and_html_share_every_rgb_pixel(self):
         # This fixture compares unlettered, solid-colour originals, including the corners.
         self.body["lettered"] = False

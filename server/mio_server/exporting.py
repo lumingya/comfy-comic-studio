@@ -23,7 +23,7 @@ from .album import templates as T
 from .album.build import episode_book
 from .album.readers import AlbumReader
 from .album.render import AlbumOptions
-from .export_names import download_filename
+from .export_names import album_filename, download_filename
 from .fs_paths import regular_path_metadata
 from .jobs import ItemSpec, JobConflict
 from .jobs.types import canonical
@@ -672,7 +672,7 @@ class ExportService:
                     encoding="utf-8",
                 )
         title = opts.get("title") or books[0].title
-        filename = download_filename(title, f"_{tpl.id}.html")
+        filename = album_filename(title, tpl.id, include_source_data=options.include_source_data)
         return "text/html", filename, {"X-Mio-Export": stats.header()}
 
     def result(self, job_id):

@@ -243,8 +243,8 @@ export function ExportBooks(props: {
     if (stopped && individual) return t('exportUi.batchContinue', { count: included - completed });
     if (failed) return t('exportUi.retryFailed', { count: failed });
     if (!included) return t('common.refresh');
-    if (skipped) return t('exportUi.batchRemaining', { count: included });
-    return t('common.export');
+    const action = skipped ? t('exportUi.batchRemaining', { count: included }) : t('common.export');
+    return format === 'html' && includeSourceData ? t('exportUi.withSource', { action }) : action;
   };
   const list = useMemo(
     () => [...(templates.data ?? [])].sort((a, b) => templateRank(a.id) - templateRank(b.id)),

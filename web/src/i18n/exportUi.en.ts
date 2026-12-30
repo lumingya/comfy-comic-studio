@@ -56,6 +56,7 @@ export const exportEn = {
   batchContinue_one: 'Resume ({{count}} left)',
   includePresets: 'Include character and style presets',
   includeSourceData: 'Include importable data (full prompts and hidden dialogue)',
+  withSource: '{{action}} with import data',
   sourceDataWarning:
     'Anyone with this HTML can extract these details. Enable only for local backup or reimport.',
   sourceDataScope:

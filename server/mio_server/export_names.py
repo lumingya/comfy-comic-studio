@@ -42,3 +42,9 @@ def download_filename(title: str, suffix: str, *, fallback: str = "album") -> st
     if re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", stem.split(".")[0].rstrip(), re.I):
         stem = "_" + stem
     return _shorten(stem, min(200, 220 - len(suffix.encode()))) + suffix
+
+
+def album_filename(title: str, template_id: str, *, include_source_data: bool) -> str:
+    """Keep the backup marker even if the title needs shortening."""
+    marker = "-可回导" if include_source_data else ""
+    return download_filename(title, f"_{template_id}{marker}.html")

@@ -108,6 +108,8 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const [format, setFormat] = useState<Format>('html');
   const formatLabel = (value: Format) =>
     t(value === 'zip' && edition ? 'exportUi.edition.zip' : `exportUi.formats.${value}`);
+  const actionLabel = (action: string) =>
+    format === 'html' && d.includeSourceData ? t('exportUi.withSource', { action }) : action;
   const deliveryLayout =
     format === 'html'
       ? (template?.title ?? props.templates.find((item) => item.id === props.look)?.title)
@@ -484,7 +486,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
                 onClick={() => void run()}
               >
                 <Icon name={ready ? 'download' : 'refresh'} sm />
-                {t(`exportUi.recovery.${recoveringLabel}`)}
+                {actionLabel(t(`exportUi.recovery.${recoveringLabel}`))}
               </button>
               {exportJob ? (
                 <button
@@ -493,7 +495,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
                   disabled={disabled}
                   onClick={() => void run(true)}
                 >
-                  {t('exportUi.recovery.current')}
+                  {actionLabel(t('exportUi.recovery.current'))}
                 </button>
               ) : null}
             </div>
@@ -508,7 +510,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             <Icon name="download" sm />
             {busy
               ? t(ready ? 'exportUi.recovery.downloading' : 'reader.exporting')
-              : t(matching?.missing ? 'exportUi.recovery.current' : 'common.export')}
+              : actionLabel(t(matching?.missing ? 'exportUi.recovery.current' : 'common.export'))}
           </button>
         )}
       </footer>

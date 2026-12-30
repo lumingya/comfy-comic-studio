@@ -13,7 +13,7 @@ import { series } from '../../test/fixtures';
 import { TemplateStudio } from './TemplateStudio';
 import type { AlbumTemplateDoc, AlbumTemplateInfo } from '../../api/open';
 
-const t = (key: string) => i18n.t(key);
+const t = i18n.t.bind(i18n);
 const draft: ExportDraft = {
   themeColor: '',
   border: 0,
@@ -86,7 +86,9 @@ it('keeps export choices and submits an export when browser preferences cannot b
   const consent = screen.getByRole('checkbox', { name: t('exportUi.includeSourceData') });
   fireEvent.click(consent);
   expect(consent).toBeChecked();
-  fireEvent.click(screen.getByRole('button', { name: t('common.export') }));
+  fireEvent.click(
+    screen.getByRole('button', { name: t('exportUi.withSource', { action: t('common.export') }) }),
+  );
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('exportUi.started')));
   expect(calls.find((call) => call.url === '/api/export/jobs/album')?.body).toMatchObject({
     include_source_data: true,
@@ -167,7 +169,9 @@ it('requires fresh consent each time the reader export dialog opens and does not
   expect(consent()).not.toBeChecked();
   expect(screen.getByText(t('exportUi.sourceDataWarning'))).toBeVisible();
   fireEvent.click(consent());
-  fireEvent.click(screen.getByRole('button', { name: t('common.export') }));
+  fireEvent.click(
+    screen.getByRole('button', { name: t('exportUi.withSource', { action: t('common.export') }) }),
+  );
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(t('exportUi.started')));
   expect(calls.find((call) => call.url === '/api/export/jobs/album')?.body).toMatchObject({
     include_source_data: true,
@@ -290,7 +294,9 @@ it('defaults batch HTML exports to no source data and resets consent when the di
     include_source_data: false,
   });
   fireEvent.click(consent());
-  fireEvent.click(screen.getByRole('button', { name: t('common.export') }));
+  fireEvent.click(
+    screen.getByRole('button', { name: t('exportUi.withSource', { action: t('common.export') }) }),
+  );
   await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
   expect(calls.filter((call) => call.url === '/api/export/album')[1].body).toMatchObject({
     include_source_data: true,
