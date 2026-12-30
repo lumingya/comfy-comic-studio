@@ -47,9 +47,13 @@ function restore(frame: HTMLIFrameElement | undefined, position: PreviewSpot | u
   if (position) frame?.contentWindow?.postMessage({ type: 'mio-reader-restore', ...position }, '*');
 }
 
-function resumeSpot(pair: PreviewPair, initialView: AlbumInitialView): PreviewSpot | undefined {
+function resumeSpot(pair: PreviewPair, initialView?: AlbumInitialView): PreviewSpot | undefined {
   const spot = pair.position;
-  if (!spot || pair.initialView === initialView) return spot;
+  if (!spot) return;
+  // A temporary switch inside a trial must not override an explicit opening choice.
+  // Readers without that control still carry their live mode between previews.
+  const switched = initialView != null && spot.mode != null && spot.mode !== initialView;
+  if (pair.initialView === initialView && !switched) return spot;
   // Page numbers and scroll offsets describe the old mode. Only the image is stable.
   if (spot.frame == null) return;
   return {
@@ -73,7 +77,7 @@ export function AlbumPreviewFrame(props: {
   const ref = useRef<HTMLIFrameElement>(null);
   const resume = useRef<{ position?: PreviewSpot } | undefined>(undefined);
   const key = JSON.stringify([props.episodeId, props.templateId]);
-  const { kind, initialView = 'template' } = props;
+  const { kind, initialView } = props;
   const revision = usePreviewRevision(props.srcDoc);
   const onEscape = useEffectEvent(() => props.onEscape?.());
 
@@ -102,7 +106,13 @@ export function AlbumPreviewFrame(props: {
       window.removeEventListener('message', onMessage);
       if (pair[kind] !== frame) return;
       delete pair[kind];
-      if (kind === 'trial' && moved) restore(pair.reader, pair.position);
+      if (kind === 'trial' && moved) {
+        const position = resumeSpot(pair, initialView);
+        restore(
+          pair.reader,
+          position && initialView ? { ...position, mode: initialView } : position,
+        );
+      }
       if (!pair.position && !pair.trial && !pair.reader) previews.delete(key);
     };
   }, [key, kind, initialView, revision]);

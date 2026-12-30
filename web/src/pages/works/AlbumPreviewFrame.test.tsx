@@ -195,6 +195,35 @@ it('keeps the current image without imposing the previous mode when changing the
   expect(third).not.toHaveBeenCalled();
 });
 
+it.each(['single', 'template'] as const)(
+  'reopens a trial in the chosen %s layout at the image reached in temporary double mode',
+  (initialView) => {
+    const props = {
+      episodeId: 'reopen-' + initialView,
+      templateId: 'generic',
+      initialView,
+      srcDoc: '<p>Art</p>',
+    };
+    const preview = (open: boolean) => (
+      <>
+        <AlbumPreviewFrame {...props} kind="reader" title="Reader" />
+        {open && <AlbumPreviewFrame {...props} kind="trial" title="Trial" />}
+      </>
+    );
+    const view = renderWithProviders(preview(true));
+    const child = (title: string) => (screen.getByTitle(title) as HTMLIFrameElement).contentWindow!;
+    const parentPost = vi.spyOn(child('Reader'), 'postMessage').mockImplementation(() => {});
+    report(child('Trial'), { mode: 'double', frame: 4, spread: 2, y: 170 });
+    view.rerender(preview(false));
+    const restored = { type: 'mio-reader-restore', frame: 4, framePoint: 'start', y: 0, spread: 0 };
+    expect(parentPost).toHaveBeenCalledExactlyOnceWith({ ...restored, mode: initialView }, '*');
+    view.rerender(preview(true));
+    const trialPost = vi.spyOn(child('Trial'), 'postMessage').mockImplementation(() => {});
+    fireEvent.load(screen.getByTitle('Trial'));
+    expect(trialPost).toHaveBeenCalledExactlyOnceWith(restored, '*');
+  },
+);
+
 it('opens at the live position, turns the trial only and resumes the final page on close', async () => {
   mockFetch({ 'POST /api/export/album': () => new Response('<p>Art</p>') });
   function Preview({ open }: { open: boolean }) {
