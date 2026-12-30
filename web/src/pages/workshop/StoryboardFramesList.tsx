@@ -106,6 +106,7 @@ function FrameRow({
 
 export function StoryboardFramesList({
   filter,
+  onClearFilters,
   panelIds,
   activeId,
   selection,
@@ -120,6 +121,7 @@ export function StoryboardFramesList({
   onBatch,
 }: {
   filter: ReturnType<typeof useFrameFilter>;
+  onClearFilters: () => void;
   panelIds: string[];
   activeId?: string;
   selection: Selection;
@@ -269,8 +271,7 @@ export function StoryboardFramesList({
                     className="btn small"
                     type="button"
                     onClick={() => {
-                      setFrameQuery('');
-                      setFrameFilter('all');
+                      onClearFilters();
                       desktop.ref.current?.focus({ preventScroll: true });
                     }}
                   >

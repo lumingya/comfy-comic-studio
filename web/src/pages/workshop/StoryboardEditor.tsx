@@ -92,6 +92,7 @@ export default function StoryboardEditor({
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollToFrame = useRef<string | null>(null);
   const index = panels.indexOf(active);
+  const outsideFilter = active && frames.filter.filtered && !visibleIds.includes(active.id);
   // The current frame can fall out of the results when a blank frame is filled.
   // Continue from its original position, even after an autosave.
   const previous = frames.filter.visible.findLast((row) => row.index < index);
@@ -146,6 +147,16 @@ export default function StoryboardEditor({
     current?.scrollIntoView?.({ block: 'nearest' });
     list.closest('nav')?.scrollIntoView?.({ block: 'start' });
     (current ?? list).focus({ preventScroll: true });
+  };
+  const clearFilters = () => {
+    frames.filter.setFrameQuery('');
+    frames.filter.setFrameFilter('all');
+  };
+  const showCurrentFrame = () => {
+    if (!active || pendingFocus.current) return;
+    // Restore the row before focusing it, without reopening the editor or flushing its draft.
+    pendingFocus.current = { id: active.id, target: 'row' };
+    clearFilters();
   };
   useEffect(() => {
     if (active?.id && !selection.ids.length) selection.anchorAt(active.id);
@@ -233,6 +244,7 @@ export default function StoryboardEditor({
       >
         <StoryboardFramesList
           filter={frames.filter}
+          onClearFilters={clearFilters}
           panelIds={panelIds}
           activeId={active?.id}
           selection={selection}
@@ -253,6 +265,7 @@ export default function StoryboardEditor({
             captionQuery={frames.filter.frameQuery}
             index={index}
             count={panels.length}
+            onShowCurrent={outsideFilter ? showCurrentFrame : undefined}
             navigation={
               <FrameNavigation
                 index={index}

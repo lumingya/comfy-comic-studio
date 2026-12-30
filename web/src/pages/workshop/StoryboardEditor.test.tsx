@@ -262,11 +262,78 @@ describe('storyboard editing recovery', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: '搜索分幕…' }), {
       target: { value: 'Rain' },
     });
+    expect(screen.getByText('正在编辑第 3 幕 · 不在筛选结果中')).toBeInTheDocument();
     expect(screen.getByLabelText('上一幕，切到第 2 幕')).toBeEnabled();
     expect(screen.getByLabelText('下一幕，切到第 4 幕')).toBeEnabled();
     fireEvent.keyDown(prompt(), { key: 'Enter', ctrlKey: true });
     await screen.findByLabelText('第 4 幕，共 5 幕，返回筛选结果');
     expect(prompt()).toHaveFocus();
+    expect(screen.queryByText(/不在筛选结果中/)).not.toBeInTheDocument();
+  });
+  it('reveals the hidden frame without replacing the editor or submitting its draft', () => {
+    ep.panels[1].description = '重逢';
+    ep.panels[1].overrides.raw_prompt = '{weather}';
+    const calls = start();
+    const name = screen.getByLabelText('分幕名称');
+    const field = prompt();
+    const search = screen.getByRole('searchbox', { name: '搜索分幕…' });
+    const filter = screen.getByLabelText('筛选分幕');
+    expect(screen.queryByText(/不在筛选结果中/)).not.toBeInTheDocument();
+    search.focus();
+    fireEvent.change(search, { target: { value: '重逢' } });
+    fireEvent.change(filter, { target: { value: 'variables' } });
+    expect(search).toHaveFocus();
+    expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p1']);
+    const title = within(name.closest<HTMLElement>('.workshop-page-title')!);
+    const status = '正在编辑第 1 幕 · 不在筛选结果中';
+    expect(title.getByRole('status')).toHaveTextContent(status);
+    expect(name).toHaveAccessibleDescription(status);
+    fireEvent.change(name, { target: { value: '风起的日常' } });
+    fireEvent.change(field, { target: { value: 'wind over the sea' } });
+    fireEvent.click(title.getByRole('button', { name: '回到当前幕' }));
+    expect(search).toHaveValue('');
+    expect(filter).toHaveValue('all');
+    expect(rows()[0]).toHaveAttribute('aria-current', 'true');
+    expect(rows()[0]).toHaveFocus();
+    expect(screen.getByLabelText('分幕名称')).toBe(name);
+    expect(name).toHaveValue('风起的日常');
+    expect(prompt()).toBe(field);
+    expect(field).toHaveValue('wind over the sea');
+    expect(screen.queryByText(status)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '回到当前幕' })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+  });
+  it('keeps typing in a blank frame that leaves the stacked results after saving', async () => {
+    ep.panels[0].dialogues = [];
+    const filled = structuredClone(ep);
+    filled.revision += 1;
+    filled.panels[0].overrides.raw_prompt = 'wind';
+    mockFetch({
+      'GET /api/workshop': series,
+      'PATCH /api/episodes/sb_test/panels/p0': () => (ep = filled),
+    });
+    const { rerender } = renderWithProviders(<StoryboardEditor />);
+    document.querySelector('.workshop-editor')?.setAttribute('data-stacked', 'true');
+    const filter = screen.getByLabelText('筛选分幕');
+    fireEvent.change(filter, { target: { value: 'empty' } });
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText(/不在筛选结果中/)).not.toBeInTheDocument();
+    const field = prompt();
+    field.focus();
+    fireEvent.change(field, { target: { value: 'wind' } });
+    fireEvent.keyDown(field, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(ep).toBe(filled));
+    rerender(<StoryboardEditor />);
+    expect(rows().map((row) => row.dataset.selectionId)).toEqual(['p1']);
+    expect(filter).toHaveValue('empty');
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('wind');
+    expect(screen.getByText('正在编辑第 1 幕 · 不在筛选结果中')).toBeInTheDocument();
+    expect(screen.getByLabelText('下一幕，切到第 2 幕')).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '回到当前幕' }));
+    expect(rows()[0]).toHaveFocus();
+    expect(screen.getByLabelText('第 1 幕，共 2 幕，返回分幕列表')).toBeInTheDocument();
+    expect(prompt()).toBe(field);
   });
   it('keeps unsaved text on a failed step and releases navigation for another attempt', async () => {
     const calls = start(true);
@@ -731,7 +798,9 @@ describe('adding frames (legacy workshop-add-frame / batchFramesModal)', () => {
     fireEvent.change(search, { target: { value: '灯塔' } });
     fireEvent.change(filter, { target: { value: 'variables' } });
     expect(rows()).toHaveLength(0);
+    expect(screen.getByText('正在编辑第 1 幕 · 不在筛选结果中')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(screen.queryByText(/不在筛选结果中/)).not.toBeInTheDocument();
     expect(rows()).toHaveLength(2);
     expect(rows()[0]).toHaveAttribute('aria-current', 'true');
     expect(document.querySelector('.workshop-frames-list')).toHaveFocus();

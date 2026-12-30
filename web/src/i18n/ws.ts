@@ -100,6 +100,8 @@ export const wsZh = {
     frameFilter: { all: '全部分幕', empty: '空白幕', variables: '含变量' },
     noFrameMatches: '没有符合条件的分幕。',
     clearFilters: '清除筛选',
+    frameOutsideFilter: '正在编辑第 {{n}} 幕 · 不在筛选结果中',
+    showCurrentFrame: '回到当前幕',
     frameSummary: '{{filled}} / {{total}} 幕已填写',
     frameMissing: '链接中的分幕已不在这份分镜中。',
     frameMatches: '显示 {{count}} 幕',

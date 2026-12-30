@@ -78,6 +78,26 @@
   text-overflow: ellipsis;
 }
 
+.workshop-frame-outside-filter {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 4px 6px 4px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.workshop-frame-outside-filter .btn {
+  min-height: 32px;
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+
 .workshop-frame-actions {
   display: flex;
   align-items: center;
