@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toastError, useToasts } from '../../components/toast';
@@ -16,14 +16,14 @@ afterEach(() => {
   useToasts.getState().items.forEach(({ id }) => useToasts.getState().dismiss(id));
 });
 
-function renderConflict() {
+function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
   const latest = structuredClone(episode);
   latest.revision++;
   latest.strip.lettering[0].text = '另一端的台词';
   const draft = structuredClone(episode.strip);
   draft.lettering[0].source_text = '原始台词';
   draft.lettering[0].text = '换行后的台词';
-  mockFetch({ 'GET /api/episodes/ep_1': latest });
+  const calls = mockFetch({ 'GET /api/episodes/ep_1': latest, ...routes });
   const onClose = vi.fn();
   const onResolved = vi.fn();
   renderWithProviders(
@@ -39,8 +39,68 @@ function renderConflict() {
       onResolved={onResolved}
     />,
   );
-  return { onClose, onResolved };
+  return { onClose, onResolved, calls, latest, draft };
 }
+
+it('keeps the selected layer and retry focus until the strip is saved', async () => {
+  const user = userEvent.setup();
+  const write = vi
+    .fn()
+    .mockReturnValueOnce(Response.json({ detail: '合并失败' }, { status: 500 }))
+    .mockImplementation((body) => body);
+  const { calls, onResolved, latest, draft } = renderConflict({
+    'PUT /api/episodes/ep_1/strip': write,
+  });
+  const mine = await screen.findByRole('radio', { name: /我的草稿/ });
+  await user.click(mine);
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  await user.click(save);
+  await waitFor(() => expect(useToasts.getState().items[0]?.text).toBe('合并失败'));
+  expect(save).toHaveFocus();
+  expect(save).toBeEnabled();
+  expect(mine).toBeChecked();
+  expect(onResolved).not.toHaveBeenCalled();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(onResolved).toHaveBeenCalledWith(latest, draft, latest.revision + 1));
+  expect(calls.slice(1)).toEqual(
+    Array(2).fill({
+      method: 'PUT',
+      url: `/api/episodes/ep_1/strip?base_revision=${latest.revision}`,
+      body: draft,
+    }),
+  );
+  expect(useToasts.getState().items).toEqual([
+    expect.objectContaining({ kind: 'info', text: '已合并 1 项修改' }),
+  ]);
+});
+
+it('respects moved focus and clears only the merge error on accepting latest', async () => {
+  const user = userEvent.setup();
+  toastError(new Error('合并失败'));
+  const [other] = useToasts.getState().items;
+  let fail!: (value: Response) => void;
+  const { calls, onResolved, latest } = renderConflict({
+    'PUT /api/episodes/ep_1/strip': new Promise<Response>((resolve) => (fail = resolve)),
+  });
+  await user.click(await screen.findByRole('radio', { name: /我的草稿/ }));
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  await user.click(save);
+  expect(save).toHaveFocus();
+  await user.tab();
+  const moved = document.activeElement;
+  expect(moved).not.toBe(save);
+  expect(screen.getByRole('dialog').contains(moved)).toBe(true);
+  fail(Response.json({ detail: '合并失败' }, { status: 503 }));
+  await waitFor(() => expect(useToasts.getState().items).toHaveLength(2));
+  expect(moved).toHaveFocus();
+  await user.click(screen.getByRole('radio', { name: /最新稿/ }));
+  await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+  await waitFor(() =>
+    expect(onResolved).toHaveBeenCalledWith(latest, latest.strip, latest.revision),
+  );
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET']);
+  expect(useToasts.getState().items).toEqual([other]);
+});
 
 it('keeps the copy target, draft choice and existing error intact on repeated copies', async () => {
   const user = userEvent.setup();

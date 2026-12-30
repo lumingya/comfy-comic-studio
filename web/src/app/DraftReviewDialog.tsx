@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '../api/client';
 import { acceptDraftSource, readDraftSource, resolveDraft } from '../api/series';
 import type { Dialogue, Episode, PanelOverrides } from '../api/types';
-import { toast, toastError } from '../components/toast';
+import { toast } from '../components/toast';
 import { Modal } from '../components/ui';
 import { DraftCopyButton } from './DraftCopyButton';
 import { compareDraft, reviewedPatch, type DraftSide, type DraftFields } from './draftReview';
+import { useReviewSubmission } from './useReviewSubmission';
 import './draft-review.css';
 
 const labels: Record<string, string> = {
@@ -112,8 +112,6 @@ export function DraftReviewDialog({
   const [choices, setChoices] = useState<Record<string, DraftSide>>({});
   const [error, setError] = useState('');
   const [request, setRequest] = useState(0);
-  const [pending, setPending] = useState(false);
-  const lock = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     setLatest(undefined);
@@ -134,32 +132,19 @@ export function DraftReviewDialog({
   );
   const selection = latest && review && reviewedPatch(latest.revision, review.options, choices);
   const reload = () => setRequest((n) => n + 1);
-  const save = async () => {
-    if (!latest || !selection || lock.current) return;
-    lock.current = true;
-    setPending(true);
-    try {
-      if (!selection.count) {
-        const confirmed = await readDraftSource(base.id);
-        if (confirmed.revision !== latest.revision) {
-          reload();
-          return;
-        }
-        acceptDraftSource(qc, confirmed);
-        onClose(confirmed);
-      } else {
-        const saved = await resolveDraft(qc, base.id, selection.body);
-        onClose(saved);
-        toast(t('draftReview.saved', { n: selection.count }));
-      }
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 409) reload();
-      else toastError(reason);
-    } finally {
-      lock.current = false;
-      setPending(false);
+  const { pending, submit } = useReviewSubmission(reload, async () => {
+    if (!latest || !selection) return;
+    if (!selection.count) {
+      const confirmed = await readDraftSource(base.id);
+      if (confirmed.revision !== latest.revision) return reload();
+      acceptDraftSource(qc, confirmed);
+      onClose(confirmed);
+    } else {
+      const saved = await resolveDraft(qc, base.id, selection.body);
+      onClose(saved);
+      toast(t('draftReview.saved', { n: selection.count }));
     }
-  };
+  });
   const remaining =
     review?.options.filter((item) => item.conflict && !choices[item.key]).length ?? 0;
   return (
@@ -186,8 +171,9 @@ export function DraftReviewDialog({
           </button>
           <button
             className="btn primary"
-            disabled={!selection || pending}
-            onClick={() => void save()}
+            disabled={!selection}
+            aria-disabled={pending || undefined}
+            onClick={submit}
           >
             {pending
               ? t('common.saving')

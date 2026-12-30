@@ -1,6 +1,7 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useToasts } from '../components/toast';
+import { toastError, useToasts } from '../components/toast';
 import { setLocale } from '../i18n';
 import { episode } from '../test/fixtures';
 import { mockFetch, renderWithProviders } from '../test/utils';
@@ -15,6 +16,115 @@ afterEach(async () => {
   vi.mocked(copyText).mockReset();
   useToasts.getState().items.forEach(({ id }) => useToasts.getState().dismiss(id));
   await setLocale('zh-CN');
+});
+
+const latest = { ...episode, title: '另一端标题', revision: 4 };
+
+function reviewTitle(routes: Parameters<typeof mockFetch>[0]) {
+  const calls = mockFetch({ 'GET /api/episodes/ep_1': latest, ...routes });
+  const onClose = vi.fn();
+  renderWithProviders(
+    <DraftReviewDialog base={episode} fields={{ title: '本地标题' }} onClose={onClose} />,
+  );
+  return { calls, onClose };
+}
+
+it('keeps keyboard retries on the same button and clears only the review failure', async () => {
+  const user = userEvent.setup();
+  toastError(new Error('合并失败'));
+  const [other] = useToasts.getState().items;
+  const saved = { ...latest, title: '本地标题', revision: 5 };
+  let fail!: (response: Response) => void;
+  const patch = vi
+    .fn()
+    .mockReturnValueOnce(new Promise<Response>((resolve) => (fail = resolve)))
+    .mockReturnValueOnce(Response.json({ detail: '稍后重试' }, { status: 503 }))
+    .mockReturnValue(saved);
+  const { onClose, calls } = reviewTitle({ 'PATCH /api/episodes/ep_1/draft': patch });
+  const mine = await screen.findByRole('radio', { name: /我的草稿/ });
+  await user.click(mine);
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  await user.click(save);
+  expect(save).toHaveFocus();
+  expect(save).toHaveAttribute('aria-disabled', 'true');
+  expect(mine).toBeDisabled();
+  await user.keyboard('{Enter} {Escape}');
+  await user.click(save);
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+
+  // Simulate a browser dropping focus during the request.
+  save.blur();
+  expect(document.body).toHaveFocus();
+  fail(Response.json({ detail: '合并失败' }, { status: 500 }));
+  await waitFor(() => expect(save).not.toHaveAttribute('aria-disabled'));
+  expect(save).toHaveFocus();
+  expect(mine).toBeChecked();
+  expect(useToasts.getState().items).toEqual([
+    other,
+    expect.objectContaining({ kind: 'error', text: '合并失败' }),
+  ]);
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(useToasts.getState().items.at(-1)?.text).toBe('稍后重试'));
+  expect(useToasts.getState().items).toHaveLength(2);
+  expect(save).toHaveFocus();
+  await user.keyboard(' ');
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith(saved));
+  expect(calls.slice(1).map((call) => call.body)).toEqual(
+    Array(3).fill({ title: '本地标题', revision: 4 }),
+  );
+  expect(useToasts.getState().items).toEqual([
+    other,
+    expect.objectContaining({ kind: 'info', text: '已合并 1 项修改' }),
+  ]);
+});
+
+it('clears a failed version check when accepting the latest draft succeeds', async () => {
+  const user = userEvent.setup();
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(latest)
+    .mockReturnValueOnce(Response.json({ detail: '读取失败' }, { status: 503 }))
+    .mockReturnValue(latest);
+  const { calls, onClose } = reviewTitle({ 'GET /api/episodes/ep_1': read });
+  await user.click(await screen.findByRole('radio', { name: /最新稿/ }));
+  const accept = screen.getByRole('button', { name: '采用最新稿' });
+  await user.click(accept);
+  await waitFor(() => expect(useToasts.getState().items[0]?.text).toBe('读取失败'));
+  expect(accept).toHaveFocus();
+  expect(onClose).not.toHaveBeenCalled();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith(latest));
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET']);
+  expect(useToasts.getState().items).toHaveLength(0);
+});
+
+it('rechecks the latest version on 409 without taking focus or saving again', async () => {
+  const user = userEvent.setup();
+  let refresh!: (value: typeof latest) => void;
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(latest)
+    .mockReturnValueOnce(new Promise<typeof latest>((resolve) => (refresh = resolve)));
+  const { calls, onClose } = reviewTitle({
+    'GET /api/episodes/ep_1': read,
+    'PATCH /api/episodes/ep_1/draft': Response.json({ detail: '版本冲突' }, { status: 409 }),
+  });
+  await user.click(await screen.findByRole('radio', { name: /我的草稿/ }));
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  await user.click(save);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  const cancel = screen.getByRole('button', { name: '取消' });
+  cancel.focus();
+  refresh({ ...latest, title: '第三版标题', revision: 5 });
+  await screen.findByText('第三版标题');
+  expect(cancel).toHaveFocus();
+  expect(save).toBeDisabled();
+  expect(screen.getByRole('radio', { name: /我的草稿/ })).not.toBeChecked();
+  expect(screen.getByRole('alert')).toHaveTextContent('已重新读取最新稿');
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'PATCH', 'GET']);
+  expect(useToasts.getState().items).toHaveLength(0);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it('keeps the English label stable and replaces success with a local, retryable error', async () => {

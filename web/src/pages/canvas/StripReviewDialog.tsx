@@ -1,14 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, assetUrl } from '../../api/client';
+import { assetUrl } from '../../api/client';
 import { useSaveStrip } from '../../api/production';
 import { acceptDraftSource, readDraftSource } from '../../api/series';
 import type { Episode, Series, Strip, Take } from '../../api/types';
 import { DraftCopyButton } from '../../app/DraftCopyButton';
 import type { DraftSide } from '../../app/draftReview';
-import { toast, toastError } from '../../components/toast';
+import { useReviewSubmission } from '../../app/useReviewSubmission';
+import { toast } from '../../components/toast';
 import { Modal } from '../../components/ui';
 import { stripBackground } from './backdrop';
 import { compareStrip, reviewedStrip, type StripChange, type StripValue } from './stripReview';
@@ -115,8 +116,6 @@ export function StripReviewDialog(props: {
   const [choices, setChoices] = useState<Record<string, DraftSide>>({});
   const [error, setError] = useState('');
   const [request, setRequest] = useState(0);
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false);
   const { id, series_id } = props.episode;
   const invalid = t('canvas.reviewUnavailable');
 
@@ -145,33 +144,23 @@ export function StripReviewDialog(props: {
   const remaining = changes?.filter((c) => c.conflict && !choices[c.key]).length ?? 0;
   const selected = latest && changes && reviewedStrip(latest.strip, changes, choices);
   const reload = () => setRequest((n) => n + 1);
-  const apply = async () => {
-    if (!latest || !selected || busy.current) return;
-    busy.current = true;
-    setPending(true);
-    try {
-      if (!selected.count) {
-        const fresh = await readDraftSource(id);
-        if (fresh.id !== id || fresh.series_id !== series_id) throw new Error(invalid);
-        if (fresh.revision !== latest.revision) return reload();
-        acceptDraftSource(qc, fresh);
-        props.onResolved(fresh, fresh.strip, fresh.revision);
-      } else {
-        const stored = await save.mutateAsync({
-          strip: selected.strip,
-          baseRevision: latest.revision,
-        });
-        props.onResolved(latest, stored, latest.revision + 1);
-        toast(t('draftReview.saved', { n: selected.count }));
-      }
-    } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 409) reload();
-      else toastError(reason);
-    } finally {
-      busy.current = false;
-      setPending(false);
+  const { pending, submit } = useReviewSubmission(reload, async () => {
+    if (!latest || !selected) return;
+    if (!selected.count) {
+      const fresh = await readDraftSource(id);
+      if (fresh.id !== id || fresh.series_id !== series_id) throw new Error(invalid);
+      if (fresh.revision !== latest.revision) return reload();
+      acceptDraftSource(qc, fresh);
+      props.onResolved(fresh, fresh.strip, fresh.revision);
+    } else {
+      const stored = await save.mutateAsync({
+        strip: selected.strip,
+        baseRevision: latest.revision,
+      });
+      props.onResolved(latest, stored, latest.revision + 1);
+      toast(t('draftReview.saved', { n: selected.count }));
     }
-  };
+  });
   return (
     <Modal
       open
@@ -197,8 +186,9 @@ export function StripReviewDialog(props: {
           </button>
           <button
             className="btn primary"
-            disabled={!selected || pending}
-            onClick={() => void apply()}
+            disabled={!selected}
+            aria-disabled={pending || undefined}
+            onClick={submit}
           >
             {pending
               ? t('common.saving')
