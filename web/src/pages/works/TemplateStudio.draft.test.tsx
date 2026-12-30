@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { TemplateStudio } from './TemplateStudio';
 import { mockFetch } from '../../test/utils';
 import { ConfirmHost } from '../../components/confirm';
+import { toast, useToasts } from '../../components/toast';
 import i18n from '../../i18n';
 const clients: QueryClient[] = [];
 function client() {
@@ -20,6 +21,7 @@ function deferred<T>() {
 }
 afterEach(() => {
   clients.forEach((c) => c.clear());
+  for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
   vi.unstubAllGlobals();
 });
 const tpl = {
@@ -77,6 +79,13 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('first'));
   expect(stored.title).toBe('first');
   expect(document.querySelector('.template-footer .primary')).toBeDisabled();
+  expect(
+    document.querySelector('.template-workbench [data-notice-slot] + .template-footer'),
+  ).toBeTruthy();
+  expect(useToasts.getState().items).toMatchObject([{ text: expect.stringContaining('first') }]);
+  toast('Other action');
+  fireEvent.change(document.getElementById('et-title')!, { target: { value: 'second' } });
+  expect(useToasts.getState().items).toMatchObject([{ text: 'Other action' }]);
 });
 it('preserves edits and focus through repeated Escape and cancellation inside the native studio', async () => {
   const calls = mockFetch({ 'GET /api/album-templates/user-test': tpl });

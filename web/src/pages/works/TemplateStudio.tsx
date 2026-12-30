@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import {
@@ -14,12 +14,14 @@ import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { dialogDismissal } from '../../components/topLayer';
 import { Select } from '../../components/ui';
-import { toast, toastError } from '../../components/toast';
+import { createStatusToast, dismissErrorToast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
 import { exportControls, initialView } from './edition';
 import type { NativeLayout } from './readingStage';
 import { newTemplateId, templateCopyTitle } from './templateFile';
+
+const savedTemplate = createStatusToast();
 
 /** `value` after it stopped changing for `ms`; compared by content, so literals don't loop. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -74,6 +76,10 @@ export function TemplateStudio(props: {
   activeId.current = fresh ? (tpl?.id ?? selected) : selected;
   activeFresh.current = fresh;
   const dirty = edit !== null;
+
+  useLayoutEffect(() => {
+    if (dirty) savedTemplate.clear();
+  }, [dirty]);
 
   useEffect(() => {
     const d = ref.current;
@@ -140,11 +146,12 @@ export function TemplateStudio(props: {
   };
   const submit = () => {
     if (!tpl) return;
+    dismissErrorToast(save.error);
     // Built-in templates stay as they are: saving one makes your own copy.
     const body = builtin ? copyOf(tpl, tpl.title === info?.title ? undefined : tpl.title) : tpl;
     save.mutate(body, {
       onSuccess: (out) => {
-        toast(t('reader.studio.saved', { title: out.title }));
+        savedTemplate.show(t('reader.studio.saved', { title: out.title }));
         setEdit(null);
         setCommitted(body);
         setFresh(false);
@@ -391,6 +398,7 @@ export function TemplateStudio(props: {
               episodeId={props.preview.episodeId}
             />
           </div>
+          <div data-notice-slot="" />
           <footer className="template-footer">
             <span
               id="template-save-status"

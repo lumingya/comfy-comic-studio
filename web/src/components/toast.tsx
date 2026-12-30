@@ -100,6 +100,22 @@ export const useToasts = create<ToastState>((set, get) => ({
 export const toast = (text: string, options?: ToastOptions) =>
   useToasts.getState().push(text, 'info', options);
 
+/** A short-lived confirmation can outlive its dialog. Clear it when the next edit starts. */
+export function createStatusToast() {
+  let last: number | undefined;
+  const clear = () => {
+    if (last !== undefined) useToasts.getState().dismiss(last);
+    last = undefined;
+  };
+  return {
+    clear,
+    show(text: string, options?: Pick<ToastOptions, 'duration'>) {
+      clear();
+      last = toast(text, options);
+    },
+  };
+}
+
 // Several callers can be awaiting one failed request. Keep independent errors
 // distinct, even if their translated messages are identical.
 const errorToasts = new WeakMap<Error, number>();
