@@ -109,6 +109,31 @@ function exportRequest(props: PresentationDrawerProps, format: Format): ExportRe
 export function PresentationDrawer(props: PresentationDrawerProps) {
   const { t } = useTranslation();
   const { draft: d } = props;
+  const scrollBody = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const body = scrollBody.current;
+    if (!props.open || !body || typeof ResizeObserver === 'undefined') return;
+    // A save notice moves here after the studio restores focus to the drawer.
+    // Scroll just this pane, and leave a manually scrolled-away control alone.
+    let height = body.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const previous = height;
+      height = body.clientHeight;
+      const active = document.activeElement;
+      if (height >= previous || !active || !body.contains(active)) return;
+      const viewport = body.getBoundingClientRect();
+      const control = active.getBoundingClientRect();
+      if (control.top >= viewport.top + previous) return;
+      const gap = Math.min(4, Math.max(0, (height - control.height) / 2));
+      const delta = Math.min(
+        control.bottom + gap - viewport.bottom,
+        control.top - gap - viewport.top,
+      );
+      if (delta > 0) body.scrollTop += delta;
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [props.open]);
   const template = props.infos.find((item) => item.id === props.look);
   const edition = template?.edition;
   const [format, setFormat] = useState<Format>('html');
@@ -348,7 +373,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           <Icon name="close" />
         </button>
       </header>
-      <div className="export-drawer-body">
+      <div className="export-drawer-body" ref={scrollBody}>
         <fieldset disabled={busy}>
           <div className="concept-hint-field">
             <Field label={t('exportUi.format')}>

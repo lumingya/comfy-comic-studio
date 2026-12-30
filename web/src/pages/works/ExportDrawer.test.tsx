@@ -165,6 +165,46 @@ afterEach(() => {
   useToasts.getState().items.forEach((item) => useToasts.getState().dismiss(item.id));
 });
 
+it('keeps restored focus in view when the save notice shrinks the drawer body', () => {
+  mockFetch(routes());
+  const callbacks = new Map<Element, () => void>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private update: () => void) {}
+      observe(el: Element) {
+        callbacks.set(el, this.update);
+      }
+      disconnect() {
+        for (const [el, update] of callbacks) if (update === this.update) callbacks.delete(el);
+      }
+    },
+  );
+  const view = mount();
+  const control = screen.getByLabelText('导出格式');
+  const body = control.closest<HTMLElement>('.export-drawer-body')!;
+  const resize = callbacks.get(body)!;
+  let height = 150;
+  let top = 132;
+  vi.spyOn(body, 'clientHeight', 'get').mockImplementation(() => height);
+  vi.spyOn(body, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 20, 300, height));
+  vi.spyOn(control, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 180, 32));
+  control.focus();
+  resize();
+  height = 105;
+  resize();
+  expect(body.scrollTop).toBe(43);
+  expect(document.activeElement).toBe(control);
+  height = 150;
+  resize();
+  top = 255; // the user has scrolled away from the focused control
+  height = 105;
+  resize();
+  expect(body.scrollTop).toBe(43);
+  view.rerender({ open: false });
+  expect(callbacks.has(body)).toBe(false);
+});
+
 it.each(['html', 'pdf', 'zip'])(
   'uses the chosen page template for both trial reading and %s',
   async (format) => {
