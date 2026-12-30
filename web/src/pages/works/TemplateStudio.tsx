@@ -259,9 +259,37 @@ export function TemplateStudio(props: {
       ref={ref}
       className="template-dialog"
       aria-labelledby="template-studio-title"
+      onKeyDown={(e) => {
+        // Repeated native close requests can be non-cancelable. Handle Escape
+        // before the browser closes a draft, leaving child dialogs and menus alone.
+        if (
+          (!dirty && !save.isPending) ||
+          e.key !== 'Escape' ||
+          e.defaultPrevented ||
+          e.nativeEvent.isComposing ||
+          !(e.target instanceof Element) ||
+          e.target.closest('dialog, [role="dialog"], [role="menu"], [role="listbox"]') !==
+            e.currentTarget
+        )
+          return;
+        e.preventDefault();
+        if (!e.repeat) void close();
+      }}
       onCancel={(e) => {
         if (!ownCancel(e)) return;
         e.preventDefault();
+        // Platform back gestures can bypass keydown. If the browser insists
+        // on closing, keep the existing draft mounted for the decision.
+        if (!e.cancelable && (dirty || save.isPending)) {
+          const dialog = e.currentTarget;
+          dialog.addEventListener(
+            'close',
+            () => {
+              if (ref.current === dialog && !dialog.open) dialog.showModal();
+            },
+            { once: true },
+          );
+        }
         void close();
       }}
     >

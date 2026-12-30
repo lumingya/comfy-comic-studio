@@ -23,7 +23,9 @@ export function topDialog(): HTMLElement | undefined {
 
 /** {@link topDialog}, kept up to date while `active` (dialogs opening / closing). */
 export function useTopDialog(active = true): HTMLElement | undefined {
-  const [, setHost] = useState<HTMLElement | undefined>(() => (active ? topDialog() : undefined));
+  const [host, setHost] = useState<HTMLElement | undefined>(() =>
+    active ? topDialog() : undefined,
+  );
   useEffect(() => {
     if (!active) return;
     const update = () => setHost(topDialog());
@@ -39,8 +41,9 @@ export function useTopDialog(active = true): HTMLElement | undefined {
   }, [active]);
   // Resolve synchronously on the first open render. A portal briefly mounted outside an
   // existing native modal is inert and its autofocus can be refused by the browser.
-  // The state above only invalidates this render when native modal ownership changes.
-  return active ? topDialog() : undefined;
+  // Keep the same portal during the exit animation. Moving it to body on close
+  // unmounts the old focus scope before it receives the caller's restore handler.
+  return active ? topDialog() : host?.isConnected ? host : undefined;
 }
 
 /**

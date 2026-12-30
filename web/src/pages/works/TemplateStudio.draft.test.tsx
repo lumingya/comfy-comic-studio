@@ -78,6 +78,55 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   expect(stored.title).toBe('first');
   expect(document.querySelector('.template-footer .primary')).toBeDisabled();
 });
+it('preserves edits and focus through repeated Escape and cancellation inside the native studio', async () => {
+  const calls = mockFetch({ 'GET /api/album-templates/user-test': tpl });
+  const onClose = vi.fn();
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: undefined, lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={onClose}
+      />
+      <ConfirmHost />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  const title = document.getElementById('et-title')!;
+  const studio = title.closest('dialog')!;
+  studio.open = true;
+  const matches = studio.matches.bind(studio);
+  studio.matches = (selector) => (selector === ':modal' ? studio.open : matches(selector));
+  title.focus();
+  fireEvent.change(title, { target: { value: '日落手记' } });
+  const discard = i18n.t('reader.studio.discardTitle');
+  expect(fireEvent.keyDown(title, { key: 'Escape', isComposing: true })).toBe(true);
+  expect(screen.queryByText(discard)).toBeNull();
+  for (let i = 0; i < 2; i++) {
+    expect(fireEvent.keyDown(title, { key: 'Escape' })).toBe(false);
+    expect(studio).toContainElement(await screen.findByText(discard));
+    if (i === 0) fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    else fireEvent.click(screen.getByText(i18n.t('common.cancel')));
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(title).toHaveValue('日落手记');
+    expect(studio.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  }
+  studio.showModal = vi.fn(() => {
+    studio.open = true;
+  });
+  fireEvent(studio, new Event('cancel', { cancelable: false }));
+  studio.open = false;
+  fireEvent(studio, new Event('close'));
+  expect(studio.open).toBe(true);
+  expect(studio).toContainElement(await screen.findByText(discard));
+  fireEvent.click(screen.getByText(i18n.t('reader.studio.discard')));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+});
+
 it('fetches current artwork when reopening the studio', async () => {
   let artwork = '<p>OLD ARTWORK</p>';
   const calls = mockFetch({

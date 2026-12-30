@@ -63,6 +63,22 @@ describe('top layer', () => {
     rerender(<Probe active />);
     expect(paints[0]).toBe(dialog);
   });
+
+  it('retains a connected portal host until the closing focus scope has unmounted', () => {
+    const dialog = modal();
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+    function Probe({ active }: { active: boolean }) {
+      const host = useTopDialog(active);
+      return <span data-testid="portal">{host === dialog ? 'native' : 'body'}</span>;
+    }
+    const { rerender } = render(<Probe active />);
+    rerender(<Probe active={false} />);
+    expect(screen.getByTestId('portal')).toHaveTextContent('native');
+    dialog.remove();
+    rerender(<Probe active={false} />);
+    expect(screen.getByTestId('portal')).toHaveTextContent('body');
+  });
 });
 
 describe('ownCancel', () => {
