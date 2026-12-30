@@ -760,6 +760,7 @@ export const wsEn: Widen<typeof wsZh> = {
       scene: 'Scene {{n}}',
       summary: '{{scenes}} scenes · {{count}} variable locations to review',
       onlyProblems: 'Only scenes with issues',
+      onlyCurrent: 'Current scene only',
       noProblemScenes: 'No scenes need review.',
       problemCount: '{{count}} to review',
       scenes: 'Scenes to review',

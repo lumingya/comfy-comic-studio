@@ -731,6 +731,7 @@ export const wsZh = {
       scene: '第 {{n}} 幕',
       summary: '共 {{scenes}} 幕 · {{count}} 处变量待核对',
       onlyProblems: '仅看有问题的分幕',
+      onlyCurrent: '仅看当前分幕',
       noProblemScenes: '没有需要核对的分幕。',
       problemCount: '{{count}} 处待核对',
       scenes: '核对分幕',

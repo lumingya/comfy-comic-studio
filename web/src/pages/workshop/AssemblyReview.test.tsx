@@ -338,6 +338,7 @@ describe('focused assembly review', () => {
       expect(input).toHaveFocus();
       expect(filter).toBeChecked();
       expect(filter).toBeEnabled();
+      expect(filter).toHaveAccessibleName('仅看当前分幕');
 
       if (method === 'mouse') {
         // The dialog must not shrink and move the checkbox before mouseup.
@@ -360,6 +361,7 @@ describe('focused assembly review', () => {
 
       expect(filter).not.toBeChecked();
       expect(filter).toBeDisabled();
+      expect(filter).toHaveAccessibleName('仅看有问题的分幕');
       expect(screen.getAllByRole('tab')).toHaveLength(12);
       expect(screen.getByRole('tab', { name: /Scene 9/, selected: true })).toHaveFocus();
       expect(input).toHaveValue('版画');

@@ -64,6 +64,13 @@
   color: var(--muted);
   cursor: default;
 }
+/* Keep the checkbox under the pointer when the last issue clears. */
+.assembly-review-summary [data-width-label]::before {
+  content: attr(data-width-label);
+  display: block;
+  visibility: hidden;
+  height: 0;
+}
 .assembly-review-navigation [role='tablist'] {
   container-type: inline-size;
   display: flex;

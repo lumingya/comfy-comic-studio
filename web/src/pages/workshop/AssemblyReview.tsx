@@ -223,6 +223,9 @@ export function AssemblyReview({
     scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 8;
   }, [location]);
 
+  const filterLabel = t(
+    someBlank ? 'ws.assemble.review.onlyReview' : 'ws.assemble.review.onlyProblems',
+  );
   const selectScene = (panelId: string) => {
     setEditing(undefined);
     setSelectedId(panelId);
@@ -302,7 +305,9 @@ export function AssemblyReview({
                 setLocation(undefined);
               }}
             />
-            {t(someBlank ? 'ws.assemble.review.onlyReview' : 'ws.assemble.review.onlyProblems')}
+            <span data-width-label={filterLabel}>
+              {filterActive && !hasIssues ? t('ws.assemble.review.onlyCurrent') : filterLabel}
+            </span>
           </label>
         ) : null}
       </div>
