@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import io
 import secrets
-import unicodedata
 from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -24,7 +23,7 @@ from ..models import DialogueKind, Episode, Series
 from ..pipeline import episode_strip as ES
 from ..pipeline import variables as V
 from ..pipeline.compiler import compile_panel
-from ..pipeline.lettering_text import model_lettered
+from ..pipeline.lettering_text import lettering_key, model_lettered
 from ..pipeline.story import variant_series
 from . import media as M
 from .render import Book, Frame
@@ -88,9 +87,6 @@ def caption(series: Series, panel, embedded_strip=None, *, take=None) -> str:
     names = {c.id: c.name for c in series.bible.characters}
     values = V.table(series, panel)
 
-    def normalized(text):
-        return " ".join(unicodedata.normalize("NFC", text).split())
-
     embedded = Counter()
     box = (
         ES.panel_crop_box(embedded_strip, panel.id)
@@ -107,15 +103,16 @@ def caption(series: Series, panel, embedded_strip=None, *, take=None) -> str:
             ):
                 continue
             # The compositor paints layer.text literally; do not expand variables it did not draw.
-            embedded[normalized(layer.text)] += 1
+            embedded[lettering_key(layer.text)] += 1
     lines = []
     for d in panel.dialogues:
         if d.kind == DialogueKind.sfx:
             continue
         who = names.get(d.speaker_id or "", "")
         text = V.display(d.text, values)
-        if text.strip() and embedded[normalized(text)]:
-            embedded[normalized(text)] -= 1
+        key = lettering_key(text)
+        if key and embedded[key]:
+            embedded[key] -= 1
             continue
         if d.kind in (DialogueKind.narration, DialogueKind.caption) or not who:
             lines.append(text)

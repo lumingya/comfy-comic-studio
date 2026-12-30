@@ -17,7 +17,6 @@ from bisect import bisect_right
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from functools import lru_cache
-from unicodedata import east_asian_width
 
 from ..models import Dialogue, DialogueKind, Episode, LetteringLayer, Panel, Series, Strip
 from . import layout as LY
@@ -25,7 +24,7 @@ from . import lettering as LT
 from . import strip as SP
 from . import variables as V
 from .face_geometry import detected_faces
-from .lettering_text import model_lettered_panels, visible_layers
+from .lettering_text import lettering_key, model_lettered_panels, visible_layers
 
 FACE_LIMIT = 0.05
 
@@ -37,29 +36,6 @@ class MissingLine:
     text: str
     previous: LetteringLayer | None
     following: LetteringLayer | None
-
-
-def _line_key(text: str) -> str:
-    """Compare manual wraps without changing the displayed text or its source template."""
-    parts = []
-    for segment in text.splitlines():
-        # Preserve word boundaries even when a tab or several spaces become a line break.
-        line = " ".join(segment.split())
-        if not line:
-            continue
-        # A wrap beside a full-width character adds no space. Preserve word breaks
-        # in other scripts, including accented names and non-Latin alphabets.
-        if parts:
-            left, right = parts[-1][-1], line[0]
-            if (
-                east_asian_width(left) not in {"W", "F"}
-                and east_asian_width(right) not in {"W", "F"}
-                and left not in "([{"
-                and right not in ",.!?;:)]}"
-            ):
-                parts.append(" ")
-        parts.append(line)
-    return "".join(parts)
 
 
 def missing_lines(series: Series, episode: Episode, strip: Strip, variant_id: str | None = None):
@@ -74,8 +50,8 @@ def missing_lines(series: Series, episode: Episode, strip: Strip, variant_id: st
         values = V.table(series, panel)
         lines = [(d, V.display(d.text, values)) for d in panel.dialogues]
         # Saved previews already contain literal braces. Never expand the preview again.
-        keys = [_line_key(text) for _, text in lines]
-        layers = [(_line_key(layer.text), layer) for layer in by_panel[panel.id]]
+        keys = [lettering_key(text) for _, text in lines]
+        layers = [(lettering_key(layer.text), layer) for layer in by_panel[panel.id]]
         exact = defaultdict(deque)
         for key, layer in layers:
             exact[key, layer.kind, layer.speaker_id].append(layer)

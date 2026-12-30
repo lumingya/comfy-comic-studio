@@ -1,6 +1,31 @@
 """Resolve saved lettering from author templates without consuming escapes twice."""
 
+from unicodedata import east_asian_width, normalize
+
 from . import variables as V
+
+
+def lettering_key(text: str) -> str:
+    """Compare manual wraps without changing the displayed text or its source template."""
+    parts = []
+    for segment in normalize("NFC", text).splitlines():
+        # Preserve word boundaries even when a tab or several spaces become a line break.
+        line = " ".join(segment.split())
+        if not line:
+            continue
+        # A wrap beside a full-width character adds no space. Preserve word breaks
+        # in other scripts, including accented names and non-Latin alphabets.
+        if parts:
+            left, right = parts[-1][-1], line[0]
+            if (
+                east_asian_width(left) not in {"W", "F"}
+                and east_asian_width(right) not in {"W", "F"}
+                and left not in "([{"
+                and right not in ",.!?;:)]}"
+            ):
+                parts.append(" ")
+        parts.append(line)
+    return "".join(parts)
 
 
 def model_lettered(take):

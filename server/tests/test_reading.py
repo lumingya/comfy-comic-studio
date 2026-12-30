@@ -438,6 +438,28 @@ class ReadingTests(ApiCase):
         )
         self.assertEqual(self.preview().preview.display_captions["p1"], preview["captions"]["p1"])
 
+    def test_manually_wrapped_lines_skip_one_subtitle_but_keep_full_reading_text(self):
+        def edit(ep):
+            ep.panels[0].dialogues = [
+                Dialogue(text=text)
+                for text in ("天黑了，借点光？", "Café au lait", "天黑了，借点光？")
+            ]
+            ep.strip.lettering = [
+                LetteringLayer(panel_id="p1", kind="speech", text=text, box=(50, 230, 170, 300))
+                for text in ("天黑了，\n借点光？", "Cafe\u0301\nau lait")
+            ]
+
+        self.ctx.store.update_episode(self.ep.id, edit)
+        preview = self.ok(self.client.get(self.path + "/reading"))
+        self.assertEqual(preview["display_captions"]["p1"], "天黑了，借点光？")
+        self.assertEqual(
+            preview["captions"]["p1"], "天黑了，借点光？　Café au lait　天黑了，借点光？"
+        )
+        _, _, pages = episode_pages(
+            self.ctx, self.ep.id, mode="panels", lettered=True, deduplicate_captions=True
+        )
+        self.assertEqual(pages[0].caption, "天黑了，借点光？")
+
     def test_plain_reading_preserves_png_and_webp_alpha_in_panels_and_thumbnails(self):
         for fmt in ("PNG", "WEBP"):
             with self.subTest(fmt=fmt):
