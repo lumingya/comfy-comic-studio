@@ -13,7 +13,7 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTopDialog } from './topLayer';
+import { topDialog, useTopDialog } from './topLayer';
 
 export function Field(props: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -176,6 +176,14 @@ export function TagInput(props: {
       />
     </div>
   );
+}
+
+/** Radix releases focus after unmount. A new dialog or navigation may already own it. */
+export function restoreDialogFocus(target: Element | null) {
+  if (document.activeElement !== document.body || !(target instanceof HTMLElement)) return;
+  if (!target.isConnected || target.closest('[inert], [hidden], [aria-hidden="true"]')) return;
+  const host = topDialog();
+  if (!host || host.contains(target)) target.focus({ preventScroll: true });
 }
 
 export function Modal(props: {

@@ -15,7 +15,16 @@ import type { WorkflowConfig } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import { ActionMenu, Empty, Field, FilePick, Loading, Modal, Select } from '../../components/ui';
+import {
+  ActionMenu,
+  Empty,
+  Field,
+  FilePick,
+  Loading,
+  Modal,
+  restoreDialogFocus,
+  Select,
+} from '../../components/ui';
 import { ConfigurationGuard, jsonObject, saveJson, useDiscardChanges } from './ConfigurationParts';
 import { WorkflowEditor } from './WorkflowEditor';
 import { DiagnosisView, WorkflowImportPreview } from './WorkflowInspection';
@@ -64,7 +73,8 @@ export function WorkflowsSection() {
     instances.data?.instances[0]?.id ||
     '';
   const choose = async (workflowId: string) => {
-    if (workflowId === active?.id || !(await discard(dirty))) return;
+    const restoreSelection = () => restoreDialogFocus(selectedItem.current ?? searchInput.current);
+    if (workflowId === active?.id || !(await discard(dirty, restoreSelection))) return;
     setDirty(false);
     setSelected(workflowId);
   };

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
-import { Modal } from './ui';
+import { Modal, restoreDialogFocus } from './ui';
 
 export interface ConfirmOptions {
   title: string;
@@ -11,6 +11,8 @@ export interface ConfirmOptions {
   danger?: boolean;
   /** Restore a caller-owned trigger after a dismissed dialog releases its focus scope. */
   onCancelAutoFocus?: () => void;
+  /** Opt in when confirmation keeps the user on the same screen. */
+  onConfirmAutoFocus?: () => void;
 }
 
 interface Pending extends ConfirmOptions {
@@ -21,14 +23,7 @@ const useConfirmStore = create<{ pending: Pending | null }>(() => ({ pending: nu
 
 function rememberOpener() {
   const opener = document.activeElement;
-  return () => {
-    if (
-      opener instanceof HTMLElement &&
-      opener.isConnected &&
-      document.activeElement === document.body
-    )
-      opener.focus({ preventScroll: true });
-  };
+  return () => restoreDialogFocus(opener);
 }
 
 /** Ask before an irreversible action: `if (await confirm({...})) doIt()`. */
@@ -138,13 +133,17 @@ function PromptHost() {
 export function ConfirmHost() {
   const { t } = useTranslation();
   const pending = useConfirmStore((s) => s.pending);
-  const [closing, setClosing] = useState<ConfirmOptions>();
-  const copy = pending ?? closing;
+  const initialButton = useRef<HTMLButtonElement>(null);
+  const [closing, setClosing] = useState<{ copy: ConfirmOptions; restore?: () => void }>();
+  const copy = pending ?? closing?.copy;
   function settle(ok: boolean) {
     const current = useConfirmStore.getState().pending;
     if (!current) return;
     // Radix unmounts the focus scope after the closing animation, once pending is null.
-    setClosing({ ...current, onCancelAutoFocus: ok ? undefined : current.onCancelAutoFocus });
+    setClosing({
+      copy: current,
+      restore: ok ? current.onConfirmAutoFocus : current.onCancelAutoFocus,
+    });
     useConfirmStore.setState({ pending: null });
     current.resolve(ok);
   }
@@ -153,8 +152,13 @@ export function ConfirmHost() {
       <Modal
         open={!!pending}
         onOpenChange={(open) => !open && settle(false)}
+        onOpenAutoFocus={(event) => {
+          // An outer modal still traps React's autoFocus until Radix activates this scope.
+          event.preventDefault();
+          initialButton.current?.focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={(event) => {
-          const restore = closing?.onCancelAutoFocus;
+          const restore = closing?.restore;
           setClosing(undefined);
           if (!restore || useConfirmStore.getState().pending) return;
           event.preventDefault();
@@ -165,12 +169,16 @@ export function ConfirmHost() {
         footer={
           <>
             {/* Enter must not destroy anything: destructive dialogs start on Cancel. */}
-            <button className="btn ghost" autoFocus={copy?.danger} onClick={() => settle(false)}>
+            <button
+              className="btn ghost"
+              ref={copy?.danger ? initialButton : undefined}
+              onClick={() => settle(false)}
+            >
               {t('common.cancel')}
             </button>
             <button
               className={`btn ${copy?.danger ? 'danger solid' : 'primary'}`}
-              autoFocus={!copy?.danger}
+              ref={copy?.danger ? undefined : initialButton}
               onClick={() => settle(true)}
             >
               {copy?.confirmLabel ?? t('common.confirm')}

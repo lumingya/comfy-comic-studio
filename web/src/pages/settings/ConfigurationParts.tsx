@@ -179,13 +179,14 @@ export function ConfigurationSaveBar({
 
 export function useDiscardChanges() {
   const { t } = useTranslation();
-  return (dirty: boolean) =>
+  return (dirty: boolean, onConfirmAutoFocus?: () => void) =>
     !dirty ||
     confirm({
       title: t('common.unsavedTitle'),
       description: t('common.unsavedBody'),
       confirmLabel: t('common.leave'),
       danger: true,
+      onConfirmAutoFocus,
     });
 }
 

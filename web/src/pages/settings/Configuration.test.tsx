@@ -532,7 +532,38 @@ describe('workflow editor', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: '离开' }),
     );
     expect(await screen.findByDisplayValue('姿势参考')).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: /姿势参考/ })).toHaveFocus());
     expect(screen.getByRole('button', { name: '试生成一张' })).toBeEnabled();
+  });
+
+  it('returns to the filtered workflow on Escape and after confirming a switch', async () => {
+    const user = userEvent.setup();
+    const calls = renderSearchableWorkflows();
+    const name = await screen.findByLabelText('名称');
+    fireEvent.change(name, { target: { value: '未保存的草稿' } });
+    const search = screen.getByRole('searchbox');
+    await user.type(search, '姿势');
+    await user.tab();
+    const result = screen.getByRole('button', { name: /姿势参考/ });
+    expect(result).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('button', { name: '取消' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(result).toHaveFocus());
+    expect(name).toHaveValue('未保存的草稿');
+    expect(search).toHaveValue('姿势');
+
+    await user.keyboard('{Enter}{Tab}');
+    expect(screen.getByRole('button', { name: '离开' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByDisplayValue('姿势参考')).toBeVisible();
+    await waitFor(() => expect(result).toHaveFocus());
+    expect(result).toHaveAttribute('aria-pressed', 'true');
+    expect(search).toHaveValue('姿势');
+    await user.tab();
+    expect(screen.getByRole('separator', { name: /工作流列表/ })).toHaveFocus();
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
   });
 
   it('keeps search outside the scrolling results and reveals the selection on Escape', async () => {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { confirm, ConfirmHost, promptText } from './confirm';
 import { toast, Toaster } from './toast';
-import { FilePick, InlineTitle, TagInput } from './ui';
+import { FilePick, InlineTitle, Modal, restoreDialogFocus, TagInput } from './ui';
 
 describe('FilePick', () => {
   it('is reachable by Tab and opens the picker with Enter or Space without submitting a form', async () => {
@@ -153,6 +153,47 @@ describe('confirm', () => {
     expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: '取消' }));
     await waitFor(() => expect(boards).toHaveFocus());
+  });
+
+  it('returns to the opener inside the outer modal on nested cancellation', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Modal open onOpenChange={() => {}} title="编辑">
+          <button onClick={() => void confirm({ title: '放弃草稿？', danger: true })}>切换</button>
+        </Modal>
+        <ConfirmHost />
+      </>,
+    );
+    const opener = screen.getByRole('button', { name: '切换' });
+    await user.click(opener);
+    expect(await screen.findByRole('button', { name: '取消' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.getByRole('dialog', { name: '编辑' })).toBeVisible();
+  });
+
+  it('leaves a newer focus target alone while a confirmed dialog releases focus', async () => {
+    render(
+      <>
+        <button>打开</button>
+        <input aria-label="下一步" />
+        <ConfirmHost />
+      </>,
+    );
+    const opener = screen.getByRole('button', { name: '打开' });
+    const next = screen.getByRole('textbox');
+    const restore = vi.fn(() => restoreDialogFocus(opener));
+    const cancel = vi.fn();
+    opener.focus();
+    act(() => {
+      void confirm({ title: '切换？', onConfirmAutoFocus: restore, onCancelAutoFocus: cancel });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '确定' }));
+    next.focus();
+    await waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    expect(cancel).not.toHaveBeenCalled();
+    expect(next).toHaveFocus();
   });
 
   it('resolves with the button the user picked', async () => {
