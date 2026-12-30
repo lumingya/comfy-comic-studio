@@ -53,6 +53,73 @@ describe('error notices', () => {
   });
 });
 
+describe('consecutive notices', () => {
+  it('keeps the original error and one dismissible confirmation across repeated copies', () => {
+    const failure = new Error('Save failed');
+    toastError(failure);
+    const id = toast('Copied');
+    for (let i = 0; i < 4; i++) expect(toast('Copied')).toBe(id);
+    expect(useToasts.getState().items).toMatchObject([
+      { kind: 'error', text: failure.message },
+      { kind: 'info', text: 'Copied', id },
+    ]);
+    useToasts.getState().dismiss(id);
+    expect(useToasts.getState().items).toHaveLength(1);
+    dismissErrorToast(failure);
+    expect(useToasts.getState().items).toHaveLength(0);
+    expect(toast('Copied')).not.toBe(id);
+  });
+
+  it('refreshes the running timer from the latest call without extending earlier notices', () => {
+    toast('Saved');
+    const id = toast('Copied');
+    advance(3400);
+    expect(toast('Copied', { duration: 1000 })).toBe(id);
+    advance(999);
+    expect(useToasts.getState().items).toMatchObject([{ id, duration: 1000 }]);
+    advance(1);
+    expect(useToasts.getState().items).toHaveLength(0);
+  });
+
+  it('keeps separate actions and nonconsecutive plain notices with matching text', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(<Toaster />);
+    act(() => {
+      toast('Deleted');
+      toast('Deleted', { action: { label: 'Undo', onClick: first } });
+      toast('Deleted', { action: { label: 'Undo', onClick: second } });
+      toast('Deleted');
+    });
+    const [undoFirst, undoSecond] = screen.getAllByRole('button', { name: 'Undo' });
+    fireEvent.click(undoSecond);
+    expect(second).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+    fireEvent.click(undoFirst);
+    expect(first).toHaveBeenCalledOnce();
+    expect(screen.getAllByText('Deleted')).toHaveLength(2);
+  });
+
+  it('preserves focus and the paused timer when a held confirmation repeats', () => {
+    render(<Toaster />);
+    act(() => {
+      toast('Copied');
+    });
+    const close = screen.getByRole('button', { name: '关闭' });
+    focus('关闭');
+    act(() => {
+      toast('Copied');
+    });
+    advance(4000);
+    expect(close).toHaveFocus();
+    act(() => close.blur());
+    advance(2499);
+    expect(close).toBeInTheDocument();
+    advance(1);
+    expect(close).not.toBeInTheDocument();
+  });
+});
+
 describe('toast keyboard and pointer timing', () => {
   it('resumes a held notice when it moves to another dialog', async () => {
     const { item } = showUndo();

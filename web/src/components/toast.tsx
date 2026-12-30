@@ -38,8 +38,13 @@ interface ToastState {
 let seq = 0;
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
-function schedule(id: number, ms: number) {
+function cancelTimer(id: number) {
   clearTimeout(timers.get(id));
+  timers.delete(id);
+}
+
+function schedule(id: number, ms: number) {
+  cancelTimer(id);
   timers.set(
     id,
     setTimeout(() => useToasts.getState().dismiss(id), ms),
@@ -49,21 +54,34 @@ function schedule(id: number, ms: number) {
 export const useToasts = create<ToastState>((set, get) => ({
   items: [],
   push: (text, kind = 'info', options = {}) => {
-    const id = ++seq;
     const duration = options.duration ?? (options.action ? 6000 : kind === 'error' ? 7000 : 3500);
-    set({
-      items: [...get().items.slice(-3), { id, text, kind, action: options.action, duration }],
-    });
+    const { items } = get();
+    const last = items.at(-1);
+    if (
+      kind === 'info' &&
+      !options.action &&
+      last?.kind === 'info' &&
+      !last.action &&
+      last.text === text
+    ) {
+      // Keep the same button and refresh only a running timer, never a held one.
+      if (timers.has(last.id)) schedule(last.id, duration);
+      if (last.duration !== duration) {
+        set({ items: [...items.slice(0, -1), { ...last, duration }] });
+      }
+      return last.id;
+    }
+    const id = ++seq;
+    set({ items: [...items.slice(-3), { id, text, kind, action: options.action, duration }] });
     schedule(id, duration);
     return id;
   },
   dismiss: (id) => {
-    clearTimeout(timers.get(id));
-    timers.delete(id);
+    cancelTimer(id);
     const items = get().items;
     if (items.some((t) => t.id === id)) set({ items: items.filter((t) => t.id !== id) });
   },
-  hold: (id) => clearTimeout(timers.get(id)),
+  hold: cancelTimer,
   release: (id) => {
     if (get().items.some((t) => t.id === id)) schedule(id, 2500);
   },

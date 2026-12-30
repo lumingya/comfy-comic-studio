@@ -332,6 +332,17 @@
   animation: none;
 }
 
+/* Fit two single-line notices above the footer on short landscape screens. */
+@media (max-height: 420px) {
+  .dialog-frame > .toasts {
+    max-height: min(80px, 25dvh);
+  }
+
+  .dialog-frame > .toasts .toast {
+    padding-block: 6px;
+  }
+}
+
 .toast-icon {
   flex: none;
   margin-top: 1px;
