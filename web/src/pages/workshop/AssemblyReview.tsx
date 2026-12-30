@@ -118,6 +118,7 @@ export function AssemblyReview({
   const findings = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
+  const focusSelectedTab = useRef(false);
   const target = useRef<HTMLLIElement>(null);
   const loading = preview.isFetching || preview.isPending;
   const report = !loading && !preview.isError ? preview.data : undefined;
@@ -135,13 +136,21 @@ export function AssemblyReview({
   const blankCount = scenes.filter((item) => item.blank).length;
   const someBlank = blankCount > 0 && blankCount < scenes.length;
   // With a uniformly blank board only variable issues can narrow the list.
-  const filterActive = onlyProblems && (!blankCount || someBlank || problems.length > 0);
+  const hasIssues = someBlank || problems.length > 0;
+  const filterActive = onlyProblems && (!blankCount || hasIssues);
+  // Use the same snapshot as the tabs so undo also keeps the row during refetch.
+  const showFilter =
+    hasIssues ||
+    filterActive ||
+    (!blankCount && layout?.panels.some((p) => p.variables.some((v) => v.source === 'request')));
+  // Keep the final edit through blur. Collapsing it between pointer down and click
+  // moves the filter under the pointer, and also takes away the undo action.
   const visible = filterActive
     ? scenes.filter(
         ({ scene, problems, blank }) =>
           problems.length ||
           (someBlank && blank) ||
-          (editing !== undefined && scene.panel_id === selectedId),
+          (scene.panel_id === selectedId && (editing !== undefined || !hasIssues)),
       )
     : scenes;
   const preferred = visible.findIndex(({ scene }) => scene.panel_id === selectedId);
@@ -181,16 +190,30 @@ export function AssemblyReview({
     if (details.current) details.current.scrollTop = 0;
   }, [scene?.panel_id]);
 
-  // A refresh must not undo a horizontal scroll to another scene while checking.
+  // A refresh or an observer's initial notification must not undo a manual scroll.
   useLayoutEffect(() => {
     const list = tabList.current;
-    const tab = list?.querySelector('[aria-selected="true"]');
+    const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!list || !tab) return;
-    const track = list.getBoundingClientRect();
-    const chip = tab.getBoundingClientRect();
-    if (chip.left < track.left) list.scrollLeft += chip.left - track.left - 4;
-    else if (chip.right > track.right) list.scrollLeft += chip.right - track.right + 4;
-  }, [scene?.panel_id, index, visible.length]);
+    if (focusSelectedTab.current) {
+      focusSelectedTab.current = false;
+      tab.focus({ preventScroll: true });
+    }
+    let width: number | undefined;
+    const reveal = () => {
+      const track = list.getBoundingClientRect();
+      if (track.width === width) return;
+      width = track.width;
+      const chip = tab.getBoundingClientRect();
+      if (chip.left < track.left) list.scrollLeft += chip.left - track.left - 4;
+      else if (chip.right > track.right) list.scrollLeft += chip.right - track.right + 4;
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [scene?.panel_id, index, visible.length, filterActive]);
 
   useLayoutEffect(() => {
     const scroll = details.current;
@@ -204,6 +227,11 @@ export function AssemblyReview({
     setEditing(undefined);
     setSelectedId(panelId);
     setLocation(undefined);
+  };
+  const stepScene = (next: number) => {
+    // A button that becomes disabled cannot retain keyboard focus.
+    focusSelectedTab.current = next === 0 || next === visible.length - 1;
+    selectScene(visible[next].scene.panel_id);
   };
   const locate = (item: VariableLocation) => {
     setEditing(undefined);
@@ -262,12 +290,14 @@ export function AssemblyReview({
             ) : null}
           </p>
         )}
-        {layout && (problems.length || someBlank || filterActive) ? (
+        {layout && showFilter ? (
           <label>
             <input
               type="checkbox"
               checked={onlyProblems}
+              disabled={!hasIssues && !filterActive}
               onChange={(event) => {
+                focusSelectedTab.current = !hasIssues && !event.target.checked;
                 setOnlyProblems(event.target.checked);
                 setLocation(undefined);
               }}
@@ -316,7 +346,7 @@ export function AssemblyReview({
                 disabled={index === 0}
                 aria-label={t('ws.assemble.review.prevScene')}
                 title={t('ws.assemble.review.prevScene')}
-                onClick={() => selectScene(visible[index - 1].scene.panel_id)}
+                onClick={() => stepScene(index - 1)}
               >
                 <Icon name="arrow" className="is-back" sm />
               </button>
@@ -326,7 +356,7 @@ export function AssemblyReview({
                 disabled={index + 1 >= visible.length}
                 aria-label={t('ws.assemble.review.nextScene')}
                 title={t('ws.assemble.review.nextScene')}
-                onClick={() => selectScene(visible[index + 1].scene.panel_id)}
+                onClick={() => stepScene(index + 1)}
               >
                 <Icon name="arrow" sm />
               </button>

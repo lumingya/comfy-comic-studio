@@ -253,6 +253,137 @@ describe('focused assembly review', () => {
     expect(screen.getByText('Prompt 60')).toBeVisible();
   });
 
+  it.each(['mouse', 'touch', 'keyboard'])(
+    'keeps the last filtered edit through blur and clears the filter once by %s',
+    async (method) => {
+      const user = userEvent.setup();
+      setup((body) => {
+        const result = report(body);
+        result.panels[8].variables = [result.panels[59].variables[0]];
+        result.panels.length = 12;
+        return result;
+      });
+      const filter = await screen.findByRole('checkbox', { name: '仅看有问题的分幕' });
+      await user.click(filter);
+      expect(screen.getAllByRole('tab')).toHaveLength(2);
+      await user.type(screen.getByRole('textbox', { name: '临时变量 weather' }), '晴天');
+      await screen.findByText('共 12 幕 · 1 处变量待核对');
+      await user.click(screen.getByRole('tab', { name: /Scene 9/ }));
+      const input = screen.getByRole('textbox', { name: '临时变量 person' });
+      await user.type(input, '版画');
+      await screen.findByText('已核对 12 幕，没有未解决的变量。');
+      expect(input).toHaveFocus();
+      expect(filter).toBeChecked();
+      expect(filter).toBeEnabled();
+
+      if (method === 'mouse') {
+        // The dialog must not shrink and move the checkbox before mouseup.
+        await user.pointer({ target: filter, keys: '[MouseLeft>]' });
+        expect(filter).toHaveFocus();
+        expect(filter).toBeChecked();
+        expect(input).toBeVisible();
+        expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Scene 9');
+        await user.pointer({ keys: '[/MouseLeft]' });
+      } else if (method === 'touch') {
+        await user.pointer({ target: filter.closest('label')!, keys: '[TouchA]' });
+      } else {
+        for (let i = 0; i < 3 && document.activeElement !== filter; i++) {
+          await user.tab({ shift: true });
+        }
+        expect(filter).toHaveFocus();
+        expect(input).toBeVisible();
+        await user.keyboard(' ');
+      }
+
+      expect(filter).not.toBeChecked();
+      expect(filter).toBeDisabled();
+      expect(screen.getAllByRole('tab')).toHaveLength(12);
+      expect(screen.getByRole('tab', { name: /Scene 9/, selected: true })).toHaveFocus();
+      expect(input).toHaveValue('版画');
+      await user.click(screen.getByRole('tab', { name: /Scene 2$/ }));
+      expect(screen.getByRole('textbox', { name: '临时变量 weather' })).toHaveValue('晴天');
+    },
+  );
+
+  it('keeps the unchecked filter in place at zero and re-enables it on undo', async () => {
+    const user = userEvent.setup();
+    setup((body) => {
+      const result = report(body);
+      result.panels.length = 12;
+      return result;
+    });
+    const filter = await screen.findByRole('checkbox', { name: '仅看有问题的分幕' });
+    const input = screen.getByRole('textbox', { name: '临时变量 weather' });
+    await user.type(input, '版画');
+    await screen.findByText('已核对 12 幕，没有未解决的变量。');
+    expect(screen.getByRole('checkbox')).toBe(filter);
+    expect(filter).toBeDisabled();
+    expect(input).toHaveFocus();
+    await user.click(filter);
+    expect(filter).not.toBeChecked();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Scene 2');
+    expect(input).toHaveValue('版画');
+    await user.click(screen.getByRole('button', { name: '撤销临时值' }));
+    await screen.findByText('共 12 幕 · 1 处变量待核对');
+    expect(filter).toBeEnabled();
+    expect(filter).not.toBeChecked();
+    expect(input).toHaveFocus();
+    await user.click(filter);
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Scene 2');
+  });
+
+  it('moves keyboard focus to the chosen tab when a scene arrow becomes disabled', async () => {
+    const user = userEvent.setup();
+    setup();
+    await screen.findByText('Prompt 2');
+    const prev = screen.getByRole('button', { name: '上一幕' });
+    const next = screen.getByRole('button', { name: '下一幕' });
+    prev.focus();
+    await user.keyboard('{Enter}');
+    expect(prev).toBeDisabled();
+    expect(screen.getByRole('tab', { name: /Scene 1$/, selected: true })).toHaveFocus();
+    await user.click(screen.getByRole('tab', { name: /Scene 58$/ }));
+    next.focus();
+    await user.keyboard('{Enter}');
+    expect(next).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(next).toBeDisabled();
+    expect(screen.getByRole('tab', { name: /Scene 60/, selected: true })).toHaveFocus();
+  });
+
+  it('reveals a clipped tab on resize without resetting manual horizontal scroll', async () => {
+    const observers = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn((callback: () => void) => ({
+        observe: (element: Element) => observers.set(element, callback),
+        disconnect: vi.fn(),
+      })),
+    );
+    setup();
+    const list = await screen.findByRole('tablist');
+    const fourth = within(list).getByRole('tab', { name: /Scene 4$/ });
+    let width = 600;
+    vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, 40));
+    vi.spyOn(fourth, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(412 - list.scrollLeft, 0, 130, 32),
+    );
+    await userEvent.click(fourth);
+    expect(list.scrollLeft).toBe(0);
+    const resize = observers.get(list)!;
+    width = 240;
+    resize();
+    expect(list.scrollLeft).toBe(306);
+    expect(screen.getByText('Prompt 4')).toBeVisible();
+    list.scrollLeft = 50;
+    resize();
+    expect(list.scrollLeft).toBe(50);
+    width = 580;
+    resize();
+    expect(list.scrollLeft).toBe(50);
+  });
+
   it.each([
     { width: 568, top: 212, height: 340, row: 34, buttonOffset: 0 },
     { width: 280, top: 309, height: 320, row: 54, buttonOffset: 44 },
