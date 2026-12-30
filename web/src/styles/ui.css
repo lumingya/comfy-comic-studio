@@ -67,16 +67,39 @@
 }
 
 .btn.primary {
+  --button-highlight: 0 1px 0 rgb(255 255 255 / 0.12) inset;
   background: var(--button-primary);
   border-color: var(--button-primary);
   color: var(--button-primary-text);
   font-weight: 600;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.12) inset;
+  box-shadow: var(--button-highlight);
 }
 
 .btn.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--button-primary) 88%, var(--text));
   border-color: color-mix(in srgb, var(--button-primary) 88%, var(--text));
+}
+
+/* Separate the outline from the filled button even over a wallpaper. */
+.btn.primary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow:
+    var(--button-highlight),
+    0 0 0 2px var(--panel-solid);
+}
+
+/* A pending action can retain keyboard focus. Dim the fill, keeping the outline opaque. */
+.btn.primary:focus-visible:is(:disabled, [aria-disabled='true']) {
+  --button-primary: var(--muted);
+  --button-primary-text: var(--panel-solid);
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .btn.primary:focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 .btn.ghost {
