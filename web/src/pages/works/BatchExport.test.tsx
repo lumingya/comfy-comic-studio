@@ -294,7 +294,8 @@ it('waits for the current template definition before exporting a remembered edit
 });
 
 const empty = { items: [], total: 0 };
-const remaining = () => fireEvent.click(screen.getByRole('button', { name: '导出其余 1 本' }));
+const remaining = (count = 1) =>
+  fireEvent.click(screen.getByRole('button', { name: `导出其余 ${count} 本` }));
 
 it.each(['html', 'pdf', 'zip'])(
   'reviews a newly empty album before merging the remaining book into %s',
@@ -329,6 +330,42 @@ it.each(['html', 'pdf', 'zip'])(
       expect.objectContaining({ episode_ids: ['ep-a'] }),
     ]);
     expect(useToasts.getState().items.at(-1)?.text).toBe('已导出 1 本画册');
+  },
+);
+
+it.each([
+  { before: [1], after: [1, 16] },
+  { before: [1, 16], after: [1] },
+  { before: [1, 2], after: [1, 16] },
+])(
+  'scrolls to book 16 when the skipped books change from $before to $after',
+  async ({ before, after }) => {
+    const selected = Array.from({ length: 16 }, (_, i) => ({
+      ...books[0],
+      id: `book-${i + 1}`,
+      episode_count: before.includes(i + 1) ? 0 : 1,
+    }));
+    const calls = mockFetch({
+      ...routes(),
+      ...Object.fromEntries(
+        selected.map(({ id }, i) => [
+          `GET /api/series/${id}/episodes`,
+          after.includes(i + 1) ? empty : page(id),
+        ]),
+      ),
+    });
+    mount(selected);
+    await screen.findByRole('option', { name: '典藏画集' });
+    const scrolled: number[] = [];
+    screen.getAllByRole('listitem').forEach((row, i) => {
+      row.scrollIntoView = () => scrolled.push(i + 1);
+    });
+    remaining(selected.length - before.length);
+    const warning = await screen.findByRole('alert');
+    expect(warning).toHaveTextContent('分话目录有变化');
+    expect(warning).toHaveFocus();
+    expect(scrolled).toEqual([16]);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
   },
 );
 
@@ -630,16 +667,25 @@ it('keeps a successful HTTP response without an archive in the retry list', asyn
   expect(calls.filter((call) => call.url === '/api/series/a/bundle')).toHaveLength(1);
 });
 
-it('does not mistake a gateway page for a merged offline album', async () => {
+it('reports a gateway page without scrolling back to the previously skipped book', async () => {
   mockFetch({
     ...routes(),
+    'GET /api/series/b/episodes': empty,
     'POST /api/export/album': () =>
       new Response('<main>Unavailable</main>', { headers: { 'content-type': 'text/html' } }),
   });
-  const close = mount();
+  const close = mount(books.map((book) => ({ ...book, episode_count: 1 })));
   choose('html');
+  const skipped = screen.getAllByRole('listitem')[1];
+  skipped.scrollIntoView = vi.fn();
   run();
-  expect(await screen.findByRole('alert')).toHaveTextContent('未收到所选格式的文件');
+  expect(await screen.findByRole('alert')).toHaveTextContent('分话目录有变化');
+  expect(skipped.scrollIntoView).toHaveBeenCalledOnce();
+  remaining();
+  const error = await screen.findByRole('alert');
+  expect(error).toHaveTextContent('未收到所选格式的文件');
+  expect(error).toHaveFocus();
+  expect(skipped.scrollIntoView).toHaveBeenCalledOnce();
   expect(close).not.toHaveBeenCalled();
   expect(downloads).toHaveLength(0);
 });

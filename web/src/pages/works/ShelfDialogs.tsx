@@ -214,14 +214,15 @@ export function ExportBooks(props: {
   const [results, setResults] = useState(new Map<string, BookResult>());
   const completed = [...results.values()].filter((item) => item.state === 'done').length;
   const failed = [...results.values()].filter((item) => item.state === 'failed').length;
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; bookId?: string } | null>(null);
   const notice = useRef<HTMLParagraphElement>(null);
+  const changedBook = useRef<HTMLLIElement>(null);
   const exportList = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (!error || !notice.current) return;
     notice.current.focus({ preventScroll: true });
     // Expose both the warning and the affected book above the fixed dialog footer.
-    exportList.current?.querySelector('[data-skipped]')?.scrollIntoView?.({ block: 'nearest' });
+    changedBook.current?.scrollIntoView?.({ block: 'nearest' });
     notice.current.scrollIntoView?.({ block: 'start' });
   }, [error]);
   const individual = format === 'source' || format === 'kit';
@@ -320,7 +321,7 @@ export function ExportBooks(props: {
     const { signal } = controller;
     running.current = controller;
     setPhase('busy');
-    setError('');
+    setError(null);
     try {
       if (individual) {
         const batch = new Map(results);
@@ -357,20 +358,24 @@ export function ExportBooks(props: {
           props.books.map((book) => listEpisodeDirectory(book.id!, signal)),
         );
         if (signal.aborted) return;
-        // The shelf can be stale. Review changed membership, even if the total stayed the same.
-        if (pages.some((page, i) => (page.length === 0) !== emptyBooks.has(props.books[i].id))) {
-          const empty = props.books.filter((_, i) => !pages[i].length);
+        // When books swap status, review the newly skipped one before any restored book.
+        const empty = props.books.filter((_, i) => !pages[i].length);
+        const changed =
+          empty.find((book) => !emptyBooks.has(book.id)) ??
+          props.books.find((book, i) => pages[i].length > 0 && emptyBooks.has(book.id));
+        if (changed) {
           setEmptyBooks(new Set(empty.map((b) => b.id)));
-          setError(
-            t(
+          setError({
+            bookId: changed.id,
+            message: t(
               empty.length === pages.length ? 'classic.shelf.exportEmpty' : 'exportUi.batchChanged',
             ),
-          );
+          });
           return;
         }
         const episode_ids = pages.flatMap((page) => page.map((episode) => episode.id!));
         if (!episode_ids.length) {
-          setError(t('classic.shelf.exportEmpty'));
+          setError({ message: t('classic.shelf.exportEmpty') });
           return;
         }
         if (episode_ids.length > 50)
@@ -414,7 +419,7 @@ export function ExportBooks(props: {
       props.onOpenChange(false);
     } catch (e) {
       if (signal.aborted) return;
-      setError(e instanceof Error ? e.message : String(e));
+      setError({ message: e instanceof Error ? e.message : String(e) });
       toastError(e);
     } finally {
       if (!signal.aborted) {
@@ -473,7 +478,7 @@ export function ExportBooks(props: {
               setFormat(value);
               setPhase('ready');
               setResults(new Map());
-              setError('');
+              setError(null);
             }}
             options={BATCH_FORMATS.map((value) => ({
               value,
@@ -535,7 +540,7 @@ export function ExportBooks(props: {
                 setIncludePresets(event.target.checked);
                 setPhase('ready');
                 setResults(new Map());
-                setError('');
+                setError(null);
               }}
             />
             {t('exportUi.includePresets')}
@@ -544,7 +549,7 @@ export function ExportBooks(props: {
       </fieldset>
       {error || !included ? (
         <p className="notice error" role="alert" tabIndex={-1} ref={notice}>
-          {error || t('classic.shelf.exportEmpty')}
+          {error?.message || t('classic.shelf.exportEmpty')}
         </p>
       ) : null}
       {stopped || saving || results.size ? (
@@ -567,6 +572,7 @@ export function ExportBooks(props: {
           return (
             <li
               key={b.id}
+              ref={error?.bookId && error.bookId === b.id ? changedBook : undefined}
               data-state={result?.state}
               data-skipped={omitted || undefined}
               tabIndex={
