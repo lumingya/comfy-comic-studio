@@ -876,7 +876,7 @@ const en: Widen<Dict> = {
     atPanel: 'Panel {{n}}',
     properties: 'Canvas properties',
     moveIntoView: 'Move onto canvas',
-    restoreLine: 'Add this line',
+    restoreLine: 'Add full line',
     placingLine: 'Finding room for the text…',
     restoreFailed: 'Could not place the line. Check your connection and try again.',
     restoreStale: 'The layout changed. Reopen the issue list.',
@@ -885,7 +885,8 @@ const en: Widen<Dict> = {
     refreshIssue: 'Item unavailable. Reload',
     moreIssues: 'Show {{count}} more',
     issueHint: {
-      missing: 'Select the text to find its panel or add just this line. You can undo the edit.',
+      missing:
+        'Select the text to find its panel. Adding the full line keeps existing text. You can undo it.',
       face_hits:
         'About {{percent}}% of this text box overlaps a face. Move the text or try automatic bubble placement.',
       overlaps: 'Select one line and drag it to a clear spot.',
