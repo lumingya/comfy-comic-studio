@@ -20,7 +20,7 @@ export const guideEn: Widen<typeof guideZh> = {
   centre: 'Guide centre',
   quickstart: 'Quick-start guide',
   keys: 'Keyboard shortcuts',
-  keysNote: 'The number next to each sidebar item is Alt + that number.',
+  keysNote: 'Use Alt + a number to switch pages or Alt + comma to open Settings.',
   diagnostics: 'Diagnostics',
   copy: 'Copy diagnostics',
   copied: 'Diagnostics copied',

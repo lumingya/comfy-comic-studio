@@ -12,7 +12,7 @@ export const guideZh = {
   centre: '教程中心',
   quickstart: '快速开始教程',
   keys: '快捷键',
-  keysNote: '侧栏名称右侧的数字就是 Alt + 数字。',
+  keysNote: '按 Alt + 数字切换页面，按 Alt + 逗号打开设置。',
   diagnostics: '诊断信息',
   copy: '复制诊断信息',
   copied: '已复制诊断信息',
