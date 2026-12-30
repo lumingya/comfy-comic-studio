@@ -866,6 +866,16 @@ describe('saved reading composition', () => {
     expect(toggle).toHaveFocus();
 
     await user.keyboard('{Enter}');
+    const reopen = await screen.findByRole('button', { name: '全屏试读' });
+    await user.click(reopen);
+    const reopened = await screen.findByTitle('画册全屏试读');
+    fireEvent(reopened.closest('dialog')!, cancel());
+    expect(reopen).toHaveFocus();
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+    expect(toggle).toHaveFocus();
+
+    await user.keyboard('{Enter}');
     const layout = screen.getByRole('button', { name: '条漫排版' });
     layout.focus();
     fireEvent(reader, cancel());

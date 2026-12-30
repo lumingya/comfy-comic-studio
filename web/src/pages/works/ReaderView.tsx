@@ -1,5 +1,5 @@
 import { Captions, Film } from 'lucide-react';
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { Outlet } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { readingPanelUrl, readingStripUrl } from '../../api/production';
@@ -92,15 +92,24 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
   const infoLabel = t(range > 1 ? 'reader.screenInfo' : 'reader.info');
   const infoOpen = nativeStage && info && visibleCaptions.length > 0;
   const filmOpen = (film || layout === 'gallery') && nativeStage;
-  const closePanel = () => {
-    // Move focus before the drawer becomes hidden, leaving other reader controls alone.
-    if (panel === 'export' && document.activeElement?.closest('#presentation-drawer')) {
+  const previousPanel = useRef(panel);
+  useLayoutEffect(() => {
+    // Browser Back hides the drawer without calling closePanel. Some browsers
+    // have already moved focus to the body by the time the layout updates.
+    const from = previousPanel.current;
+    previousPanel.current = panel;
+    const active = document.activeElement;
+    if (
+      from === 'export' &&
+      !panel &&
+      (active === document.body || active?.closest('#presentation-drawer'))
+    ) {
       ref.current
         ?.querySelector<HTMLButtonElement>('[aria-controls="presentation-drawer"]')
         ?.focus({ preventScroll: true });
     }
-    navigate(`${base}${keep}`);
-  };
+  }, [panel, ref]);
+  const closePanel = () => navigate(`${base}${keep}`);
   useEffect(() => {
     if (!filmOpen) return;
     const strip = filmstrip.current;
