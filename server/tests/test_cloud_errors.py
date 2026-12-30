@@ -5,14 +5,17 @@ import io
 import json
 import unittest
 import urllib.error
+from datetime import UTC, datetime
 from unittest import mock
 
 import httpx
 
 from mio_server import llm as L
+from mio_server.cloud_errors import provider_error
 from mio_server.jobs import ExecError
 from mio_server.pipeline.cloud_jobs import CloudExecutor
 from mio_server.pipeline.providers import OpenAIImages
+from mio_server.retry_policy import RetryPolicy
 
 from .test_providers import Recorder, channel, png
 
@@ -131,6 +134,48 @@ class CloudErrorTests(unittest.TestCase):
                 self.assertIs(error.sent, sent)
                 if status == 503:
                     self.assertEqual(error.detail["provider_code"], body["error"]["code"])
+
+    @mock.patch("mio_server.cloud_errors.datetime")
+    def test_chat_retry_after_date_rounds_up_and_overrides_local_delay_cap(self, clock):
+        clock.now.return_value = datetime(2026, 1, 1, microsecond=541000, tzinfo=UTC)
+        policy = RetryPolicy(initial_delay_ms=100, max_delay_ms=100, max_retries=1, jitter=0)
+        error = self.chat(
+            {"error": {"code": "rate_limit_exceeded"}},
+            status=429,
+            headers={"Retry-After": "Thu, 01 Jan 2026 00:00:05 GMT"},
+        )
+        clock.now.assert_called_once_with(UTC)
+        self.assertEqual(error.detail["retry_after_seconds"], 5)
+        failure = {"kind": error.kind, "detail": error.detail}
+        self.assertEqual(policy.delay(failure, uncertain=False, retries=0), 5)
+
+    @mock.patch("mio_server.cloud_errors.datetime")
+    def test_retry_after_bounds_and_invalid_headers(self, clock):
+        clock.now.return_value = datetime(2026, 1, 1, tzinfo=UTC)
+        for value, expected in (
+            (" 00001\t", 1),
+            ("86400", 86400),
+            ("Fri, 02 Jan 2026 00:00:00 GMT", 86400),
+            ("Fri, 02 Jan 2026 00:00:01 GMT", None),
+            ("Thu, 01 Jan 2026 00:00:00 GMT", None),
+            ("Wed, 31 Dec 2025 23:59:59 GMT", None),
+            ("Thu, 01 Jan 2026 00:00:05", None),
+            ("Thu, 01 Jan 2026 00:00:05 PST", None),
+            ("Thu, 01 Jan 2026 00:00:99 GMT", None),
+            ("Bad, 01 Jan 2026 00:00:05 GMT", None),
+            ("Fri, 31 Dec 9999 23:59:59 GMT", None),
+            ("0", None),
+            ("86401", None),
+            ("1.5", None),
+            ("9" * 5000, None),
+            (None, None),
+        ):
+            with self.subTest(value=value):
+                detail, _ = provider_error(429, headers={"Retry-After": value})
+                if expected is None:
+                    self.assertNotIn("retry_after_seconds", detail)
+                else:
+                    self.assertEqual(detail["retry_after_seconds"], expected)
 
     def test_never_persist_opaque_diagnostics_or_treat_free_text_as_a_custom_code(self):
         for code in ("synthetic-secret", "a" * 65, "invalid code", {"key": "private"}, None):

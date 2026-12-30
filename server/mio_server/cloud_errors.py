@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import re
+from datetime import UTC, datetime
+from email.utils import format_datetime, parsedate_to_datetime
 
 ERROR_CODE_PATTERN = r"^[A-Za-z0-9_.-]{1,64}$"
 
@@ -85,6 +88,26 @@ def _category(status: int | None, provider_code: str, message: str) -> str:
     return "invalid_response" if status == 200 else "unknown"
 
 
+def _retry_after_seconds(value: object) -> int | None:
+    if not isinstance(value, str):
+        return None
+    value = value.strip(" \t")
+    if re.fullmatch(r"[0-9]{1,5}", value):
+        delay = int(value)
+    elif len(value) == 29 and value.endswith(" GMT"):
+        try:
+            deadline = parsedate_to_datetime(value)
+            # The email parser also accepts incomplete dates. Require HTTP's IMF-fixdate.
+            if format_datetime(deadline, usegmt=True) != value:
+                return None
+        except (ValueError, OverflowError, IndexError):
+            return None
+        delay = math.ceil((deadline - datetime.now(UTC)).total_seconds())
+    else:
+        return None
+    return delay if 0 < delay <= 86400 else None
+
+
 def provider_error(status: int | None, body: str = "", headers=None) -> tuple[dict, str]:
     """Separate a persistable classification from the in-memory message used by retry rules."""
     provider_code = ""
@@ -112,7 +135,7 @@ def provider_error(status: int | None, body: str = "", headers=None) -> tuple[di
     if provider_code:
         detail["provider_code"] = provider_code
     if headers:
-        delay = headers.get("Retry-After", "").strip()
-        if re.fullmatch(r"[0-9]{1,5}", delay) and 0 < int(delay) <= 86400:
-            detail["retry_after_seconds"] = int(delay)
+        delay = _retry_after_seconds(headers.get("Retry-After"))
+        if delay is not None:
+            detail["retry_after_seconds"] = delay
     return detail, body[:65536]
