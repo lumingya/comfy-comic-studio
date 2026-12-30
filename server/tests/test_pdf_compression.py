@@ -55,6 +55,7 @@ class PdfCompressionTests(unittest.TestCase):
             painted_page().convert("RGBA"),
         ]
         expected = [(im.size, im.convert("RGB").tobytes()) for im in pages]
+        expected[2] = ((3, 1), bytes((218, 219, 219)) * 3)  # alpha 37 over white paper
         progress = []
         write_pdf(pages, output, progress=progress.append)
         pdf = output.getvalue()

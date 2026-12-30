@@ -92,13 +92,12 @@ def _compress(spooled, tokens, stats, options, checkpoint):
         with Image.open(file) as image:
             if stats.profile == "preview":
                 data = media.preview(image, options.get("max_width", 1400))
-                mime = "image/jpeg"
             else:
-                data, mime = media.publish(image), "image/webp"
+                data = media.publish(image)
         stats.output_bytes += len(data) - file.stat().st_size
         stats.recompressed += 1
         file.write_bytes(data)
-        spooled[token] = (mime, file)
+        spooled[token] = (media.mime_of(data), file)
 
 
 def write_html(template, title, books, pages, path, folder, spooled, stats, options, checkpoint):

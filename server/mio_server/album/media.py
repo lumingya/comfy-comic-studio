@@ -1,13 +1,13 @@
 """Export image processing — the legacy「图片处理」profiles.
 
-* ``clean``   无损清洗: the original file with its embedded workflow / prompt / EXIF metadata removed at
-  the container level; pixels, resolution and encoding are untouched.
+* ``clean``   无损清洗: remove workflow / prompt / EXIF metadata at the container level. Only pictures
+  requiring EXIF rotation or reflection are transposed and stored as lossless PNG.
 * ``publish`` 轻量发布: metadata dropped and re-encoded as high-quality WebP, long side ≤ 2560 px.
 * ``archive`` 无损归档: the original bytes as they are, embedded ComfyUI workflow included (local backup
   only — never hand these out).
 * ``auto``    自动: ``clean``; a single-file HTML whose inlined images exceed the 512 MiB budget is redone
   as ``publish`` (the caller decides — see :func:`over_budget`).
-* ``preview`` the fast in-app preview encoding (JPEG, capped width); not offered to users.
+* ``preview`` the fast in-app preview encoding (JPEG or transparent PNG, capped width).
 
 A lettered panel is cropped from the composited strip, so it has no original file: ``clean`` /
 ``archive`` store it as lossless PNG and ``publish`` as WebP.
@@ -20,7 +20,7 @@ import struct
 from dataclasses import dataclass, field
 from typing import Literal
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 Profile = Literal["auto", "clean", "publish", "archive", "preview"]
 PROFILES: tuple[str, ...] = ("auto", "clean", "publish", "archive")
@@ -183,13 +183,26 @@ def scrub(data: bytes) -> bytes:
 
 def _encode(im: Image.Image, fmt: str, **kw) -> bytes:
     buf = io.BytesIO()
-    if fmt in ("JPEG", "WEBP") and im.mode not in ("RGB", "L"):
-        im = im.convert("RGB")
     im.save(buf, fmt, **kw)
     return buf.getvalue()
 
 
+def _needs_transpose(im: Image.Image) -> bool:
+    # PNG getexif() loads the full image when no EXIF chunk is present.
+    return "exif" in im.info and im.getexif().get(274) in range(2, 9)
+
+
+def _display_pixels(im: Image.Image) -> Image.Image:
+    if _needs_transpose(im):
+        im = ImageOps.exif_transpose(im)
+    # Expand palette and colour-key transparency before Lanczos resampling.
+    if im.mode not in ("RGB", "RGBA") or "transparency" in im.info:
+        im = im.convert("RGBA" if im.has_transparency_data else "RGB")
+    return im
+
+
 def publish(im: Image.Image, max_side: int = PUBLISH_MAX_SIDE) -> bytes:
+    im = _display_pixels(im)
     long_side = max(im.size)
     if long_side > max_side:
         k = max_side / long_side
@@ -198,10 +211,14 @@ def publish(im: Image.Image, max_side: int = PUBLISH_MAX_SIDE) -> bytes:
 
 
 def preview(im: Image.Image, max_width: int, quality: int = 86) -> bytes:
-    im = im.convert("RGB")
+    im = _display_pixels(im)
     if max_width and im.width > max_width:
         im = im.resize((max_width, max(1, round(im.height * max_width / im.width))), Image.LANCZOS)
-    return _encode(im, "JPEG", quality=quality, optimize=True)
+    if im.mode == "RGBA":
+        if im.getextrema()[3][0] < 255:
+            return _encode(im, "PNG", compress_level=1, exif=b"")
+        im = im.convert("RGB")
+    return _encode(im, "JPEG", quality=quality, optimize=True, comment=b"")
 
 
 def process(
@@ -217,21 +234,24 @@ def process(
         stats.original_bytes += len(original)
     stats.count += 1
     if profile == "preview":
-        data, mime = preview(image, max_width), "image/jpeg"
+        data = preview(image, max_width)
     elif profile == "publish":
-        data, mime = publish(image), "image/webp"
+        data = publish(image)
         stats.recompressed += 1
     elif original is None:
-        data, mime = _encode(image, "PNG", optimize=True), "image/png"
+        data = _encode(image, "PNG", optimize=True)
     elif profile == "archive":
-        data, mime = original, mime_of(original)
+        data = original
+    elif _needs_transpose(image):
+        # Removing orientation would turn the artwork sideways. Avoid a second lossy JPEG pass.
+        data = _encode(_display_pixels(image), "PNG", exif=b"")
+        stats.scrubbed += 1
     else:  # clean / auto
         data = scrub(original)
-        mime = mime_of(data)
         if len(data) != len(original):
             stats.scrubbed += 1
     stats.output_bytes += len(data)
-    return data, mime
+    return data, mime_of(data)
 
 
 def over_budget(stats: Stats) -> bool:

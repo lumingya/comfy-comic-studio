@@ -206,6 +206,7 @@ def _place(canvas: Image.Image, frame: FrameSpec, index: int, source: Page) -> P
     with Image.open(io.BytesIO(source.data)) as original:
         if original.width * original.height > MAX_IMAGE_PIXELS:
             raise ValueError("画册原图像素数超出限制")
+        ImageOps.exif_transpose(original, in_place=True)
         fx, fy = frame.focal_x / 100, frame.focal_y / 100
         alpha = "A" in original.getbands() or "transparency" in original.info
         image = (

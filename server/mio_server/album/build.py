@@ -30,9 +30,8 @@ from .render import Book, Frame
 
 
 def data_url(im: Image.Image, max_width: int, quality: int = 86) -> str:
-    return "data:image/jpeg;base64," + base64.b64encode(M.preview(im, max_width, quality)).decode(
-        "ascii"
-    )
+    data = M.preview(im, max_width, quality)
+    return f"data:{M.mime_of(data)};base64," + base64.b64encode(data).decode("ascii")
 
 
 @dataclass
@@ -56,7 +55,13 @@ class Page:
 
 def palette(im: Image.Image, n: int = 3) -> list[str]:
     """Dominant colours (most frequent first) for the templates' palette swatches."""
-    small = im.convert("RGB").resize((48, 48))
+    if im.has_transparency_data:
+        rgba = im if im.mode == "RGBA" else im.convert("RGBA")
+        sample = rgba.resize((48, 48))
+        small = Image.new("RGB", sample.size, "white")
+        small.paste(sample, mask=sample)
+    else:
+        small = im.resize((48, 48)).convert("RGB")
     quant = small.quantize(colors=n, method=Image.Quantize.MEDIANCUT)
     pal = quant.getpalette() or []
     counts = sorted(quant.getcolors() or [], reverse=True)
@@ -355,8 +360,7 @@ def iter_episode_pages(
             elif render:
                 image = snapshot.render_panel(panel.id)
             else:
-                with Image.open(io.BytesIO(original)) as source:
-                    image = source.convert("RGB")
+                image = Image.open(io.BytesIO(original))
             with image as im:
                 data, mime = M.process(
                     profile, original=original, image=im, stats=stats, max_width=max_width

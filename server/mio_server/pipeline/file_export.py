@@ -12,7 +12,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 
 from . import export as X
 from .strip import cut_points
@@ -91,13 +91,24 @@ def _use_prediction(image, *, png=False):
     return filtered < (0.97 if png else 0.9) * raw
 
 
+def _pdf_rgb(image):
+    """Flatten onto paper, keeping lossless exports bounded to one band."""
+    if not image.has_transparency_data:
+        return image.convert("RGB")
+    if image.mode != "RGBA":
+        image = image.convert("RGBA")
+    paper = Image.new("RGB", image.size, "white")
+    paper.paste(image, mask=image)
+    return paper
+
+
 def _write_pdf_rgb(image, encoded, checkpoint):
     predict = _use_prediction(image)
     encoder = zlib.compressobj(4 if predict else zlib.Z_DEFAULT_COMPRESSION)
     for top in range(0, image.height, 64):
         checkpoint()
         with image.crop((0, top, image.width, min(image.height, top + 64))) as band:
-            with band.convert("RGB") as rgb:
+            with _pdf_rgb(band) as rgb:
                 data = _png_rows(rgb, predict=True) if predict else rgb.tobytes()
                 encoded.write(encoder.compress(data))
     encoded.write(encoder.flush())
@@ -131,6 +142,8 @@ def write_pdf(
         for index, image in enumerate(images):
             try:
                 checkpoint()
+                # Archive pages can still carry their original camera orientation.
+                ImageOps.exif_transpose(image, in_place=True)
                 page, content, picture = 3 + index * 3, 4 + index * 3, 5 + index * 3
                 w, h = image.width * 72 / dpi, image.height * 72 / dpi
                 with tempfile.TemporaryFile() as encoded:
@@ -138,7 +151,7 @@ def write_pdf(
                         filter_ = _write_pdf_rgb(image, encoded, checkpoint)
                     else:
                         filter_ = "/DCTDecode"
-                        with image.convert("RGB") as rgb:
+                        with _pdf_rgb(image) as rgb:
                             rgb.save(encoded, "JPEG", quality=quality)
                     size = encoded.tell()
                     encoded.seek(0)

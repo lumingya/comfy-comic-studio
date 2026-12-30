@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import html
+import io
 import json
 import tempfile
 import zipfile
 from pathlib import Path
+
+from PIL import Image
 
 from ..export_names import album_filename, download_filename
 from ..pipeline.file_export import write_pdf
@@ -18,18 +21,25 @@ from .edition_orders import order_ids
 from .templates import AlbumTemplate
 
 
-def _artworks(book, spooled, checkpoint):
+def _artworks(book, spooled, checkpoint, *, archive=False):
     for frame in book.frames:
         checkpoint()
         mime, file = spooled[frame.image]
+        data = file.read_bytes()
+        width, height = frame.width, frame.height
+        if archive:
+            # The layout uses display dimensions. Source metadata keeps the stored size.
+            with Image.open(io.BytesIO(data)) as image:
+                if "exif" in image.info and image.getexif().get(274) in (5, 6, 7, 8):
+                    width, height = height, width
         yield Page(
-            data=file.read_bytes(),
+            data=data,
             mime=mime,
             name=frame.name,
             caption=frame.caption,
             prompt=frame.prompt,
-            width=frame.width,
-            height=frame.height,
+            width=width,
+            height=height,
             palette=frame.palette,
         )
 
@@ -124,7 +134,7 @@ def write_edition(ctx, snapshot, path, checkpoint, progress):
             for i, book in enumerate(books):
                 work, chapter = chapter_titles[i]
                 for sheet in iter_edition_pages(
-                    _artworks(book, spooled, checkpoint),
+                    _artworks(book, spooled, checkpoint, archive=profile == "archive"),
                     template,
                     title=options.get("title") or work,
                     episode_title=chapter,
