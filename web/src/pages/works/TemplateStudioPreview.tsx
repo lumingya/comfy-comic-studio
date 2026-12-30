@@ -13,6 +13,12 @@ export function TemplateStudioPreview(props: {
   const fullPreviewRef = useRef<HTMLDialogElement>(null);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [fullPreview, setFullPreview] = useState(false);
+  // Changing srcDoc on a mounted iframe adds a browser Back step. Give each new document
+  // a short key before React commits it, keeping the controls and dialog mounted.
+  const [preview, setPreview] = useState({ html: props.html, revision: 0 });
+  if (preview.html !== props.html) {
+    setPreview({ html: props.html, revision: preview.revision + 1 });
+  }
   useWallpaperOcclusion(fullPreview && !!props.html);
   useEffect(() => {
     const d = fullPreviewRef.current;
@@ -60,6 +66,7 @@ export function TemplateStudioPreview(props: {
         <div className={`preview-viewport ${device === 'mobile' ? 'mobile' : ''}`}>
           {props.html ? (
             <iframe
+              key={preview.revision}
               id="template-preview"
               className="template-frame"
               title={t('reader.studio.livePreview')}
@@ -100,6 +107,7 @@ export function TemplateStudioPreview(props: {
         <div className="album-preview-body">
           {fullPreview && props.html ? (
             <iframe
+              key={preview.revision}
               className="album-preview-frame"
               title={t('reader.studio.previewTitle')}
               sandbox="allow-scripts allow-popups"
