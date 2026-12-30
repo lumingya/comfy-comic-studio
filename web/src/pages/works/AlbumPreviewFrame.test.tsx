@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import lightbox from '../../../../server/mio_server/album/runtime_lightbox.js?raw';
+import runtime from '../../../../server/mio_server/album/runtime.js?raw';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import i18n from '../../i18n';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
@@ -30,6 +33,135 @@ const report = (source: Window, position: object) => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+function mountEdition(child: Window) {
+  const doc = child.document;
+  child.scrollTo = vi.fn();
+  doc.body.dataset.layout = 'edition';
+  doc.body.dataset.mioZoomEnabled = 'true';
+  doc.body.innerHTML =
+    '<article data-cc-book><div data-cc-pages>' +
+    [1, 2]
+      .map(
+        (page) =>
+          `<figure data-cc-frame><span data-mio-art><img hidden alt="${page}" ` +
+          'src="data:image/png;base64,YXJ0">' +
+          '<button data-ag-view data-mio-zoom></button></span></figure>',
+      )
+      .join('') +
+    '</div></article>';
+  new Function('window', 'document', lightbox + '\n' + runtime)(child, doc);
+  const get = (selector: string) => doc.querySelector<HTMLElement>(selector)!;
+  const escape = (options?: KeyboardEventInit) =>
+    fireEvent.keyDown(doc.activeElement!, { key: 'Escape', ...options });
+  const enable = (source: Window) => {
+    const data = { type: 'mio-reader-trial' };
+    child.dispatchEvent(new MessageEvent('message', { source, data }));
+  };
+  return { get, escape, enable };
+}
+
+it('keeps Escape local in a standalone album even if it receives a trial message', () => {
+  renderWithProviders(<iframe title="Standalone" />);
+  const child = (screen.getByTitle('Standalone') as HTMLIFrameElement).contentWindow!;
+  Object.defineProperty(child, 'parent', { value: child });
+  const { escape, enable } = mountEdition(child);
+  const send = vi.spyOn(child, 'postMessage').mockImplementation(() => {});
+  enable(child);
+  expect(escape()).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('leaves Escape to the reader until its parent explicitly enables a trial', () => {
+  renderWithProviders(<iframe title="Embedded" />);
+  const child = (screen.getByTitle('Embedded') as HTMLIFrameElement).contentWindow!;
+  const { escape, enable } = mountEdition(child);
+  const send = vi.spyOn(child.parent, 'postMessage').mockImplementation(() => {});
+  expect(escape()).toBe(true);
+  enable(child);
+  expect(escape()).toBe(true);
+  enable(child.parent);
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'isComposing', 'repeat']) {
+    expect(escape({ [modifier]: true })).toBe(true);
+  }
+  child.document.addEventListener('keydown', (event) => event.preventDefault(), {
+    capture: true,
+    once: true,
+  });
+  escape();
+  expect(send).not.toHaveBeenCalled();
+  expect(escape()).toBe(false);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'mio-reader-escape' }, '*');
+});
+
+it('closes local overlays first, then exits the focused trial at the final page', async () => {
+  mockFetch({ 'POST /api/export/album': () => new Response('<p>Trial</p>') });
+  function Preview() {
+    const [open, setOpen] = useState(false);
+    const common = { episodeId: 'escape', templateId: 'edition', draft, lettered: true };
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Try</button>
+        <AlbumPreviewFrame {...common} title="Reader" kind="reader" srcDoc="Reader" />
+        {open && (
+          <ExportPreviewDialog {...common} open title="Trial" onClose={() => setOpen(false)} />
+        )}
+      </>
+    );
+  }
+  renderWithProviders(<Preview />);
+  const opener = screen.getByRole('button', { name: 'Try' });
+  const reader = (screen.getByTitle('Reader') as HTMLIFrameElement).contentWindow!;
+  const resume = vi.spyOn(reader, 'postMessage').mockImplementation(() => {});
+  opener.focus();
+  fireEvent.click(opener);
+  const title = i18n.t('reader.templatePreview.frameTitle');
+  const frame = (await screen.findByTitle(title)) as HTMLIFrameElement;
+  const child = frame.contentWindow!;
+  const { get, escape } = mountEdition(child);
+  // jsdom does not set MessageEvent.source for cross-window postMessage.
+  const relay = (source: Window, data: unknown) =>
+    fireEvent(window, new MessageEvent('message', { source, data }));
+  vi.spyOn(child, 'postMessage').mockImplementation((data) => {
+    child.dispatchEvent(new MessageEvent('message', { source: child.parent, data }));
+  });
+  vi.spyOn(child.parent, 'postMessage').mockImplementation((data) => {
+    relay(child, data);
+  });
+  fireEvent.load(frame);
+  const request = { type: 'mio-reader-escape' };
+  relay(child, request);
+  frame.focus();
+  relay(window, request);
+  relay(reader, request);
+  expect(frame).toHaveFocus();
+
+  fireEvent.click(get('[aria-label="下一页"]'));
+  expect(get('.mio-progress')).toHaveTextContent('2 / 2');
+  fireEvent.click(get('[aria-controls="mio-reader-directory"]'));
+  expect(get('.mio-tray')).not.toHaveAttribute('hidden');
+  escape();
+  expect(get('.mio-tray')).toHaveAttribute('hidden');
+  fireEvent.click(get('[data-mio-zoom]'));
+  expect(get('.cc-lightbox')).not.toHaveAttribute('hidden');
+  escape();
+  expect(get('.cc-lightbox')).toHaveAttribute('hidden');
+  expect(frame).toHaveFocus();
+  expect(resume).not.toHaveBeenCalled();
+  escape();
+  expect(screen.queryByTitle(title)).not.toBeInTheDocument();
+  expect(opener).toHaveFocus();
+  expect(resume).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: 'mio-reader-restore', frame: 1, framePoint: 'start' }),
+    '*',
+  );
+
+  fireEvent.click(opener);
+  const reopened = await screen.findByTitle(title);
+  reopened.focus();
+  relay(child, request);
+  expect(reopened).toHaveFocus();
 });
 
 it('opens at the live position, turns the trial only and resumes the final page on close', async () => {

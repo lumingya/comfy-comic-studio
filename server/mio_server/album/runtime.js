@@ -2,6 +2,7 @@
   const body = document.body;
   const layout = body.dataset.layout;
   const embedded = window.parent !== window;
+  let trial = false;
   const mobile = window.matchMedia?.("(max-width:680px)");
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const defaultPaged = ["flip", "folio", "cinema"].includes(layout);
@@ -539,7 +540,15 @@
       )
     )
       return;
-    else if (key === "g") toggleTray(tray.hidden);
+    else if (
+      key === "escape" &&
+      trial &&
+      !event.repeat &&
+      !event.shiftKey &&
+      !document.fullscreenElement
+    ) {
+      window.parent.postMessage({ type: "mio-reader-escape" }, "*");
+    } else if (key === "g") toggleTray(tray.hidden);
     else if (key === "f" && fullscreenAvailable()) toggleFullscreen();
     else if (key === "arrowleft" && tray.hidden) turnFromSide(-1);
     else if (key === "arrowright" && tray.hidden) turnFromSide(1);
@@ -630,7 +639,9 @@
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (!embedded || event.source !== window.parent || !data) return;
-    if (data.type === "mio-reader-turn") {
+    if (data.type === "mio-reader-trial") {
+      trial = true;
+    } else if (data.type === "mio-reader-turn") {
       if (data.direction !== 1 && data.direction !== -1) return;
       turnFromSide(data.direction);
     } else if (data.type === "mio-reader-restore") {

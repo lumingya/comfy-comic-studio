@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 
 type PreviewSpot = {
   y: number;
@@ -50,10 +50,12 @@ export function AlbumPreviewFrame(props: {
   title: string;
   srcDoc: string;
   kind: 'reader' | 'trial';
+  onEscape?: () => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const key = JSON.stringify([props.episodeId, props.templateId]);
   const { kind } = props;
+  const onEscape = useEffectEvent(() => props.onEscape?.());
 
   useLayoutEffect(() => {
     const frame = ref.current!;
@@ -63,12 +65,12 @@ export function AlbumPreviewFrame(props: {
     let moved = false;
     const onMessage = (event: MessageEvent) => {
       // A resize or refresh of the covered reader must not move the active trial.
-      if (
-        (pair.trial ?? pair.reader) !== frame ||
-        event.source !== frame.contentWindow ||
-        event.data?.type !== 'mio-reader-state'
-      )
+      if ((pair.trial ?? pair.reader) !== frame || event.source !== frame.contentWindow) return;
+      if (event.data?.type === 'mio-reader-escape') {
+        if (kind === 'trial' && document.activeElement === frame) onEscape();
         return;
+      }
+      if (event.data?.type !== 'mio-reader-state') return;
       pair.position = readPosition(event.data);
       moved = true;
     };
@@ -90,7 +92,12 @@ export function AlbumPreviewFrame(props: {
       title={props.title}
       sandbox="allow-scripts allow-popups"
       srcDoc={props.srcDoc}
-      onLoad={(event) => restore(event.currentTarget, previews.get(key)?.position)}
+      onLoad={({ currentTarget }) => {
+        if (kind === 'trial' && props.onEscape) {
+          currentTarget.contentWindow?.postMessage({ type: 'mio-reader-trial' }, '*');
+        }
+        restore(currentTarget, previews.get(key)?.position);
+      }}
     />
   );
 }

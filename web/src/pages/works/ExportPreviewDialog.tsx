@@ -22,6 +22,7 @@ export function ExportPreviewDialog(props: {
   const { t } = useTranslation();
   useWallpaperOcclusion(props.open);
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const body = props.episodeId
     ? {
         ...albumBody({ ...props, episodeId: props.episodeId }, props.draft),
@@ -53,6 +54,8 @@ export function ExportPreviewDialog(props: {
     const dialog = ref.current;
     if (!dialog) return;
     if (props.open && !dialog.open) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement ? active : null;
       if (dialog.showModal) dialog.showModal();
       else dialog.setAttribute('open', '');
     }
@@ -64,8 +67,10 @@ export function ExportPreviewDialog(props: {
 
   const close = () => {
     const dialog = ref.current;
-    if (dialog && typeof dialog.close === 'function') dialog.close();
-    else dialog?.removeAttribute('open');
+    if (!dialog?.open) return;
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     props.onClose();
   };
   const status = preview.error
@@ -129,6 +134,7 @@ export function ExportPreviewDialog(props: {
         {props.open && props.episodeId && preview.data && !preview.error ? (
           <AlbumPreviewFrame
             kind="trial"
+            onEscape={close}
             episodeId={props.episodeId}
             templateId={props.templateId}
             title={t('reader.templatePreview.frameTitle')}
