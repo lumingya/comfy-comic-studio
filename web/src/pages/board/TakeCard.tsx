@@ -6,6 +6,7 @@ import type { PanelRequest } from '../../api/jobs';
 import { useLive } from '../../api/jobs';
 import type { Take } from '../../api/types';
 import type { TakeAction } from '../../api/series';
+import { takeStageLabel } from './takeStageLabel';
 
 function imageRatio(width: number | null, height: number | null) {
   if (!width || !height || width < 0 || height < 0) return;
@@ -32,8 +33,6 @@ export const TakeCard = memo(function TakeCard(props: {
     (preview?.assetId === take.asset_id ? preview.ratio : undefined);
   const oldDraft = take.status !== 'adopted' && take.parameter_snapshot?.previous_draft === true;
   const imageAction = props.picking ? t('board.batch.pick') : t('board.zoom');
-  const stage =
-    take.stage === 'final' || take.stage === 'shape' ? t(`board.stage.${take.stage}`) : take.stage;
   return (
     <figure
       className={`take ${take.status} ${props.checked ? 'checked' : ''} ${props.context ? 'is-context' : ''}`}
@@ -79,7 +78,7 @@ export const TakeCard = memo(function TakeCard(props: {
       <figcaption className="take-actions">
         {take.stage !== 'draft' || oldDraft ? (
           <div className="take-badges">
-            {take.stage !== 'draft' ? <span>{stage}</span> : null}
+            {take.stage !== 'draft' ? <span>{takeStageLabel(t, take.stage)}</span> : null}
             {oldDraft ? <span className="chip">{t('lettering.oldDraft')}</span> : null}
           </div>
         ) : null}

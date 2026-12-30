@@ -1,6 +1,6 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
 import { Check, Image, Maximize2, Play, RotateCcw, SquareCheck, X } from 'lucide-react';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isGenerating, usePanelRequests } from '../../api/jobs';
@@ -87,11 +87,8 @@ export default function BoardTab() {
       panels
         .map((panel, index) => {
           const all = takeIndex.byPanel.get(panel.id) ?? [];
-          return {
-            panel,
-            index,
-            takes: showRejected ? all : all.filter((take) => take.status !== 'rejected'),
-          };
+          const takes = showRejected ? all : all.filter((take) => take.status !== 'rejected');
+          return { panel, index, takes, hiddenRejected: all.length - takes.length };
         })
         .filter(({ panel }) => !unadoptedOnly || !takeIndex.adopted.has(panel.id)),
     [panels, takeIndex, showRejected, unadoptedOnly],
@@ -152,6 +149,20 @@ export default function BoardTab() {
   };
   const boardRef = desktop.ref;
   const { toolbar, onFocus } = useBoardViewport(boardRef, !!panels.length);
+  const revealRow = useRef<HTMLElement | null>(null);
+  const showRejectedHere = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      revealRow.current = event.currentTarget.closest('[data-board-panel]');
+      setShowRejected(true);
+    },
+    [setShowRejected],
+  );
+  useLayoutEffect(() => {
+    // The switch reveals every row. Keep focus where the inline button disappeared.
+    if (!showRejected || !revealRow.current) return;
+    revealRow.current.querySelector<HTMLElement>('[data-selection-open]')?.focus();
+    revealRow.current = null;
+  }, [showRejected]);
   const closeFocus = useRef<number | null>(null);
   const closeZoom = () => {
     const next = zoom && visible.includes(zoom) ? zoom : adjacent(1);
@@ -468,13 +479,15 @@ export default function BoardTab() {
       >
         <div className="board-rows">
           {unadoptedOnly && !rows.length ? <Empty>{t('board.selectionComplete')}</Empty> : null}
-          {rows.map(({ panel, takes, index }) => (
+          {rows.map(({ panel, takes, index, hiddenRejected }) => (
             <BoardRow
               key={panel.id}
               panel={panel}
               index={index}
               sceneNumbers={sceneNumbers}
               takes={takes}
+              hiddenRejected={hiddenRejected}
+              onShowRejected={showRejectedHere}
               pending={byPanel[panel.id] ?? []}
               focused={focus === panel.id}
               selected={selection.set}

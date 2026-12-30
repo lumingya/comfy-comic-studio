@@ -706,7 +706,7 @@ const en: Widen<Dict> = {
   },
   board: {
     jump: 'Jump to scene…',
-    stage: { final: 'Final', shape: 'Base image' },
+    stage: { draft: 'Draft', final: 'Final', shape: 'Base image' },
     batch: {
       selected: '{{count}} takes selected',
       pick: 'Select take',
@@ -737,6 +737,8 @@ const en: Widen<Dict> = {
     restore: 'Restore',
     adopted: 'Adopted',
     noTakes: 'No takes yet',
+    hiddenRejected: '{{count}} rejected takes hidden',
+    hiddenRejected_one: '{{count}} rejected take hidden',
     noPanels: 'This episode has no panels yet — write the script first.',
     zoom: 'View large',
     retryPreview: 'Failed · Retry',

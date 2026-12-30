@@ -9,6 +9,7 @@ import { CloudRequestDetails, TakeParameterSummary } from '../../components/Clou
 import { BoardZoomDialog } from './BoardZoomDialog';
 import './board-review.css';
 import { SplitCompare } from './SplitCompare';
+import { takeStageLabel } from './takeStageLabel';
 
 type ImageStatus = 'loading' | 'ready' | 'failed';
 
@@ -179,7 +180,7 @@ export function BoardReview(props: {
       title={`${t('script.panelNo', { n: props.panelNumber })}${selectedIndex >= 0 ? ` · ${selectedIndex + 1} / ${total}` : ''}`}
       description={
         <>
-          {selected.stage} · <TakeParameterSummary take={selected} />
+          {takeStageLabel(t, selected.stage)} · <TakeParameterSummary take={selected} />
         </>
       }
       footer={

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId, type MouseEventHandler } from 'react';
 import { Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -14,6 +14,8 @@ interface Props {
   index: number;
   sceneNumbers: ReadonlyMap<string, number>;
   takes: Take[];
+  hiddenRejected: number;
+  onShowRejected: MouseEventHandler<HTMLButtonElement>;
   pending: PanelRequest[];
   focused: boolean;
   selected: ReadonlySet<string>;
@@ -28,6 +30,7 @@ interface Props {
 /** Keep the complete board mounted for marquee/range selection and cross-panel browsing. */
 export const BoardRow = memo(function BoardRow(props: Props) {
   const { t } = useTranslation();
+  const hiddenCountId = useId();
   const { panel, index, takes, pending, selected, contextId, onAction, onZoom } = props;
   const live = pending.filter((item) => isGenerating(item) && !isWaiting(item));
   const canceled = pending.some((item) => item.state === 'canceledSent');
@@ -79,7 +82,25 @@ export const BoardRow = memo(function BoardRow(props: Props) {
             />
           ))}
           {!takes.length && !pending.length ? (
-            <div className="take empty small muted">{t('board.noTakes')}</div>
+            <div className="take empty small muted">
+              {props.hiddenRejected ? (
+                <>
+                  <span id={hiddenCountId}>
+                    {t('board.hiddenRejected', { count: props.hiddenRejected })}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    aria-describedby={hiddenCountId}
+                    onClick={props.onShowRejected}
+                  >
+                    {t('board.showRejected')}
+                  </button>
+                </>
+              ) : (
+                t('board.noTakes')
+              )}
+            </div>
           ) : null}
         </div>
       )}
@@ -94,6 +115,8 @@ function sameRow(previous: Props, next: Props) {
     previous.focused !== next.focused ||
     previous.picking !== next.picking ||
     previous.takes !== next.takes ||
+    previous.hiddenRejected !== next.hiddenRejected ||
+    previous.onShowRejected !== next.onShowRejected ||
     previous.contextId !== next.contextId ||
     previous.rendering !== next.rendering ||
     previous.onRender !== next.onRender ||

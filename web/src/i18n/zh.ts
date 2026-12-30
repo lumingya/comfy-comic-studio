@@ -657,7 +657,7 @@ const zh = {
   },
   board: {
     jump: '跳到分幕…',
-    stage: { final: '成品', shape: '定形图' },
+    stage: { draft: '草稿', final: '成品', shape: '定形图' },
     batch: {
       selected: '已选 {{count}} 张',
       pick: '选择候选图',
@@ -686,6 +686,8 @@ const zh = {
     restore: '撤销弃用',
     adopted: '已采用',
     noTakes: '还没有候选图',
+    hiddenRejected: '已隐藏 {{count}} 张弃用图',
+    hiddenRejected_one: '已隐藏 {{count}} 张弃用图',
     noPanels: '这一集还没有分格，先去写剧本。',
     zoom: '查看大图',
     retryPreview: '载入失败，重试',

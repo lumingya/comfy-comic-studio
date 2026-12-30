@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assetUrl } from '../../api/client';
-import type { PanelRequest } from '../../api/jobs';
+import { useLive, type PanelRequest } from '../../api/jobs';
 import type { Episode } from '../../api/types';
 import { useUI } from '../../app/ui-store';
 import { useToasts } from '../../components/toast';
@@ -120,6 +120,84 @@ describe('candidate board updates', () => {
       'data-selection-id',
       't0',
     );
+  });
+
+  it('reveals hidden rejects from the keyboard and keeps focus in the initiating panel', async () => {
+    const user = userEvent.setup();
+    ep.takes = [
+      take('chosen', 'p0', 'adopted'),
+      take('other', 'p0', 'rejected'),
+      take('first', 'p1', 'rejected'),
+      take('second', 'p1', 'rejected'),
+      { ...take('variant', 'p1', 'rejected'), variant_id: 'winter' },
+    ];
+    renderWithProviders(<BoardTab />);
+    const toggle = screen.getByRole('switch', { name: '显示弃用的候选' });
+    const reveal = screen.getByRole('button', { name: '显示弃用的候选' });
+    const panel = within(reveal.closest('section')!);
+    expect(reveal).toHaveAccessibleDescription('已隐藏 2 张弃用图');
+    expect(panel.getByText('已隐藏 2 张弃用图')).toBeVisible();
+    expect(screen.getByText('还没有候选图').closest('section')).toHaveAttribute(
+      'data-board-panel',
+      'p2',
+    );
+    panel.getByRole('button', { name: '出图' }).focus();
+    await user.tab();
+    expect(reveal).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toBeChecked();
+    expect(reveal).not.toBeInTheDocument();
+    expect(panel.getAllByRole('button', { name: '查看大图' })[0]).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: '撤销弃用' })).toHaveLength(3);
+    expect(screen.getByText('已采用 1/3 格')).toBeVisible();
+    expect(actions.mutate).not.toHaveBeenCalled();
+    expect(actions.mutateAsync).not.toHaveBeenCalled();
+    await user.click(toggle);
+    expect(panel.getByText('已隐藏 2 张弃用图')).toBeVisible();
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('gives live progress precedence over the hidden take notice', ({ onTestFinished }) => {
+    ep.panels = ep.panels.slice(0, 1);
+    ep.takes = [take('discarded', 'p0', 'rejected')];
+    pending.p0 = [{ jobId: 'job', idx: 0, state: 'running' }];
+    const { progress } = useLive.getState();
+    useLive.setState({ progress: { 'job:0': 0.42 } });
+    onTestFinished(() => useLive.setState({ progress }));
+    const view = renderWithProviders(<BoardTab />);
+    expect(screen.getByText('42%')).toBeVisible();
+    expect(screen.queryByText(/已隐藏|还没有候选图/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '显示弃用的候选' })).toBeNull();
+
+    pending = {};
+    view.rerender(<BoardTab />);
+    expect(screen.getByText('已隐藏 1 张弃用图')).toBeVisible();
+    ep = { ...ep, takes: [...ep.takes, take('new', 'p0', 'candidate')] };
+    view.rerender(<BoardTab />);
+    expect(screen.queryByText(/已隐藏/)).toBeNull();
+    expect(cards()[0]).toHaveAttribute('data-selection-id', 'new');
+  });
+
+  it('uses the selected take’s stage label in the preview and on both sides of a comparison', () => {
+    ep.takes = ['final', 'shape', 'draft', 'Paper.v2'].map((stage) => ({
+      ...take(stage, 'p0', 'candidate'),
+      stage,
+    }));
+    renderWithProviders(<BoardTab />);
+    expect(cards()[0]).toHaveTextContent('成品');
+    expect(cards()[1]).toHaveTextContent('定形图');
+    expect(cards()[3]).toHaveTextContent('Paper.v2');
+    fireEvent.click(imageButton(cards()[0]));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleDescription(/^成品 ·/);
+    fireEvent.keyDown(window, { key: 'c' });
+    expect(dialog).toHaveAccessibleDescription(/^定形图 ·/);
+    fireEvent.keyDown(window, { key: '1' });
+    expect(dialog).toHaveAccessibleDescription(/^成品 ·/);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(dialog).toHaveAccessibleDescription(/^草稿 ·/);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(dialog).toHaveAccessibleDescription(/^Paper\.v2 ·/);
   });
 
   it.each(['pending', 'running', 'uncertain'] as const)(
