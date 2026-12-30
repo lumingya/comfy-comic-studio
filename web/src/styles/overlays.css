@@ -71,6 +71,17 @@
   line-height: 1.8;
 }
 
+.dialog-frame:not(.lg):has(> .dialog-body > .dialog-desc:only-child) {
+  max-width: 432px;
+}
+
+.dialog-body > .dialog-desc:only-child {
+  margin-bottom: 0;
+  text-wrap: balance;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .dialog-foot {
   display: flex;
   flex-wrap: wrap;

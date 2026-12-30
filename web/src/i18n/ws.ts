@@ -498,7 +498,7 @@ export const wsZh = {
     confirmResendOne: '确认重发这一幕？',
     confirmResendAll: '确认重新生成整话？',
     resendRisk:
-      '{{frames}}的请求发出后才取消，图像服务仍可能出图并计费。请先核对服务记录，避免重复付费。',
+      '{{frames}}的请求发出后才取消，图像服务仍可能出图并计费。\n请先核对服务记录，避免重复付费。',
     notStarted: '未能开始：{{message}}',
     grip: '拖动调整顺序',
     ov: {
