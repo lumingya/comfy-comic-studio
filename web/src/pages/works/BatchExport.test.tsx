@@ -1,11 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SeriesCard } from '../../api/types';
 import { series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { ExportBooks } from './ShelfDialogs';
 import { readLook, saveLook } from './edition';
-import { useToasts } from '../../components/toast';
+import { Toaster, useToasts } from '../../components/toast';
 
 const books = [
   { ...series, id: 'a', title: '第一本' },
@@ -82,6 +83,72 @@ afterEach(() => {
   useToasts.getState().items.forEach((item) => useToasts.getState().dismiss(item.id));
 });
 
+it.each([
+  { format: 'html', original_bytes: 0, output_bytes: 303933 },
+  { format: 'html', original_bytes: 115868, output_bytes: 618717 },
+  { format: 'zip', original_bytes: 445134, output_bytes: 445134 },
+])(
+  'keeps the $format archive report visible after closing ($original_bytes original bytes)',
+  async ({ format, original_bytes, output_bytes }) => {
+    const file = format === 'html' ? htmlFile() : zipFile();
+    file.headers.set(
+      'X-Mio-Export',
+      JSON.stringify({ profile: 'archive', original_bytes, output_bytes }),
+    );
+    mockFetch({
+      ...routes(),
+      'POST /api/export/album': file,
+      'POST /api/export/portable': file,
+    });
+    function Shelf() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          {open && (
+            <ExportBooks books={books} open collectionTitle="画册集" onOpenChange={setOpen} />
+          )}
+          <Toaster />
+        </>
+      );
+    }
+    renderWithProviders(<Shelf />);
+    await screen.findByRole('option', { name: '典藏画集' });
+    choose(format);
+    fireEvent.change(screen.getByLabelText(/^图片处理/), { target: { value: 'archive' } });
+    fireEvent.click(screen.getByRole('button', { name: '导出 · 图片归档' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(downloads).toEqual([`画册集.${format}`]);
+    const detail =
+      original_bytes === 0
+        ? '已导出合成图，未附带底图原文件。'
+        : '直接使用的原图保留元数据，可能含工作流和提示词。合成图不附底图原文件。';
+    expect(await screen.findByText(`已导出 2 本画册 · ${detail}`)).toBeVisible();
+    expect(useToasts.getState().items).toMatchObject([{ kind: 'info' }]);
+  },
+);
+
+it('does not infer an archive from the requested profile when the report says otherwise', async () => {
+  const file = htmlFile();
+  file.headers.set('X-Mio-Export', JSON.stringify({ profile: 'clean', scrubbed: 2 }));
+  mockFetch({ ...routes(), 'POST /api/export/album': file });
+  const close = mount();
+  await screen.findByRole('option', { name: '典藏画集' });
+  fireEvent.change(screen.getByLabelText(/^图片处理/), { target: { value: 'archive' } });
+  fireEvent.click(screen.getByRole('button', { name: '导出 · 图片归档' }));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(useToasts.getState().items).toMatchObject([{ text: '已导出 2 本画册' }]);
+});
+
+it('explains the composition exception in image processing help', async () => {
+  mockFetch(routes());
+  mount();
+  await screen.findByRole('option', { name: '典藏画集' });
+  fireEvent.click(screen.getByRole('button', { name: '了解图片处理档位' }));
+  expect(screen.getByRole('dialog', { name: '了解图片处理档位' })).toHaveTextContent(
+    '无损归档保留直接使用的原图及其元数据，合成或重新嵌字时另存 PNG。',
+  );
+});
+
 it('sends lossless PDF pages after changing from an HTML archive in a collection', async () => {
   const calls = mockFetch({ ...routes(), 'POST /api/export/portable': portableFile });
   const close = mount();
@@ -98,6 +165,7 @@ it('sends lossless PDF pages after changing from an HTML archive in a collection
     format: 'pdf',
     image_profile: 'auto',
   });
+  expect(useToasts.getState().items).toMatchObject([{ text: '已导出 2 本画册' }]);
 });
 
 it('does not cut through a multi-code-point character in the default collection title', async () => {
@@ -628,6 +696,7 @@ it.each(['html', 'zip', 'pdf'])(
     expect(screen.queryByRole('alert')).toBeNull();
     expect(close).not.toHaveBeenCalled();
     expect(downloads).toHaveLength(0);
+    expect(useToasts.getState().items).toHaveLength(0);
   },
 );
 

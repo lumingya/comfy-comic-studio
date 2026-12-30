@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { api, data, download, downloadPost } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
@@ -20,7 +21,13 @@ import {
   AlbumSourceDataOption,
 } from './ExportOptions';
 import type { NativeLayout } from './readingStage';
-import { deliveryLabel, deliveryProfile, reusableProfile, type Profile } from './presentation';
+import {
+  deliveryLabel,
+  deliveryProfile,
+  reusableProfile,
+  useReport,
+  type Profile,
+} from './presentation';
 import { exportControls, initialView, readLook, saveLook } from './edition';
 import { albumOrigin } from './shelf';
 
@@ -187,6 +194,7 @@ export function ExportBooks(props: {
 }) {
   const { t } = useTranslation();
   const templates = useAlbumTemplates();
+  const archiveReport = useReport('archive');
   const [format, setFormat] = useState<BatchFormat>('html');
   const seriesId = props.books.length === 1 ? props.books[0].id : undefined;
   const [picked, setTemplateId] = useState(() => lastLook(seriesId));
@@ -333,6 +341,7 @@ export function ExportBooks(props: {
     running.current = controller;
     setPhase('busy');
     setError(null);
+    let archive = '';
     try {
       if (individual) {
         const batch = new Map(results);
@@ -404,7 +413,7 @@ export function ExportBooks(props: {
               }),
           ...(templateId ? { template_id: templateId } : {}),
         };
-        await downloadPost(
+        const response = await downloadPost(
           format === 'html' ? '/api/export/album' : '/api/export/portable',
           format === 'html'
             ? {
@@ -425,10 +434,14 @@ export function ExportBooks(props: {
           },
           signal,
         );
+        archive = archiveReport(response);
       }
       if (signal.aborted) return;
-      toast(t('classic.shelf.exportDone', { count: included }));
-      props.onOpenChange(false);
+      const done = t('classic.shelf.exportDone', { count: included });
+      // Remove the dialog's toast portal before posting the result to the shelf.
+      flushSync(() => props.onOpenChange(false));
+      if (archive) toast(`${done} · ${archive}`, { duration: 7000 });
+      else toast(done);
     } catch (e) {
       if (signal.aborted) return;
       setError({ message: e instanceof Error ? e.message : String(e) });

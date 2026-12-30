@@ -345,7 +345,7 @@ function sizeText(bytes: number): string {
 }
 
 /** Legacy exportImageSummary: what 图片处理 did, from the X-Mio-Export header. */
-export function useReport() {
+export function useReport(onlyProfile?: Profile) {
   const { t } = useTranslation();
   return (response: Response): string => {
     let s: {
@@ -362,9 +362,10 @@ export function useReport() {
     } catch {
       return '';
     }
+    if (!s || (onlyProfile && s.profile !== onlyProfile)) return '';
     const parts: string[] = [];
     if (s.profile === 'archive') {
-      // A flattened canvas or a newly lettered page has no original file to embed.
+      // A single export can contain both original files and composed images.
       parts.push(t(s.original_bytes === 0 ? 'reader.report.composed' : 'reader.report.archive'));
     } else {
       if (s.scrubbed) parts.push(t('reader.report.scrubbed', { count: s.scrubbed }));

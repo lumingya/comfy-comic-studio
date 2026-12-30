@@ -23,7 +23,7 @@ export const conceptsEn = {
   imageProfiles: {
     label: 'About image processing options',
     description:
-      'Auto balances quality and size. Lossless clean removes metadata, Light publish makes smaller files, and Lossless archive can retain the original files and their metadata.',
+      'Auto balances quality and size. Lossless clean strips metadata. Light publish reduces file size. Lossless archive keeps originals with their metadata and saves composed or relettered images as PNGs.',
   },
   safeMode: {
     label: 'About extension safe mode',

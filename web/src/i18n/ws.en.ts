@@ -1022,7 +1022,8 @@ export const readerEn: Widen<typeof readerZh> = {
     long: 'Long image downloaded.',
   },
   report: {
-    archive: 'Original files retain their metadata, which may include workflows and prompts.',
+    archive:
+      'Original files keep metadata that may include workflows and prompts. Composites omit their source files.',
     composed: 'Exported composed images without the original files.',
     scrubbed: 'Images with metadata removed · {{count}}',
     publish: 'Light publish: {{count}} re-encoded as WebP, images {{from}} → {{to}}',

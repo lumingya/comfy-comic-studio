@@ -986,7 +986,7 @@ export const readerZh = {
     long: '长图已下载。',
   },
   report: {
-    archive: '已保留原图元数据，可能包含工作流和提示词。',
+    archive: '直接使用的原图保留元数据，可能含工作流和提示词。合成图不附底图原文件。',
     composed: '已导出合成图，未附带底图原文件。',
     scrubbed: '已清理 {{count}} 张图片的元数据',
     publish: '轻量发布：{{count}} 张重新编码为 WebP，图片 {{from}} → {{to}}',
