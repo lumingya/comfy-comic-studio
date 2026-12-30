@@ -77,6 +77,45 @@ it('keeps number edits focused and leaves native wheel scrolling available insid
   expect(locked).toHaveAttribute('readonly');
 });
 
+describe('Command palette shortcut', () => {
+  it.each(['dialog', 'alertdialog', 'menu'])('keeps Ctrl+K inside an open %s', (role) => {
+    mockShell();
+    renderWithProviders(<Shell />);
+    const { unmount } = render(
+      <div role={role}>
+        <input aria-label="编辑" />
+      </div>,
+    );
+    const field = screen.getByLabelText('编辑');
+    field.focus();
+    expect(fireEvent.keyDown(field, { key: 'k', ctrlKey: true })).toBe(false);
+    expect(useCommand.getState().open).toBe(false);
+    expect(field).toHaveFocus();
+    unmount();
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(useCommand.getState().open).toBe(true);
+  });
+
+  it('respects native dialogs, composition and held keys and can close itself', () => {
+    mockShell();
+    renderWithProviders(<Shell />);
+    const { unmount } = render(<dialog open />);
+    const key = { key: 'K', metaKey: true };
+    fireEvent.keyDown(document, key);
+    expect(useCommand.getState().open).toBe(false);
+    unmount();
+    fireEvent.keyDown(document, { ...key, isComposing: true });
+    expect(useCommand.getState().open).toBe(false);
+    fireEvent.keyDown(document, key);
+    const palette = document.getElementById('command-dialog')!;
+    expect(palette).toHaveAttribute('open');
+    fireEvent.keyDown(palette, { ...key, repeat: true });
+    expect(palette).toHaveAttribute('open');
+    fireEvent.keyDown(palette, key);
+    expect(palette).not.toHaveAttribute('open');
+  });
+});
+
 describe('Shell page scroll', () => {
   function UnsavedSettings() {
     const blocker = useBlocker(true);

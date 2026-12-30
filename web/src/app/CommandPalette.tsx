@@ -9,6 +9,7 @@ import { toastError } from '../components/toast';
 import { setLocale } from '../i18n';
 import { Icon, type IconName } from './icons';
 import { NAV } from './nav';
+import { overlayBlocksShortcut } from './shortcuts';
 import { useThemeToggle } from './useTheme';
 import { HostSlotDialog, useHostSlotActions } from '../extensions/hostSlots';
 
@@ -45,7 +46,9 @@ export function CommandPalette() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (e.defaultPrevented || e.isComposing) return;
         e.preventDefault();
+        if (e.repeat || overlayBlocksShortcut(dialog.current)) return;
         set(!useCommand.getState().open);
       }
     };
