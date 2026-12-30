@@ -736,9 +736,12 @@ describe('every route mounts with API data', () => {
 
   it('分镜工坊: frames, highlighted variables and the per-frame parameters', async () => {
     const router = mount('/workshop');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/workshop/story/sb_1'));
-    expect(await screen.findByRole('heading', { name: '分镜工坊' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /第 2 格/ })).toBeInTheDocument();
+    // StoryIndex renders the same heading during the redirect. Check it with the mounted editor.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/workshop/story/sb_1');
+      expect(screen.getByRole('button', { name: /第 2 格/ })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '分镜工坊', level: 1 })).toBeInTheDocument();
+    });
     // Legacy paint: defined / empty / undefined (dotted) — every {name} gets a state.
     const marks = document.querySelectorAll('.prompt-paint mark[data-prompt-variable]');
     expect([...marks].map((m) => (m as HTMLElement).dataset.state)).toEqual([
