@@ -9,7 +9,7 @@ import {
   Scan,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import type { TakeAction } from '../../api/series';
@@ -69,6 +69,38 @@ function useReviewImage(
       </span>
     ),
   };
+}
+
+/** Start at the center of each full-size image. Keep the pinned side where
+ * the user left it while browsing other candidates. */
+function CompareViewport(props: {
+  label: string;
+  detail: boolean;
+  ready: boolean;
+  image: ReactElement;
+  onSelect: () => void;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node || !props.detail || !props.ready) return;
+    node.scrollLeft = Math.max(0, (node.scrollWidth - node.clientWidth) / 2);
+    node.scrollTop = Math.max(0, (node.scrollHeight - node.clientHeight) / 2);
+  }, [props.detail, props.ready]);
+
+  return (
+    <div
+      ref={viewport}
+      className="board-compare-viewport"
+      role="region"
+      aria-label={props.label}
+      tabIndex={0}
+      onPointerDown={props.onSelect}
+      onFocus={props.onSelect}
+    >
+      {props.image}
+    </div>
+  );
 }
 
 /** A comparison pins one take; navigation never compares unrelated panels. */
@@ -355,6 +387,7 @@ export function BoardReview(props: {
           <div className="board-compare" data-detail={detail || undefined}>
             {[pinned, props.take].map((take, index) => {
               const label = t(index === 0 ? 'board.compareReference' : 'board.compareCandidate');
+              const picture = index === 0 ? reference : candidate;
               return (
                 <section
                   key={take.id}
@@ -362,16 +395,13 @@ export function BoardReview(props: {
                   data-selected={side === index}
                 >
                   {choice(take, index)}
-                  <div
-                    className="board-compare-viewport"
-                    role="region"
-                    aria-label={label}
-                    tabIndex={0}
-                    onPointerDown={() => setSide(index)}
-                    onFocus={() => setSide(index)}
-                  >
-                    {index === 0 ? reference.image : candidate.image}
-                  </div>
+                  <CompareViewport
+                    label={label}
+                    detail={detail}
+                    ready={picture.status === 'ready'}
+                    image={picture.image}
+                    onSelect={() => setSide(index)}
+                  />
                 </section>
               );
             })}

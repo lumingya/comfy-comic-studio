@@ -640,6 +640,32 @@ describe('candidate board updates', () => {
     expect(document.querySelector('.desktop-list')).toHaveFocus();
   });
 
+  it('starts full-size comparisons at the center without moving a panned reference', () => {
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[0]));
+    fireEvent.keyDown(window, { key: 'c' });
+    fireEvent.click(screen.getByRole('button', { name: '并排对比' }));
+    const left = screen.getByRole('region', { name: '固定候选' });
+    const right = screen.getByRole('region', { name: '浏览候选' });
+    for (const view of [left, right]) {
+      Object.defineProperties(view, {
+        clientWidth: { value: 160 },
+        clientHeight: { value: 280 },
+        scrollWidth: { value: 1402 },
+        scrollHeight: { value: 1122 },
+      });
+    }
+    fireEvent.load(within(left).getByRole('img'));
+    fireEvent.click(screen.getByRole('button', { name: '原图细节' }));
+    expect([left.scrollLeft, left.scrollTop]).toEqual([621, 421]);
+    left.scrollLeft = 190;
+    fireEvent.load(within(right).getByRole('img'));
+    expect([right.scrollLeft, right.scrollTop]).toEqual([621, 421]);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    loadPreviews();
+    expect(left.scrollLeft).toBe(190);
+  });
+
   it('blocks actions on a slow or failed image and retries the same take in place', () => {
     renderWithProviders(<BoardTab />);
     fireEvent.click(imageButton(cards()[0]));
