@@ -1006,7 +1006,7 @@ export const readerEn: Widen<typeof readerZh> = {
     },
     archive: {
       label: 'Lossless archive · keep metadata',
-      help: 'Original files can contain workflows and prompts even when import data is off. Choose Lossless clean for public sharing.',
+      help: 'Composed or newly lettered images are saved as PNGs. Original files retain their metadata and may contain workflows and prompts even when import data is off. Choose Lossless clean for public sharing.',
     },
   },
   zip: 'ZIP image bundle',
@@ -1022,7 +1022,8 @@ export const readerEn: Widen<typeof readerZh> = {
     long: 'Long image downloaded.',
   },
   report: {
-    archive: 'Archived images can contain embedded workflows and prompts.',
+    archive: 'Original files retain their metadata, which may include workflows and prompts.',
+    composed: 'Exported composed images without the original files.',
     scrubbed: 'Images with metadata removed · {{count}}',
     publish: 'Light publish: {{count}} re-encoded as WebP, images {{from}} → {{to}}',
     publishSize: 'Light publish: {{count}} re-encoded as WebP, {{to}} in total',

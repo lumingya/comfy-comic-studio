@@ -970,12 +970,9 @@ describe('every route mounts with API data', () => {
     expect(within(drawer).getAllByRole('button', { name: '导出' })).toHaveLength(1);
     fireEvent.change(within(drawer).getByLabelText('导出格式'), { target: { value: 'zip' } });
     const profile = within(drawer).getByLabelText(/^图片处理/) as HTMLSelectElement;
-    expect([...profile.options].map((o) => o.value)).toEqual([
-      'auto',
-      'clean',
-      'publish',
-      'archive',
-    ]);
+    // A ZIP has no inline budget. Its default always applies lossless cleaning.
+    expect([...profile.options].map((o) => o.value)).toEqual(['auto', 'publish', 'archive']);
+    expect(profile.selectedOptions[0].textContent).toContain('无损清洗');
     fireEvent.change(profile, { target: { value: 'publish' } });
     expect(profile).toHaveValue('publish');
     expect(profile.selectedOptions[0].textContent).toContain('2560 px');

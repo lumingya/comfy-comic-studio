@@ -61,6 +61,8 @@ it('reports only recorded image operations after orientation correction or compo
   expect(report({ profile: 'clean', scrubbed: 0 })).toBe('');
   expect(report({ profile: 'clean', scrubbed: 2 })).toBe(t('reader.report.scrubbed', { count: 2 }));
   expect(report({ profile: 'archive' })).toBe(t('reader.report.archive'));
+  expect(report({ profile: 'archive', original_bytes: 80 })).toBe(t('reader.report.archive'));
+  expect(report({ profile: 'archive', original_bytes: 0 })).toBe(t('reader.report.composed'));
   expect(report({ profile: 'publish', recompressed: 0 })).toBe('');
   const light = report({
     profile: 'publish',

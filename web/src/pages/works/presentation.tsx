@@ -363,8 +363,10 @@ export function useReport() {
       return '';
     }
     const parts: string[] = [];
-    if (s.profile === 'archive') parts.push(t('reader.report.archive'));
-    else {
+    if (s.profile === 'archive') {
+      // A flattened canvas or a newly lettered page has no original file to embed.
+      parts.push(t(s.original_bytes === 0 ? 'reader.report.composed' : 'reader.report.archive'));
+    } else {
       if (s.scrubbed) parts.push(t('reader.report.scrubbed', { count: s.scrubbed }));
       if (s.profile === 'publish' && s.recompressed > 0) {
         if (s.auto_compressed) parts.push(t('reader.report.auto'));
