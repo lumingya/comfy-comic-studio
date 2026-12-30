@@ -113,6 +113,16 @@
   min-width: 0;
 }
 
+.workshop-frame-actions .save-state {
+  /* Keep navigation and Save on the same rows as the autosave label changes. */
+  min-inline-size: 7.25em;
+  justify-content: flex-end;
+}
+
+.workshop-frame-actions .save-state:lang(en) {
+  min-inline-size: 9.5em;
+}
+
 .workshop-frame-navigation {
   display: none;
 }
@@ -140,7 +150,7 @@
   color: var(--accent);
 }
 
-@media (max-width: 340px) {
+@media (max-width: 380px) {
   .workshop-frame-navigation .btn.icon {
     width: 36px;
   }
