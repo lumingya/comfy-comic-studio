@@ -101,6 +101,56 @@ it('locates the unfinished prerequisite even from a filtered or previously linke
   expect(screen.getByRole('button', { name: '全部 3' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+it('links a waiting row to its unfinished prerequisite and skips resolved or missing items', async () => {
+  const pending = { ...job.items![0], state: 'pending', attempts: 0, sent: false };
+  const queued = {
+    ...job,
+    state: 'queued',
+    items: [
+      { ...pending, idx: 0, state: 'complete', label: '开场' },
+      { ...pending, idx: 1, label: '窗外' },
+      { ...pending, idx: 2, label: '街道', depends_on: [0, 2, 9, 1] },
+      { ...pending, idx: 3, label: '花园', depends_on: [0] },
+    ],
+  };
+  const calls = mockFetch({ 'GET /api/jobs': [queued], 'GET /api/jobs/job_1': queued });
+  renderWithProviders(<JobsPage />, '/jobs?job=job_1&item=2');
+  const row = (await screen.findByText('街道')).closest('tr')!;
+  expect(row).toHaveAttribute('aria-current', 'true');
+  expect(screen.getAllByRole('link', { name: /等待第 .* 项完成/ })).toHaveLength(1);
+  fireEvent.click(within(row).getByRole('link', { name: '等待第 2 项完成' }));
+  await waitFor(() =>
+    expect(screen.getByText('窗外').closest('tr')).toHaveAttribute('aria-current', 'true'),
+  );
+  expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+});
+
+it('shows both the earlier uncertainty and the latest rejection before resending', async () => {
+  const unresolved = {
+    ...job,
+    state: 'blocked',
+    blocked: true,
+    uncertain: 1,
+    items: [
+      {
+        ...job.items![0],
+        attempts: 2,
+        state: 'uncertain',
+        error: {
+          kind: 'previous_attempt_uncertain',
+          message: '结果未知',
+          detail: { last_error: { message: 'HTTP 400' } },
+        },
+      },
+    ],
+  };
+  mockFetch({ 'GET /api/jobs': [unresolved], 'GET /api/jobs/job_1': unresolved });
+  renderWithProviders(<JobsPage />, '/jobs');
+  expect(await screen.findByText(/先前请求的结果仍未知/)).toBeVisible();
+  expect(screen.getByText('最近一次重试失败 · HTTP 400')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /重跑失败项/ })).toBeNull();
+});
+
 it('links a rejected single retry to the exact sent request without submitting a second time', async () => {
   const failed = {
     ...job,

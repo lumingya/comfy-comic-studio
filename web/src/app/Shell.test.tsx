@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Navigate, RouterProvider, useBlocker } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Job } from '../api/types';
+import { job } from '../test/fixtures';
 import { mockFetch, renderWithProviders } from '../test/utils';
 import { Shell } from './Shell';
 import { useCommand } from './CommandPalette';
@@ -11,15 +13,38 @@ afterEach(() => {
   useCommand.setState({ open: false });
 });
 
-function mockShell() {
+function mockShell(jobs: Job[] = []) {
   mockFetch({
     'GET /api/settings': { studio_name: 'Mio Studio', collection_title: 'Test' },
     'GET /api/update': { current: '4.0.0' },
-    'GET /api/jobs': [],
+    'GET /api/jobs': jobs,
     'GET /api/series': [],
     'GET /api/extension-surfaces': { items: [] },
   });
 }
+
+it.each([
+  ['running', '1 个任务进行中'],
+  ['queued', '1 个任务排队中'],
+  ['paused', '1 个任务已暂停'],
+  ['blocked', '1 个任务待核对'],
+] as const)('links the footer to a %s job with its actual state', async (state, label) => {
+  mockShell([{ ...job, state }]);
+  renderWithProviders(<Shell />);
+  expect(await screen.findByRole('link', { name: label })).toHaveAttribute(
+    'href',
+    '/jobs?job=job_1&active=1',
+  );
+});
+
+it('prioritizes an unconfirmed result over a newer active job', async () => {
+  mockShell([job, { ...job, id: 'old', state: 'paused', paused: true, uncertain: 2 }]);
+  renderWithProviders(<Shell />);
+  expect(await screen.findByRole('link', { name: '1 个任务待核对' })).toHaveAttribute(
+    'href',
+    '/jobs?job=old&active=1',
+  );
+});
 
 it('keeps number edits focused and leaves native wheel scrolling available inside a portal', async () => {
   mockShell();

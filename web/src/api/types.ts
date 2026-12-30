@@ -94,6 +94,8 @@ export type ItemState =
 
 export interface JobItem {
   idx: number;
+  /** Zero-based prerequisite item indexes within this job. */
+  depends_on?: number[];
   epoch?: number;
   recovery?: 'history' | 'local' | 'manual' | 'unavailable';
   save_status?: 'ready' | 'unavailable';
@@ -109,7 +111,7 @@ export interface JobItem {
   error: {
     kind: string;
     message: string;
-    detail?: { provider_code?: string } | null;
+    detail?: { provider_code?: string; last_error?: { message?: string } | null } | null;
     review_job_id?: string;
     review_index?: number;
     depends_on?: number[];

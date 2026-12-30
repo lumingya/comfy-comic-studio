@@ -71,10 +71,13 @@ export function JobItemFilter({
         <tbody>
           {items.map((item) => {
             if (active !== 'all' && groupOf(item) !== active) return null;
-            const parent =
-              item.error?.kind === 'dependency_blocked'
-                ? item.error.depends_on?.find((idx) => unfinished.has(idx))
-                : undefined;
+            const dependencies =
+              item.state === 'pending'
+                ? item.depends_on
+                : item.error?.kind === 'dependency_blocked'
+                  ? item.error.depends_on
+                  : undefined;
+            const parent = dependencies?.find((idx) => idx !== item.idx && unfinished.has(idx));
             return children(item, parent);
           })}
         </tbody>

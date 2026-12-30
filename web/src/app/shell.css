@@ -64,6 +64,24 @@
   font-variant-numeric: tabular-nums;
 }
 
+#statusbar .status-running {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#statusbar .status-running:hover {
+  text-decoration: underline;
+}
+
+#statusbar .status-running:not([data-state='running']) .beacon {
+  background: currentColor;
+  animation: none;
+}
+
+#statusbar .status-running:is([data-state='reviewJobs'], [data-state='pausedJobs']) .beacon {
+  background: var(--amber);
+}
+
 #project-popover .project-choice,
 #project-popover .project-new {
   border-radius: var(--radius-control);

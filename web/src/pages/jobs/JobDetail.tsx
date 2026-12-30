@@ -64,6 +64,8 @@ function ItemRow({
   const waiting = item.state === 'pending' && !!item.auto_retries;
   const scheduled = waiting && !holdState ? scheduledRetry(item.retry_after) : undefined;
   const providerCode = item.error?.detail?.provider_code;
+  const earlierUnknown = item.error?.kind === 'previous_attempt_uncertain';
+  const lastError = earlierUnknown && item.error?.detail?.last_error?.message;
   const httpCode = item.error?.message?.match(/^HTTP (\d{3})\b/)?.[1];
   const state = item.save_status
     ? 'savePending'
@@ -98,7 +100,14 @@ function ItemRow({
         ) : null}
         {item.error && !(sent && item.error.kind === 'canceled_after_send') ? (
           <div className={waiting || item.state === 'skipped' ? 'small muted' : 'small danger'}>
-            {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
+            {earlierUnknown
+              ? t('jobs.previousUnknown')
+              : item.error.kind === 'resolved_failed'
+                ? t('jobs.noOriginalError')
+                : item.error.message}
+            {typeof lastError === 'string' && lastError && (
+              <div className="muted">{t('jobs.lastAttempt', { message: lastError })}</div>
+            )}
             {typeof providerCode === 'string' && providerCode !== httpCode && (
               <code> {providerCode}</code>
             )}
@@ -117,7 +126,9 @@ function ItemRow({
         )}
         {parent !== undefined && (
           <Link className="small" to={reviewPath(jobId, parent)}>
-            {t('jobs.openParent', { n: parent + 1 })}
+            {t(item.state === 'pending' && !holdState ? 'jobs.waitParent' : 'jobs.openParent', {
+              n: parent + 1,
+            })}
           </Link>
         )}
         {item.auto_retries && item.max_retries && item.state !== 'canceled' ? (

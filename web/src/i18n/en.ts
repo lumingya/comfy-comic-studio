@@ -1007,9 +1007,9 @@ const en: Widen<Dict> = {
   jobs: {
     heading: 'Jobs',
     sub: 'Review renders and exports here. Adjust concurrency and retries in Generation settings.',
-    activeOnly: 'Active only',
+    activeOnly: 'Unfinished only',
     none: 'No jobs',
-    noneActive: 'No jobs in progress',
+    noneActive: 'No unfinished jobs',
     showAll: 'Show all jobs',
     create: 'New generation task',
     item: 'Item',
@@ -1055,6 +1055,10 @@ const en: Widen<Dict> = {
       canceled: 'Unsent',
     },
     openParent: 'View prerequisite {{n}}',
+    waitParent: 'Waiting for item {{n}} to finish',
+    previousUnknown:
+      'An earlier request may have gone through. Check the provider’s records before resending.',
+    lastAttempt: 'Last retry failed · {{message}}',
     reviewFirst: 'Review item {{n}}',
     blockedHint: 'This job cannot dispatch items yet. Check its executor and dependencies.',
     batch: {
@@ -1402,6 +1406,9 @@ const en: Widen<Dict> = {
     reconnecting: 'Reconnecting live channel…',
     liveReady: 'Live preview ready',
     running: '{{count}} running',
+    waitingJobs: '{{count}} queued',
+    pausedJobs: '{{count}} paused',
+    reviewJobs: '{{count}} to review',
     localStorage: 'Local file storage',
     expandNav: 'Expand sidebar',
     collapseNav: 'Collapse sidebar',

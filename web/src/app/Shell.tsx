@@ -309,7 +309,19 @@ function StatusBar() {
   const { t } = useTranslation();
   const connected = useLive((s) => s.connected);
   const { data } = useJobs(undefined, true);
-  const running = data?.length ?? 0;
+  const jobs = data ?? [];
+  const review = jobs.filter((job) => job.uncertain || job.state === 'blocked');
+  const running = jobs.filter((job) => job.state === 'running' && !job.paused);
+  const waiting = jobs.filter((job) => job.state === 'queued' && !job.paused);
+  const paused = jobs.filter((job) => job.paused || job.state === 'paused');
+  // Prefer the first job that needs a decision, even if another is still working.
+  const [key, group] = review.length
+    ? (['reviewJobs', review] as const)
+    : running.length
+      ? (['running', running] as const)
+      : waiting.length
+        ? (['waitingJobs', waiting] as const)
+        : (['pausedJobs', paused] as const);
   const version = useVersion();
   return (
     <footer className="statusbar" id="statusbar" aria-label={t('classic.statusbar')}>
@@ -317,11 +329,15 @@ function StatusBar() {
       <Link className="disk-status-action" to="/settings?tab=data">
         {connected === false ? t('classic.reconnecting') : t('legacy.settings.tabs.data')}
       </Link>
-      {running ? (
-        <span className="status-running">
+      {group.length ? (
+        <Link
+          className="status-running"
+          data-state={key}
+          to={'/jobs?' + new URLSearchParams({ job: group[0].id, active: '1' })}
+        >
           <span className="beacon" aria-hidden />
-          {t('classic.running', { count: running })}
-        </span>
+          {t(`classic.${key}`, { count: group.length })}
+        </Link>
       ) : null}
       <span className="spacer" />
       <span>{t('legacy.storage')}</span>
