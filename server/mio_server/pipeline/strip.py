@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from contextlib import closing
 from types import SimpleNamespace
+from weakref import proxy
 
 from PIL import Image, ImageDraw
 
@@ -369,37 +370,49 @@ def render(
     scaled: dict[str, Image.Image],
     style: LY.Style | None = None,
 ) -> Image.Image:
-    style = style or LY.Style(width=strip.width)
-    fonts = _fonts(style)
-    bg = background_color(strip)
-    canvas = Image.new("RGB", (strip.width, max(strip.height, 1)), bg)
-    draw = ImageDraw.Draw(canvas)
-    ordered = [p for p in episode.ordered_panels() if p.id in strip.panel_boxes and p.id in scaled]
-    BD.paint_track(canvas, bg, ordered, strip.panel_boxes)
-    for panel in ordered:
-        box = tuple(round(v) for v in strip.panel_boxes[panel.id])
-        im = scaled[panel.id]
-        if panel.width_mode == PanelWidth.frameless:
-            with BD.frameless_mask(im.size) as mask:
-                canvas.paste(im, box[:2], mask)
-        else:
-            canvas.paste(im, box[:2])
-        if panel.width_mode == PanelWidth.inset:
-            draw.rectangle(box, outline="black", width=3)
-    for layer in visible_layers(strip.lettering, model_lettered_panels(episode)):
-        LT.draw_layer(canvas, draw, layer, fonts, style)
-    draw_titles(
-        draw,
-        series,
-        episode,
-        strip,
-        fonts,
-        style,
-        lambda y: BD.ink_for(BD.color_at(canvas, round(y))),
-        (0, 0),
-        canvas.height,
-    )
-    return canvas
+    canvas = None
+    try:
+        style = style or LY.Style(width=strip.width)
+        fonts = _fonts(style)
+        bg = background_color(strip)
+        canvas = Image.new("RGB", (strip.width, max(strip.height, 1)), bg)
+        ordered = [
+            p for p in episode.ordered_panels() if p.id in strip.panel_boxes and p.id in scaled
+        ]
+        BD.paint_track(canvas, bg, ordered, strip.panel_boxes)
+        for panel in ordered:
+            box = tuple(round(v) for v in strip.panel_boxes[panel.id])
+            im = scaled[panel.id]
+            if panel.width_mode == PanelWidth.frameless:
+                with closing(BD.frameless_mask(im.size)) as mask:
+                    canvas.paste(im, box[:2], mask)
+            else:
+                canvas.paste(im, box[:2])
+            if panel.width_mode == PanelWidth.inset:
+                ImageDraw.Draw(canvas).rectangle(box, outline="black", width=3)
+
+        # ImageDraw pins the pixel core even after close(). A retained helper
+        # traceback must not own the drawing context.
+        draw = ImageDraw.Draw(canvas)
+        for layer in visible_layers(strip.lettering, model_lettered_panels(episode)):
+            LT.draw_layer(canvas, proxy(draw), layer, fonts, style)
+        draw_titles(
+            proxy(draw),
+            series,
+            episode,
+            strip,
+            fonts,
+            style,
+            lambda y: BD.ink_for(BD.color_at(canvas, round(y))),
+            (0, 0),
+            canvas.height,
+        )
+        return canvas
+    except BaseException:
+        draw = im = scaled = None
+        if canvas is not None:
+            canvas.close()
+        raise
 
 
 def cut_points(strip: Strip, height: int) -> list[int]:

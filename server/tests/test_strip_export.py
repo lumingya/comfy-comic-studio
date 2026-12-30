@@ -2,6 +2,9 @@ import io
 import json
 import unittest
 import zipfile
+from contextlib import closing
+from unittest.mock import patch
+from weakref import ref
 
 from PIL import Image
 
@@ -109,6 +112,82 @@ class StripTests(unittest.TestCase):
         bottom = image.getpixel((5, int(p1[3]) + 197))
         self.assertLess(sum(top), 60)
         self.assertGreater(sum(bottom), 600)
+
+
+class StripRenderLifetimeTests(unittest.TestCase):
+    def setUp(self):
+        self.series, self.episode, self.images = project(2)
+        for image in self.images.values():
+            self.addCleanup(image.close)
+        inset, fade = self.episode.panels
+        inset.width_mode, fade.width_mode = PanelWidth.inset, PanelWidth.frameless
+        self.episode.strip.manual = True
+        self.episode.strip.width = 320
+        self.episode.strip.panel_boxes = {inset.id: (0, 170, 64, 234), fade.id: (32, 170, 96, 234)}
+        self.strip, self.scaled = SP.layout(
+            self.series, self.episode, self.images, relayout_lettering=False
+        )
+        self.addCleanup(self.release_scaled)
+        self.mask = SP.BD.frameless_mask(self.scaled[fade.id].size)
+        self.addCleanup(self.mask.close)
+        self.enterContext(patch.object(SP.BD, "frameless_mask", return_value=self.mask))
+        self.draws = []
+        draw = SP.ImageDraw.Draw
+
+        def track_draw(canvas, *args, **kwargs):
+            result = draw(canvas, *args, **kwargs)
+            if canvas.mode == "RGB":
+                self.canvas = canvas
+                self.draws.append(ref(result))
+            return result
+
+        self.enterContext(patch.object(SP.ImageDraw, "Draw", new=track_draw))
+
+    def release_scaled(self):
+        for image in self.scaled.values():
+            image.close()
+        self.scaled = {}
+
+    def test_success_closes_mask_and_paints_later_panel_over_inset_border(self):
+        with closing(SP.render(self.series, self.episode, self.strip, self.scaled)) as result:
+            with self.assertRaises(ValueError):
+                self.mask.getpixel((0, 0))
+            self.assertEqual(result.getpixel((1, 202)), (0, 0, 0))
+            self.assertEqual(result.getpixel((64, 202)), self.scaled["p02"].getpixel((32, 32)))
+
+    def failed_render(self, expected):
+        # assertRaises would clear the traceback before the lifetime checks.
+        try:
+            SP.render(self.series, self.episode, self.strip, self.scaled)
+        except expected as error:
+            self.assertIsNotNone(error.__traceback__)
+            for image in (self.canvas, self.mask):
+                with self.assertRaises(ValueError):
+                    image.getpixel((0, 0))
+            self.assertTrue(all(draw() is None for draw in self.draws))
+            self.assertEqual(self.scaled["p01"].getpixel((0, 0)), (120, 140, 160))
+            self.assertEqual(self.images["p02"].getpixel((0, 0)), (130, 140, 160))
+            return error
+        self.fail("render unexpectedly succeeded")
+
+    def test_native_paste_failure_closes_canvas_and_mask(self):
+        self.scaled["p02"].close()
+        self.failed_render(ValueError)
+
+    def test_lettering_error_does_not_pin_draw_in_layer_traceback(self):
+        self.strip.lettering = [LetteringLayer(text="Ink", box=(8, 170, 80, 220))]
+        failure = OSError("font unavailable")
+        with patch.object(SP.LT, "layer_font", side_effect=failure):
+            self.assertIs(self.failed_render(OSError), failure)
+
+    def test_retained_title_cancellation_releases_draw_and_borrowed_images(self):
+        cancelled = BaseException("cancelled")
+        with patch.object(SP, "draw_titles", side_effect=cancelled):
+            self.assertIs(self.failed_render(BaseException), cancelled)
+        self.assertEqual(self.scaled["p02"].getpixel((0, 0)), (130, 140, 160))
+        borrowed = [ref(image) for image in self.scaled.values()]
+        self.release_scaled()
+        self.assertTrue(all(image() is None for image in borrowed))
 
 
 class SavedLetteringTests(ApiCase):
