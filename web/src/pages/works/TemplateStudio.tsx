@@ -78,19 +78,26 @@ export function TemplateStudio(props: {
     if (d && !d.open) d.showModal?.();
   }, []);
 
-  const leave = async () =>
-    !dirty ||
-    (await confirm({
+  const confirmDiscard = (onConfirmAutoFocus?: () => void) =>
+    confirm({
       title: t('reader.studio.discardTitle'),
       description: t('reader.studio.discardHelp'),
       confirmLabel: t('reader.studio.discard'),
       danger: true,
-    }));
-  const close = async () => {
-    if (save.isPending) return;
-    if (!(await leave())) return;
-    ref.current?.close?.();
+      onConfirmAutoFocus,
+    });
+  const leave = () => !dirty || confirmDiscard();
+  const finishClose = () => {
+    if (!ref.current) return;
+    ref.current.close?.();
     props.onClose();
+  };
+  const close = () => {
+    if (save.isPending) return;
+    // The confirmation is portalled into this native dialog. Let it release
+    // the reader's focus and aria-hidden state before removing its host.
+    if (dirty) void confirmDiscard(finishClose);
+    else finishClose();
   };
   const pick = async (id: string) => {
     // The unsaved draft is already the active document; it is not a library

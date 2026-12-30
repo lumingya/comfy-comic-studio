@@ -80,9 +80,13 @@ it('locks editing and template actions while the submitted snapshot is saving', 
 });
 it('preserves edits and focus through repeated Escape and cancellation inside the native studio', async () => {
   const calls = mockFetch({ 'GET /api/album-templates/user-test': tpl });
-  const onClose = vi.fn();
+  const onClose = vi.fn(() => ({
+    confirmation: document.querySelector('.dialog-frame'),
+    drawerHidden: screen.getByTestId('drawer').closest('[aria-hidden="true"]'),
+  }));
   render(
     <QueryClientProvider client={client()}>
+      <button data-testid="drawer">Templates</button>
       <TemplateStudio
         templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
         initialId={tpl.id}
@@ -122,8 +126,10 @@ it('preserves edits and focus through repeated Escape and cancellation inside th
   fireEvent(studio, new Event('close'));
   expect(studio.open).toBe(true);
   expect(studio).toContainElement(await screen.findByText(discard));
+  expect(screen.getByTestId('drawer').closest('[aria-hidden="true"]')).not.toBeNull();
   fireEvent.click(screen.getByText(i18n.t('reader.studio.discard')));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(onClose).toHaveReturnedWith({ confirmation: null, drawerHidden: null });
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
 });
 
