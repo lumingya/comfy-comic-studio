@@ -1,5 +1,13 @@
 .theme-card[data-theme-id="theme-wallpaper"] {
-  color: #eaf2ff;
+  /* The gallery serves this card even when a different theme is active. */
+  --text: #eaf2ff;
+  --muted: #b8c8dc;
+  --accent: #a4cff5;
+  --button-border: #748faa;
+  --button-hover: #2b4059;
+  --button-danger: #ffb1b1;
+  --control-focus: var(--accent);
+  color: var(--text);
   background: linear-gradient(145deg, #172638, #111722 62%, #25213b);
   border: 1px solid #55779a;
   border-radius: 18px;
@@ -11,8 +19,24 @@
   text-shadow: 0 1px 10px rgb(125 180 235 / 0.3);
 }
 
+.theme-card[data-theme-id="theme-wallpaper"] button:focus-visible {
+  outline: 2px solid var(--control-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.theme-card[data-theme-id="theme-wallpaper"] .theme-card-main:focus-visible {
+  outline-offset: -4px;
+  border-radius: 16px;
+}
+
 :root[data-theme='light'] .theme-card[data-theme-id="theme-wallpaper"] {
-  color: #2c302d;
+  --text: #2c302d;
+  --muted: #505e54;
+  --accent: #335e44;
+  --button-border: #708274;
+  --button-hover: #d7e4d9;
+  --button-danger: #a63838;
   background: linear-gradient(145deg, #fffdf8, #f1ede4 62%, #e2eadf);
   border-color: #aebcae;
   box-shadow: 0 10px 28px rgb(80 64 42 / 0.16);
