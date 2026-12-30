@@ -56,8 +56,11 @@ describe('ResizableSplit', () => {
     render(<Layout />);
     const handle = screen.getByRole('separator');
     const capture = vi.fn();
+    const focus = vi.spyOn(handle, 'focus');
     Object.assign(handle, { setPointerCapture: capture });
     fireEvent.pointerDown(handle, { pointerId: 3, clientX: 250, button: 0 });
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(handle).toHaveFocus();
     expect(capture).toHaveBeenCalledWith(3);
     fireEvent.pointerMove(handle, { pointerId: 99, clientX: 900 });
     expect(handle).toHaveAttribute('aria-valuenow', '240');

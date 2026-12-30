@@ -156,7 +156,7 @@ export function ResizableSplit({
           if (event.button !== 0 || stacked || drag.current) return;
           event.preventDefault();
           event.stopPropagation();
-          event.currentTarget.focus();
+          event.currentTarget.focus({ preventScroll: true });
           drag.current = {
             pointer: event.pointerId,
             startX: event.clientX,
