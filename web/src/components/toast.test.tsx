@@ -283,6 +283,37 @@ describe('consecutive notices', () => {
 });
 
 describe('toast keyboard and pointer timing', () => {
+  it('moves a saved notice above drawer actions when a nested modal closes', async () => {
+    const reader = document.createElement('dialog');
+    reader.open = true;
+    vi.spyOn(reader, 'matches').mockImplementation((selector) => selector === ':modal');
+    const slot = document.createElement('div');
+    slot.setAttribute('data-notice-slot', '');
+    const nested = document.createElement('div');
+    nested.className = 'dialog-frame';
+    reader.append(slot, nested);
+    document.body.append(reader);
+    try {
+      render(
+        <>
+          <style>{overlayStyles}</style>
+          <Toaster />
+        </>,
+      );
+      act(() => {
+        toast('Saved');
+      });
+      expect(nested).toContainElement(screen.getByText('Saved'));
+      await act(async () => nested.remove());
+      expect(slot).toContainElement(screen.getByText('Saved'));
+      expect(slot.querySelector('.toasts')).toHaveStyle({ position: 'static' });
+      await act(async () => slot.remove());
+      expect(reader).toContainElement(screen.getByText('Saved'));
+    } finally {
+      reader.remove();
+    }
+  });
+
   it('resumes a held notice when it moves to another dialog', async () => {
     const { item } = showUndo();
     fireEvent.mouseEnter(item);

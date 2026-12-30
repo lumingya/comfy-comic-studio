@@ -295,7 +295,7 @@
 }
 
 /* Retained errors and actions may temporarily exceed the usual four notices. */
-:not(.dialog-frame) > .toasts[data-overflow] {
+:not(.dialog-frame, [data-notice-slot]) > .toasts[data-overflow] {
   max-height: calc(100dvh - 40px);
   overflow: auto;
   overscroll-behavior: contain;
@@ -318,8 +318,8 @@
   pointer-events: auto;
 }
 
-/* Keep notices inside the active dialog without covering its actions. */
-.dialog-frame > .toasts {
+/* Keep notices inside the active dialog or drawer without covering its actions. */
+:is(.dialog-frame, [data-notice-slot]) > .toasts {
   position: static;
   flex: 0 0 auto;
   align-items: stretch;
@@ -335,7 +335,7 @@
   order: 2;
 }
 
-.dialog-frame > .toasts .toast {
+:is(.dialog-frame, [data-notice-slot]) > .toasts .toast {
   flex: none;
   width: auto;
   max-width: none;
@@ -348,13 +348,13 @@
 
 /* Fit two single-line notices on phones, including short landscape screens. */
 @media (max-height: 420px) {
-  .dialog-frame > .toasts {
+  :is(.dialog-frame, [data-notice-slot]) > .toasts {
     max-height: min(80px, 25dvh);
   }
 }
 
 @media (max-height: 420px), (max-width: 520px) {
-  .dialog-frame > .toasts .toast {
+  :is(.dialog-frame, [data-notice-slot]) > .toasts .toast {
     padding-block: 6px;
   }
 }

@@ -433,6 +433,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           ) : null}
         </fieldset>
       </div>
+      {props.open ? <div data-notice-slot="" /> : null}
       <footer className="export-drawer-footer">
         {!busy && !recover && !failure && !matching?.missing ? (
           <div className="export-delivery" title={deliveryLayout}>

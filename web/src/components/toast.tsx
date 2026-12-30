@@ -129,7 +129,9 @@ export function toastError(error: unknown): void {
 function noticeHost() {
   const dialog = topDialog();
   const frames = (dialog ?? document.body).querySelectorAll<HTMLElement>(':scope > .dialog-frame');
-  return frames[frames.length - 1] ?? dialog;
+  return (
+    frames[frames.length - 1] ?? dialog?.querySelector<HTMLElement>('[data-notice-slot]') ?? dialog
+  );
 }
 
 function fitDialogNotices(frame: HTMLElement, body: HTMLElement, list: HTMLElement) {
@@ -202,7 +204,9 @@ export function Toaster() {
   useLayoutEffect(() => {
     if (!stack.current || !items.length) return;
     const frame = host?.classList.contains('dialog-frame') ? host : undefined;
-    if (frame || overflow) return observeNotices(stack.current, frame);
+    if (frame || host?.hasAttribute('data-notice-slot') || overflow) {
+      return observeNotices(stack.current, frame);
+    }
   }, [host, items, overflow]);
   // Changing portal hosts removes the old buttons without a blur or mouseleave.
   useLayoutEffect(
