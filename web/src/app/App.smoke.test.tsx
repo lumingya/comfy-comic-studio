@@ -655,8 +655,20 @@ describe('every route mounts with API data', () => {
   it('help drawer: page help, 开箱检查, tutorials, then the quick start', async () => {
     mount('/workshop/assembly');
     // The queue opens the workshop checklist only on demand.
-    fireEvent.click(await screen.findByRole('button', { name: '开箱检查' }));
+    const open = await screen.findByRole('button', { name: '开箱检查' });
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.id === 'help-checklist') return new DOMRect(0, 421, 320, 400);
+      if (this.classList.contains('help-drawer-body')) return new DOMRect(0, 71, 320, 497);
+      return rect.call(this);
+    });
+    fireEvent.click(open);
     const drawer = await screen.findByRole('dialog', { name: '生成任务' });
+    expect(drawer.querySelector('.help-drawer-body')!.scrollTop).toBe(350);
+    expect(drawer.scrollTop).toBe(0);
+    expect(within(drawer).getByRole('heading', { name: '开箱检查' })).toHaveFocus();
     expect(within(drawer).getByText(/「开始生成」立即提交/)).toHaveTextContent(
       /「稍后生成」保存为待命任务.*在任务卡上点「开始生成」/,
     );

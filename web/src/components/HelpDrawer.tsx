@@ -412,14 +412,18 @@ function HelpDrawerBody() {
   const diagnostics = useDiagnostics(page, checks);
   const close = () => set(false);
   const modal = useModal(close);
+  const body = useRef<HTMLDivElement>(null);
   const done = checks.filter((c) => c.state === 'done').length;
   const storyId = /^\/workshop\/story\/([^/]+)/.exec(pathname)?.[1];
 
   useEffect(() => {
-    if (!section) return;
-    const el = document.getElementById(`help-${section}`);
-    el?.scrollIntoView?.({ block: 'start' });
-    el?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
+    const pane = body.current;
+    if (!section || !pane) return;
+    const el = pane.querySelector<HTMLElement>(`#help-${section}`);
+    if (!el) return;
+    // scrollIntoView can also scroll the outer dialog, hiding its only close button.
+    pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    el.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
   }, [section]);
 
   const run = (a: (typeof spec.actions)[number]) => {
@@ -479,7 +483,7 @@ function HelpDrawerBody() {
           <Icon name="close" />
         </button>
       </header>
-      <div className="help-drawer-body">
+      <div ref={body} className="help-drawer-body">
         <section
           className="help-section help-context"
           id="help-context"
