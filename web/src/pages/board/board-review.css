@@ -234,11 +234,11 @@
   cursor: grabbing;
 }
 
+/* Avoid a persistent transform layer here. Zoom must repaint from the original image. */
 .board-split-frame {
   position: absolute;
   inset: 0;
   transform-origin: center;
-  will-change: transform;
 }
 
 .board-split-frame img {
