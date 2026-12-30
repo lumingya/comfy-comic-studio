@@ -24,14 +24,9 @@
   --home-paper: #eef0df;
   --home-paper-shade: #b9c8ad;
 }
-@media (max-width: 760px) {
-  :root {
-    --nav-width: 66px;
-    --topbar-h: 57px;
-  }
-}
 @media (max-width: 760px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
   :root {
+    --topbar-h: calc(56px + env(safe-area-inset-top, 0px));
     --mobile-nav: calc(64px + env(safe-area-inset-bottom, 0px));
     --mobile-bottom: calc(86px + env(safe-area-inset-bottom, 0px));
     --nav-width: 0px;
@@ -208,7 +203,7 @@
   padding-bottom: 30px;
 }
 .topbar {
-  height: 64px;
+  height: var(--topbar-h);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -539,7 +534,6 @@
 }
 @media (max-width: 760px) {
   .topbar {
-    height: 57px;
     padding: 0px 15px;
     gap: 9px;
   }
@@ -2821,7 +2815,6 @@ html[data-lettering='calligraphy'] .shelf-item h3 {
 }
 @media (max-width: 760px), (max-width: 950px) and (hover: none) and (pointer: coarse) {
   body .topbar {
-    height: calc(56px + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) 12px 0;
     gap: 7px;
   }
