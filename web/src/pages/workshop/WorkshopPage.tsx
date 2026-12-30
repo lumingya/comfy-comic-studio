@@ -259,7 +259,12 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   // A failed blur can leave focus on the page itself. Keep the promised retry
   // available there, while fields, menus and conflict dialogs own their shortcuts.
   useEffect(() => {
-    if (!renaming || titleDraft.state !== 'error' || drafts.conflict) return;
+    if (
+      !renaming ||
+      (titleDraft.state !== 'error' && titleDraft.state !== 'saving') ||
+      drafts.conflict
+    )
+      return;
     document.addEventListener('keydown', saveStoryShortcut);
     return () => document.removeEventListener('keydown', saveStoryShortcut);
   }, [renaming, titleDraft.state, drafts.conflict]);

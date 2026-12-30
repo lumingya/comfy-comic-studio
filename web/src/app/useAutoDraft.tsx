@@ -101,7 +101,7 @@ function Guard({
         toastError(error);
         if (!active) return;
         const discard = await confirm({
-          title: t('common.saveFailed'),
+          title: t('common.unsavedTitle'),
           description: t('common.unsavedBody'),
           confirmLabel: t('common.leave'),
           danger: true,

@@ -116,7 +116,9 @@ describe('recoverable automatic drafts', () => {
     render(<RouterProvider router={router} />);
     fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'do not lose me' } });
     fireEvent.click(screen.getByText('离开'));
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '离开此页？' })),
+    );
     expect(router.state.location.pathname).toBe('/');
     expect(screen.getByLabelText('draft')).toHaveValue('do not lose me');
   });

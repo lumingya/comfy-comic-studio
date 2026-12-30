@@ -751,11 +751,16 @@ describe('workshop creation-kit sources', () => {
 
   it('retries a failed title save from the page after blur, without taking other shortcuts', async () => {
     let attempts = 0;
+    let finishSave!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
     mockFetch(
       routes({
-        'PATCH /api/episodes/kit_board': (body: unknown) => {
+        'PATCH /api/episodes/kit_board': async (body: unknown) => {
           if (++attempts === 1)
             return new Response(JSON.stringify({ detail: 'offline' }), { status: 503 });
+          await pending;
           board = { ...board, ...(body as object), revision: board.revision + 1 };
           return board;
         },
@@ -781,6 +786,10 @@ describe('workshop creation-kit sources', () => {
     modal.remove();
     expect(attempts).toBe(1);
     expect(fireEvent.keyDown(document.body, save)).toBe(false);
+    await waitFor(() => expect(attempts).toBe(2));
+    expect(fireEvent.keyDown(document.body, { ...save, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(document.body, save)).toBe(false);
+    finishSave();
     await waitFor(() => expect(board.title).toBe('晴朗的一天'));
     await waitFor(() => expect(screen.queryByText('保存失败（Ctrl+S 重试）')).toBeNull());
     expect(fireEvent.keyDown(document.body, save)).toBe(true);
