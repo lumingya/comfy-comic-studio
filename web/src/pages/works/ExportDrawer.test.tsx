@@ -271,6 +271,37 @@ it('keeps hidden text out of the trial and export when a layout has no zoom acti
   }
 });
 
+it('previews and downloads the selected opening view only for an opted-in HTML reader', async () => {
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => new Response('<main>Sea</main>'),
+  });
+  const book: AlbumTemplateInfo = {
+    ...edition,
+    id: 'custom-opt-in',
+    title: '海风',
+    edition: null,
+    reader: null,
+    controls: ['initial_view'],
+  };
+  const onLayout = vi.fn();
+  mount({ templates: [book], infos: [book], look: book.id, layout: 'spread', onLayout });
+  const mode = screen.getByLabelText('打开 HTML 时的版式');
+  expect(mode).toHaveValue('spread');
+  fireEvent.change(mode, { target: { value: 'gallery' } });
+  expect(onLayout).toHaveBeenCalledWith('gallery');
+  fireEvent.click(screen.getByRole('button', { name: '全屏试读' }));
+  await screen.findByTitle('画册全屏试读');
+  fireEvent.click(screen.getByRole('button', { name: '关闭试读' }));
+  run();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+  const posts = calls.filter((call) => call.method === 'POST');
+  expect(posts).toHaveLength(2);
+  for (const { body } of posts) {
+    expect(body).toMatchObject({ template_id: book.id, initial_view: 'double' });
+  }
+});
+
 it('uses the template author’s controls for its card, trial and download after switching looks', async () => {
   const calls = mockFetch({
     ...routes(),
@@ -283,7 +314,7 @@ it('uses the template author’s controls for its card, trial and download after
     title: '列车副本',
     layout: 'cinema',
     edition: null,
-    controls: ['captions', 'signature'],
+    controls: ['captions', 'signature', 'initial_view'],
   };
   mount({
     templates: [train],
@@ -297,6 +328,7 @@ it('uses the template author’s controls for its card, trial and download after
   });
   fireEvent.click(screen.getByText('更多设置'));
   expect(screen.getByLabelText('创作者签名')).toHaveValue('Mio');
+  expect(screen.queryByLabelText('打开 HTML 时的版式')).toBeNull();
   expect(screen.getByLabelText('包含旁白与台词')).toBeChecked();
   expect(screen.queryByLabelText('附带提示词')).toBeNull();
   expect(screen.queryByLabelText('主题色')).toBeNull();
@@ -318,6 +350,7 @@ it('uses the template author’s controls for its card, trial and download after
     });
     expect(body).not.toHaveProperty('theme_color');
     expect(body).not.toHaveProperty('border');
+    expect(body).not.toHaveProperty('initial_view');
   }
 });
 

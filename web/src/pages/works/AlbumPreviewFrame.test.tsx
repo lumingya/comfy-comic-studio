@@ -164,6 +164,37 @@ it('closes local overlays first, then exits the focused trial at the final page'
   expect(reopened).toHaveFocus();
 });
 
+it('keeps the current image without imposing the previous mode when changing the opening layout', () => {
+  const frame = (initialView: 'single' | 'double' | 'template') => (
+    <AlbumPreviewFrame
+      episodeId="change-mode"
+      templateId="generic"
+      title="Reader"
+      srcDoc="<p>Book</p>"
+      kind="reader"
+      initialView={initialView}
+    />
+  );
+  const view = renderWithProviders(frame('single'));
+  const reader = () => screen.getByTitle('Reader') as HTMLIFrameElement;
+  const first = reader();
+  report(first.contentWindow!, { frame: 3, framePoint: 0.63, mode: 'single', spread: 3, y: 542 });
+  view.rerender(frame('double'));
+  expect(reader()).not.toBe(first);
+  const second = vi.spyOn(reader().contentWindow!, 'postMessage').mockImplementation(() => {});
+  report(reader().contentWindow!, { mode: 'double', spread: 0, frame: 0 });
+  fireEvent.load(reader());
+  expect(second).toHaveBeenCalledExactlyOnceWith(
+    { type: 'mio-reader-restore', frame: 3, framePoint: 0.63, spread: 0, y: 0 },
+    '*',
+  );
+  report(reader().contentWindow!, { mode: 'double', spread: 7, y: 112 });
+  view.rerender(frame('template'));
+  const third = vi.spyOn(reader().contentWindow!, 'postMessage').mockImplementation(() => {});
+  fireEvent.load(reader());
+  expect(third).not.toHaveBeenCalled();
+});
+
 it('opens at the live position, turns the trial only and resumes the final page on close', async () => {
   mockFetch({ 'POST /api/export/album': () => new Response('<p>Art</p>') });
   function Preview({ open }: { open: boolean }) {

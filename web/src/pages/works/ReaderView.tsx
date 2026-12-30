@@ -35,6 +35,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     readAlternative,
     canExport,
     savedLayout,
+    exportLayout,
     mode,
     layout,
     stage,
@@ -65,7 +66,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     base,
     keep,
     setModeSaved,
-    setLayoutSaved,
+    setExportLayout,
     setLookSaved,
     hasCaptions,
     visibleCaptions,
@@ -253,6 +254,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             <TemplatePreview
               episodeId={epId}
               templateId={look}
+              layout={exportLayout}
               template={templates.data?.find((item) => item.id === look)}
               title={series.data?.title}
               lettered={savedLayout}
@@ -519,8 +521,8 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
           onLook={setLookSaved}
           draft={draft}
           onDraft={setDraft}
-          layout={layout}
-          onLayout={setLayoutSaved}
+          layout={exportLayout}
+          onLayout={setExportLayout}
           episodeId={chapter?.id}
           seriesId={seriesId}
           episodes={items}

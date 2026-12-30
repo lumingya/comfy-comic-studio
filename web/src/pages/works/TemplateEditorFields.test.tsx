@@ -32,6 +32,25 @@ const template: AlbumTemplateDoc = {
   assets: {},
 };
 
+it('lets generic template authors opt in to the opening view without changing legacy defaults', () => {
+  const onChange = vi.fn();
+  const fields = (tpl: AlbumTemplateDoc) => (
+    <TemplateEditorFields tpl={tpl} tab="design" builtin onChange={onChange} />
+  );
+  const view = render(fields(template));
+  const label = '打开 HTML 时的版式';
+  expect(view.getByLabelText(label)).not.toBeChecked();
+  fireEvent.click(view.container.querySelector('.export-advanced input')!);
+  expect(onChange.mock.calls[0][0].controls).not.toContain('initial_view');
+  fireEvent.click(view.getByLabelText(label));
+  expect(onChange).toHaveBeenLastCalledWith({
+    ...template,
+    controls: ['captions', 'prompts', 'signature', 'theme_color', 'border', 'initial_view'],
+  });
+  view.rerender(fields({ ...template, reader: 'midnight' }));
+  expect(view.queryByLabelText(label)).toBeNull();
+});
+
 it('edits subtitle, focal crop and chapter header as template options', () => {
   const onChange = vi.fn();
   const { container } = render(

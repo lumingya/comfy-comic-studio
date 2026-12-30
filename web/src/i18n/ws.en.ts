@@ -890,8 +890,9 @@ export const readerEn: Widen<typeof readerZh> = {
   captions: 'Show dialogue',
   prompts: 'Include prompts',
   readMode: 'Reading mode',
+  initialView: 'Opening view for HTML',
   layouts: {
-    webtoon: 'Adaptive · default',
+    webtoon: 'Template default',
     gallery: 'One full picture',
     spread: 'Two-page spreads',
   },
@@ -942,7 +943,7 @@ export const readerEn: Widen<typeof readerZh> = {
     paperHead: 'Paper & layout',
     exportControls: 'Options users can adjust on export',
     exportControlsHelp:
-      'Choose what users can change when exporting with this template. Include the matching variables in your HTML for these settings to take effect.',
+      'Choose what users can change. The standard reader handles the opening view. Text and styles need matching variables in your HTML.',
     colors: { accent: 'Accent', background: 'Canvas', paper: 'Paper', text: 'Text' },
     font: 'Font',
     fonts: { serif: 'Serif · bookish', sans: 'Sans-serif · modern' },

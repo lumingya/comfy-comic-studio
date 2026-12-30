@@ -21,8 +21,10 @@ const CONTROLS = {
   signature: 'reader.signature',
   theme_color: 'reader.themeColor',
   border: 'reader.border',
+  initial_view: 'reader.initialView',
 } satisfies Record<AlbumControl, string>;
 const CONTROL_KEYS = Object.keys(CONTROLS) as AlbumControl[];
+const DEFAULT_KEYS: AlbumControl[] = CONTROL_KEYS.filter((key) => key !== 'initial_view');
 const SIZES = [
   ['width', 400, 1800],
   ['gap', 0, 100],
@@ -41,7 +43,7 @@ export function TemplateEditorFields(props: {
     tpl && props.onChange({ ...tpl, options: { ...tpl.options, ...patch } });
   const hasLoop = !!tpl?.html.includes('{{#books}}');
   const hasEditorialControls = !!tpl?.html.includes('data-mio-curated-edition');
-  const controls = tpl?.controls ?? CONTROL_KEYS;
+  const controls = tpl?.controls ?? DEFAULT_KEYS;
   const insertLoop = () => {
     if (!tpl || hasLoop) return;
     change({
@@ -188,7 +190,7 @@ export function TemplateEditorFields(props: {
           <details className="export-advanced">
             <summary>{t('reader.studio.exportControls')}</summary>
             <p className="help">{t('reader.studio.exportControlsHelp')}</p>
-            {CONTROL_KEYS.map((key) => (
+            {(tpl.reader || tpl.edition ? DEFAULT_KEYS : CONTROL_KEYS).map((key) => (
               <label className="export-check" key={key}>
                 <input
                   type="checkbox"

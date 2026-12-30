@@ -17,7 +17,8 @@ import { Select } from '../../components/ui';
 import { toast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
-import { exportControls } from './edition';
+import { exportControls, initialView } from './edition';
+import type { NativeLayout } from './readingStage';
 import { newTemplateId, templateCopyTitle } from './templateFile';
 
 /** `value` after it stopped changing for `ms`; compared by content, so literals don't loop. */
@@ -41,6 +42,7 @@ export function TemplateStudio(props: {
   initialId: string;
   preview: {
     episodeId: string | undefined;
+    layout?: NativeLayout;
     lettered: boolean;
     captions: boolean;
     deduplicateCaptions?: boolean;
@@ -202,6 +204,9 @@ export function TemplateStudio(props: {
       ? {
           episode_ids: [props.preview.episodeId],
           template: tpl,
+          ...(tpl.id === props.initialId && exportControls(tpl).initial_view
+            ? { initial_view: initialView(props.preview.layout) }
+            : {}),
           lettered: props.preview.lettered,
           show_captions: exportControls(tpl).captions && props.preview.captions,
           deduplicate_captions: props.preview.deduplicateCaptions ?? true,

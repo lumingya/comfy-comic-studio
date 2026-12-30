@@ -98,6 +98,8 @@ export function useReaderController() {
     }
   }, [seriesId, look, pickedLook, templates.isSuccess, templates.isFetching]);
   const [draft, setDraft] = useExportDraft();
+  // Custom templates can offer an opening view without changing the native reader preference.
+  const [openings, setOpenings] = useState<Record<string, NativeLayout>>({});
   const captions = draft.captions;
   const [platformOpen, setPlatformOpen] = useState(false);
   const chapterKey = `${seriesId}|${epId}`;
@@ -371,7 +373,11 @@ export function useReaderController() {
     setMode(m);
     browserStorage.setItem(MODE_KEY, m);
   };
-  const setLayoutSaved = (l: NativeLayout) => {
+  const setExportLayout = (l: NativeLayout) => {
+    if (look !== NATIVE) {
+      setOpenings((previous) => ({ ...previous, [look]: l }));
+      return;
+    }
     setLayout(l);
     browserStorage.setItem(LAYOUT_KEY, l);
   };
@@ -445,6 +451,7 @@ export function useReaderController() {
     readAlternative,
     canExport,
     savedLayout,
+    exportLayout: native ? layout : nativeLayout(openings[look]),
     mode,
     layout,
     stage,
@@ -476,7 +483,7 @@ export function useReaderController() {
     keep,
     togglePanel,
     setModeSaved,
-    setLayoutSaved,
+    setExportLayout,
     setLookSaved,
     hasCaptions,
     visibleCaptions,

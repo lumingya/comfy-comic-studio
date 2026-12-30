@@ -8,6 +8,7 @@ import { shortcutBlocked } from '../../app/shortcuts';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
 import { albumBody, type ExportDraft } from './presentation';
+import type { NativeLayout } from './readingStage';
 
 export function ExportPreviewDialog(props: {
   open: boolean;
@@ -15,6 +16,7 @@ export function ExportPreviewDialog(props: {
   episodeId: string | undefined;
   templateId: string;
   template?: AlbumPresentation;
+  layout?: NativeLayout;
   lettered: boolean;
   draft: ExportDraft;
   title: string;
@@ -137,6 +139,7 @@ export function ExportPreviewDialog(props: {
             onEscape={close}
             episodeId={props.episodeId}
             templateId={props.templateId}
+            initialView={body?.initial_view}
             title={t('reader.templatePreview.frameTitle')}
             srcDoc={preview.data}
           />

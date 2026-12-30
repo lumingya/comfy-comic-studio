@@ -3,12 +3,13 @@ import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
-import type { AlbumPresentation } from '../../api/open';
+import type { AlbumInitialView, AlbumPresentation } from '../../api/open';
 import { useSettings } from '../../api/system';
 import { useExportPresets } from '../../api/production';
 import { browserStorage } from '../../app/browserStorage';
 import { limitTitle } from '../../app/format';
-import { exportControls } from './edition';
+import { exportControls, initialView } from './edition';
+import type { NativeLayout } from './readingStage';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
 import type { Format } from './exportTypes';
 
@@ -133,6 +134,7 @@ export function albumBody(
     templateId: string;
     lettered: boolean;
     template?: AlbumPresentation;
+    layout?: NativeLayout;
     title?: string;
   },
   d: ExportDraft,
@@ -146,6 +148,7 @@ export function albumBody(
     deduplicate_captions: d.deduplicateCaptions,
     show_prompts: controls.prompts && d.prompts,
     include_source_data: d.includeSourceData === true,
+    ...(controls.initial_view ? { initial_view: initialView(p.layout) } : {}),
     ...(p.template?.edition || p.template?.reader
       ? { title: p.title && limitTitle(p.title, 120) }
       : {}),
@@ -166,6 +169,7 @@ export function TemplatePreview(props: {
   episodeId: string;
   templateId: string;
   template?: AlbumPresentation;
+  layout?: NativeLayout;
   title?: string;
   lettered: boolean;
   draft: ExportDraft;
@@ -185,22 +189,33 @@ export function TemplatePreview(props: {
     },
     300,
   );
-  const q = useQuery<string>({
+  const q = useQuery<{
+    html: string;
+    initialView?: AlbumInitialView;
+    episodeId: string;
+    templateId: string;
+  }>({
     queryKey: ['album-preview', request.body, request.revision, request.edition],
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: false,
     placeholderData: (previous) => previous,
-    queryFn: async ({ signal }) =>
-      (
-        await raw('/api/export/album', {
-          method: 'POST',
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(request.body),
-        })
-      ).text(),
+    queryFn: async ({ signal }) => {
+      const response = await raw('/api/export/album', {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request.body),
+      });
+      // A placeholder must keep its own position key until the new document is ready.
+      return {
+        html: await response.text(),
+        initialView: request.body.initial_view,
+        episodeId: request.body.episode_ids[0],
+        templateId: request.body.template_id,
+      };
+    },
   });
   // Reserve space only for actionable loading/error feedback, not a permanent success banner.
   const status = q.error
@@ -222,10 +237,11 @@ export function TemplatePreview(props: {
       {q.data ? (
         <AlbumPreviewFrame
           kind="reader"
-          episodeId={request.body.episode_ids[0]}
-          templateId={request.body.template_id}
+          episodeId={q.data.episodeId}
+          templateId={q.data.templateId}
           title={t('reader.previewTitle')}
-          srcDoc={q.data}
+          srcDoc={q.data.html}
+          initialView={q.data.initialView}
         />
       ) : null}
     </div>

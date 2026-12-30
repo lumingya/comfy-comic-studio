@@ -13,9 +13,15 @@ import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
 import { limitTitle } from '../../app/format';
-import { AlbumCaptionOptions, AlbumImageProfile, AlbumSourceDataOption } from './ExportOptions';
+import {
+  AlbumCaptionOptions,
+  AlbumImageProfile,
+  AlbumOpeningView,
+  AlbumSourceDataOption,
+} from './ExportOptions';
+import type { NativeLayout } from './readingStage';
 import { deliveryLabel, deliveryProfile, reusableProfile, type Profile } from './presentation';
-import { exportControls, readLook, saveLook } from './edition';
+import { exportControls, initialView, readLook, saveLook } from './edition';
 import { albumOrigin } from './shelf';
 
 /** Legacy 画册名称 limit (organize.js saveBookNames). */
@@ -184,6 +190,7 @@ export function ExportBooks(props: {
   const [format, setFormat] = useState<BatchFormat>('html');
   const seriesId = props.books.length === 1 ? props.books[0].id : undefined;
   const [picked, setTemplateId] = useState(() => lastLook(seriesId));
+  const [layout, setLayout] = useState<NativeLayout>('webtoon');
   const [title, setTitle] = useState(() => limitTitle(props.collectionTitle, 120));
   // Legacy: the signature field starts from 设置 → 工作室's default album signature.
   const fallback = useSettings().data?.signature ?? '';
@@ -206,6 +213,7 @@ export function ExportBooks(props: {
   const [profile, setProfile] = useState<Profile>('auto');
   useEffect(() => {
     setIncludeSourceData(false);
+    setLayout('webtoon');
     setProfile(reusableProfile);
     if (props.open) setTemplateId(lastLook(seriesId));
   }, [props.open, seriesId]);
@@ -272,6 +280,7 @@ export function ExportBooks(props: {
   const chooseTemplate = (id: string) => {
     const look = id || 'export-monograph';
     setTemplateId(look);
+    setLayout('webtoon');
     if (seriesId) saveLook(seriesId, look);
   };
   const numbered = individual && props.books.length > 1;
@@ -400,6 +409,7 @@ export function ExportBooks(props: {
           format === 'html'
             ? {
                 ...options,
+                ...(controls.initial_view ? { initial_view: initialView(layout) } : {}),
                 ...(controls.signature ? { signature: (signature ?? fallback).trim() } : {}),
                 include_source_data: includeSourceData,
               }
@@ -499,7 +509,12 @@ export function ExportBooks(props: {
           <QueryError error={templates.error} onRetry={templates.refetch} />
         ) : null}
         {format === 'html' ? (
-          <AlbumSourceDataOption checked={includeSourceData} onChange={setIncludeSourceData} />
+          <>
+            <AlbumSourceDataOption checked={includeSourceData} onChange={setIncludeSourceData} />
+            {controls.initial_view ? (
+              <AlbumOpeningView layout={layout} onLayout={setLayout} />
+            ) : null}
+          </>
         ) : null}
         {!individual ? (
           <>

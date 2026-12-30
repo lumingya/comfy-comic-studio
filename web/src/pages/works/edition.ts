@@ -1,5 +1,6 @@
 import { browserStorage } from '../../app/browserStorage';
-import type { AlbumControl, AlbumPresentation } from '../../api/open';
+import type { AlbumControl, AlbumInitialView, AlbumPresentation } from '../../api/open';
+import type { NativeLayout } from './readingStage';
 
 const LOOK_KEY = 'mio.reader.look';
 
@@ -15,7 +16,13 @@ export function exportControls(template?: AlbumPresentation) {
     signature: !edition && allows('signature'),
     theme_color: !edition && allows('theme_color'),
     border: !edition && allows('border'),
+    initial_view:
+      !edition && !template?.reader && template?.controls?.includes('initial_view') === true,
   };
+}
+
+export function initialView(layout?: NativeLayout): AlbumInitialView {
+  return layout === 'gallery' ? 'single' : layout === 'spread' ? 'double' : 'template';
 }
 
 /** The ID follows the work. Layout and permissions always come from the current catalog. */

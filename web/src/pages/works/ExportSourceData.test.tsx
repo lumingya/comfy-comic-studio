@@ -232,7 +232,14 @@ it('forces source data off in the live reader and full-screen preview even with 
   });
   renderWithProviders(
     <>
-      <TemplatePreview episodeId="ep-live" templateId="export-monograph" lettered draft={draft} />
+      <TemplatePreview
+        episodeId="ep-live"
+        templateId="export-monograph"
+        template={{ controls: ['initial_view'] }}
+        layout="spread"
+        lettered
+        draft={draft}
+      />
       <ExportPreviewDialog
         open
         onClose={vi.fn()}
@@ -247,6 +254,9 @@ it('forces source data off in the live reader and full-screen preview even with 
   await screen.findByTitle(t('reader.previewTitle'));
   await screen.findByTitle(t('reader.templatePreview.frameTitle'));
   expect(calls).toHaveLength(2);
+  expect(calls.map((call) => call.body)).toContainEqual(
+    expect.objectContaining({ episode_ids: ['ep-live'], initial_view: 'double' }),
+  );
   for (const call of calls)
     expect(call.body).toMatchObject({
       include_source_data: false,
@@ -259,6 +269,7 @@ it('forces source data off in the live reader and full-screen preview even with 
 it('forces source data off in the template studio preview', async () => {
   const template: AlbumTemplateDoc = {
     id: 'export-monograph',
+    controls: ['initial_view'],
     title: 'Monograph',
     description: '',
     author: '',
@@ -290,7 +301,7 @@ it('forces source data off in the template studio preview', async () => {
     <TemplateStudio
       templates={[{ ...template, source: 'builtin', layout_name: 'Webtoon' } as AlbumTemplateInfo]}
       initialId={template.id}
-      preview={{ episodeId: 'episode', lettered: true, captions: false }}
+      preview={{ episodeId: 'episode', lettered: true, captions: false, layout: 'gallery' }}
       onSaved={vi.fn()}
       onClose={vi.fn()}
     />,
@@ -299,6 +310,7 @@ it('forces source data off in the template studio preview', async () => {
   expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
     include_source_data: false,
     image_profile: 'preview',
+    initial_view: 'single',
     show_captions: false,
   });
 });
@@ -306,7 +318,9 @@ it('forces source data off in the template studio preview', async () => {
 it('defaults batch HTML exports to no source data and resets consent when the dialog reopens', async () => {
   const calls = mockFetch({
     'GET /api/settings': {},
-    'GET /api/album-templates': [{ id: 'export-monograph', title: 'Monograph' }],
+    'GET /api/album-templates': [
+      { id: 'export-monograph', title: 'Monograph', controls: ['initial_view'] },
+    ],
     'GET /api/series/a/episodes': { items: [{ id: 'ep-a' }], total: 1 },
     'POST /api/export/album': () =>
       new Response('<main>Book</main>', {
@@ -321,10 +335,13 @@ it('defaults batch HTML exports to no source data and resets consent when the di
   const view = renderWithProviders(element(true));
   const consent = () => screen.getByRole('checkbox', { name: t('exportUi.includeSourceData') });
   expect(consent()).not.toBeChecked();
+  const mode = await screen.findByLabelText(t('reader.initialView'));
+  fireEvent.change(mode, { target: { value: 'spread' } });
   fireEvent.click(screen.getByRole('button', { name: t('common.export') }));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   expect(calls.find((call) => call.url === '/api/export/album')?.body).toMatchObject({
     include_source_data: false,
+    initial_view: 'double',
   });
   fireEvent.click(consent());
   fireEvent.click(
@@ -340,4 +357,5 @@ it('defaults batch HTML exports to no source data and resets consent when the di
   view.rerender(element(false));
   view.rerender(element(true));
   expect(consent()).not.toBeChecked();
+  expect(await screen.findByLabelText(t('reader.initialView'))).toHaveValue('webtoon');
 });

@@ -60,7 +60,13 @@ function exportRequest(props: PresentationDrawerProps, format: Format): ExportRe
       kind: 'album',
       body: {
         ...albumBody(
-          { episodeId: ep, templateId: props.look, lettered: props.lettered, template },
+          {
+            episodeId: ep,
+            templateId: props.look,
+            lettered: props.lettered,
+            template,
+            layout: props.layout,
+          },
           d,
         ),
         title,
@@ -519,6 +525,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           initialId={props.infos.some((x) => x.id === props.look) ? props.look : props.infos[0].id}
           preview={{
             episodeId: props.episodeId,
+            layout: props.layout,
             lettered: props.lettered,
             captions: d.captions,
             deduplicateCaptions: d.deduplicateCaptions,
@@ -534,6 +541,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           episodeId={props.episodeId}
           templateId={props.look}
           template={template}
+          layout={props.layout}
           lettered={props.lettered}
           draft={d}
           title={props.title}

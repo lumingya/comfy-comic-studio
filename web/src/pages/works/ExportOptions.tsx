@@ -22,7 +22,7 @@ import {
   type Profile,
   type Quality,
 } from './presentation';
-import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
+import { NATIVE_LAYOUTS, nativeLayout, type NativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
 import { exportControls } from './edition';
@@ -163,17 +163,8 @@ export function AlbumExportOptions(
             checked={d.includeSourceData === true}
             onChange={(includeSourceData) => onDraft({ includeSourceData })}
           />
-          {native ? (
-            <Field label={t('reader.readMode')}>
-              <Select
-                value={props.layout}
-                onChange={(value) => props.onLayout(nativeLayout(value))}
-                options={NATIVE_LAYOUTS.map((value) => ({
-                  value,
-                  label: t(`reader.layouts.${value}`),
-                }))}
-              />
-            </Field>
+          {controls.initial_view ? (
+            <AlbumOpeningView layout={props.layout} onLayout={props.onLayout} />
           ) : null}
         </>
       ) : null}
@@ -342,6 +333,25 @@ export function AlbumImageProfile(props: {
 }
 
 type CaptionOptions = Pick<ExportDraft, 'captions' | 'deduplicateCaptions'>;
+
+export function AlbumOpeningView(props: {
+  layout: NativeLayout;
+  onLayout: (layout: NativeLayout) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Field label={t('reader.initialView')}>
+      <Select
+        value={props.layout}
+        onChange={(value) => props.onLayout(nativeLayout(value))}
+        options={NATIVE_LAYOUTS.map((value) => ({
+          value,
+          label: t(`reader.layouts.${value}`),
+        }))}
+      />
+    </Field>
+  );
+}
 
 export function AlbumCaptionOptions(props: {
   draft: CaptionOptions;

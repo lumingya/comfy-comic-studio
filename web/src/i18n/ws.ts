@@ -860,7 +860,8 @@ export const readerZh = {
   captions: '显示剧情台词',
   prompts: '附带提示词',
   readMode: '阅读方式',
-  layouts: { webtoon: '自适应阅读 · 默认', gallery: '单幅完整画面', spread: '双页阅读' },
+  initialView: '打开 HTML 时的版式',
+  layouts: { webtoon: '跟随模板', gallery: '单幅完整画面', spread: '双页阅读' },
   themeColor: '主题色',
   themeReset: '恢复模板默认',
   border: '分镜框线 / px',
@@ -908,7 +909,7 @@ export const readerZh = {
     paperHead: '纸张与排版',
     exportControls: '允许用户调整的导出选项',
     exportControlsHelp:
-      '选择使用这套模板时可以调整的内容。模板源码需要使用对应变量，设置才会生效。',
+      '勾选使用者可以调整的内容。开书版式由通用阅读器处理，文字和样式需在模板中使用对应变量。',
     colors: { accent: '主题色', background: '画布底色', paper: '纸张色', text: '文字颜色' },
     font: '字体',
     fonts: { serif: '衬线 · 书刊质感', sans: '无衬线 · 现代清晰' },

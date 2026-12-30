@@ -1,16 +1,19 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react';
+import type { AlbumInitialView } from '../../api/open';
+import { usePreviewRevision } from './usePreviewRevision';
 
 type PreviewSpot = {
   y: number;
   spread: number;
   frame?: number;
   framePoint?: 'start' | number;
-  mode?: 'template' | 'single' | 'double';
+  mode?: AlbumInitialView;
   readingDirection?: 'ltr' | 'rtl';
 };
 
 type PreviewPair = {
   position?: PreviewSpot;
+  initialView?: AlbumInitialView;
   reader?: HTMLIFrameElement;
   trial?: HTMLIFrameElement;
 };
@@ -44,23 +47,42 @@ function restore(frame: HTMLIFrameElement | undefined, position: PreviewSpot | u
   if (position) frame?.contentWindow?.postMessage({ type: 'mio-reader-restore', ...position }, '*');
 }
 
+function resumeSpot(pair: PreviewPair, initialView: AlbumInitialView): PreviewSpot | undefined {
+  const spot = pair.position;
+  if (!spot || pair.initialView === initialView) return spot;
+  // Page numbers and scroll offsets describe the old mode. Only the image is stable.
+  if (spot.frame == null) return;
+  return {
+    y: 0,
+    spread: 0,
+    frame: spot.frame,
+    framePoint: spot.framePoint ?? 'start',
+    readingDirection: spot.readingDirection,
+  };
+}
+
 export function AlbumPreviewFrame(props: {
   episodeId: string;
   templateId: string;
   title: string;
   srcDoc: string;
+  initialView?: AlbumInitialView;
   kind: 'reader' | 'trial';
   onEscape?: () => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const resume = useRef<{ position?: PreviewSpot } | undefined>(undefined);
   const key = JSON.stringify([props.episodeId, props.templateId]);
-  const { kind } = props;
+  const { kind, initialView = 'template' } = props;
+  const revision = usePreviewRevision(props.srcDoc);
   const onEscape = useEffectEvent(() => props.onEscape?.());
 
   useLayoutEffect(() => {
     const frame = ref.current!;
     const pair = previews.get(key) ?? {};
     previews.set(key, pair);
+    // Capture before the new document can report its default first page.
+    resume.current = pair.position ? { position: resumeSpot(pair, initialView) } : undefined;
     pair[kind] = frame;
     let moved = false;
     const onMessage = (event: MessageEvent) => {
@@ -72,6 +94,7 @@ export function AlbumPreviewFrame(props: {
       }
       if (event.data?.type !== 'mio-reader-state') return;
       pair.position = readPosition(event.data);
+      pair.initialView = initialView;
       moved = true;
     };
     window.addEventListener('message', onMessage);
@@ -82,11 +105,11 @@ export function AlbumPreviewFrame(props: {
       if (kind === 'trial' && moved) restore(pair.reader, pair.position);
       if (!pair.position && !pair.trial && !pair.reader) previews.delete(key);
     };
-  }, [key, kind]);
+  }, [key, kind, initialView, revision]);
 
   return (
     <iframe
-      key={key}
+      key={JSON.stringify([key, initialView, revision])}
       ref={ref}
       className={kind === 'trial' ? 'album-preview-frame' : undefined}
       title={props.title}
@@ -96,7 +119,8 @@ export function AlbumPreviewFrame(props: {
         if (kind === 'trial' && props.onEscape) {
           currentTarget.contentWindow?.postMessage({ type: 'mio-reader-trial' }, '*');
         }
-        restore(currentTarget, previews.get(key)?.position);
+        restore(currentTarget, (resume.current ?? previews.get(key))?.position);
+        resume.current = undefined;
       }}
     />
   );

@@ -116,7 +116,9 @@ export interface UpdateStatus {
   pending: { version: string } | null;
 }
 
-export type AlbumControl = 'captions' | 'prompts' | 'signature' | 'theme_color' | 'border';
+export type AlbumControl =
+  'captions' | 'prompts' | 'signature' | 'theme_color' | 'border' | 'initial_view';
+export type AlbumInitialView = NonNullable<components['schemas']['AlbumExport']['initial_view']>;
 
 export interface AlbumPresentation {
   edition?: Edition | null;
