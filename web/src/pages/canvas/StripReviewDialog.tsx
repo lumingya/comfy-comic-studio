@@ -144,12 +144,12 @@ export function StripReviewDialog(props: {
   const remaining = changes?.filter((c) => c.conflict && !choices[c.key]).length ?? 0;
   const selected = latest && changes && reviewedStrip(latest.strip, changes, choices);
   const reload = () => setRequest((n) => n + 1);
-  const { pending, submit } = useReviewSubmission(reload, async () => {
+  const { pending, submit } = useReviewSubmission(reload, async (refresh) => {
     if (!latest || !selected) return;
     if (!selected.count) {
       const fresh = await readDraftSource(id);
       if (fresh.id !== id || fresh.series_id !== series_id) throw new Error(invalid);
-      if (fresh.revision !== latest.revision) return reload();
+      if (fresh.revision !== latest.revision) return refresh();
       acceptDraftSource(qc, fresh);
       props.onResolved(fresh, fresh.strip, fresh.revision);
     } else {

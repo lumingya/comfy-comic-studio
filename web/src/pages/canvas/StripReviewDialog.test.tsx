@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toastError, useToasts } from '../../components/toast';
@@ -16,10 +16,15 @@ afterEach(() => {
   useToasts.getState().items.forEach(({ id }) => useToasts.getState().dismiss(id));
 });
 
-function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
+function conflictingEpisode() {
   const latest = structuredClone(episode);
   latest.revision++;
   latest.strip.lettering[0].text = '另一端的台词';
+  return latest;
+}
+
+function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
+  const latest = conflictingEpisode();
   const draft = structuredClone(episode.strip);
   draft.lettering[0].source_text = '原始台词';
   draft.lettering[0].text = '换行后的台词';
@@ -41,6 +46,54 @@ function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
   );
   return { onClose, onResolved, calls, latest, draft };
 }
+
+it('keeps Tab and Enter inside the review while a second conflict reloads the strip', async () => {
+  const user = userEvent.setup();
+  const closeAlbum = vi.fn();
+  render(<button onClick={closeAlbum}>关闭画册</button>);
+  let finish!: (value: typeof episode) => void;
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(conflictingEpisode())
+    .mockReturnValueOnce(new Promise<typeof episode>((resolve) => (finish = resolve)));
+  const { calls, onClose, onResolved, latest } = renderConflict({
+    'GET /api/episodes/ep_1': read,
+    'PUT /api/episodes/ep_1/strip': Response.json({ detail: '版本冲突' }, { status: 409 }),
+  });
+  await user.click(await screen.findByRole('radio', { name: /我的草稿/ }));
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  save.focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  const body = screen.getByRole('dialog').querySelector('.dialog-body');
+  const cancel = screen.getByRole('button', { name: '取消' });
+  const close = screen.getByRole('button', { name: '关闭' });
+  expect(save).toBeDisabled();
+  expect(body).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await user.tab();
+  expect(cancel).toHaveFocus();
+  await user.tab();
+  expect(close).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(cancel).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(body).toHaveFocus();
+  await user.keyboard('{Enter}');
+
+  const updated = structuredClone(latest);
+  updated.revision++;
+  updated.strip.lettering[0].text = '另一端又改了台词';
+  finish(updated);
+  await screen.findByText(/另一端又改了台词/);
+  expect(body).toHaveFocus();
+  expect(save).toBeDisabled();
+  expect(screen.getByRole('radio', { name: /我的草稿/ })).not.toBeChecked();
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET']);
+  expect(closeAlbum).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onResolved).not.toHaveBeenCalled();
+});
 
 it('keeps the selected layer and retry focus until the strip is saved', async () => {
   const user = userEvent.setup();

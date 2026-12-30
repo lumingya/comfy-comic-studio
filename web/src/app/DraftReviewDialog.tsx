@@ -132,11 +132,11 @@ export function DraftReviewDialog({
   );
   const selection = latest && review && reviewedPatch(latest.revision, review.options, choices);
   const reload = () => setRequest((n) => n + 1);
-  const { pending, submit } = useReviewSubmission(reload, async () => {
+  const { pending, submit } = useReviewSubmission(reload, async (refresh) => {
     if (!latest || !selection) return;
     if (!selection.count) {
       const confirmed = await readDraftSource(base.id);
-      if (confirmed.revision !== latest.revision) return reload();
+      if (confirmed.revision !== latest.revision) return refresh();
       acceptDraftSource(qc, confirmed);
       onClose(confirmed);
     } else {

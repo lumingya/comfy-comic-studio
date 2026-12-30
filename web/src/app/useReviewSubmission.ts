@@ -1,8 +1,12 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import { ApiError } from '../api/client';
 import { dismissErrorToast, toastError } from '../components/toast';
+import { overlayBlocksShortcut } from './shortcuts';
 
-export function useReviewSubmission(reload: () => void, apply: () => Promise<void>) {
+export function useReviewSubmission(
+  reload: () => void,
+  apply: (refresh: () => void) => Promise<void>,
+) {
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const lastFailure = useRef<Error | undefined>(undefined);
@@ -13,11 +17,27 @@ export function useReviewSubmission(reload: () => void, apply: () => Promise<voi
     busy.current = true;
     setPending(true);
     const hadFocus = document.activeElement === button;
+    const refresh = () => {
+      // Reloading disables the submit button and replaces the choices. Move focus
+      // before the browser drops it, keeping both Tab directions inside the modal.
+      const body = button
+        .closest('[role="dialog"]')
+        ?.querySelector<HTMLElement>(':scope > .dialog-body');
+      const active = document.activeElement;
+      if (
+        body?.isConnected &&
+        (active === button || active === document.body || body.contains(active)) &&
+        !overlayBlocksShortcut(button)
+      ) {
+        body.focus({ preventScroll: true });
+      }
+      reload();
+    };
     let failure: Error | undefined;
     try {
-      await apply();
+      await apply(refresh);
     } catch (reason) {
-      if (reason instanceof ApiError && reason.status === 409) reload();
+      if (reason instanceof ApiError && reason.status === 409) refresh();
       else failure = reason instanceof Error ? reason : new Error(String(reason ?? ''));
     } finally {
       busy.current = false;

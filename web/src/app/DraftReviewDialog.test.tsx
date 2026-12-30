@@ -99,7 +99,7 @@ it('clears a failed version check when accepting the latest draft succeeds', asy
   expect(useToasts.getState().items).toHaveLength(0);
 });
 
-it('rechecks the latest version on 409 without taking focus or saving again', async () => {
+it('keeps focus in the review on 409 and respects Tab while rechecking', async () => {
   const user = userEvent.setup();
   let refresh!: (value: typeof latest) => void;
   const read = vi
@@ -114,8 +114,10 @@ it('rechecks the latest version on 409 without taking focus or saving again', as
   const save = screen.getByRole('button', { name: '保存所选内容' });
   await user.click(save);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('dialog').querySelector('.dialog-body')).toHaveFocus();
   const cancel = screen.getByRole('button', { name: '取消' });
-  cancel.focus();
+  await user.tab();
+  expect(cancel).toHaveFocus();
   refresh({ ...latest, title: '第三版标题', revision: 5 });
   await screen.findByText('第三版标题');
   expect(cancel).toHaveFocus();
@@ -124,6 +126,36 @@ it('rechecks the latest version on 409 without taking focus or saving again', as
   expect(screen.getByRole('alert')).toHaveTextContent('已重新读取最新稿');
   expect(calls.map(({ method }) => method)).toEqual(['GET', 'PATCH', 'GET']);
   expect(useToasts.getState().items).toHaveLength(0);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('recovers dropped focus when the latest draft changes during confirmation', async () => {
+  const user = userEvent.setup();
+  const newer = { ...latest, title: '第三版标题', revision: 5 };
+  let confirm!: (value: typeof latest) => void;
+  let refresh!: (value: typeof latest) => void;
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(latest)
+    .mockReturnValueOnce(new Promise<typeof latest>((resolve) => (confirm = resolve)))
+    .mockReturnValueOnce(new Promise<typeof latest>((resolve) => (refresh = resolve)));
+  const { calls, onClose } = reviewTitle({ 'GET /api/episodes/ep_1': read });
+  await user.click(await screen.findByRole('radio', { name: /最新稿/ }));
+  const accept = screen.getByRole('button', { name: '采用最新稿' });
+  await user.click(accept);
+  accept.blur();
+  expect(document.body).toHaveFocus();
+  confirm(newer);
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  expect(screen.getByRole('dialog').querySelector('.dialog-body')).toHaveFocus();
+  await user.tab({ shift: true });
+  const close = screen.getByRole('button', { name: '关闭' });
+  expect(close).toHaveFocus();
+  refresh(newer);
+  await screen.findByText('第三版标题');
+  expect(close).toHaveFocus();
+  expect(accept).toBeDisabled();
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET']);
   expect(onClose).not.toHaveBeenCalled();
 });
 
