@@ -91,8 +91,24 @@ function useReviewImage(
   };
 }
 
-/** Start at the center of each full-size image. Keep the pinned side where
- * the user left it while browsing other candidates. */
+// Keep the desired offset from the image center even when a larger viewport
+// temporarily clamps the scroll position. Only a new pan changes that offset.
+function trackCenter(node: HTMLDivElement, axis: 'scrollLeft' | 'scrollTop') {
+  let range = -1;
+  let position = 0;
+  let offset = 0;
+  return (nextRange: number) => {
+    if (range !== nextRange) {
+      range = nextRange;
+      node[axis] = Math.max(0, Math.min(range, range / 2 + offset));
+    } else if (node[axis] !== position) {
+      offset = node[axis] - range / 2;
+    }
+    position = node[axis];
+  };
+}
+
+/** Each full-size image keeps its own focus while resizing or browsing candidates. */
 function CompareViewport(props: {
   label: string;
   detail: boolean;
@@ -104,8 +120,22 @@ function CompareViewport(props: {
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!node || !props.detail || !props.ready) return;
-    node.scrollLeft = Math.max(0, (node.scrollWidth - node.clientWidth) / 2);
-    node.scrollTop = Math.max(0, (node.scrollHeight - node.clientHeight) / 2);
+    const horizontal = trackCenter(node, 'scrollLeft');
+    const vertical = trackCenter(node, 'scrollTop');
+    const sync = () => {
+      horizontal(node.scrollWidth - node.clientWidth);
+      vertical(node.scrollHeight - node.clientHeight);
+    };
+    sync();
+    node.addEventListener('scroll', sync);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    if (observer) observer.observe(node);
+    else window.addEventListener('resize', sync);
+    return () => {
+      node.removeEventListener('scroll', sync);
+      observer?.disconnect();
+      window.removeEventListener('resize', sync);
+    };
   }, [props.detail, props.ready]);
 
   return (

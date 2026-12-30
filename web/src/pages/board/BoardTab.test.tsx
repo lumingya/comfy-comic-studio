@@ -640,30 +640,80 @@ describe('candidate board updates', () => {
     expect(document.querySelector('.desktop-list')).toHaveFocus();
   });
 
-  it('starts full-size comparisons at the center without moving a panned reference', () => {
+  it('starts full-size comparisons at the center and keeps each focus across resizes', ({
+    onTestFinished,
+  }) => {
     renderWithProviders(<BoardTab />);
     fireEvent.click(imageButton(cards()[0]));
     fireEvent.keyDown(window, { key: 'c' });
     fireEvent.click(screen.getByRole('button', { name: '并排对比' }));
     const left = screen.getByRole('region', { name: '固定候选' });
     const right = screen.getByRole('region', { name: '浏览候选' });
+    const observers = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private target!: Element;
+        constructor(private readonly resize: () => void) {}
+        observe(target: Element) {
+          this.target = target;
+          observers.set(target, this.resize);
+        }
+        disconnect() {
+          observers.delete(this.target);
+        }
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    let width = 480;
+    let height = 180;
     for (const view of [left, right]) {
       Object.defineProperties(view, {
-        clientWidth: { value: 160 },
-        clientHeight: { value: 280 },
+        clientWidth: { get: () => width },
+        clientHeight: { get: () => height },
         scrollWidth: { value: 1402 },
         scrollHeight: { value: 1122 },
       });
     }
     fireEvent.load(within(left).getByRole('img'));
-    fireEvent.click(screen.getByRole('button', { name: '原图细节' }));
-    expect([left.scrollLeft, left.scrollTop]).toEqual([621, 421]);
+    const detail = screen.getByRole('button', { name: '原图细节' });
+    fireEvent.click(detail);
+    expect([left.scrollLeft, left.scrollTop]).toEqual([461, 471]);
     left.scrollLeft = 190;
+    left.scrollTop = 942;
+    fireEvent.scroll(left);
     fireEvent.load(within(right).getByRole('img'));
+    expect([right.scrollLeft, right.scrollTop]).toEqual([461, 471]);
+
+    width = 160;
+    height = 280;
+    // The browser can clamp the bottom edge before delivering the resize.
+    left.scrollTop = 842;
+    fireEvent.scroll(left);
+    observers.get(left)!();
+    observers.get(right)!();
+    expect([left.scrollLeft, left.scrollTop]).toEqual([350, 842]);
     expect([right.scrollLeft, right.scrollTop]).toEqual([621, 421]);
+    left.scrollLeft = 410;
+    fireEvent.scroll(left);
+    right.scrollLeft = 110;
+    right.scrollTop = 265;
+    fireEvent.scroll(right);
+
+    width = 480;
+    height = 180;
+    observers.get(left)!();
+    observers.get(right)!();
+    expect([left.scrollLeft, left.scrollTop]).toEqual([250, 942]);
+    expect([right.scrollLeft, right.scrollTop]).toEqual([0, 315]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     loadPreviews();
-    expect(left.scrollLeft).toBe(190);
+    expect(observers.has(right)).toBe(false);
+    expect([left.scrollLeft, left.scrollTop]).toEqual([250, 942]);
+    fireEvent.click(detail);
+    expect(observers.size).toBe(0);
   });
 
   it('lets a slow image finish normally and restarts the wait after navigating', () => {
