@@ -79,6 +79,9 @@ class Book:
     story_title: str = ""
     composition: dict | None = None
 
+    def reading_synopsis(self, subtitle: str) -> str:
+        return subtitle or self.synopsis
+
 
 @dataclass
 class AlbumOptions:
@@ -180,11 +183,12 @@ def render_album(
         block, parts = match.group(1), []
         for book in books:
             frames = [f for f in book.frames]
+            synopsis = book.reading_synopsis(o.subtitle)
             values = {
                 **globals_,
                 "title": book.title,
-                "synopsis": o.subtitle or book.synopsis,
-                "subtitle": o.subtitle or book.synopsis,
+                "synopsis": synopsis,
+                "subtitle": synopsis,
                 "characterName": book.character_name,
                 "storyTitle": book.story_title,
                 "panelCount": len(frames),
@@ -350,7 +354,7 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts, 
     )
     script = reader.script if reader else runtime()
     tail = f'<script nonce="{nonce}">{script}</script>' + album_metadata(
-        books, assets, tagged, opts
+        books, assets, tagged, opts, subtitle=tpl.options.subtitle
     )
     prefix = tpl.html[: shell.head_start]
     if not shell.has_doctype:
@@ -370,7 +374,7 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts, 
     )
 
 
-def album_metadata(books, assets, tagged, opts) -> str:
+def album_metadata(books, assets, tagged, opts, *, subtitle: str = "") -> str:
     payload = {"schema": "mio.album-html.v1", "books": []}
     for book in books:
         steps = []
@@ -387,7 +391,11 @@ def album_metadata(books, assets, tagged, opts) -> str:
                 entry["sourceRegion"] = list(f.source_region)
             entry["image"] = {"$mioImage": assets[f.image]} if f.image else ""
             steps.append(entry)
-        album = {"title": book.title, "synopsis": book.synopsis, "totalSteps": len(steps)}
+        album = {
+            "title": book.title,
+            "synopsis": book.reading_synopsis(subtitle),
+            "totalSteps": len(steps),
+        }
         if book.composition is not None:
             album["composition"] = book.composition
         payload["books"].append({"album": {**album, "steps": steps}, "storyboard": None})

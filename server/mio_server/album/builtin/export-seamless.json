@@ -6,6 +6,7 @@
  "author": "Mio",
  "version": "1.1.0",
  "layout": "webtoon",
+ "controls": [],
  "options": {
   "accent": "#437a98",
   "background": "#f4f5f6",

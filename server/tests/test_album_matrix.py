@@ -159,7 +159,9 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
         self.assertNotIn("<script>alert(42)", document)
         return parsed
 
-    def assert_interchange_payload(self, parsed: AlbumDocument, books: list[Book], prompts=True):
+    def assert_interchange_payload(
+        self, parsed: AlbumDocument, books: list[Book], *, captions=True, prompts=True
+    ):
         # This verifies the exported v1 payload and encoded assets, not an importer execution.
         payload = json.loads(parsed.scripts[1][1])
         self.assertEqual(payload["schema"], "mio.album-html.v1")
@@ -183,7 +185,7 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
             for index, (frame, step) in enumerate(zip(book.frames, album["steps"], strict=True)):
                 self.assertEqual(step["stepIndex"], index)
                 self.assertEqual(step["name"], frame.name)
-                self.assertEqual(step["caption"], frame.caption)
+                self.assertEqual(step["caption"], frame.caption if captions else "")
                 if prompts:
                     self.assertEqual(step["prompt"], frame.prompt)
                 else:
@@ -209,7 +211,10 @@ class AlbumTemplateMatrixTests(unittest.TestCase):
         document = render_album(template, books, options)
         self.assertIn(f'data-layout="{template.layout}"', document)
         self.assert_interchange_payload(
-            self.assert_safe_document(document, template.reader), books, template.allows("prompts")
+            self.assert_safe_document(document, template.reader),
+            books,
+            captions=template.allows("captions"),
+            prompts=template.allows("prompts"),
         )
         self.assertEqual([asdict(book) for book in books], original)
         self.assertNotRegex(document.split('<script nonce="', 1)[0], r"\{\{[#/]?\w+\}\}")
