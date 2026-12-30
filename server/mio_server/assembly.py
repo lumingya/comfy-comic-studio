@@ -12,6 +12,7 @@ from .models import Episode, Panel, PresetSource, Series
 from .pipeline import cloud_request as CR
 from .pipeline import compiler
 from .pipeline import variables as V
+from .preset_sync import preset_value_layer
 from .storage import NotFound
 
 
@@ -133,6 +134,28 @@ def _fields(panel: Panel) -> dict[str, str]:
     return fields
 
 
+def _synced_sources(series: Series, panel: Panel) -> dict[str, dict]:
+    """A saved panel overlay may add a key or change which preset supplies it."""
+    if not panel.preset_values:
+        return {}
+    changed = {key for ref in series.preset_sources for key in panel.preset_values.get(ref.id, {})}
+    if not changed:
+        return {}
+    values, protected = preset_value_layer(series, panel)
+    if not values:  # Invalid source references have no effective layer.
+        return {}
+    sources = {}
+    for preset, ref in zip(series.presets, series.preset_sources, strict=True):
+        keys = preset.variables().keys() | panel.preset_values.get(ref.id, {}).keys()
+        for key in (keys & changed) - protected:
+            sources[key] = {
+                "source": "preset",
+                "source_id": preset.id,
+                "source_title": preset.title,
+            }
+    return sources
+
+
 def inspect_snapshot(store, snapshot: AssemblySnapshot, storyboard_id: str) -> AssemblyPreview:
     series, episode = snapshot.series, snapshot.episode
     default_profile = series.default_profile_id or "profile_default"
@@ -174,9 +197,11 @@ def inspect_snapshot(store, snapshot: AssemblySnapshot, storyboard_id: str) -> A
                 }
             )["effective"]
             compiled["positive"], compiled["negative"] = effective["prompt"], effective["negative"]
-        values = V.table(series, panel)
+        aliases: dict[str, str] = {}
+        values = V.table(series, panel, alias_sources=aliases)
         sources = {key: {"source": "builtin"} for key in values}
         sources.update(snapshot.sources)
+        sources.update(_synced_sources(series, panel))
         sources.update(
             {
                 key[1:]: {"source": "panel", "source_id": panel.id}
@@ -184,6 +209,8 @@ def inspect_snapshot(store, snapshot: AssemblySnapshot, storyboard_id: str) -> A
                 if key.startswith("$")
             }
         )
+        for key, peer in aliases.items():
+            sources[key] = sources[peer]
         variables = [
             AssemblyVariable(**row, field=field, **sources.get(row["key"], {"source": "missing"}))
             for field, text in _fields(panel).items()

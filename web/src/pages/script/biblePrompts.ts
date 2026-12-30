@@ -1,6 +1,6 @@
 import type { Panel, Series } from '../../api/types';
 import type { PromptSources } from '../workshop/PromptSurface';
-import { presetVariables, variableTable } from './variables';
+import { resolveVariables } from './variables';
 
 /** Describe the same Bible-derived values the compiler exposes, without inventing new tokens. */
 export function biblePromptSources(
@@ -8,7 +8,7 @@ export function biblePromptSources(
   panel: Panel,
   labels: { bible: (name: string) => string; series: string; panel: string },
 ): PromptSources {
-  const values = variableTable(series, panel);
+  const { values, presets, aliases } = resolveVariables(series, panel);
   const sources: PromptSources = new Map();
   const put = (keys: string[], title: string) => {
     for (const key of keys) {
@@ -31,12 +31,16 @@ export function biblePromptSources(
   const style = series.bible.styles[0];
   if (style) put(['style', '画风'], labels.bible(style.name));
   put(Object.keys(series.variables ?? {}), labels.series);
-  put([...presetVariables(series, panel).keys()], labels.series);
+  for (const [key, preset] of presets) put([key], preset.title || labels.series);
   put(
     Object.keys(panel.overrides.values ?? {})
       .filter((key) => key.startsWith('$'))
       .map((key) => key.slice(1)),
     labels.panel,
   );
+  for (const [key, peer] of aliases) {
+    const provider = sources.get(peer);
+    if (provider) sources.set(key, provider);
+  }
   return sources;
 }

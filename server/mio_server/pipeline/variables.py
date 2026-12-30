@@ -12,6 +12,7 @@ Resolution order for ``{name}``:
    ``{scene}`` / ``{场景}`` – location tags, ``{style}`` / ``{画风}`` – style tags,
    ``{description}`` / ``{描述}`` – the panel description, ``{shot}`` / ``{angle}``.
 
+Only an empty, unassigned character, scene or style built-in can borrow its other spelling.
 Unknown names stay verbatim (so ComfyUI wildcard syntax survives); ``{{`` / ``}}`` escape braces.
 Values may reference other variables up to :data:`MAX_DEPTH` levels.
 """
@@ -25,6 +26,7 @@ from ..models import Bible, Panel, Series, VariantSet
 PATTERN = re.compile(r"\{\{|\}\}|\{([^{}\s][^{}]{0,63})\}")
 MAX_DEPTH = 4
 MAX_EXPANSION_CHARS = 1_048_576
+_PRESET_ALIASES = (("character", "角色"), ("scene", "场景"), ("style", "画风"))
 
 
 def _check_text_budget(text: str, limit: int) -> str:
@@ -81,24 +83,59 @@ def builtins(bible: Bible, panel: Panel, style_id: str | None = None) -> dict[st
     return out
 
 
+def _fallbacks(values: dict[str, str], authored: dict[str, str]) -> dict[str, str]:
+    """Map empty built-ins to their provider without adding references or expansion levels."""
+    candidates = {
+        key: peer
+        for en, zh in _PRESET_ALIASES
+        for key, peer in ((en, zh), (zh, en))
+        if key not in authored and not values[key].strip() and authored.get(peer, "").strip()
+    }
+
+    def loops(target: str) -> bool:
+        # Check all proposed fallbacks together, including paths through other variable names.
+        pending, seen = {candidates[target]}, set()
+        while pending:
+            key = pending.pop()
+            seen.add(key)
+            for match in PATTERN.finditer(values.get(candidates.get(key, key), "")):
+                if not match.group(1):
+                    continue
+                name = match.group(1).strip()
+                if name == target:
+                    return True
+                if name not in seen:
+                    pending.add(name)
+        return False
+
+    return {key: peer for key, peer in candidates.items() if not loops(key)}
+
+
 def table(
     series: Series,
     panel: Panel,
     bible: Bible | None = None,
     style_id: str | None = None,
     variant: VariantSet | None = None,
+    *,
+    alias_sources: dict[str, str] | None = None,
 ) -> dict[str, str]:
     values = builtins(bible or series.bible, panel, style_id)
-    values.update(series.variables)
+    authored = dict(series.variables)
     # Applying a reviewed preset update stores only the new value in this panel's overlay.
     # Keep author-entered assembly/series/panel values ahead of that overlay.
     from ..preset_sync import preset_value_layer
 
     preset_values, protected = preset_value_layer(series, panel)
-    values.update({key: value for key, value in preset_values.items() if key not in protected})
+    authored.update({key: value for key, value in preset_values.items() if key not in protected})
     if variant:
-        values.update(variant.variables)
-    values.update({k[1:]: str(v) for k, v in panel.overrides.values.items() if k.startswith("$")})
+        authored.update(variant.variables)
+    authored.update({k[1:]: str(v) for k, v in panel.overrides.values.items() if k.startswith("$")})
+    values.update(authored)
+    for key, peer in _fallbacks(values, authored).items():
+        values[key] = values[peer]
+        if alias_sources is not None:
+            alias_sources[key] = peer
     return values
 
 
