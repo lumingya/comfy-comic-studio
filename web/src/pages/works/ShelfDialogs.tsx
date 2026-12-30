@@ -2,14 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { api, data, download, downloadPost, isNetworkError } from '../../api/client';
+import { api, ApiError, data, download, downloadPost, isNetworkError } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
 import { exportCreationKit } from '../../api/creationKits';
 import { listEpisodeDirectory } from '../../api/episodeDirectory';
 import type { SeriesCard } from '../../api/types';
 import { createStatusToast, toast, toastError } from '../../components/toast';
 import { TitleInput } from '../../components/TitleInput';
-import { Field, Modal, Select } from '../../components/ui';
+import { Field, Modal, restoreDialogFocus, Select } from '../../components/ui';
 import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
@@ -210,6 +210,11 @@ export function ExportBooks(props: {
   const [saving, setSaving] = useState<string | null>(null);
   const busy = phase === 'busy';
   const stopped = phase === 'stopped';
+  const opener = useRef<Element | null>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (busy) stopButton.current?.focus({ preventScroll: true });
+  }, [busy]);
   useEffect(() => () => running.current?.abort(), []);
   const stopDownload = () => {
     running.current?.abort();
@@ -238,12 +243,17 @@ export function ExportBooks(props: {
   useLayoutEffect(() => {
     if (props.open) batchResult.clear();
   }, [props.open]);
-  const failureMessage = (error: unknown) =>
-    isNetworkError(error)
-      ? t('exportUi.recovery.interrupted')
-      : error instanceof Error
-        ? error.message
-        : String(error);
+  const failureMessage = (error: unknown) => {
+    if (isNetworkError(error)) return t('exportUi.recovery.interrupted');
+    if (
+      error instanceof ApiError &&
+      error.status === 500 &&
+      /^(?:HTTP 500|Internal Server Error)?$/i.test(error.message.trim())
+    ) {
+      return t('exportUi.batchFailed');
+    }
+    return error instanceof Error ? error.message : String(error);
+  };
   const changedBook = useRef<HTMLLIElement>(null);
   const exportList = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
@@ -469,6 +479,10 @@ export function ExportBooks(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       closeDisabled={busy}
+      onOpenAutoFocus={() => {
+        opener.current = document.activeElement;
+      }}
+      onCloseAutoFocus={() => restoreDialogFocus(opener.current)}
       title={t(skipped ? 'exportUi.batchSelected' : 'exportUi.batchTitle', {
         count: props.books.length,
       })}
@@ -483,7 +497,16 @@ export function ExportBooks(props: {
       )}
       footer={
         <>
+          {stopped || saving || results.size ? (
+            <span role="status" className="small muted" style={{ flexBasis: '100%' }}>
+              {stopped ? t('exportUi.downloadStopped') + ' ' : null}
+              {individual
+                ? t('exportUi.partial', { done: completed, total: props.books.length })
+                : null}
+            </span>
+          ) : null}
           <button
+            ref={stopButton}
             type="button"
             className="btn"
             onClick={busy ? stopDownload : () => props.onOpenChange(false)}
@@ -504,17 +527,17 @@ export function ExportBooks(props: {
       <fieldset
         className="book-export-form"
         disabled={busy}
+        onChange={() => {
+          if (stopped) setPhase('ready');
+          if (results.size) setResults(new Map());
+          setError(null);
+        }}
         style={{ border: 0, padding: 0, margin: 0 }}
       >
         <Field label={t('exportUi.format')}>
           <Select
             value={format}
-            onChange={(value) => {
-              setFormat(value);
-              setPhase('ready');
-              setResults(new Map());
-              setError(null);
-            }}
+            onChange={setFormat}
             options={BATCH_FORMATS.map((value) => ({
               value,
               label: t(
@@ -567,28 +590,21 @@ export function ExportBooks(props: {
             <input
               type="checkbox"
               checked={includePresets}
-              onChange={(event) => {
-                setIncludePresets(event.target.checked);
-                setPhase('ready');
-                setResults(new Map());
-                setError(null);
-              }}
+              onChange={(event) => setIncludePresets(event.target.checked)}
             />
             {t('exportUi.includePresets')}
           </label>
         ) : null}
       </fieldset>
       {error || !included ? (
-        <p className="notice error" role="alert" tabIndex={-1} ref={notice}>
+        <p
+          className="notice error"
+          role="alert"
+          tabIndex={-1}
+          ref={notice}
+          style={{ overflowWrap: 'anywhere' }}
+        >
           {error?.message || t('classic.shelf.exportEmpty')}
-        </p>
-      ) : null}
-      {stopped || saving || results.size ? (
-        <p role="status" className="small muted">
-          {stopped ? t('exportUi.downloadStopped') + ' ' : null}
-          {individual
-            ? t('exportUi.partial', { done: completed, total: props.books.length })
-            : null}
         </p>
       ) : null}
       <ul

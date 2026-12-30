@@ -46,6 +46,8 @@ export const exportEn = {
   batchRemaining: 'Export remaining {{count}} albums',
   batchRemaining_one: 'Export remaining album',
   batchChanged: 'The episode list changed. Review the albums below before exporting.',
+  batchFailed:
+    'Export failed. Try again in a moment. If it keeps failing, check the studio service.',
   noChaptersSkipped: 'Skipped, no episodes yet',
   batchCombined: 'Combined into one file.',
   batchSeparate: 'One file per album.',

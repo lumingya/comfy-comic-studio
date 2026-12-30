@@ -45,6 +45,7 @@ export const exportZh = {
   batchRemaining: '导出其余 {{count}} 本',
   batchRemaining_one: '导出其余 {{count}} 本',
   batchChanged: '分话目录有变化，请核对下方画册再导出。',
+  batchFailed: '导出失败，请稍后重试。若仍失败，请检查工作室服务。',
   noChaptersSkipped: '暂无分话，跳过',
   batchCombined: '合并为一个文件。',
   batchSeparate: '每本单独保存。',

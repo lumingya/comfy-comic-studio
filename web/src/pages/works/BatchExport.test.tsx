@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SeriesCard } from '../../api/types';
+import i18n, { setLocale } from '../../i18n';
 import { series } from '../../test/fixtures';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { ExportBooks } from './ShelfDialogs';
@@ -127,7 +129,51 @@ it.each([
   },
 );
 
+function ExportShelf() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>批量导出</button>
+      {open && <ExportBooks books={books} open collectionTitle="画册集" onOpenChange={setOpen} />}
+      <Toaster />
+    </>
+  );
+}
+
+it('keeps keyboard focus in the waiting dialog and returns to the shelf after stopping', async () => {
+  const user = userEvent.setup();
+  const file = pendingResponse();
+  const calls = mockFetch({ ...routes(), 'POST /api/export/album': () => file.pending });
+  renderWithProviders(<ExportShelf />);
+  const opener = screen.getByRole('button', { name: '批量导出' });
+  opener.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('option', { name: '典藏画集' });
+  await user.tab({ shift: true });
+  expect(screen.getByRole('button', { name: '导出' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+  const stopButton = screen.getByRole('button', { name: '停止下载' });
+  expect(stopButton).toHaveFocus();
+  for (const shift of [false, true]) {
+    await user.tab({ shift });
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    await user.tab({ shift });
+    expect(stopButton).toHaveFocus();
+  }
+  await user.keyboard('{Enter}');
+  await act(async () => file.resolve(new Response(null, { status: 500 })));
+  const status = screen.getByText('已停止下载。');
+  expect(status).toHaveAttribute('role', 'status');
+  expect(status.closest('.dialog-foot')).toContainElement(stopButton);
+  expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(opener).toHaveFocus());
+});
+
 it('keeps the latest batch result and focuses one localized error on connection loss', async () => {
+  const user = userEvent.setup();
   let attempts = 0;
   mockFetch({
     ...routes(),
@@ -136,17 +182,9 @@ it('keeps the latest batch result and focuses one localized error on connection 
       throw new TypeError('Failed to fetch');
     },
   });
-  function Shelf() {
-    const [open, setOpen] = useState(true);
-    return (
-      <>
-        <button onClick={() => setOpen(true)}>Reopen</button>
-        {open && <ExportBooks books={books} open collectionTitle="画册集" onOpenChange={setOpen} />}
-        <Toaster />
-      </>
-    );
-  }
-  renderWithProviders(<Shelf />);
+  renderWithProviders(<ExportShelf />);
+  const opener = screen.getByRole('button', { name: '批量导出' });
+  await user.click(opener);
   const interrupted = '连接中断，请检查网络和工作室服务。';
   await screen.findByRole('option', { name: '典藏画集' });
   run();
@@ -156,13 +194,69 @@ it('keeps the latest batch result and focuses one localized error on connection 
   expect(await screen.findByText('已导出 2 本画册')).toBeVisible();
   expect(screen.queryByText(interrupted)).toBeNull();
   expect(downloads).toEqual(['画册集.html']);
-  fireEvent.click(screen.getByText('Reopen'));
+  await waitFor(() => expect(opener).toHaveFocus());
+  await user.keyboard('{Enter}');
   await screen.findByRole('option', { name: '典藏画集' });
   expect(screen.queryByText('已导出 2 本画册')).toBeNull();
   run();
   expect(await screen.findByText(interrupted)).toHaveFocus();
   expect(useToasts.getState().items).toHaveLength(0);
   expect(downloads).toHaveLength(1);
+  await user.click(screen.getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(opener).toHaveFocus());
+});
+
+it.each([
+  {
+    locale: 'zh-CN',
+    body: null,
+    statusText: '',
+    message: '导出失败，请稍后重试。若仍失败，请检查工作室服务。',
+  },
+  {
+    locale: 'en',
+    body: 'Internal Server Error',
+    statusText: 'Internal Server Error',
+    message: 'Export failed. Try again in a moment. If it keeps failing, check the studio service.',
+  },
+] as const)('offers a localized next step for a generic 500 in $locale', async (example) => {
+  await setLocale(example.locale);
+  try {
+    mockFetch({
+      ...routes(),
+      'POST /api/export/album': new Response(example.body, {
+        status: 500,
+        statusText: example.statusText,
+      }),
+    });
+    mount();
+    await screen.findByRole('option', { name: '典藏画集' });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.export') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(example.message);
+  } finally {
+    await act(async () => setLocale('zh-CN'));
+  }
+});
+
+it('wraps long server details and clears them when the template or image profile changes', async () => {
+  const detail = '无法读取图片 ' + 'A9test02'.repeat(32);
+  const calls = mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => Response.json({ detail }, { status: 500 }),
+  });
+  mount();
+  await screen.findByRole('option', { name: edition.title });
+  run();
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(detail);
+  expect(alert).toHaveStyle({ overflowWrap: 'anywhere' });
+  fireEvent.change(screen.getByLabelText('画册模板'), { target: { value: edition.id } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  run();
+  expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+  fireEvent.change(screen.getByLabelText(/^图片处理/), { target: { value: 'publish' } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2);
 });
 
 it('does not infer an archive from the requested profile when the report says otherwise', async () => {
@@ -735,6 +829,8 @@ it.each(['html', 'zip', 'pdf'])(
     expect(close).not.toHaveBeenCalled();
     expect(downloads).toHaveLength(0);
     expect(useToasts.getState().items).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('合集标题'), { target: { value: '新合集' } });
+    expect(screen.queryByRole('status')).toBeNull();
   },
 );
 
