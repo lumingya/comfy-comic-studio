@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode, useState } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ActionMenu } from './ui';
+import { confirm, ConfirmHost } from './confirm';
+import { ActionMenu, Modal } from './ui';
 
 describe('ActionMenu', () => {
   it.each([
@@ -70,6 +72,160 @@ describe('ActionMenu', () => {
       await waitFor(() => expect(button).toHaveFocus());
     },
   );
+
+  it.each(['direct', 'microtask', 'after save', 'mouse'])(
+    'hands keyboard focus to the dialog and back to the same menu (%s)',
+    async (timing) => {
+      const user = userEvent.setup();
+      const deferred = timing === 'microtask' || timing === 'after save';
+      const menuClosed = vi.fn();
+      const destructiveAction = vi.fn();
+      let finishSave!: () => void;
+      const saving = new Promise<void>((resolve) => {
+        finishSave = resolve;
+      });
+      function Example() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <ActionMenu
+              label="Organize"
+              onCloseAutoFocus={menuClosed}
+              actions={[
+                {
+                  label: 'Inspect',
+                  dialogId: deferred ? 'organize' : undefined,
+                  onSelect: () => {
+                    if (!deferred) setOpen(true);
+                    else {
+                      const ready = timing === 'after save' ? saving : Promise.resolve();
+                      void ready.then(() => setOpen(true));
+                    }
+                  },
+                },
+              ]}
+            />
+            <button>Next command</button>
+            {open && (
+              <Modal id="organize" open onOpenChange={setOpen} title="Inspect">
+                <input aria-label="Search" autoFocus={deferred} />
+                <button onClick={destructiveAction}>Delete</button>
+              </Modal>
+            )}
+          </>
+        );
+      }
+      render(
+        <StrictMode>
+          <Example />
+        </StrictMode>,
+      );
+      const trigger = screen.getByRole('button', { name: 'Organize' });
+      if (timing === 'mouse') {
+        await user.click(trigger);
+        await user.click(screen.getByRole('menuitem'));
+      } else {
+        trigger.focus();
+        await user.keyboard('{Enter}');
+        expect(screen.getByRole('menuitem')).toHaveFocus();
+        await user.keyboard('{Enter}');
+      }
+      await waitFor(() => expect(menuClosed).toHaveBeenCalled());
+      if (timing === 'after save') {
+        await waitFor(() => expect(trigger).toHaveFocus());
+        await act(async () => finishSave());
+      }
+      const dialog = await screen.findByRole('dialog');
+      if (!deferred) {
+        expect(within(dialog).getByRole('button', { name: '关闭' })).toHaveFocus();
+      } else {
+        expect(within(dialog).getByRole('textbox')).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(screen.queryByRole('menu')).toBeNull();
+      }
+      await user.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(destructiveAction).not.toHaveBeenCalled();
+      if (timing === 'mouse') {
+        await user.click(within(dialog).getByRole('button', { name: '关闭' }));
+      } else await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Next command' })).toHaveFocus();
+    },
+  );
+
+  it.each([undefined, 'organize'])(
+    'does not claim an automatic dialog opened by another source (requested dialog %s)',
+    async (dialogId) => {
+      const user = userEvent.setup();
+      const view = (open: boolean) => (
+        <>
+          <ActionMenu label="More" actions={[{ label: 'Action', dialogId, onSelect: vi.fn() }]} />
+          <Modal id="other" open={open} onOpenChange={() => {}} title="Automatic">
+            <input autoFocus />
+          </Modal>
+        </>
+      );
+      const { rerender } = render(view(false));
+      const trigger = screen.getByRole('button', { name: 'More' });
+      await user.click(trigger);
+      await user.click(screen.getByRole('menuitem'));
+      await waitFor(() => expect(trigger).toHaveFocus());
+      rerender(view(true));
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      rerender(view(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(trigger).not.toHaveFocus();
+    },
+  );
+
+  it('keeps Enter on Cancel when a menu action asks for destructive confirmation', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn();
+    render(
+      <>
+        <ActionMenu
+          actions={[
+            {
+              label: 'Delete',
+              danger: true,
+              onSelect: async () => {
+                if (await confirm({ title: 'Delete?', danger: true })) remove();
+              },
+            },
+          ]}
+        />
+        <ConfirmHost />
+      </>,
+    );
+    screen.getByRole('button').focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(await screen.findByRole('button', { name: '取消' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('respects prevented selection and a caller-owned menu close', async () => {
+    const user = userEvent.setup();
+    const close = vi.fn((event: Event) => event.preventDefault());
+    render(
+      <ActionMenu
+        onCloseAutoFocus={close}
+        actions={[{ label: 'Stay open', onSelect: (event?: Event) => event?.preventDefault() }]}
+      />,
+    );
+    const trigger = screen.getByRole('button');
+    trigger.focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(screen.getByRole('menuitem')).toHaveFocus();
+    expect(close).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(trigger).not.toHaveFocus();
+  });
 
   it('respects disabled controls and portals touch actions into the active native dialog', async () => {
     const user = userEvent.setup();

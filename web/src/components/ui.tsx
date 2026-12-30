@@ -186,6 +186,24 @@ export function restoreDialogFocus(target: Element | null) {
   if (!host || host.contains(target)) target.focus({ preventScroll: true });
 }
 
+// Keep ownership on the particular content node, including nested and conditionally mounted dialogs.
+type DialogOpener = { button: HTMLButtonElement; href: string; dialogId?: string };
+const dialogOpeners = new WeakMap<Element, DialogOpener>();
+
+function rememberDialogOpener(target: EventTarget | null, opener: DialogOpener) {
+  const dialog = target instanceof Element && target.closest('.dialog-frame[role="dialog"]');
+  if (!dialog || dialog.contains(opener.button) || dialogOpeners.has(dialog)) return;
+  if (opener.dialogId && opener.dialogId !== dialog.id) return;
+  dialogOpeners.set(dialog, opener);
+}
+
+function returnToDialogOpener(event: Event) {
+  const dialog = event.target;
+  if (event.defaultPrevented || !(dialog instanceof Element) || dialog.isConnected) return;
+  const opener = dialogOpeners.get(dialog);
+  if (opener?.href === window.location.href) restoreDialogFocus(opener.button);
+}
+
 export function Modal(props: {
   id?: string;
   open: boolean;
@@ -215,7 +233,20 @@ export function Modal(props: {
           id={props.id}
           className={`dialog dialog-frame ${props.size === 'lg' ? 'lg' : ''}`}
           onOpenAutoFocus={props.onOpenAutoFocus}
-          onCloseAutoFocus={props.onCloseAutoFocus}
+          onFocusCapture={(event) => {
+            const button = event.relatedTarget;
+            if (
+              button instanceof HTMLButtonElement &&
+              button.matches('[aria-haspopup="dialog"][aria-expanded="true"]')
+            ) {
+              rememberDialogOpener(event.currentTarget, {
+                button,
+                href: window.location.href,
+                dialogId: button.getAttribute('aria-controls') ?? undefined,
+              });
+            }
+          }}
+          onCloseAutoFocus={props.onCloseAutoFocus ?? returnToDialogOpener}
         >
           <header className="dialog-head">
             <Dialog.Close asChild>
@@ -270,6 +301,8 @@ export interface MenuAction {
   label: ReactNode;
   icon?: ReactNode;
   onSelect: () => void;
+  /** Identify the intended dialog when an action waits for a save before opening it. */
+  dialogId?: string;
   danger?: boolean;
   disabled?: boolean;
 }
@@ -287,6 +320,12 @@ export function ActionMenu(props: {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const host = useTopDialog(open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const selection = useRef<DialogOpener | null>(null);
+  const handOff = (target: EventTarget | null) => {
+    if (selection.current) rememberDialogOpener(target, selection.current);
+    selection.current = null;
+  };
   const pendingTap = useRef(false);
   const cancelTap = () => {
     pendingTap.current = false;
@@ -294,6 +333,7 @@ export function ActionMenu(props: {
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
+        ref={trigger}
         asChild
         disabled={props.disabled}
         onPointerDown={(e) => {
@@ -312,6 +352,7 @@ export function ActionMenu(props: {
       >
         <button
           ref={props.triggerRef}
+          onBlur={(event) => handOff(event.relatedTarget)}
           type="button"
           className={props.triggerIcon ? 'btn menu-trigger' : 'btn ghost icon sm'}
           aria-label={props.label ?? t('common.more')}
@@ -334,14 +375,40 @@ export function ActionMenu(props: {
           align={props.triggerIcon ? 'start' : 'end'}
           collisionPadding={8}
           sideOffset={4}
-          onCloseAutoFocus={props.onCloseAutoFocus}
+          onCloseAutoFocus={(event) => {
+            props.onCloseAutoFocus?.(event);
+            if (event.defaultPrevented) {
+              selection.current = null;
+              return;
+            }
+            // The action can open a dialog before Radix releases the menu. For a slower
+            // action, focus returns to the trigger first and its blur handles the handoff.
+            const active = document.activeElement;
+            if (
+              active !== document.body ||
+              trigger.current?.closest('[inert], [aria-hidden="true"]') ||
+              (selection.current && selection.current.href !== window.location.href)
+            ) {
+              event.preventDefault();
+              handOff(active);
+            } else if (!selection.current?.dialogId) selection.current = null;
+          }}
         >
           {props.actions.map((a, i) => (
             <Menu.Item
               key={i}
               className={`menu-item ${a.danger ? 'danger' : ''}`}
               disabled={a.disabled}
-              onSelect={a.onSelect}
+              aria-haspopup={a.dialogId ? 'dialog' : undefined}
+              onSelect={(event) => {
+                const button = trigger.current;
+                if (button) {
+                  selection.current = { button, href: window.location.href, dialogId: a.dialogId };
+                }
+                const select: (event: Event) => void = a.onSelect;
+                select(event);
+                if (event.defaultPrevented) selection.current = null;
+              }}
             >
               {a.icon}
               {a.label}

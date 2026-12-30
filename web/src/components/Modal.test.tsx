@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,80 @@ const exportPickerStyles = readFileSync(
 );
 
 describe('Modal content regions', () => {
+  function Settings({ onCloseAutoFocus }: { onCloseAutoFocus?: (event: Event) => void }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+          More settings
+        </button>
+        <button>Next card</button>
+        {open && (
+          <Modal open onOpenChange={setOpen} title="Settings" onCloseAutoFocus={onCloseAutoFocus}>
+            <input aria-label="Name" />
+          </Modal>
+        )}
+      </>
+    );
+  }
+
+  it('restores a direct opener after Escape or close, including a nested StrictMode dialog', async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <Modal open title="Theme" onOpenChange={() => {}}>
+          <Settings />
+        </Modal>
+      </StrictMode>,
+    );
+    const trigger = screen.getByRole('button', { name: 'More settings' });
+    await user.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(within(dialog).getByRole('button', { name: '关闭' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.keyboard('{Enter}');
+    const reopened = await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(within(reopened).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next card' })).toHaveFocus();
+  });
+
+  it('leaves focus with another control during delayed close and skips a changed route', async () => {
+    const user = userEvent.setup();
+    render(<Settings />);
+    const trigger = screen.getByRole('button', { name: 'More settings' });
+    const other = screen.getByRole('button', { name: 'Next card' });
+    await user.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    other.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(other).toHaveFocus();
+
+    const previous = window.location.href;
+    try {
+      await user.click(trigger);
+      window.history.replaceState(null, '', '#new-page');
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(trigger).not.toHaveFocus();
+    } finally {
+      window.history.replaceState(null, '', previous);
+    }
+  });
+
+  it('honors prevented close autofocus even when an opener was identified', async () => {
+    const user = userEvent.setup();
+    const close = vi.fn((event: Event) => event.preventDefault());
+    render(<Settings onCloseAutoFocus={close} />);
+    const trigger = screen.getByRole('button', { name: 'More settings' });
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(trigger).not.toHaveFocus();
+  });
+
   it('keeps title and actions outside the scrolling content while preserving form submission', async () => {
     const submit = vi.fn((event) => event.preventDefault());
     const title = 'A long title without spaces: ' + 'storyboard'.repeat(20);

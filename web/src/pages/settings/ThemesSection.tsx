@@ -114,6 +114,8 @@ function ThemeCard(props: {
               <button
                 className="btn sm"
                 aria-label={t('settings.themes.openSettings', { name: theme.name })}
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
                 onClick={() => setSettingsOpen(true)}
               >
                 <Settings2 size={13} /> {t('settings.themes.moreSettingsButton')}

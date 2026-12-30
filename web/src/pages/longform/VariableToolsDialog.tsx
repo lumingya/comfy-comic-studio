@@ -19,9 +19,11 @@ import './longform.css';
 const validKey = (key: string) => /^[^\s{}]{1,64}$/u.test(key);
 
 export function VariableToolsDialog({
+  id,
   seriesId,
   onClose,
 }: {
+  id?: string;
   seriesId: string;
   onClose: () => void;
 }) {
@@ -82,6 +84,7 @@ export function VariableToolsDialog({
     !!found?.occurrences.length && (action === 'replace' || (validKey(value) && value !== key));
   return (
     <Modal
+      id={id}
       open
       onOpenChange={(open) => !open && !busy && onClose()}
       title={t('longform.variablesTitle')}

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Copy, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   copyOrganizableEpisode,
@@ -31,6 +31,7 @@ export function EpisodeOrganizeMenu({
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [variables, setVariables] = useState(false);
+  const variablesId = useId();
   const run = async (action: 'copy' | -1 | 1) => {
     if (busy) return;
     setBusy(true);
@@ -80,6 +81,7 @@ export function EpisodeOrganizeMenu({
             label: t('longform.variables'),
             icon: <Search size={14} />,
             disabled: busy,
+            dialogId: variablesId,
             onSelect: () => {
               void flushEditors()
                 .then(() => setVariables(true))
@@ -90,7 +92,11 @@ export function EpisodeOrganizeMenu({
         ]}
       />
       {variables ? (
-        <VariableToolsDialog seriesId={episode.series_id} onClose={() => setVariables(false)} />
+        <VariableToolsDialog
+          id={variablesId}
+          seriesId={episode.series_id}
+          onClose={() => setVariables(false)}
+        />
       ) : null}
     </>
   );
