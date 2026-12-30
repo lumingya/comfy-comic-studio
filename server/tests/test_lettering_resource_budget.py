@@ -1,13 +1,87 @@
 """Text rendering must reject oversized allocations before reaching Pillow."""
 
 import unittest
+from contextlib import closing
 from unittest.mock import patch
+from weakref import ref
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from mio_server.models import LetteringLayer, LetterStyle
+from mio_server.pipeline import backdrop as BD
 from mio_server.pipeline import layout as LY
 from mio_server.pipeline import lettering as LT
+
+
+class DrawingLifetimeTests(unittest.TestCase):
+    def _check_failed_buffer(self, target, method, render):
+        buffers = []
+        failure = MemoryError(method)
+
+        def fail(image, *args, **kwargs):
+            buffers.append(image)
+            raise failure
+
+        with patch.object(target, method, fail):
+            try:
+                render()
+            except MemoryError as error:
+                self.assertIs(error, failure)
+                self.assertIsNotNone(error.__traceback__)
+                with self.assertRaises(ValueError):
+                    buffers[0].getpixel((0, 0))
+            else:
+                self.fail(f"{method} failure was not propagated")
+
+    def test_blur_failure_closes_unfiltered_mask(self):
+        self._check_failed_buffer(Image.Image, "filter", lambda: BD.frameless_mask((64, 48)))
+
+    def test_sfx_paste_failure_closes_sprite_and_keeps_canvas(self):
+        layer = LetteringLayer(kind="sfx", text="BOOM", box=(0, 0, 96, 64))
+        with closing(Image.new("RGB", (96, 64), "white")) as canvas:
+            self._check_failed_buffer(
+                canvas,
+                "paste",
+                lambda: LT.draw_layer(canvas, ImageDraw.Draw(canvas), layer, {}, LY.Style()),
+            )
+            self.assertEqual(canvas.getpixel((0, 0)), (255, 255, 255))
+
+    def test_bubble_failure_releases_supersampled_pixels_with_traceback(self):
+        placement = LY.Placement("p", "speech", "", [], (4, 4, 88, 60))
+        make_draw = ImageDraw.Draw
+
+        def track_draw(stamp):
+            draw = make_draw(stamp)
+            stamps.append((stamp, ref(draw)))
+            return draw
+
+        def fail(*args, **kwargs):
+            # Keep the traceback alive without retaining the receiver in this stub.
+            del args, kwargs
+            raise failure
+
+        for target, method in ((ImageDraw.ImageDraw, "ellipse"), (Image.Image, "resize")):
+            stamps = []
+            failure = MemoryError(method)
+            with (
+                self.subTest(method=method),
+                closing(Image.new("RGB", (96, 64), "white")) as canvas,
+                patch.object(ImageDraw, "Draw", track_draw),
+                patch.object(target, method, fail),
+            ):
+                try:
+                    LY._draw_bubble_shape(canvas, placement, 3)
+                except MemoryError as error:
+                    self.assertIs(error, failure)
+                    self.assertIsNotNone(error.__traceback__)
+                    self.assertTrue(stamps)
+                    for stamp, draw in stamps:
+                        self.assertIsNone(draw())
+                        with self.assertRaises(ValueError):
+                            stamp.getpixel((0, 0))
+                    self.assertEqual(canvas.getpixel((0, 0)), (255, 255, 255))
+                else:
+                    self.fail(f"{method} failure was not propagated")
 
 
 class LetteringResourceBudgetTests(unittest.TestCase):

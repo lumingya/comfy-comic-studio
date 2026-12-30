@@ -453,8 +453,9 @@ def draw_layer(
             layer.style or preset_style(),
             layer.vertical,
         )
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        canvas.paste(im, (round(cx - im.width / 2), round(cy - im.height / 2)), im)
+        with closing(im):
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            canvas.paste(im, (round(cx - im.width / 2), round(cy - im.height / 2)), im)
         return
     font = layer_font(layer, fonts, style)
     if font is not LY.font_for(layer.kind.value, fonts):

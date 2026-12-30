@@ -10,6 +10,7 @@ into the next instead of snapping back to white.
 from __future__ import annotations
 
 import re
+from contextlib import closing
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -131,6 +132,6 @@ def frameless_mask(size: tuple[int, int], fade: int | None = None) -> Image.Imag
     fade = min(fade or max(8, short // 10), short // 4)
     if fade <= 0:
         return Image.new("L", size, 255)
-    with Image.new("L", size, 0) as mask:
+    with closing(Image.new("L", size, 0)) as mask:
         ImageDraw.Draw(mask).rectangle((fade, fade, w - 1 - fade, h - 1 - fade), fill=255)
         return mask.filter(ImageFilter.GaussianBlur(fade / 2))

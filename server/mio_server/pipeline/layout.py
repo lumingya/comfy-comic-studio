@@ -563,7 +563,6 @@ def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 
     # All fills are opaque over transparent black, so the stamp is already
     # premultiplied. Avoid Pillow making a second full-size copy before resize.
     with closing(Image.new("RGBa", (sw * scale, sh * scale), (0, 0, 0, 0))) as stamp:
-        sd = ImageDraw.Draw(stamp)
 
         def sc(pt):
             # Quantize before translating to preserve Pillow's truncation of the
@@ -574,22 +573,27 @@ def _draw_bubble_shape(canvas: Image.Image, p: Placement, ow: int, scale: int = 
             )
 
         white, black = (255, 255, 255, 255), (0, 0, 0, 255)
-        if base:
-            sd.polygon([sc(pt) for pt in base], fill=white, outline=black, width=ow * scale)
-        bx0, by0 = sc(p.box[:2])
-        bx1, by1 = sc(p.box[2:])
-        sd.ellipse((bx0, by0, bx1, by1), fill=white, outline=black, width=ow * scale)
-        if inner:
-            sd.polygon([sc(pt) for pt in inner], fill=white)
-        for px_, py_, r in dots:
-            cx_, cy_ = sc((px_, py_))
-            sr = r * scale
-            sd.ellipse(
-                (cx_ - sr, cy_ - sr, cx_ + sr, cy_ + sr),
-                fill=white,
-                outline=black,
-                width=2 * scale,
-            )
+        sd = ImageDraw.Draw(stamp)
+        try:
+            if base:
+                sd.polygon([sc(pt) for pt in base], fill=white, outline=black, width=ow * scale)
+            bx0, by0 = sc(p.box[:2])
+            bx1, by1 = sc(p.box[2:])
+            sd.ellipse((bx0, by0, bx1, by1), fill=white, outline=black, width=ow * scale)
+            if inner:
+                sd.polygon([sc(pt) for pt in inner], fill=white)
+            for px_, py_, r in dots:
+                cx_, cy_ = sc((px_, py_))
+                sr = r * scale
+                sd.ellipse(
+                    (cx_ - sr, cy_ - sr, cx_ + sr, cy_ + sr),
+                    fill=white,
+                    outline=black,
+                    width=2 * scale,
+                )
+        finally:
+            # A retained traceback would otherwise pin the supersampled pixel core.
+            del sd
         cx0, cy0 = max(0, ax0), max(0, ay0)
         cx1, cy1 = min(canvas.width, ax1), min(canvas.height, ay1)
         if cx1 <= cx0 or cy1 <= cy0:
