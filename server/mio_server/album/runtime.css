@@ -209,20 +209,30 @@ body[data-mio-paged] [data-cc-pages] {
 body[data-mio-paged] [data-cc-frame] {
   min-width: 0;
 }
-/* Centre each picture with its caption in the space above the floating controls.
-   Only the current spread counts. Leave text-free pages at the author's full size. */
+/* Authors can share a viewport between a heading, the artwork and its text.
+   Leave text-free spreads at the author's full size. */
 @media screen {
-  body[data-layout="webtoon"][data-mio-paged]:not([data-mio-immersive])
-    [data-cc-book]:has(
+  body:not([data-mio-immersive])
+    [data-cc-book][data-mio-fit-viewport]:has(
       > [data-cc-pages]
         > [data-cc-frame]:not([hidden])
         > img + figcaption[data-cc-caption]:not(:empty)
     ) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     height: 100svh;
     box-sizing: border-box;
-    padding-bottom: calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom));
+
+    /* The heading and first frame share one screen. Each remaining frame gets
+       its own row, so toolbar reflow cannot move the start of a later frame. */
+    body:not([data-mio-paged]) & {
+      height: calc(100svh * var(--mio-frame-count));
+      grid-auto-rows: 100svh;
+    }
+    body:not([data-mio-paged]) & > [data-cc-pages] {
+      display: contents;
+    }
 
     & > header {
       padding-block: min(2svh, 16px);
@@ -243,6 +253,7 @@ body[data-mio-paged] [data-cc-frame] {
       justify-content: center;
       width: 100%;
       margin-block: 0;
+      padding-bottom: calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom) + 12px);
     }
     & [data-cc-frame] > img {
       height: auto;
@@ -262,6 +273,10 @@ body[data-mio-paged] [data-cc-frame] {
       margin-block: 8px 0;
       max-height: 25%;
     }
+  }
+  /* A turning leaf can otherwise widen the mobile viewport and unwrap the toolbar. */
+  body[data-mio-paged] [data-cc-book][data-mio-fit-viewport] {
+    overflow-x: clip;
   }
 }
 /* Let contact-print turns breathe into the book's gutters without widening the page.

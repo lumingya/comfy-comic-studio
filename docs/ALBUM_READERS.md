@@ -36,6 +36,28 @@
 
 要允许指定开书版式，请像「留白」一样在 `controls` 里显式加入 `initial_view`。试读和导出请求都可传 `initial_view`，默认值 `template` 跟随模板，`single` 每次显示一幅，`double` 从每话第一幅起两两配对，奇数末幅独立显示。指定双页后手机也按双页打开，读者仍可切换。配对使用实际交给阅读器的图片，保留已排版画布的分段。固定分页和声明了 `reader` 的模板自行决定打开方式。
 
+### 让题头、画面和旁白同屏
+
+使用通用 HTML 阅读器时，可参照[留白](../server/mio_server/album/builtin/mio-fit.json)在每话的容器上声明 `data-mio-fit-viewport`。下面的结构让题头和首幅共用一屏，连续阅读时后续每幅各占一屏。单页、双页从题头开始显示，换话时也能看到新标题。
+
+```html
+{{#books}}
+<article data-cc-book data-mio-fit-viewport style="--mio-frame-count:{{panelCount}}">
+  <header><h1>{{title}}</h1></header>
+  <main data-cc-pages>
+    {{#frames}}
+    <figure data-cc-frame>
+      <img src="{{image}}" alt="{{name}}">
+      <figcaption data-cc-caption>{{caption}}</figcaption>
+    </figure>
+    {{/frames}}
+  </main>
+</article>
+{{/books}}
+```
+
+旁白紧跟图片，空旁白的标签内不留空白字符。连续阅读时按话、分页时按当前页组判断是否有旁白。有旁白时，阅读器按底栏的实际高度留出空间，长旁白可单独滚动。没有旁白或读者隐藏文字时，图片使用模板自己的尺寸。
+
 ## 给模板配自己的阅读器
 
 以下代码放在一个[代码扩展](../server/mio_server/extensions/README.md)的入口模块。启用后，选「点击看旁白」导出 HTML 即可。按钮同时支持键盘，阅读时只显示作者设计的控制。此例在注册时直接提供模板，清单无需再重复列出同一份文件。

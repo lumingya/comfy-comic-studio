@@ -33,7 +33,13 @@
     if (!pages) continue;
     const panels = [...pages.querySelectorAll("[data-cc-frame]")];
     if (!panels.length) continue;
-    const entry = { book, pages, start: frames.length, count: panels.length };
+    const entry = {
+      book,
+      pages,
+      start: frames.length,
+      count: panels.length,
+      fitViewport: book.hasAttribute("data-mio-fit-viewport"),
+    };
     panels.forEach((panel) =>
       frames.push({ panel, image: panel.querySelector("img[src]"), entry }),
     );
@@ -49,6 +55,13 @@
 
   function isPaged() {
     return mode !== "template" || defaultPaged;
+  }
+  function navigationTarget() {
+    const { entry, panel } = frames[current];
+    // The heading shares the first frame in a scrolling book and every spread in paged mode.
+    if (entry.fitViewport && (isPaged() || current === entry.start))
+      return entry.book;
+    return isPaged() ? entry.pages : panel;
   }
   const readingLine = () => Math.min(window.innerHeight / 3, 240);
   // A short last page can be selected while the entire book still fits.
@@ -90,7 +103,9 @@
   function reframe() {
     clearPageCue();
     if (isPaged() || framePoint === undefined) return false;
-    const { top, height } = frames[current].panel.getBoundingClientRect();
+    const target =
+      framePoint === "start" ? navigationTarget() : frames[current].panel;
+    const { top, height } = target.getBoundingClientRect();
     if (!(height > 0)) return false;
     const offset =
       framePoint === "start" ? 0 : height * framePoint - readingLine();
@@ -189,7 +204,7 @@
     immerse.setAttribute("aria-pressed", "false");
     controls.append(immerse);
     // A wrapped toolbar can take two rows. Its box stays put while it fades.
-    if (layout === "webtoon" && window.ResizeObserver) {
+    if (window.ResizeObserver && books.some((entry) => entry.fitViewport)) {
       new ResizeObserver(() => {
         body.style.setProperty(
           "--mio-controls-height",
@@ -331,7 +346,7 @@
     current = clamp(index, frames.length);
     const active = document.activeElement;
     const focused = active?.closest("[data-cc-frame]");
-    const { panel, entry } = frames[current];
+    const { panel } = frames[current];
     if (isPaged()) show(animate, direction);
     else updateChrome();
     // In a scrolling layout the previous artwork stays visible to the keyboard.
@@ -347,7 +362,7 @@
       if (!trigger && !panel.hasAttribute("tabindex")) panel.tabIndex = -1;
       (trigger || panel).focus({ preventScroll: true });
     }
-    const target = isPaged() ? entry.pages : panel;
+    const target = navigationTarget();
     // Jump to the art without interpolating over large albums or skipping hidden spreads.
     const rect = target.getBoundingClientRect();
     const y = window.scrollY;

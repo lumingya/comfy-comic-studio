@@ -68,17 +68,20 @@ class InitialViewTests(unittest.TestCase):
         styles = re.findall(r"<style>(.*?)</style>", document, re.S)
         css = re.sub(r"\s+", " ", " ".join(styles))
         scope = (
-            '@media screen { body[data-layout="webtoon"][data-mio-paged]'
-            ":not([data-mio-immersive]) "
-            "[data-cc-book]:has( > [data-cc-pages] > [data-cc-frame]:not([hidden]) "
+            "@media screen { body:not([data-mio-immersive]) "
+            "[data-cc-book][data-mio-fit-viewport]:has( > [data-cc-pages] "
+            "> [data-cc-frame]:not([hidden]) "
             "> img + figcaption[data-cc-caption]:not(:empty) )"
         )
         block = re.search(re.escape(scope) + r" \{((?:[^{}]|\{[^{}]*\})*)\}", css)
         self.assertIsNotNone(block)
         rules = block[1]
         self.assertIn("height: 100svh", rules)
-        self.assertIn("padding-bottom: calc(var(--mio-controls-height,", rules)
-        self.assertIn("+ var(--mio-controls-bottom)", rules)
+        self.assertRegex(
+            rules,
+            r"& \[data-cc-frame\] \{[^}]*padding-bottom: calc\(var\(--mio-controls-height,"
+            r"[^}]*\+ var\(--mio-controls-bottom\) \+ \d+px\)",
+        )
         self.assertIn("bottom: var(--mio-controls-bottom)", css)
         self.assertNotIn("data-idle", rules)
         self.assertRegex(rules, r"> img \{[^}]*height: auto;[^}]*min-height: 0;")
@@ -90,6 +93,49 @@ class InitialViewTests(unittest.TestCase):
             r'new ResizeObserver\(.*?"--mio-controls-height", controls\.offsetHeight'
             r".*?\.observe\(controls\)",
         )
+        observer = script.split("new ResizeObserver(", 1)[1].split(".observe(controls)", 1)[0]
+        self.assertNotRegex(observer, r"scrollTo|reframe\(|go\(")
+
+    def test_flow_reserves_one_screen_per_frame_including_each_book_heading(self):
+        books = [
+            Book("首册", [Frame("", caption="开书"), Frame("", caption="后续")]),
+            Book("次册", [Frame("", caption="末格")]),
+        ]
+        document = render_album(FIT, books)
+        self.assertEqual(
+            re.findall(
+                r'<article data-cc-book data-mio-fit-viewport style="--mio-frame-count:(\d+)">'
+                r"<header><h1>(.*?)</h1>",
+                document,
+            ),
+            [("2", "首册"), ("1", "次册")],
+        )
+        self.assertNotIn("data-mio-fit-viewport", BUILTINS["export-seamless"].html)
+        css = re.sub(r"\s+", " ", " ".join(re.findall(r"<style>(.*?)</style>", document, re.S)))
+        self.assertIn("grid-template-rows: auto minmax(0, 1fr)", css)
+        self.assertIn(
+            "body:not([data-mio-paged]) & { height: calc(100svh * var(--mio-frame-count)); "
+            "grid-auto-rows: 100svh; }",
+            css,
+        )
+        self.assertIn("body:not([data-mio-paged]) & > [data-cc-pages] { display: contents;", css)
+
+    def test_opted_in_turns_keep_the_heading_and_clip_horizontal_overflow(self):
+        document = render_album(FIT, [Book("上", [Frame("")]), Book("下", [Frame("")])])
+        self.assertRegex(
+            document,
+            r"body\[data-mio-paged\] \[data-cc-book\]\[data-mio-fit-viewport\] \{\s*"
+            r"overflow-x: clip;",
+        )
+        script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
+        self.assertIn('fitViewport: book.hasAttribute("data-mio-fit-viewport")', script)
+        self.assertIn(
+            "if (entry.fitViewport && (isPaged() || current === entry.start)) return entry.book; "
+            "return isPaged() ? entry.pages : panel;",
+            script,
+        )
+        self.assertIn("const target = navigationTarget();", script)
+        self.assertIn('framePoint === "start" ? navigationTarget() : frames[current].panel', script)
 
     def test_preview_and_job_validate_identical_view_choices(self):
         for model in (AlbumExport, AlbumExportJob):
