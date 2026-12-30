@@ -82,6 +82,45 @@ class AlbumSourceRenderTests(unittest.TestCase):
             self.assertNotIn(hidden, document)
         self.assertNotIn("prompt", metadata(document)["books"][0]["album"]["steps"][0])
 
+    def test_only_visible_local_caption_enters_public_metadata(self):
+        template = TEMPLATE.model_copy(deep=True)
+        template.options.subtitle = "Public synopsis"
+        book = self.book(
+            caption="Unplaced",
+            embedded_lettering=True,
+            source_caption="Model-only　Local-only　Unplaced",
+            caption_without_lettering="Unplaced",
+            caption_with_local_text="Local-only　Unplaced",
+            prompt="Private prompt",
+        )
+        book.synopsis = "Private synopsis"
+        for source in (False, True):
+            with self.subTest(source=source):
+                options = AlbumOptions(include_source_data=source)
+                document = render_album(template, [book], options)
+                payload = metadata(document)
+                album = payload["books"][0]["album"]
+                self.assertEqual(album["synopsis"], "Public synopsis")
+                self.assertNotIn("captionWithLocalText", album["steps"][0])
+                public = document.partition('<script id="mio-album-data"')[0]
+                public += json.dumps(payload["books"], ensure_ascii=False)
+                for hidden in ("Model-only", "Local-only", "Private prompt", "Private synopsis"):
+                    self.assertNotIn(hidden, public if source else document)
+                if source:
+                    original = payload["sourceData"]["books"][0]
+                    self.assertEqual(original["synopsis"], book.synopsis)
+                    self.assertEqual(
+                        original["frames"][0]["captionWithLocalText"], "Local-only　Unplaced"
+                    )
+
+    def test_public_frame_cannot_replay_text_outside_its_visible_caption(self):
+        book = self.book(caption="Visible", embedded_lettering=True, caption_without_lettering="")
+        payload = metadata(render_album(TEMPLATE, [book]))
+        (step,) = payload["books"][0]["album"]["steps"]
+        step["captionWithLocalText"] = "Undisclosed"
+        with self.assertRaisesRegex(ValueError, "captionWithLocalText"):
+            interchange.validate_album_payload(payload)
+
     def test_opt_in_keeps_full_text_and_shared_image_references_without_base64_copies(self):
         frame = Frame(
             self.image,
@@ -290,7 +329,18 @@ class AlbumSourceExportApiTests(ApiCase):
                 self.assertEqual(result["imported_frames"], 1)
                 self.assertEqual(result["imported_assets"], 1)
 
-    def _check_band_round_trip(self, *, full, remaining, displayed, **options):
+    def _import_album(self, document):
+        imported = self.ok(
+            self.client.post(
+                "/api/imports/album-html",
+                content=document.encode("utf-8"),
+                headers={"Content-Type": "application/octet-stream"},
+            ),
+            201,
+        )
+        return self.ctx.store.get_episode(imported["episode_ids"][0])
+
+    def _check_band_round_trip(self, *, full, remaining, displayed, replay=None, **options):
         options = {
             **self.options,
             "template_id": "mio-fit",
@@ -302,6 +352,11 @@ class AlbumSourceExportApiTests(ApiCase):
         payload = metadata(document)
         (step,) = payload["books"][0]["album"]["steps"]
         self.assertEqual(step["caption"], displayed)
+        available = full if replay is None else replay
+        if displayed == available:
+            self.assertEqual(step["captionWithLocalText"], available)
+        else:
+            self.assertNotIn("captionWithLocalText", step)
         self.assertEqual(
             step["captionWithoutModelText"], remaining if options["show_captions"] else ""
         )
@@ -309,15 +364,8 @@ class AlbumSourceExportApiTests(ApiCase):
             (frame,) = payload["sourceData"]["books"][0]["frames"]
             self.assertEqual(frame["caption"], full)
             self.assertEqual(frame["captionWithoutModelText"], remaining)
-        imported = self.ok(
-            self.client.post(
-                "/api/imports/album-html",
-                content=document.encode("utf-8"),
-                headers={"Content-Type": "application/octet-stream"},
-            ),
-            201,
-        )
-        episode = self.ctx.store.get_episode(imported["episode_ids"][0])
+            self.assertEqual(frame["captionWithLocalText"], available)
+        episode = self._import_album(document)
         (panel,) = episode.panels
         self.assertEqual(panel.dialogues[0].text, full)
         preview = ReadingCache().get(self.ctx, episode.id, None, 320).preview
@@ -330,6 +378,15 @@ class AlbumSourceExportApiTests(ApiCase):
             (source,) = again["sourceData"]["books"][0]["frames"]
             self.assertEqual(source["caption"], full)
             self.assertEqual(source["captionWithoutModelText"], remaining)
+            self.assertEqual(source["captionWithLocalText"], available)
+        options.update(deduplicate_captions=False, include_source_data=False)
+        public = self.ok(self.client.post("/api/export/album", json=options)).text
+        (step,) = metadata(public)["books"][0]["album"]["steps"]
+        self.assertEqual(step["caption"], available)
+        self.assertEqual(step["captionWithLocalText"], available)
+        self.assertEqual(step["captionWithoutModelText"], remaining)
+        for hidden in set(full.split("　")) - set(available.split("　")):
+            self.assertNotIn(hidden, public)
 
     def test_merged_band_tracks_unplaced_lines_independently_of_first_display_options(self):
         def partial(episode):
@@ -376,8 +433,93 @@ class AlbumSourceExportApiTests(ApiCase):
 
         self.ctx.store.update_episode(self.episode.id, mixed)
         self._check_band_round_trip(
-            full=full, remaining="", displayed="Second full caption", deduplicate_captions=False
+            full=full,
+            remaining="",
+            displayed="Second full caption",
+            replay="Second full caption",
+            deduplicate_captions=False,
         )
+
+    def test_mixed_band_replays_local_and_unplaced_lines_without_model_text(self):
+        def mixed(episode):
+            episode.panel("first").dialogues.append(Dialogue(text="Unplaced"))
+            episode.adopted("second").parameter_snapshot = {"lettering_mode": "model"}
+
+        self.ctx.store.update_episode(self.episode.id, mixed)
+        self._check_band_round_trip(
+            full="First full caption　Unplaced　Second full caption",
+            remaining="Unplaced",
+            displayed="Unplaced",
+            replay="First full caption　Unplaced",
+        )
+
+    def test_local_caption_switch_after_import_uses_only_available_text(self):
+        text = "见字如面。\n明天在码头见。"
+
+        def single(episode):
+            episode.panels.pop()
+            episode.takes.pop()
+            del episode.strip.panel_boxes["second"]
+            episode.panels[0].dialogues[0].text = text
+            episode.strip.lettering[0].text = text
+
+        def export(episode, template, expected, *, source=False, show=True, skip=False):
+            options = {
+                **self.options,
+                "episode_ids": [episode.id],
+                "template_id": template,
+                "include_source_data": source,
+                "show_captions": show,
+                "deduplicate_captions": skip,
+            }
+            document = self.ok(self.client.post("/api/export/album", json=options)).text
+            payload = metadata(document)
+            (step,) = payload["books"][0]["album"]["steps"]
+            self.assertEqual(step["caption"], expected)
+            self.assertEqual(step["captionWithoutModelText"], "")
+            if expected:
+                self.assertIn(f"data-cc-caption>{text}<", document)
+                self.assertEqual(step["captionWithLocalText"], text)
+            else:
+                self.assertNotIn("captionWithLocalText", step)
+                if source:
+                    body = document.partition('<script id="mio-album-data"')[0]
+                    self.assertNotIn("见字如面", body)
+                    self.assertNotIn("见字如面", json.dumps(payload["books"], ensure_ascii=False))
+                else:
+                    self.assertNotIn("见字如面", document)
+            self.assertEqual("sourceData" in payload, source)
+            if source:
+                (frame,) = payload["sourceData"]["books"][0]["frames"]
+                self.assertEqual(frame["caption"], text)
+                self.assertEqual(frame["captionWithoutModelText"], "")
+                self.assertEqual(frame["captionWithLocalText"], text)
+            return document
+
+        self.ctx.store.update_episode(self.episode.id, single)
+        for template in ("mio-fit", "export-blue-hour"):
+            for source, show, skip in (
+                (True, True, True),
+                (True, True, False),
+                (True, False, False),
+                (False, True, False),
+                (False, True, True),
+                (False, False, False),
+            ):
+                with self.subTest(template=template, source=source, show=show, skip=skip):
+                    visible = text if show and not skip else ""
+                    document = export(
+                        self.episode, template, visible, source=source, show=show, skip=skip
+                    )
+                    imported = self._import_album(document)
+                    export(imported, template, text if source else visible)
+                    if source and show:
+                        again = export(imported, template, visible, source=True, skip=skip)
+                        self.assertEqual(metadata(again), metadata(document))
+                        if skip:
+                            export(imported, template, "", show=False)
+                        else:
+                            export(imported, template, "", skip=True)
 
     def test_originals_and_unmatched_bands_have_no_baked_dialogue_marker(self):
         def separate(episode):
@@ -401,10 +543,12 @@ class AlbumSourceExportApiTests(ApiCase):
                 first, second = payload["sourceData"]["books"][0]["frames"]
                 self.assertEqual(second["caption"], "Second full caption")
                 self.assertNotIn("captionWithoutModelText", second)
+                self.assertNotIn("captionWithLocalText", second)
                 if lettered:
                     self.assertEqual(first["captionWithoutModelText"], "")
                 else:
                     self.assertNotIn("captionWithoutModelText", first)
+                    self.assertNotIn("captionWithLocalText", first)
 
     def test_model_text_never_turns_into_a_second_caption_on_html_round_trip(self):
         def mark_model(episode):
@@ -424,21 +568,14 @@ class AlbumSourceExportApiTests(ApiCase):
                 document = self.ok(self.client.post("/api/export/album", json=options)).text
                 data = metadata(document)
                 self.assertEqual(data["books"][0]["album"]["steps"][0]["caption"], expected)
+                self.assertNotIn("captionWithLocalText", document)
                 if not source:
                     self.assertNotIn("First full caption", document)
                 else:
                     frame = data["sourceData"]["books"][0]["frames"][0]
                     self.assertIn("First full caption", frame["caption"])
                     self.assertEqual(frame["captionWithoutModelText"], expected)
-                imported = self.ok(
-                    self.client.post(
-                        "/api/imports/album-html",
-                        content=document.encode("utf-8"),
-                        headers={"Content-Type": "application/octet-stream"},
-                    ),
-                    201,
-                )
-                episode = self.ctx.store.get_episode(imported["episode_ids"][0])
+                episode = self._import_album(document)
                 panel = episode.ordered_panels()[0]
                 take = episode.adopted(panel.id)
                 self.assertEqual(take.parameter_snapshot["lettering_mode"], "model")
@@ -447,10 +584,65 @@ class AlbumSourceExportApiTests(ApiCase):
                 preview = ReadingCache().get(self.ctx, episode.id, None, 320).preview
                 self.assertEqual(preview.captions[panel.id], expected)
                 self.assertEqual(preview.display_captions[panel.id], expected)
-                options["episode_ids"] = [episode.id]
-                again = self.ok(self.client.post("/api/export/album", json=options)).text
-                repeated = metadata(again)["books"][0]["album"]["steps"][0]
-                self.assertEqual(repeated["caption"], expected)
+                for skip in (True, False):
+                    options.update(
+                        episode_ids=[episode.id],
+                        deduplicate_captions=skip,
+                        include_source_data=source and skip,
+                    )
+                    again = self.ok(self.client.post("/api/export/album", json=options)).text
+                    repeated = metadata(again)["books"][0]["album"]["steps"][0]
+                    self.assertEqual(repeated["caption"], expected)
+                    if source and skip:
+                        frame = metadata(again)["sourceData"]["books"][0]["frames"][0]
+                        self.assertIn("First full caption", frame["caption"])
+                    else:
+                        self.assertNotIn("First full caption", again)
+
+    def test_local_replay_stays_bound_to_the_imported_art_and_dialogue(self):
+        options = {**self.options, "include_source_data": True}
+        document = self.ok(self.client.post("/api/export/album", json=options)).text
+        imported = self._import_album(document)
+        options.update(
+            episode_ids=[imported.id],
+            show_captions=True,
+            deduplicate_captions=False,
+            include_source_data=False,
+        )
+        for change in ("art", "dialogue"):
+            with self.subTest(change=change):
+                episode = imported.model_copy(deep=True)
+                if change == "art":
+                    replacement = self.ctx.assets.put(image_bytes("blue"), source="test")
+                    episode.takes[0].asset_id = replacement.id
+                else:
+                    episode.panels[0].dialogues[0].text = "Revised"
+                self.ctx.store.save_episode(episode)
+                public = self.ok(self.client.post("/api/export/album", json=options)).text
+                self.assertNotIn("First full caption", public)
+
+    def test_legacy_flattened_source_with_unknown_lettering_stays_hidden(self):
+        frame = Frame(
+            image_url(image_bytes()),
+            caption="Unplaced",
+            source_caption="Unclassified baked text　Unplaced",
+            embedded_lettering=True,
+            caption_without_lettering="Unplaced",
+        )
+        document = render_album(
+            TEMPLATE, [Book("Legacy", [frame])], AlbumOptions(include_source_data=True)
+        )
+        imported = self._import_album(document)
+        options = {
+            **self.options,
+            "episode_ids": [imported.id],
+            "show_captions": True,
+            "deduplicate_captions": False,
+        }
+        public = self.ok(self.client.post("/api/export/album", json=options)).text
+        self.assertNotIn("Unclassified baked text", public)
+        (step,) = metadata(public)["books"][0]["album"]["steps"]
+        self.assertEqual(step["caption"], "Unplaced")
 
     def test_show_prompts_uses_adopted_snapshot_and_ignores_broken_new_draft(self):
         published = "夜色中的街角\n对白气泡：「明天见！」"

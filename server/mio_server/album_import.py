@@ -345,6 +345,8 @@ def _documents(book: A.SourceBook, images: dict[str, EmbeddedImage]):
                     "lettering_mode": "model",
                     "album_caption": frame.caption_without_model_text,
                 }
+                if frame.caption_with_local_text:
+                    snapshot["album_caption_with_local_text"] = frame.caption_with_local_text
             if 0.1 <= image.width / image.height <= 10:
                 panel.aspect_ratio = f"{image.width}:{image.height}"
             episode.takes.append(
@@ -359,7 +361,7 @@ def _documents(book: A.SourceBook, images: dict[str, EmbeddedImage]):
                 )
             )
         panel.album_source = A.ImportedAlbumFrame(
-            **frame.model_dump(),
+            **frame.model_dump(exclude={"caption_with_local_text"}),
             mapped_description=panel.description,
             mapped_caption=V.display(dialogues[0].text, V.table(series, panel))
             if dialogues

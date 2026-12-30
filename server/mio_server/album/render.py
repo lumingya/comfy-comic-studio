@@ -69,6 +69,7 @@ class Frame:
     source_caption: str | None = None
     embedded_lettering: bool = False
     caption_without_lettering: str | None = None
+    caption_with_local_text: str | None = None
 
     @property
     def unplaced_caption(self) -> str:
@@ -398,6 +399,9 @@ def album_metadata(books, assets, tagged, opts, *, subtitle: str = "") -> str:
             entry["caption"] = f.caption if opts.show_captions else ""
             if f.embedded_lettering:
                 entry["captionWithoutModelText"] = f.unplaced_caption if opts.show_captions else ""
+                # A reading-only copy may replay only the text already shown on this page.
+                if f.caption_with_local_text and f.caption_with_local_text == entry["caption"]:
+                    entry["captionWithLocalText"] = entry["caption"]
             if opts.show_prompts:
                 entry["prompt"] = f.prompt
             if f.width and f.height:
@@ -431,6 +435,8 @@ def album_metadata(books, assets, tagged, opts, *, subtitle: str = "") -> str:
                     entry["width"] = frame.width
                 if frame.embedded_lettering:
                     entry["captionWithoutModelText"] = frame.unplaced_caption
+                    if frame.caption_with_local_text:
+                        entry["captionWithLocalText"] = frame.caption_with_local_text
                 if frame.height is not None:
                     entry["height"] = frame.height
                 if frame.source_region is not None:

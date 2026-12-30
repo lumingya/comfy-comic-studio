@@ -66,13 +66,18 @@ class AlbumFrame(AlbumModel):
         return self
 
 
+class ExportedAlbumFrame(AlbumFrame):
+    # Older flattened frames cannot distinguish local text from model lettering.
+    caption_with_local_text: str | None = Field(default=None, alias="captionWithLocalText")
+
+
 class SourceBook(AlbumModel):
     title: str
     synopsis: str = ""
     character_name: str = Field(default="", alias="characterName")
     story_title: str = Field(default="", alias="storyTitle")
     composition: Composition | None = None
-    frames: list[AlbumFrame] = Field(max_length=MAX_FRAMES)
+    frames: list[ExportedAlbumFrame] = Field(max_length=MAX_FRAMES)
 
     @model_validator(mode="after")
     def geometry(self):
@@ -115,8 +120,15 @@ class ImportedAlbumBook(AlbumModel):
     mapped_synopsis: str
 
 
-class LegacyFrame(AlbumFrame):
+class LegacyFrame(ExportedAlbumFrame):
     step_index: int = Field(alias="stepIndex", ge=0)
+
+    @model_validator(mode="after")
+    def visible_local_caption(self):
+        local = self.caption_with_local_text
+        if local is not None and local != self.caption:
+            raise ValueError("public captionWithLocalText must match the visible caption")
+        return self
 
 
 class LegacyAlbum(AlbumModel):
@@ -145,7 +157,8 @@ class LegacyAlbum(AlbumModel):
             story_title=self.story_title,
             composition=self.composition,
             frames=[
-                AlbumFrame.model_validate(s.model_dump(exclude={"step_index"})) for s in self.steps
+                ExportedAlbumFrame.model_validate(s.model_dump(exclude={"step_index"}))
+                for s in self.steps
             ],
         )
 
