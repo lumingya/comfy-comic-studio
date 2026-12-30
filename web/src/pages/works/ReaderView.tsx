@@ -92,6 +92,15 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
   const infoLabel = t(range > 1 ? 'reader.screenInfo' : 'reader.info');
   const infoOpen = nativeStage && info && visibleCaptions.length > 0;
   const filmOpen = (film || layout === 'gallery') && nativeStage;
+  const closePanel = () => {
+    // Move focus before the drawer becomes hidden, leaving other reader controls alone.
+    if (panel === 'export' && document.activeElement?.closest('#presentation-drawer')) {
+      ref.current
+        ?.querySelector<HTMLButtonElement>('[aria-controls="presentation-drawer"]')
+        ?.focus({ preventScroll: true });
+    }
+    navigate(`${base}${keep}`);
+  };
   useEffect(() => {
     if (!filmOpen) return;
     const strip = filmstrip.current;
@@ -187,7 +196,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         // A dismissed file picker (版式 → 导入) or a nested dialog must not close the drawer.
         if (!ownCancel(e)) return;
         e.preventDefault();
-        if (panel) navigate(`${base}${keep}`);
+        if (panel) closePanel();
         else if (infoOpen) {
           setInfo(false);
           infoToggle.current?.focus();
@@ -491,7 +500,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       {!missingChapter && (
         <PresentationDrawer
           open={panel === 'export' && canExport}
-          onClose={() => navigate(`${base}${keep}`)}
+          onClose={closePanel}
           templates={list}
           infos={templates.data ?? []}
           loadingTemplates={templates.isFetching}

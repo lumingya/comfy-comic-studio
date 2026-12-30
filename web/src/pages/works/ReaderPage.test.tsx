@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { keys } from '../../api/keys';
@@ -839,6 +840,38 @@ describe('saved reading composition', () => {
       }
     },
   );
+
+  it('returns from the trial to the drawer, then to its toggle on Escape or close', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('mio.reader.look', 'export-monograph');
+    mount();
+    await screen.findByTitle('展示模板预览');
+    const reader = screen.getByRole('dialog');
+    const toggle = screen.getByRole('button', { name: '模板与导出' });
+    await user.click(toggle);
+    const trial = await screen.findByRole('button', { name: '全屏试读' });
+    await user.click(trial);
+    const frame = await screen.findByTitle('画册全屏试读');
+    const cancel = () => new Event('cancel', { bubbles: true, cancelable: true });
+    fireEvent(frame.closest('dialog')!, cancel());
+    expect(trial).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent(reader, cancel());
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: '收起模板与导出' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    const layout = screen.getByRole('button', { name: '条漫排版' });
+    layout.focus();
+    fireEvent(reader, cancel());
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(layout).toHaveFocus();
+  });
 
   it('opens the same template gallery from the reader after viewing other formats', async () => {
     const { calls } = mount();
