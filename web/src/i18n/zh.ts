@@ -657,6 +657,7 @@ const zh = {
   },
   board: {
     jump: '跳到分幕…',
+    stage: { final: '成品', shape: '定形图' },
     batch: {
       selected: '已选 {{count}} 张',
       pick: '选择候选图',

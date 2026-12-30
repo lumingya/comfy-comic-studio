@@ -138,6 +138,27 @@
   cursor: pointer;
 }
 
+.board .take.rejected {
+  opacity: 1;
+}
+
+.board .take.rejected .take-image img {
+  opacity: 0.45;
+}
+
+/* The card clips its contents. Keep both edges visible over light and dark artwork. */
+.board .take-image:focus-visible {
+  outline-offset: -3px;
+}
+
+.board .take-image:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--panel-solid);
+  pointer-events: none;
+}
+
 .take-check {
   position: absolute;
   inset: 8px auto auto 8px;
@@ -163,7 +184,18 @@
 
 .board .take-badges {
   position: static;
-  flex-basis: 100%;
+  order: 1;
+  align-items: center;
+  margin-inline-end: auto;
+  padding-inline-start: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.board .take-reject {
+  order: 2;
 }
 
 .board .take-badges .chip {

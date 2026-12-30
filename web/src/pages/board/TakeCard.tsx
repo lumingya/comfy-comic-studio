@@ -32,6 +32,8 @@ export const TakeCard = memo(function TakeCard(props: {
     (preview?.assetId === take.asset_id ? preview.ratio : undefined);
   const oldDraft = take.status !== 'adopted' && take.parameter_snapshot?.previous_draft === true;
   const imageAction = props.picking ? t('board.batch.pick') : t('board.zoom');
+  const stage =
+    take.stage === 'final' || take.stage === 'shape' ? t(`board.stage.${take.stage}`) : take.stage;
   return (
     <figure
       className={`take ${take.status} ${props.checked ? 'checked' : ''} ${props.context ? 'is-context' : ''}`}
@@ -77,7 +79,7 @@ export const TakeCard = memo(function TakeCard(props: {
       <figcaption className="take-actions">
         {take.stage !== 'draft' || oldDraft ? (
           <div className="take-badges">
-            {take.stage !== 'draft' ? <span className="chip">{take.stage}</span> : null}
+            {take.stage !== 'draft' ? <span>{stage}</span> : null}
             {oldDraft ? <span className="chip">{t('lettering.oldDraft')}</span> : null}
           </div>
         ) : null}
@@ -96,7 +98,7 @@ export const TakeCard = memo(function TakeCard(props: {
               {take.status === 'adopted' ? t('board.adopted') : t('board.adopt')}
             </button>
             <button
-              className="btn ghost sm"
+              className="btn ghost sm take-reject"
               aria-label={t('board.reject')}
               title={t('board.reject')}
               onClick={() => props.onAction(take, 'reject')}

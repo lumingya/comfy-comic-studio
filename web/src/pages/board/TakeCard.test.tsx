@@ -84,8 +84,25 @@ it('fits the full board image, keeps labels off the artwork and leaves script hi
     objectFit: 'contain',
   });
   expect(screen.getByAltText('script history')).toHaveStyle({ height: '96px', width: 'auto' });
-  expect(screen.getByText('final').closest('.take-badges')).toHaveStyle({ position: 'static' });
+  expect(screen.getByText('成品').closest('.take-badges')).toHaveStyle({ position: 'static' });
   expect(screen.getByRole('button', { name: '已采用' })).toBeDisabled();
   fireEvent.click(zoom);
   expect(callbacks.onZoom).toHaveBeenCalledWith('chosen');
+});
+
+it('names the cloud base image and preserves custom stage labels and restore actions', () => {
+  const view = renderWithProviders(
+    <TakeCard take={{ ...candidate, stage: 'shape' }} {...callbacks} />,
+  );
+  expect(screen.getByText('定形图')).toBeVisible();
+  view.rerender(
+    <TakeCard take={{ ...candidate, stage: 'Paper', status: 'rejected' }} {...callbacks} />,
+  );
+  expect(screen.getByText('Paper')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '弃用' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '撤销弃用' }));
+  expect(callbacks.onAction).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'landscape' }),
+    'restore',
+  );
 });

@@ -706,6 +706,7 @@ const en: Widen<Dict> = {
   },
   board: {
     jump: 'Jump to scene…',
+    stage: { final: 'Final', shape: 'Base image' },
     batch: {
       selected: '{{count}} takes selected',
       pick: 'Select take',
