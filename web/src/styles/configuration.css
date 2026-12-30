@@ -288,6 +288,12 @@
 .config-workflow-results > p {
   padding: 10px 12px;
 }
+.config-workflow-target h3,
+.config-workflow-results .config-rail-item strong {
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .config-form .config-workflow-results > button:focus-visible {
   outline-offset: -2px;
 }
