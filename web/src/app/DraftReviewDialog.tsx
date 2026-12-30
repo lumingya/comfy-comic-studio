@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
@@ -8,7 +7,7 @@ import { acceptDraftSource, readDraftSource, resolveDraft } from '../api/series'
 import type { Dialogue, Episode, PanelOverrides } from '../api/types';
 import { toast, toastError } from '../components/toast';
 import { Modal } from '../components/ui';
-import { copyText } from './clipboard';
+import { DraftCopyButton } from './DraftCopyButton';
 import { compareDraft, reviewedPatch, type DraftSide, type DraftFields } from './draftReview';
 import './draft-review.css';
 
@@ -237,22 +236,11 @@ export function DraftReviewDialog({
                   <span className="muted">
                     {t(item.conflict ? 'draftReview.choose' : 'draftReview.localOnly')}
                   </span>
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    aria-label={t('draftReview.copy', { field: name })}
-                    onClick={() =>
-                      void copyText(
-                        typeof item.mine === 'string'
-                          ? item.mine
-                          : JSON.stringify(item.mine, null, 2),
-                      )
-                        .then(() => toast(t('common.copied')))
-                        .catch(toastError)
-                    }
-                  >
-                    <Copy size={13} /> {t('common.copy')}
-                  </button>
+                  <DraftCopyButton
+                    field={name}
+                    value={item.mine}
+                    version={`${base.revision}:${latest.revision}:${selected}`}
+                  />
                 </div>
                 <div className="draft-sides">
                   {(['mine', 'latest'] as const).map((side) => {

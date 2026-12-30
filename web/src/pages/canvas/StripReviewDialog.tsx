@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, assetUrl } from '../../api/client';
 import { useSaveStrip } from '../../api/production';
 import { acceptDraftSource, readDraftSource } from '../../api/series';
 import type { Episode, Series, Strip, Take } from '../../api/types';
-import { copyText } from '../../app/clipboard';
+import { DraftCopyButton } from '../../app/DraftCopyButton';
 import type { DraftSide } from '../../app/draftReview';
 import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
@@ -251,18 +250,11 @@ export function StripReviewDialog(props: {
                     )}
                   </span>
                   {layer ? (
-                    <button
-                      type="button"
-                      className="btn ghost sm"
-                      aria-label={t('draftReview.copy', { field: name })}
-                      onClick={() =>
-                        void copyText(layer.source_text ?? layer.text)
-                          .then(() => toast(t('common.copied')))
-                          .catch(toastError)
-                      }
-                    >
-                      <Copy size={13} /> {t('common.copy')}
-                    </button>
+                    <DraftCopyButton
+                      field={name}
+                      value={layer.source_text ?? layer.text}
+                      version={`${props.revision}:${latest.revision}:${picked}`}
+                    />
                   ) : null}
                 </div>
                 <div className="draft-sides">
