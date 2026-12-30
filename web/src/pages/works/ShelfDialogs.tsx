@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, data, download, downloadPost } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
@@ -217,7 +217,7 @@ export function ExportBooks(props: {
   const [error, setError] = useState('');
   const notice = useRef<HTMLParagraphElement>(null);
   const exportList = useRef<HTMLUListElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!error || !notice.current) return;
     notice.current.focus({ preventScroll: true });
     // Expose both the warning and the affected book above the fixed dialog footer.
@@ -225,7 +225,7 @@ export function ExportBooks(props: {
     notice.current.scrollIntoView?.({ block: 'start' });
   }, [error]);
   const individual = format === 'source' || format === 'kit';
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!individual || busy || (!stopped && !failed)) return;
     // Leave the reader's scroll position alone while individual requests finish.
     const firstUnfinished = exportList.current?.querySelector<HTMLLIElement>('li[tabindex]');
