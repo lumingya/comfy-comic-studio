@@ -470,7 +470,7 @@ function HelpDrawerBody() {
     <dialog id="help-drawer" className="help-drawer" aria-labelledby="help-drawer-title" {...modal}>
       <header className="help-drawer-head">
         <Icon name="help" />
-        <h2 id="help-drawer-title" className="grow" tabIndex={-1}>
+        <h2 id="help-drawer-title" tabIndex={-1}>
           {PAGE_TITLE(page, t)}
         </h2>
         <button

@@ -52,12 +52,10 @@ dialog.help-drawer::backdrop {
 }
 .help-drawer-head h2 {
   margin: 0;
+  margin-inline-end: auto;
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.4;
-}
-.help-drawer-head h2:focus {
-  outline: none;
 }
 .help-drawer-head > .icon,
 .guide-dialog .modal-head > .icon {
@@ -91,10 +89,11 @@ dialog.help-drawer::backdrop {
   font-size: 0.875rem;
   font-weight: 600;
 }
-.help-section h3:focus,
+.help-drawer-head h2:focus-visible,
 .help-section h3:focus-visible {
-  outline: none;
-  box-shadow: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 .help-section h4 {
   margin: 14px 0 6px;
