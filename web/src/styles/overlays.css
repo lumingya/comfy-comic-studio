@@ -94,6 +94,8 @@
 .dialog-frame {
   display: flex;
   flex-direction: column;
+  height: var(--notice-frame-height, auto);
+  margin-top: var(--notice-offset, 0px);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   padding: 0;
@@ -292,6 +294,13 @@
   pointer-events: none;
 }
 
+/* Retained errors and actions may temporarily exceed the usual four notices. */
+:not(.dialog-frame) > .toasts[data-overflow] {
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .toast {
   display: flex;
   align-items: flex-start;
@@ -321,6 +330,11 @@
   pointer-events: auto;
 }
 
+/* If the dialog can grow downwards, keep all its controls above the notices. */
+.dialog-frame > .toasts[data-after-footer] {
+  order: 2;
+}
+
 .dialog-frame > .toasts .toast {
   flex: none;
   width: auto;
@@ -332,12 +346,14 @@
   animation: none;
 }
 
-/* Fit two single-line notices above the footer on short landscape screens. */
+/* Fit two single-line notices on phones, including short landscape screens. */
 @media (max-height: 420px) {
   .dialog-frame > .toasts {
     max-height: min(80px, 25dvh);
   }
+}
 
+@media (max-height: 420px), (max-width: 520px) {
   .dialog-frame > .toasts .toast {
     padding-block: 6px;
   }
