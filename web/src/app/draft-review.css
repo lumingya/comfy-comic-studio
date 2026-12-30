@@ -45,6 +45,22 @@
 }
 .draft-tools {
   margin: 4px 0 6px;
+  flex-wrap: nowrap;
+}
+.draft-tools .btn {
+  flex: none;
+}
+.draft-tools .btn:active:not(:disabled) {
+  transform: none;
+}
+.draft-copy-hint {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Reserve the same line breaks before a denial, even at the scroll area's bottom edge. */
+.draft-copy-error:empty::before {
+  content: attr(data-reserve);
+  visibility: hidden;
 }
 .draft-sides {
   display: grid;

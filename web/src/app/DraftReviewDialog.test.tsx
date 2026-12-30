@@ -17,7 +17,7 @@ afterEach(async () => {
   await setLocale('zh-CN');
 });
 
-it('keeps the English label stable, renews feedback and reports copy failures', async () => {
+it('keeps the English label stable and replaces success with a local, retryable error', async () => {
   await setLocale('en');
   mockFetch({ 'GET /api/episodes/ep_1': episode });
   const tags = ['Rain', 'Night'];
@@ -47,9 +47,52 @@ it('keeps the English label stable, renews feedback and reports copy failures', 
   await copy();
   vi.mocked(copyText).mockRejectedValueOnce(new Error('Copy failed'));
   await copy();
+  const error = 'Clipboard access is unavailable. Select the text and copy it manually.';
   expect(status).toBeEmptyDOMElement();
+  expect(screen.getByRole('alert')).toHaveTextContent(error);
+  expect(button).toHaveAccessibleDescription(error);
+  expect(button).toHaveAccessibleName('Copy Tags from my draft');
   expect(button).toBeEnabled();
-  expect(useToasts.getState().items).toMatchObject([{ kind: 'error', text: 'Copy failed' }]);
+  act(() => void vi.advanceTimersByTime(2000));
+  expect(screen.getByRole('alert')).toBeVisible();
+  await copy();
+  expect(button).not.toHaveAttribute('aria-describedby');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(status).toHaveTextContent('Copied');
+  expect(useToasts.getState().items).toHaveLength(0);
+});
+
+it('keeps only the latest copy result for each field when writes finish out of order', async () => {
+  mockFetch({ 'GET /api/episodes/ep_1': episode });
+  renderWithProviders(
+    <DraftReviewDialog
+      base={episode}
+      fields={{ title: '本地标题', synopsis: '本地简介\n{变量}🌊' }}
+      onClose={vi.fn()}
+    />,
+  );
+  const [title, synopsis] = await screen.findAllByRole('button', { name: /复制草稿中的/ });
+  let finish!: () => void;
+  let deny!: () => void;
+  vi.mocked(copyText)
+    .mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    .mockRejectedValueOnce(new Error('Denied'))
+    .mockReturnValueOnce(new Promise<void>((_, reject) => (deny = reject)))
+    .mockResolvedValue(undefined);
+  fireEvent.click(title);
+  await act(async () => void fireEvent.click(title));
+  fireEvent.click(synopsis);
+  await act(async () => void fireEvent.click(synopsis));
+  await act(async () => {
+    finish();
+    deny();
+  });
+  expect(copyText).toHaveBeenLastCalledWith('本地简介\n{变量}🌊');
+  expect(title).toHaveAccessibleDescription(/手动复制/);
+  expect(synopsis).not.toHaveAttribute('aria-describedby');
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(screen.getByText('已复制')).toBeInTheDocument();
+  expect(useToasts.getState().items).toHaveLength(0);
 });
 
 it('clears confirmation on revision changes and ignores writes completed after closing', async () => {

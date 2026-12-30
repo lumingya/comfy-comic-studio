@@ -233,11 +233,9 @@ export function DraftReviewDialog({
               <fieldset key={item.key} disabled={pending} className="draft-comparison">
                 <legend>{name}</legend>
                 <div className="draft-tools small">
-                  <span className="muted">
-                    {t(item.conflict ? 'draftReview.choose' : 'draftReview.localOnly')}
-                  </span>
                   <DraftCopyButton
                     field={name}
+                    hint={t(item.conflict ? 'draftReview.choose' : 'draftReview.localOnly')}
                     value={item.mine}
                     version={`${base.revision}:${latest.revision}:${selected}`}
                   />

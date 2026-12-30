@@ -231,6 +231,15 @@ export function StripReviewDialog(props: {
           {!changes.length ? <p role="status">{t('draftReview.same')}</p> : null}
           {changes.map((item) => {
             const name = label(item, t);
+            const hint = t(
+              item.missing
+                ? 'canvas.reviewMissing'
+                : item.imageChanged
+                  ? 'canvas.reviewImageChanged'
+                  : item.conflict
+                    ? 'draftReview.choose'
+                    : 'draftReview.localOnly',
+            );
             const picked = choices[item.key] ?? (item.conflict ? undefined : 'mine');
             const layer =
               typeof item.mine === 'object' && 'kind' in item.mine ? item.mine : undefined;
@@ -238,24 +247,16 @@ export function StripReviewDialog(props: {
               <fieldset key={item.key} className="draft-comparison" disabled={pending}>
                 <legend>{name}</legend>
                 <div className="draft-tools small">
-                  <span className="muted">
-                    {t(
-                      item.missing
-                        ? 'canvas.reviewMissing'
-                        : item.imageChanged
-                          ? 'canvas.reviewImageChanged'
-                          : item.conflict
-                            ? 'draftReview.choose'
-                            : 'draftReview.localOnly',
-                    )}
-                  </span>
                   {layer ? (
                     <DraftCopyButton
                       field={name}
+                      hint={hint}
                       value={layer.source_text ?? layer.text}
                       version={`${props.revision}:${latest.revision}:${picked}`}
                     />
-                  ) : null}
+                  ) : (
+                    <span className="muted">{hint}</span>
+                  )}
                 </div>
                 <div className="draft-sides">
                   {(['mine', 'latest'] as const).map((side) => {
