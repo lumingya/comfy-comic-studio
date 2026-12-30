@@ -16,6 +16,7 @@ function imageRatio(width: number | null, height: number | null) {
 export const TakeCard = memo(function TakeCard(props: {
   take: Take;
   checked?: boolean;
+  picking?: boolean;
   context?: boolean;
   onAction: (take: Take, action: TakeAction) => void;
   onZoom: (id: string) => void;
@@ -30,6 +31,7 @@ export const TakeCard = memo(function TakeCard(props: {
     imageRatio(take.width, take.height) ??
     (preview?.assetId === take.asset_id ? preview.ratio : undefined);
   const oldDraft = take.status !== 'adopted' && take.parameter_snapshot?.previous_draft === true;
+  const imageAction = props.picking ? t('board.batch.pick') : t('board.zoom');
   return (
     <figure
       className={`take ${take.status} ${props.checked ? 'checked' : ''} ${props.context ? 'is-context' : ''}`}
@@ -48,8 +50,9 @@ export const TakeCard = memo(function TakeCard(props: {
             props.onSelect({ ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey });
           } else props.onZoom(take.id);
         }}
-        aria-label={t('board.zoom')}
-        title={t('board.zoom')}
+        aria-label={imageAction}
+        aria-pressed={props.picking ? !!props.checked : undefined}
+        title={imageAction}
       >
         <img
           key={take.asset_id}
@@ -69,6 +72,7 @@ export const TakeCard = memo(function TakeCard(props: {
                 }
           }
         />
+        {props.checked && <Check className="take-check" size={24} aria-hidden />}
       </button>
       <figcaption className="take-actions">
         {take.stage !== 'draft' || oldDraft ? (

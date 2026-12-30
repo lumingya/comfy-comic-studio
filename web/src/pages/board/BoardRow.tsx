@@ -15,6 +15,7 @@ interface Props {
   pending: PanelRequest[];
   focused: boolean;
   selected: ReadonlySet<string>;
+  picking: boolean;
   contextId?: string;
   rendering: boolean;
   onRender: (ids: string[]) => void;
@@ -69,6 +70,7 @@ export const BoardRow = memo(function BoardRow(props: Props) {
               key={take.id}
               take={take}
               checked={selected.has(take.id)}
+              picking={props.picking}
               context={contextId === take.id}
               onAction={onAction}
               onZoom={onZoom}
@@ -88,6 +90,7 @@ function sameRow(previous: Props, next: Props) {
     previous.panel !== next.panel ||
     previous.index !== next.index ||
     previous.focused !== next.focused ||
+    previous.picking !== next.picking ||
     previous.takes !== next.takes ||
     previous.contextId !== next.contextId ||
     previous.rendering !== next.rendering ||

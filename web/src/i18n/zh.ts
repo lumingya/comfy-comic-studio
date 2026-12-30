@@ -659,6 +659,7 @@ const zh = {
     jump: '跳到分幕…',
     batch: {
       selected: '已选 {{count}} 张',
+      pick: '选择候选图',
       hint: 'Ctrl / Shift 点图片多选，右键有菜单',
       adoptN: '采用 {{count}} 张',
       lastPerPanel: '同幕多选时，采用最右一张',

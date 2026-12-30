@@ -22,7 +22,7 @@ interface Options {
   itemAttribute?: string;
   marqueeFromBlankOnly?: boolean;
   escapeFromFields?: boolean;
-  /** Lists whose items are Tab stops keep the current item on select-all and Escape. */
+  /** Lists whose items are Tab stops keep the current item when selecting or pressing Escape. */
   keepItemFocus?: boolean;
   selection: Selection;
   enabled: boolean;
@@ -185,7 +185,8 @@ export function useDesktopSelection(options: Options) {
         return;
       }
       if (!canSelect(e.target)) return;
-      const id = e.target.closest<HTMLElement>(itemSelector)?.getAttribute(attribute) ?? undefined;
+      const item = e.target.closest<HTMLElement>(itemSelector);
+      const id = item?.getAttribute(attribute);
       if (!id) {
         if (!e.ctrlKey && !e.metaKey && !e.shiftKey) o.onExit();
         focus();
@@ -198,7 +199,7 @@ export function useDesktopSelection(options: Options) {
           id,
           o.pinned && !e.ctrlKey && !e.metaKey && !e.shiftKey ? { ctrlKey: true } : e,
         );
-        focus();
+        focus(o.keepItemFocus ? item : ref.current);
       } else open(id);
     },
     onContextMenu: (e: MouseEvent<HTMLDivElement>) => {

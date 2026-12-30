@@ -1,5 +1,41 @@
+.board-production {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+
 .board .board-toolbar {
-  gap: 10px 18px;
+  top: var(--topbar-h);
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-solid);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.06);
+}
+
+.board .board-toolbar[data-selecting] {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel-solid));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--panel-solid));
+}
+
+.board-toolbar .selection-bar {
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.board-toolbar .count {
+  font-size: 13px;
+}
+
+.board-toolbar .board-filters,
+.board-toolbar .selection-bar {
+  margin-inline-end: auto;
 }
 
 .board-filters,
@@ -17,7 +53,7 @@
 
 .board .board-jump {
   min-width: 0;
-  flex: 0 1 13rem;
+  flex: 0 1 10rem;
   text-overflow: ellipsis;
 }
 
@@ -56,7 +92,7 @@
 }
 
 .board-row {
-  scroll-margin-block-start: 8rem;
+  scroll-margin-block-start: calc(var(--topbar-h) + var(--board-tools-height, 54px) + 12px);
 }
 .board-row[aria-current] .panel-no {
   color: var(--on-accent);
@@ -75,6 +111,7 @@
 
 .board .take-strip {
   padding: 4px;
+  scroll-padding-inline: 4px;
 }
 
 /* Script history uses the same strip names with figure/img rules of its own. */
@@ -95,6 +132,22 @@
   flex: 1 0 auto;
   width: 100%;
   aspect-ratio: var(--take-frame-ratio);
+}
+
+.board .take-image[aria-pressed] {
+  cursor: pointer;
+}
+
+.take-check {
+  position: absolute;
+  inset: 8px auto auto 8px;
+  padding: 2px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 2px solid var(--panel-solid);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.26);
+  pointer-events: none;
 }
 
 .board .take-strip .take-image img {
@@ -136,7 +189,29 @@
 
 @media (max-width: 760px) {
   .board .board-toolbar {
-    position: static;
+    padding: 6px 8px;
+    gap: 4px 8px;
+  }
+
+  .board-choice-rule {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .board .board-filters {
+    gap: 4px 10px;
+  }
+
+  .board .board-toolbar .selection-bar {
+    gap: 2px 6px;
+  }
+
+  .board .board-toolbar .btn {
+    padding-inline: 6px;
+  }
+
+  .board .board-pick {
+    margin-inline-start: auto;
   }
 
   .board .board-jump {
@@ -154,6 +229,9 @@
 }
 
 @media (pointer: coarse) {
+  .board-filters label,
+  .board-toolbar .btn,
+  .board-toolbar .board-jump,
   .board-row-actions .btn,
   .board .take-actions .btn {
     min-height: 44px;

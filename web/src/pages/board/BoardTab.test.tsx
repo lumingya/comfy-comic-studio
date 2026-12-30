@@ -250,6 +250,7 @@ describe('candidate board updates', () => {
     const initial = thumbnailsRendered().length;
     fireEvent.click(imageButton(cards()[0]), { ctrlKey: true });
     expect(selected()).toHaveLength(1);
+    expect(cards()[0]).toHaveFocus();
     expect(
       new Set(
         thumbnailsRendered()
@@ -277,7 +278,35 @@ describe('candidate board updates', () => {
     expect(selected()).toHaveLength(12);
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(selected()).toHaveLength(0);
+    expect(cards()[5]).toHaveFocus();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps explicit selection across scene jumps and returns to zoom on cancel', async () => {
+    ep.panels.push(
+      ...Array.from({ length: 11 }, (_, i) => ({
+        ...ep.panels[0],
+        id: `extra${i}`,
+        order: i + 3,
+      })),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<BoardTab />);
+    const pick = screen.getByRole('button', { name: '多选' });
+    await user.click(pick);
+    await user.click(imageButton(cards()[0]));
+    expect(imageButton(cards()[0])).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('已选 1 张')).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: '跳到分幕…' }), 'p2');
+    expect(document.activeElement).toHaveAttribute('data-board-panel', 'p2');
+    await user.click(imageButton(cards()[8]));
+    expect(screen.getByText('已选 2 张')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(pick).toHaveFocus();
+    expect(selected()).toHaveLength(0);
+    await user.click(imageButton(cards()[8]));
+    expect(screen.getByRole('dialog')).toBeVisible();
   });
 
   it('keeps an already adopted last take and submits just the final change per panel', async () => {
@@ -306,6 +335,7 @@ describe('candidate board updates', () => {
     expect(actions.mutateAsync.mock.calls.map(([arg]) => arg.takeId)).toEqual(['t2', 't7']);
     fireEvent.click(screen.getByRole('button', { name: '采用 2 张' }));
     await waitFor(() => expect(useToasts.getState().items.at(-1)?.text).toBe('已采用 2 张'));
+    expect(useToasts.getState().items.some((item) => item.text === '失败')).toBe(false);
     expect(actions.mutateAsync.mock.calls.map(([arg]) => arg.takeId)).toEqual([
       't2',
       't7',

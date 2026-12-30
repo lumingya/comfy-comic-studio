@@ -708,6 +708,7 @@ const en: Widen<Dict> = {
     jump: 'Jump to scene…',
     batch: {
       selected: '{{count}} takes selected',
+      pick: 'Select take',
       hint: 'Ctrl / Shift-click images to multi-select; right-click for a menu',
       adoptN: 'Adopt {{count}}',
       lastPerPanel: 'Use the last selected take in each panel’s display order',

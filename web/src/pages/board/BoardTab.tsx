@@ -1,5 +1,5 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
-import { Check, Image, Maximize2, Play, RotateCcw, X } from 'lucide-react';
+import { Check, Image, Maximize2, Play, RotateCcw, SquareCheck, X } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -12,13 +12,14 @@ import { QueryError } from '../../app/errors';
 import { useSelection } from '../../app/selection';
 import { useUI } from '../../app/ui-store';
 import { ContextMenu, useContextMenu, type ContextGroup } from '../../components/ContextMenu';
-import { toast, toastError } from '../../components/toast';
+import { dismissErrorToast, toast, toastError } from '../../components/toast';
 import { Empty, Progress, Switch } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { useRetryError } from '../jobs/jobControls';
 import { rememberEditor } from '../script/editorPosition';
 import { BoardRow } from './BoardRow';
 import { BoardReview } from './BoardReview';
+import { useBoardViewport } from './useBoardViewport';
 import { planTakeBatch } from './takeBatch';
 import { useFillPanels } from './useFillPanels';
 import './board.css';
@@ -100,15 +101,22 @@ export default function BoardTab() {
   const visible = useMemo(() => rows.flatMap((row) => row.takes), [rows]);
   const visibleIds = useMemo(() => visible.map((tk) => tk.id), [visible]);
   const selection = useSelection(visibleIds);
+  const [picking, setPicking] = useState(false);
+  const exitSelection = () => {
+    setPicking(false);
+    selection.clear();
+  };
   const [batching, setBatching] = useState(false);
+  const lastFailure = useRef<{ action: TakeAction; id: string; error: unknown } | null>(null);
   const menu = useContextMenu<DesktopContext>();
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
     enabled: !zoomId,
-    pinned: false,
+    pinned: picking,
+    keepItemFocus: true,
     contextOpen: !!menu.state,
-    onExit: selection.clear,
+    onExit: exitSelection,
     onOpen: setZoomId,
     onDelete: (list) => {
       void actMany(list, 'reject');
@@ -118,6 +126,7 @@ export default function BoardTab() {
   });
 
   const pickedIds = desktop.snapshot ?? selection.ids;
+  const selecting = picking || pickedIds.length > 0;
   const selected = useMemo(() => planTakeBatch(pickedIds, takeIndex.byId), [pickedIds, takeIndex]);
   const takeById = (id: string) => takeIndex.byId.get(id);
   const zoom = zoomId ? takeIndex.byId.get(zoomId) : undefined;
@@ -137,6 +146,7 @@ export default function BoardTab() {
     return candidates[(index + delta + candidates.length) % candidates.length];
   };
   const boardRef = desktop.ref;
+  const { toolbar, onFocus } = useBoardViewport(boardRef, !!panels.length);
   const closeFocus = useRef<number | null>(null);
   const closeZoom = () => {
     const next = zoom && visible.includes(zoom) ? zoom : adjacent(1);
@@ -215,12 +225,18 @@ export default function BoardTab() {
     let done = 0;
     try {
       for (const take of changes) {
+        const previous = lastFailure.current;
+        if (previous?.action === a && previous.id === take.id) {
+          dismissErrorToast(previous.error);
+          lastFailure.current = null;
+        }
         await takeActionAsync({ takeId: take.id, action: a });
         done++;
         rememberEditor(episode.series_id, episode.id, take.panel_id);
       }
       toast(t(`board.batch.${a}`, { count: done }));
     } catch (error) {
+      if (changes[done]) lastFailure.current = { action: a, id: changes[done].id, error };
       if (ids.length > 1) selection.replace(changes.slice(done).map((take) => take.id));
       toastError(error);
     } finally {
@@ -291,35 +307,7 @@ export default function BoardTab() {
   return (
     <div className="board">
       {unavailable ? <QueryError error={unavailable.error} onRetry={unavailable.refetch} /> : null}
-      <div className="board-toolbar">
-        <div className="board-filters">
-          <Switch
-            checked={showRejected}
-            onChange={setShowRejected}
-            label={t('board.showRejected')}
-          />
-          <Switch
-            checked={unadoptedOnly}
-            onChange={(value) => {
-              setUnadoptedOnly(value);
-              setAttentionOnly(false);
-            }}
-            label={t('board.unadoptedOnly')}
-          />
-          {attention.size > 0 && (
-            <button
-              type="button"
-              className="btn sm board-attention"
-              aria-pressed={reviewing}
-              onClick={() => {
-                setAttentionOnly(!reviewing);
-                setUnadoptedOnly(false);
-              }}
-            >
-              {t('board.attention', { count: attention.size })}
-            </button>
-          )}
-        </div>
+      <div className="board-production">
         <span className="board-summary small muted">
           {t('series.adoptedOf', { done: adoptedPanels, total: panels.length })}
           <Progress
@@ -327,26 +315,6 @@ export default function BoardTab() {
             className={adoptedPanels >= panels.length ? 'done' : ''}
           />
         </span>
-        {rows.length > 12 ? (
-          <select
-            className="input board-jump"
-            aria-label={t('board.jump')}
-            value=""
-            onChange={(event) => {
-              const id = event.currentTarget.value;
-              if (!id) return;
-              jumpTo(id);
-            }}
-          >
-            <option value="">{t('board.jump')}</option>
-            {rows.map(({ panel, index }) => (
-              <option key={panel.id} value={panel.id}>
-                {String(index + 1).padStart(2, '0')} ·{' '}
-                {(panel.description || panel.dialogues[0]?.text || '').slice(0, 60)}
-              </option>
-            ))}
-          </select>
-        ) : null}
         <div className="board-render-actions">
           {reviewing ? (
             <button className="btn" onClick={() => setAttentionOnly(false)}>
@@ -379,11 +347,113 @@ export default function BoardTab() {
           )}
         </div>
       </div>
+      <div ref={toolbar} className="board-toolbar" data-selecting={selecting || undefined}>
+        {selecting ? (
+          <div className="selection-bar" role="status">
+            <span className="count">{t('board.batch.selected', { count: pickedIds.length })}</span>
+            {selected.repeatedPanel && (
+              <span className="board-choice-rule">{t('board.batch.lastPerPanel')}</span>
+            )}
+            <button
+              className="btn ghost sm"
+              disabled={batching || !selected.adopt.length}
+              onClick={() => void actMany(selection.ids, 'adopt')}
+            >
+              <Check size={13} />{' '}
+              {!pickedIds.length
+                ? t('board.adopt')
+                : selected.adopt.length
+                  ? t('board.batch.adoptN', { count: selected.adopt.length })
+                  : t('board.adopted')}
+            </button>
+            <button
+              className="btn ghost sm danger"
+              disabled={batching || !selected.reject.length}
+              onClick={() => void actMany(selection.ids, 'reject')}
+            >
+              <X size={13} />{' '}
+              {selected.reject.length
+                ? t('board.batch.rejectN', { count: selected.reject.length })
+                : t('board.reject')}
+            </button>
+            {selected.restore.length > 0 && (
+              <button
+                className="btn ghost sm"
+                disabled={batching}
+                onClick={() => void actMany(selection.ids, 'restore')}
+              >
+                <RotateCcw size={13} /> {t('board.restore')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="board-filters">
+            <Switch
+              checked={showRejected}
+              onChange={setShowRejected}
+              label={t('board.showRejected')}
+            />
+            <Switch
+              checked={unadoptedOnly}
+              onChange={(value) => {
+                setUnadoptedOnly(value);
+                setAttentionOnly(false);
+              }}
+              label={t('board.unadoptedOnly')}
+            />
+            {attention.size > 0 && (
+              <button
+                type="button"
+                className="btn sm board-attention"
+                aria-pressed={reviewing}
+                onClick={() => {
+                  setAttentionOnly(!reviewing);
+                  setUnadoptedOnly(false);
+                }}
+              >
+                {t('board.attention', { count: attention.size })}
+              </button>
+            )}
+          </div>
+        )}
+        {rows.length > 12 ? (
+          <select
+            className="input board-jump"
+            aria-label={t('board.jump')}
+            value=""
+            onChange={(event) => {
+              const id = event.currentTarget.value;
+              if (!id) return;
+              jumpTo(id);
+            }}
+          >
+            <option value="">{t('board.jump')}</option>
+            {rows.map(({ panel, index }) => (
+              <option key={panel.id} value={panel.id}>
+                {String(index + 1).padStart(2, '0')} ·{' '}
+                {(panel.description || panel.dialogues[0]?.text || '').slice(0, 60)}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {selecting || visible.length > 1 ? (
+          <button
+            type="button"
+            className="btn sm board-pick"
+            onClick={selecting ? exitSelection : () => setPicking(true)}
+            aria-pressed={selecting}
+          >
+            {selecting ? <X size={15} /> : <SquareCheck size={15} />}
+            {t(selecting ? 'common.cancel' : 'ws.queue.pick')}
+          </button>
+        ) : null}
+      </div>
 
       <div
         className="desktop-list"
         ref={desktop.ref}
-        tabIndex={0}
+        tabIndex={-1}
+        onFocus={onFocus}
         role="region"
         aria-label={t('interaction.list')}
         onClickCapture={desktop.onClickCapture}
@@ -391,33 +461,6 @@ export default function BoardTab() {
         onPointerDown={desktop.onPointerDown}
         onDragStartCapture={desktop.onDragStartCapture}
       >
-        {pickedIds.length > 1 ? (
-          <div className="selection-bar" role="status">
-            <span className="count">{t('board.batch.selected', { count: pickedIds.length })}</span>
-            <span className="grow" />
-            {selected.repeatedPanel && <span>{t('board.batch.lastPerPanel')}</span>}
-            <button
-              className="btn ghost sm"
-              disabled={batching || !selected.adopt.length}
-              onClick={() => void actMany(selection.ids, 'adopt')}
-            >
-              <Check size={13} />{' '}
-              {selected.adopt.length
-                ? t('board.batch.adoptN', { count: selected.adopt.length })
-                : t('board.adopted')}
-            </button>
-            <button
-              className="btn ghost sm danger"
-              disabled={batching || !selected.reject.length}
-              onClick={() => void actMany(selection.ids, 'reject')}
-            >
-              <X size={13} /> {t('board.batch.rejectN', { count: selected.reject.length })}
-            </button>
-            <button className="btn ghost sm" onClick={selection.clear} title="Esc">
-              {t('common.cancel')}
-            </button>
-          </div>
-        ) : null}
         <div className="board-rows">
           {unadoptedOnly && !rows.length ? <Empty>{t('board.selectionComplete')}</Empty> : null}
           {rows.map(({ panel, takes, index }) => (
@@ -429,6 +472,7 @@ export default function BoardTab() {
               pending={byPanel[panel.id] ?? []}
               focused={focus === panel.id}
               selected={selection.set}
+              picking={picking}
               contextId={
                 menu.state?.payload.focusId &&
                 takeById(menu.state.payload.focusId)?.panel_id === panel.id
