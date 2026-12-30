@@ -19,8 +19,8 @@ import type { LetteringLayer } from '../../api/types';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useUnsavedGuard } from '../../app/autosave';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
-import { dismissErrorToast, toast, toastError, useToasts } from '../../components/toast';
-import { ActionMenu, Empty, Field, Select } from '../../components/ui';
+import { dismissErrorToast, toast, toastError } from '../../components/toast';
+import { ActionMenu, Empty, Field, restoreDialogFocus, Select } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { pickAdopted, visibleStrip } from './adopted';
 import { CanvasBackgroundField, CanvasNumberField } from './CanvasFields';
@@ -60,7 +60,7 @@ export default function CanvasTab() {
   const canvas = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
-  const dismissSaveNotice = useRef<(() => void) | null>(null);
+  const saveError = useRef<unknown>(null);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
   // A tap or long press suppresses native mouse focus. Wait for a stage selection
@@ -86,7 +86,7 @@ export default function CanvasTab() {
   const inserting = useRef(false);
   const [pacing, setPacing] = useState(false);
   const [conflict, setConflict] = useState<number>();
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpener, setReviewOpener] = useState<Element | null>(null);
   const needsReview = dirty && conflict !== undefined && conflict === history.baseRevision;
   const avoid = useAvoidLettering(episode.id);
   const revision = useRef(episode.revision);
@@ -108,14 +108,14 @@ export default function CanvasTab() {
   };
 
   const clearSaveNotice = () => {
-    dismissSaveNotice.current?.();
-    dismissSaveNotice.current = null;
+    dismissErrorToast(saveError.current);
+    saveError.current = null;
   };
 
   const saveStrip = () => {
     if (saving.current || layingOut.current || focusInvalidField()) return;
     if (needsReview) {
-      setReviewOpen(true);
+      setReviewOpener(document.activeElement ?? canvas.current);
       return;
     }
     const snapshot = history.snapshot();
@@ -133,11 +133,9 @@ export default function CanvasTab() {
         clearSaveNotice();
         if (error instanceof ApiError && error.status === 409) {
           setConflict(snapshot.baseRevision);
-          const id = toast(t('canvas.saveConflict'));
-          dismissSaveNotice.current = () => useToasts.getState().dismiss(id);
         } else {
           toastError(error);
-          dismissSaveNotice.current = () => dismissErrorToast(error);
+          saveError.current = error;
         }
       },
       onSettled: () => {
@@ -427,9 +425,7 @@ export default function CanvasTab() {
           </div>
           <div className="strip-status" role="status">
             {needsReview ? (
-              <button className="btn sm" onClick={() => setReviewOpen(true)}>
-                {t('draftReview.open')}
-              </button>
+              <span className="small">{t('canvas.saveConflict')}</span>
             ) : save.isPending ? (
               <span className="small">{t('common.saving')}</span>
             ) : dirty ? (
@@ -469,12 +465,13 @@ export default function CanvasTab() {
             className="btn primary"
             aria-live="polite"
             aria-busy={save.isPending}
+            aria-haspopup={needsReview ? 'dialog' : undefined}
             disabled={!dirty || save.isPending || layout.isPending}
             title="Ctrl+S"
             onClick={saveStrip}
           >
-            {!saved && <Save size={15} />}
-            {t(saved ? 'common.saved' : 'common.save')}
+            {!saved && !needsReview && <Save size={15} />}
+            {needsReview ? t('draftReview.open') : t(saved ? 'common.saved' : 'common.save')}
           </button>
         </div>
       </div>
@@ -601,7 +598,7 @@ export default function CanvasTab() {
           )}
         </aside>
       </div>
-      {reviewOpen && needsReview ? (
+      {reviewOpener && needsReview ? (
         <StripReviewDialog
           episode={episode}
           series={series}
@@ -609,12 +606,18 @@ export default function CanvasTab() {
           base={history.saved}
           revision={history.baseRevision}
           draft={strip}
-          onClose={() => setReviewOpen(false)}
+          onClose={() => setReviewOpener(null)}
+          onCloseAutoFocus={() => {
+            // Accepting a revision can remove the inspector or disable the review button.
+            const canReturn =
+              canvas.current?.contains(reviewOpener) && !reviewOpener.matches(':disabled');
+            restoreDialogFocus(canReturn ? reviewOpener : canvas.current);
+          }}
           onResolved={(previous, stored, version) => {
             clearSaveNotice();
             history.acceptReview(previous, stored, version);
             setConflict(undefined);
-            setReviewOpen(false);
+            setReviewOpener(null);
             setSelection(null);
           }}
         />

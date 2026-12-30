@@ -742,9 +742,7 @@ describe('canvas save and layout ordering', () => {
     const width = screen.getByLabelText(i18n.t('canvas.width'));
     fireEvent.change(width, { target: { value: '900' } });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: i18n.t('common.save') })).toBeEnabled(),
-    );
+    expect(await screen.findByRole('button', { name: i18n.t('draftReview.open') })).toBeEnabled();
     expect(width).toHaveValue(900);
     fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.undo') }));
     expect(width).toHaveValue(800);

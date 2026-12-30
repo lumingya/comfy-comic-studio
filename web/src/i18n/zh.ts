@@ -738,7 +738,7 @@ const zh = {
     autoZoom: '恢复自动缩放',
     resetZoom: '当前 {{percent}}%，恢复自动缩放',
     saveBeforeLayout: '保存修改后即可自动排版',
-    saveConflict: '本话已更新，点「核对草稿」选择要保留的排版。',
+    saveConflict: '本话已更新',
     reviewPanel: '第 {{n}} 幕 · 位置与取景',
     reviewLayer: '第 {{n}} 个文字图层',
     reviewPosition: '位置（像素） {{value}}',

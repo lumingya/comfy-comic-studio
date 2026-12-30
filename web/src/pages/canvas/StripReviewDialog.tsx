@@ -106,6 +106,7 @@ export function StripReviewDialog(props: {
   revision: number;
   draft: Strip;
   onClose: () => void;
+  onCloseAutoFocus: () => void;
   onResolved: (latest: Episode, saved: Strip, revision: number) => void;
 }) {
   const { t } = useTranslation();
@@ -180,6 +181,7 @@ export function StripReviewDialog(props: {
       title={t('draftReview.title')}
       description={t('draftReview.description')}
       closeDisabled={pending}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}

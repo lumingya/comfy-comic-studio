@@ -71,7 +71,8 @@ function mount(routes: Record<string, unknown> = {}) {
 const width = () => screen.getByLabelText(i18n.t('canvas.width'));
 const save = () =>
   screen.getByRole('button', {
-    name: (label) => label === i18n.t('common.save') || label === i18n.t('common.saved'),
+    name: (label) =>
+      [i18n.t('common.save'), i18n.t('common.saved'), i18n.t('draftReview.open')].includes(label),
   });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
 const notices = () => useToasts.getState().items.map((item) => item.text);
@@ -333,19 +334,26 @@ describe('recovering a canvas from another editor', () => {
     });
     fireEvent.change(width(), { target: { value: '910' } });
     fireEvent.click(save());
-    fireEvent.click(await screen.findByRole('button', { name: i18n.t('draftReview.open') }));
+    const review = await screen.findByRole('button', { name: i18n.t('draftReview.open') });
+    expect(screen.getByText(i18n.t('canvas.saveConflict'))).toBeVisible();
+    expect(screen.queryByRole('button', { name: i18n.t('common.save') })).toBeNull();
+    expect(notices()).not.toContain(i18n.t('canvas.saveConflict'));
+    review.focus();
+    fireEvent.click(review);
     await screen.findByText(i18n.t('draftReview.localOnly'));
     expect(radio('draftReview.mine')).toBeChecked();
     fireEvent.click(button('common.cancel'));
-    expect(notices()).toContain(i18n.t('canvas.saveConflict'));
+    await waitFor(() => expect(review).toHaveFocus());
+    expect(screen.getByText(i18n.t('canvas.saveConflict'))).toBeVisible();
+    expect(review).toBeEnabled();
     expect(width()).toHaveValue(910);
     fireEvent.change(width(), { target: { value: '940' } });
-    fireEvent.click(save());
+    fireEvent.keyDown(review, { key: 's', ctrlKey: true });
     await screen.findByText('940');
     expect(writes).toBe(1);
     fireEvent.click(button('draftReview.confirm'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(notices()).not.toContain(i18n.t('canvas.saveConflict'));
+    expect(screen.queryByText(i18n.t('canvas.saveConflict'))).toBeNull();
     expect(notices()).toContain(i18n.t('draftReview.saved', { n: 1 }));
     const put = calls.filter((c) => c.method === 'PUT');
     expect(put).toHaveLength(2);
@@ -354,6 +362,7 @@ describe('recovering a canvas from another editor', () => {
       body: { width: 940, background: '#987654' },
     });
     expect(save()).toBeDisabled();
+    await waitFor(() => expect(save().closest('.canvas-layout')).toHaveFocus());
     fireEvent.click(button('canvas.undo'));
     expect(strip()).toEqual(latest.strip);
     expect(save()).toBeEnabled();

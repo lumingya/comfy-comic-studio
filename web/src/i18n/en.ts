@@ -789,7 +789,7 @@ const en: Widen<Dict> = {
     autoZoom: 'Restore automatic zoom',
     resetZoom: 'Zoom {{percent}}%, restore automatic zoom',
     saveBeforeLayout: 'Save your changes to use auto layout',
-    saveConflict: 'This chapter changed. Review your draft to choose which layout edits to keep.',
+    saveConflict: 'Chapter updated',
     reviewPanel: 'Frame {{n}} · Position and crop',
     reviewLayer: 'Text layer {{n}}',
     reviewPosition: 'Bounds (px) {{value}}',
