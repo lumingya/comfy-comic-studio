@@ -36,25 +36,27 @@ export const BoardRow = memo(function BoardRow(props: Props) {
       aria-current={props.focused || undefined}
     >
       <header className="board-row-head">
-        <span className="panel-no mono">{String(index + 1).padStart(2, '0')}</span>
-        <div className="grow">
-          <div className="small">
+        <div className="board-row-title">
+          <span className="panel-no mono">{String(index + 1).padStart(2, '0')}</span>
+          <div>
             {panel.shot ? <span className="chip">{t(`script.shots.${panel.shot}`)}</span> : null}{' '}
             {panel.description || panel.dialogues[0]?.text}
           </div>
         </div>
-        <Link className="btn ghost sm" to={`../script?panel=${panel.id}`}>
-          {t('common.edit')}
-        </Link>
-        {!pending.some(needsReview) && (
-          <button
-            className="btn sm"
-            disabled={props.rendering}
-            onClick={() => props.onRender([panel.id])}
-          >
-            <Play size={13} /> {t(canceled ? 'ws.queue.resendOne' : 'board.render')}
-          </button>
-        )}
+        <div className="board-row-actions">
+          <Link className="btn ghost sm" to={`../script?panel=${panel.id}`}>
+            {t('common.edit')}
+          </Link>
+          {!pending.some(needsReview) && (
+            <button
+              className="btn sm"
+              disabled={props.rendering}
+              onClick={() => props.onRender([panel.id])}
+            >
+              <Play size={13} /> {t(canceled ? 'ws.queue.resendOne' : 'board.render')}
+            </button>
+          )}
+        </div>
       </header>
       <PanelRequestNotices items={pending} />
       {!!(live.length || takes.length || !pending.length) && (
