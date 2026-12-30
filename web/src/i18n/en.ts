@@ -957,6 +957,9 @@ const en: Widen<Dict> = {
     takeStatus: { candidate: 'Candidate', adopted: 'Adopted', rejected: 'Rejected' },
   },
   reader: {
+    loadingImage: 'Loading image…',
+    imageFailed: 'Image failed to load',
+    retryImage: 'Reload image',
     albumMissing: 'This album may have been moved or deleted.',
     chapterMissing: 'This chapter was moved, deleted, or belongs to another album.',
     readChapter: 'Read “{{title}}”',

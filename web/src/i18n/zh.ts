@@ -899,6 +899,9 @@ const zh = {
     takeStatus: { candidate: '候选', adopted: '已采用', rejected: '已弃用' },
   },
   reader: {
+    loadingImage: '正在载入画面…',
+    imageFailed: '画面未能载入',
+    retryImage: '重新载入',
     albumMissing: '这本画册可能已被移走或删除。',
     chapterMissing: '这话已被移走、删除，或不属于这本画册。',
     readChapter: '阅读《{{title}}》',

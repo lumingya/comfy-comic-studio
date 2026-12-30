@@ -12,6 +12,7 @@ import { SlicePreview, TemplatePreview } from './presentation';
 import { PresentationDrawer } from './ExportDrawer';
 import { READING_MODES } from './readingStage';
 import { ReaderHeader } from './ReaderHeader';
+import { ReaderImage } from './ReaderImage';
 import type { ReaderState } from './readerController';
 
 const NATIVE = 'mio-fit';
@@ -135,22 +136,30 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       >
         <div
           className="room-page"
+          tabIndex={-1}
           data-shape={shape}
           data-page-cue={opts.anchor && cuePage === i ? '' : undefined}
         >
-          <img
-            key={p.src}
+          <ReaderImage
             src={p.src}
             alt={p.title}
+            label={t('reader.pageN', { n: i + 1 })}
+            current={i >= first && i < first + range}
+            staged={staged}
             width={size?.w}
             height={size?.h}
             style={opts.anchor && size ? { width: `min(100%, ${size.w}px)` } : undefined}
             data-shape={shape}
             loading={i > 2 ? 'lazy' : undefined}
-            onLoad={(e) => {
-              const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+            onReady={(image) => {
+              const { naturalWidth: w, naturalHeight: h } = image;
               if (currentSources.current.get(p.id) !== p.src || !w || !h) return;
               markOpened();
+              // A CSS URL on every stage would eagerly fetch even distant lazy pages.
+              const screen = image.closest<HTMLElement>('.mio-reading-stage');
+              if (screen?.dataset.pageAnchor === String(i))
+                screen.style.setProperty('--mio-stage-backdrop', `url("${image.src}")`);
+              if (size?.w === w && size.h === h) return;
               setSizes((m) =>
                 m[p.src]?.w === w && m[p.src]?.h === h ? m : { ...m, [p.src]: { w, h } },
               );
@@ -242,7 +251,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             id="reader-canvas"
             ref={setScroller}
             data-reading-mode={stage}
-            style={staged ? ({ '--mio-stage-height': `${view.h}px` } as CSSProperties) : undefined}
+            style={{ '--mio-stage-height': `${view.h}px` } as CSSProperties}
           >
             <div className={`room-scroll ${staged ? 'mio-stage-pages' : ''}`}>
               {loading ? (
@@ -250,16 +259,17 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
               ) : savedLayout && stage === 'continuous' && reading.data && epId && pages.length ? (
                 <div
                   className="reader-saved-strip"
+                  tabIndex={-1}
                   style={{
                     maxWidth: reading.data.width,
                     aspectRatio: `${reading.data.width} / ${Math.max(1, reading.data.height)}`,
                   }}
                 >
-                  <img
-                    key={reading.data.revision}
+                  <ReaderImage
                     src={readingStripUrl(epId, reading.data.revision)}
                     alt={t('reader.savedStrip')}
-                    onLoad={markOpened}
+                    label={t('reader.savedStrip')}
+                    onReady={markOpened}
                     width={reading.data.width}
                     height={reading.data.height}
                   />
@@ -292,7 +302,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
               ) : staged ? (
                 stages.map((stage) => (
                   <section
-                    key={pages[stage.start].id}
+                    key={pages[stage.start].src}
                     className="mio-reading-stage"
                     data-count={stage.items.length}
                     data-page-anchor={stage.start}
@@ -300,11 +310,6 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
                       stage.items.length > 1
                         ? t('reader.pagesN', { from: stage.start + 1, to: stage.start + 2 })
                         : t('reader.pageN', { n: stage.start + 1 })
-                    }
-                    style={
-                      {
-                        '--mio-stage-backdrop': `url("${pages[stage.start].src}")`,
-                      } as CSSProperties
                     }
                   >
                     {stage.items.map((item) =>

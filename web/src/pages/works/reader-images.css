@@ -256,6 +256,61 @@
   max-width: 100%;
   margin: 0;
 }
+
+/* Keep the image and all reading anchors in place while it loads or awaits a retry. */
+#reader-canvas .reader-image-feedback {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#reader-canvas .reader-image-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  max-width: calc(100% - 12px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  background: var(--reader-surface);
+  color: var(--reader-text);
+  font: 0.875rem/1.5 var(--sans);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+/* A saved strip can span dozens of screens. Keep its notice inside the visible part. */
+#reader-canvas .room-scroll:not(.mio-stage-pages) .reader-image-notice {
+  position: sticky;
+  inset-block: max(0px, calc(var(--mio-stage-height) / 2 - 56px));
+}
+#reader-canvas .reader-image-notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--reader-soft);
+  border-radius: var(--radius-control);
+  color: var(--reader-text);
+  font: inherit;
+  cursor: pointer;
+}
+#reader-canvas .reader-image-notice button:hover {
+  background: color-mix(in srgb, var(--reader-soft) 14%, transparent);
+}
+#reader-canvas .reader-image-notice button:focus-visible {
+  outline: 2px solid var(--reader-text);
+  outline-offset: 3px;
+}
+
 .reader-strip-anchor {
   position: absolute;
   left: 0;

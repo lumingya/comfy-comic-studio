@@ -449,6 +449,91 @@ describe('saved reading composition', () => {
     expect(hasOpenedBook(series.id)).toBe(true);
   });
 
+  it('waits briefly and shows progress only for the slow half of a spread', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (
+      this: HTMLImageElement,
+    ) {
+      return this.src.includes('/panels/p0/');
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(1200);
+    mount('auto');
+    const first = await screen.findByAltText('第 1 格');
+    const second = screen.getByAltText('第 2 格');
+    expect(first).toBeVisible();
+    expect(screen.queryByText('正在载入画面…')).toBeNull();
+    expect(await screen.findByRole('status')).toHaveTextContent('第 2 幕 正在载入画面…');
+    fireEvent.load(second);
+    expect(screen.queryByText('正在载入画面…')).toBeNull();
+    expect(second).toBeVisible();
+  });
+
+  it('keeps a failed preload retryable across page turns without refreshing other pages', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (
+      this: HTMLImageElement,
+    ) {
+      return this.src.includes('/panels/p1/') && !this.src.includes('retry=');
+    });
+    const { calls } = mount();
+    const first = await screen.findByAltText('第 1 格');
+    const failed = screen.getByAltText('第 2 格');
+    const stage = failed.closest<HTMLElement>('.mio-reading-stage')!;
+    expect(stage.style.getPropertyValue('--mio-stage-backdrop')).toBe('');
+    expect(screen.queryByRole('button', { name: '重新载入' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(screen.getByRole('status')).toHaveTextContent('第 2 幕 画面未能载入');
+    fireEvent.click(screen.getByRole('button', { name: '上一页' }));
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    const retry = screen.getByRole('button', { name: '重新载入' });
+    retry.focus();
+    fireEvent.click(retry);
+    const replacement = screen.getByAltText('第 2 格');
+    expect(replacement.parentElement).toHaveFocus();
+    expect(replacement).not.toBe(failed);
+    expect(replacement).toHaveAttribute('src', failed.getAttribute('src') + '&retry=1');
+    expect(replacement).toHaveStyle({ aspectRatio: '800 / 1200' });
+    fireEvent.load(failed);
+    fireEvent.error(failed);
+    expect(screen.getByRole('status')).toHaveTextContent('正在载入画面…');
+    Object.defineProperties(replacement, {
+      naturalWidth: { value: 800 },
+      naturalHeight: { value: 1200 },
+    });
+    fireEvent.load(replacement);
+    expect(replacement).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(stage.style.getPropertyValue('--mio-stage-backdrop')).toContain('&retry=1');
+    expect(screen.getByAltText('第 1 格')).toBe(first);
+    expect(document.querySelector('#page-position')).toHaveTextContent('02 / 02');
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+  });
+
+  it('retries the saved strip in place after repeated failures, retaining its anchors', async () => {
+    mount('continuous');
+    const alt = '保存后的条漫，包含裁切、留白与嵌字';
+    const strip = await screen.findByAltText(alt);
+    const canvas = document.getElementById('reader-canvas')!;
+    const anchor = canvas.querySelector('[data-page-anchor="1"]');
+    canvas.scrollTop = 2450;
+    fireEvent.error(strip);
+    for (const attempt of [1, 2]) {
+      const button = screen.getByRole('button', { name: '重新载入' });
+      expect(button.closest('.reader-saved-strip')).toBe(
+        strip.parentElement ?? anchor?.parentElement,
+      );
+      fireEvent.click(button);
+      const next = screen.getByAltText(alt);
+      expect(next).toHaveAttribute('src', strip.getAttribute('src') + '&retry=' + attempt);
+      expect(next).toHaveStyle({ aspectRatio: '800 / 4000' });
+      expect(canvas.querySelector('[data-page-anchor="1"]')).toBe(anchor);
+      expect(canvas.scrollTop).toBe(2450);
+      if (attempt === 1) fireEvent.error(next);
+      else fireEvent.load(next);
+    }
+    expect(screen.getByAltText(alt)).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('also records a loaded continuous strip', async () => {
     mount('continuous');
     const strip = await screen.findByAltText('保存后的条漫，包含裁切、留白与嵌字');
