@@ -1,11 +1,22 @@
-import { Check, ChevronLeft, ChevronRight, Columns2, Pin, RefreshCw, Scan, X } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  Crop,
+  Pin,
+  RefreshCw,
+  Scan,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import type { TakeAction } from '../../api/series';
-import type { Take } from '../../api/types';
+import type { Strip, Take } from '../../api/types';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { CloudRequestDetails, TakeParameterSummary } from '../../components/CloudRequestDetails';
+import { panelPreview } from '../canvas/crop';
 import { BoardZoomDialog } from './BoardZoomDialog';
 import './board-review.css';
 import { SplitCompare } from './SplitCompare';
@@ -13,7 +24,12 @@ import { takeStageLabel } from './takeStageLabel';
 
 type ImageStatus = 'loading' | 'ready' | 'failed';
 
-function useReviewImage(take: Take | undefined, mode: string, alt: string) {
+function useReviewImage(
+  take: Take | undefined,
+  mode: string,
+  alt: string,
+  frame: ReturnType<typeof panelPreview>,
+) {
   const src = take ? assetUrl(take.asset_id) : '';
   const source = `${mode}:${src}`;
   const initial = { source, attempt: 0, status: 'loading' as const };
@@ -30,16 +46,27 @@ function useReviewImage(take: Take | undefined, mode: string, alt: string) {
     status: state.status,
     retry: () => setState({ ...initial, attempt: state.attempt + 1 }),
     image: (
-      <img
-        key={`${source}:${state.attempt}`}
-        src={src || undefined}
-        width={take?.width ?? undefined}
-        height={take?.height ?? undefined}
-        alt={alt}
-        data-status={state.status}
-        onLoad={() => finish('ready')}
-        onError={() => finish('failed')}
-      />
+      <span
+        className="board-review-image"
+        style={
+          frame && {
+            aspectRatio: String(frame.ratio),
+            width: `min(100cqw, ${100 * frame.ratio}cqh)`,
+          }
+        }
+      >
+        <img
+          key={`${source}:${state.attempt}`}
+          src={src || undefined}
+          style={frame?.imageStyle}
+          width={take?.width ?? undefined}
+          height={take?.height ?? undefined}
+          alt={alt}
+          data-status={state.status}
+          onLoad={() => finish('ready')}
+          onError={() => finish('failed')}
+        />
+      </span>
     ),
   };
 }
@@ -47,6 +74,7 @@ function useReviewImage(take: Take | undefined, mode: string, alt: string) {
 /** A comparison pins one take; navigation never compares unrelated panels. */
 export function BoardReview(props: {
   take: Take;
+  strip: Strip;
   takes: ReadonlyMap<string, Take>;
   panelTakes: Take[];
   visible: readonly Take[];
@@ -60,14 +88,23 @@ export function BoardReview(props: {
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [side, setSide] = useState(1);
   const [detail, setDetail] = useState(false);
+  const [showFrame, setShowFrame] = useState(false);
   const [splitMode, setSplitMode] = useState(true);
   const pinned = pinnedId ? props.takes.get(pinnedId) : undefined;
   const selected = side === 0 && pinned ? pinned : props.take;
   const selectedIndex = props.visible.indexOf(selected);
   const total = props.visible.length;
   const mode = !pinned ? 'single' : splitMode ? 'split' : 'side';
-  const reference = useReviewImage(pinned, mode, t('board.compareReference'));
-  const candidate = useReviewImage(props.take, mode, pinned ? t('board.compareCandidate') : '');
+  const panel = props.take.panel_id;
+  const preview = panelPreview(props.strip.panel_boxes[panel], props.strip.crops[panel]);
+  const frame = showFrame ? preview : undefined;
+  const reference = useReviewImage(pinned, mode, t('board.compareReference'), frame);
+  const candidate = useReviewImage(
+    props.take,
+    mode,
+    pinned ? t('board.compareCandidate') : '',
+    frame,
+  );
   const selectedReady = (selected === pinned ? reference : candidate).status === 'ready';
   const alternatives = props.panelTakes.filter((take) => take.id !== pinnedId);
   const canStep = pinned
@@ -176,6 +213,23 @@ export function BoardReview(props: {
     <BoardZoomDialog
       open
       comparing={!!pinned}
+      framed={!!frame}
+      titleAction={
+        preview && (
+          <button
+            type="button"
+            className="btn ghost sm board-frame-toggle"
+            title={t('board.canvasFrameHint')}
+            aria-pressed={showFrame}
+            onClick={() => {
+              setDetail(false);
+              setShowFrame(!showFrame);
+            }}
+          >
+            <Crop size={14} /> {t('board.canvasFrame')}
+          </button>
+        )
+      }
       onOpenChange={(open) => !open && props.onClose()}
       title={`${t('script.panelNo', { n: props.panelNumber })}${selectedIndex >= 0 ? ` · ${selectedIndex + 1} / ${total}` : ''}`}
       description={
@@ -243,7 +297,14 @@ export function BoardReview(props: {
             </button>
           ) : null}
           {pinned && !splitMode ? (
-            <button className="btn" aria-pressed={detail} onClick={() => setDetail(!detail)}>
+            <button
+              className="btn"
+              aria-pressed={detail}
+              onClick={() => {
+                setShowFrame(false);
+                setDetail(!detail);
+              }}
+            >
               <Scan size={15} /> {t('board.compareDetail')}
             </button>
           ) : null}
@@ -284,6 +345,7 @@ export function BoardReview(props: {
               {choice(props.take, 1)}
             </div>
             <SplitCompare
+              frameRatio={frame?.ratio}
               reference={reference.image}
               candidate={candidate.image}
               onSelect={setSide}

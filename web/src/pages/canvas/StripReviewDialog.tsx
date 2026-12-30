@@ -13,7 +13,7 @@ import { toast, toastError } from '../../components/toast';
 import { Modal } from '../../components/ui';
 import { stripBackground } from './backdrop';
 import { compareStrip, reviewedStrip, type StripChange, type StripValue } from './stripReview';
-import { AUTO_TOP } from './crop';
+import { panelPreview } from './crop';
 import '../../app/draft-review.css';
 import './strip-review.css';
 
@@ -80,10 +80,9 @@ function ReviewPreview({ item, side }: { item: StripChange; side: DraftSide }) {
       />
     );
   if (!item.previewAsset || typeof value !== 'object' || 'kind' in value) return null;
-  const [x0, y0, x1, y1] = value.box;
-  const ratio = (x1 - x0) / (y1 - y0);
-  const [left, top, right, bottom] = value.crop ?? [0, 0, 1, 1];
-  if (!(ratio > 0 && Number.isFinite(ratio) && right > left && bottom > top)) return null;
+  const preview = panelPreview(value.box, value.crop);
+  if (!preview) return null;
+  const { ratio, imageStyle } = preview;
   return (
     <span
       className="strip-review-crop"
@@ -93,14 +92,7 @@ function ReviewPreview({ item, side }: { item: StripChange; side: DraftSide }) {
         src={assetUrl(item.previewAsset, 1200)}
         alt={t('canvas.reviewCropPreview')}
         loading="lazy"
-        style={{
-          objectFit: value.crop ? 'fill' : 'cover',
-          objectPosition: `50% ${AUTO_TOP * 100}%`,
-          width: `${100 / (right - left)}%`,
-          height: `${100 / (bottom - top)}%`,
-          left: `${(-100 * left) / (right - left)}%`,
-          top: `${(-100 * top) / (bottom - top)}%`,
-        }}
+        style={imageStyle}
       />
     </span>
   );

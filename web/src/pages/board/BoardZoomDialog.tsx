@@ -15,6 +15,8 @@ export function BoardZoomDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
+  titleAction?: ReactNode;
+  framed?: boolean;
   description?: ReactNode;
   children: ReactNode;
   footer: ReactNode;
@@ -72,6 +74,7 @@ export function BoardZoomDialog(props: {
     <dialog
       ref={ref}
       id="board-zoom"
+      data-framed={props.framed || undefined}
       className={`dialog lg board-zoom-dialog${props.comparing ? ' board-zoom-comparing' : ''}`}
       aria-labelledby={titleId}
       aria-describedby={props.description ? descriptionId : undefined}
@@ -107,7 +110,10 @@ export function BoardZoomDialog(props: {
         <X size={16} />
       </button>
       <div className="board-zoom-heading">
-        <h2 id={titleId}>{props.title}</h2>
+        <div className="board-zoom-title">
+          <h2 id={titleId}>{props.title}</h2>
+          {props.titleAction}
+        </div>
         {props.description ? (
           <p id={descriptionId} className="dialog-desc">
             {props.description}

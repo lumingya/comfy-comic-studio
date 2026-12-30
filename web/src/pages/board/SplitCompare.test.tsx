@@ -5,13 +5,15 @@ import { SplitCompare } from './SplitCompare';
 
 it('keeps a panned pair in view across zoom, resize and differently shaped images', () => {
   const select = vi.fn();
-  renderWithProviders(
+  const pair = (frameRatio?: number) => (
     <SplitCompare
+      frameRatio={frameRatio}
       reference={<img src="/a" alt="A" />}
       candidate={<img src="/b" alt="B" />}
       onSelect={select}
-    />,
+    />
   );
+  const view = renderWithProviders(pair());
   const viewport = screen.getByRole('region', { name: '分屏对比' });
   const zoom = screen.getByRole('slider', { name: '同步缩放' });
   const [left, right] = screen.getAllByRole('img');
@@ -39,6 +41,11 @@ it('keeps a panned pair in view across zoom, resize and differently shaped image
   expect(left.parentElement).toHaveStyle({ transform: 'translate(1200px, 600px) scale(4)' });
   expect(right.parentElement).toHaveStyle({ transform: 'translate(400px, 600px) scale(4)' });
 
+  view.rerender(pair(0.5));
+  for (const image of [left, right]) {
+    expect(image.parentElement).toHaveStyle({ transform: 'translate(0px, 600px) scale(4)' });
+  }
+  view.rerender(pair());
   fireEvent.change(zoom, { target: { value: '1.5' } });
   expect(left.parentElement).toHaveStyle({ transform: 'translate(200px, 100px) scale(1.5)' });
   expect(right.parentElement).toHaveStyle({ transform: 'translate(0px, 100px) scale(1.5)' });

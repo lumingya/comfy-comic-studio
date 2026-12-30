@@ -700,6 +700,8 @@ const zh = {
     compareCandidate: '浏览候选',
     comparePinCandidate: '将浏览候选固定为基准',
     compareDetail: '原图细节',
+    canvasFrame: '画布取景',
+    canvasFrameHint: '按画布已保存的画框和裁切预览',
     compareHint: '←/→ 切换右图 · 1/2 选择 · A 采用 · X 弃用',
     compareSplit: '分屏对比',
     compareSideBySide: '并排对比',

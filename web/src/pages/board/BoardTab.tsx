@@ -518,6 +518,7 @@ export default function BoardTab() {
       {zoom ? (
         <BoardReview
           take={zoom}
+          strip={episode.strip}
           takes={takeIndex.byId}
           panelTakes={(takeIndex.byPanel.get(zoom.panel_id) ?? []).filter(
             (take) => showRejected || take.status !== 'rejected',

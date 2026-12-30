@@ -751,6 +751,8 @@ const en: Widen<Dict> = {
     compareCandidate: 'Browsing candidate',
     comparePinCandidate: 'Use browsing candidate as reference',
     compareDetail: 'Original size',
+    canvasFrame: 'Canvas crop',
+    canvasFrameHint: 'Preview the framing and crop saved on the canvas',
     compareHint: '←/→ browse right · 1/2 select · A adopt · X reject',
     compareSplit: 'Split compare',
     compareSideBySide: 'Side by side',

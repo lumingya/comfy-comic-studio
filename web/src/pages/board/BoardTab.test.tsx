@@ -805,6 +805,68 @@ describe('candidate board updates', () => {
     expect(opener).toHaveFocus();
   });
 
+  it('previews the saved canvas crop in place on both sides without changing the take or frame', () => {
+    ep.strip.panel_boxes = { p0: [50, 30, 350, 630] };
+    ep.strip.crops = { p0: [0.25, 0.125, 0.75, 0.375] };
+    const original = structuredClone(ep.strip);
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[0]));
+    const view = within(screen.getByRole('dialog'));
+    const toggle = view.getByRole('button', { name: '画布取景' });
+    const image = view.getByRole('presentation');
+    loadPreviews();
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(view.getByRole('presentation')).toBe(image);
+    expect(image).toHaveAttribute('data-status', 'ready');
+    expect(image.parentElement?.style.aspectRatio).toBe('0.5');
+    expect(image).toHaveStyle({
+      objectFit: 'fill',
+      width: '200%',
+      height: '400%',
+      left: '-50%',
+      top: '-50%',
+    });
+    fireEvent.keyDown(window, { key: 'c' });
+    const divider = view.getByRole('slider', { name: '同步缩放' });
+    fireEvent.change(divider, { target: { value: '2' } });
+    const pair = view.getAllByRole('img');
+    for (const side of pair) expect(side).toHaveStyle({ objectFit: 'fill', width: '200%' });
+    fireEvent.click(toggle);
+    expect(view.getByRole('slider', { name: '同步缩放' })).toHaveValue('2');
+    for (const side of pair) {
+      expect(side).toBeInTheDocument();
+      expect(side.style.width).toBe('');
+    }
+    fireEvent.click(view.getByRole('button', { name: '并排对比' }));
+    const detail = view.getByRole('button', { name: '原图细节' });
+    fireEvent.click(detail);
+    fireEvent.click(toggle);
+    expect(detail).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    for (const side of view.getAllByRole('img')) expect(side).toHaveStyle({ left: '-50%' });
+    fireEvent.click(detail);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(ep.strip).toEqual(original);
+    expect(actions.mutate).not.toHaveBeenCalled();
+  });
+
+  it('uses the renderer headroom and never carries a crop into a panel without a saved box', () => {
+    ep.strip.panel_boxes = { p0: [0, 0, 500, 500] };
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[3]));
+    const view = within(screen.getByRole('dialog'));
+    fireEvent.click(view.getByRole('button', { name: '画布取景' }));
+    expect(view.getByRole('presentation')).toHaveStyle({
+      objectFit: 'cover',
+      objectPosition: '50% 30%',
+    });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(view.queryByRole('button', { name: '画布取景' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-framed');
+    expect(view.getByRole('presentation').style.objectFit).toBe('');
+  });
+
   it('compares original images within one panel and acts only on the explicitly selected side', () => {
     renderWithProviders(<BoardTab />);
     const renders = thumbnailsRendered().length;

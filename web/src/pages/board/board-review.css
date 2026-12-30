@@ -15,6 +15,64 @@
   min-height: 0;
 }
 
+.board-zoom-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-inline-end: 32px;
+  margin-block-end: 6px;
+}
+
+#board-zoom .board-zoom-title h2 {
+  margin: 0;
+  padding: 0;
+}
+
+#board-zoom .board-frame-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+}
+
+.board-review-image {
+  display: contents;
+}
+
+/* Keep the control under the pointer while moving between a full image and a tall panel. */
+#board-zoom:has(.board-frame-toggle) .zoom {
+  height: min(70dvh, 820px);
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+}
+
+#board-zoom:has(.board-frame-toggle) .board-compare {
+  height: min(56dvh + 40px, 720px, 92vw);
+}
+
+#board-zoom[data-framed] :is(.zoom, .board-split-frame, .board-compare-viewport) {
+  display: flex;
+  container-type: size;
+}
+
+#board-zoom[data-framed] .board-review-image {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  margin: auto;
+}
+
+#board-zoom[data-framed] .board-review-image img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+}
+
 #board-zoom img[data-status]:not([data-status='ready']) {
   opacity: 0;
 }

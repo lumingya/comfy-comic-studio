@@ -19,6 +19,7 @@ function move(position: number, pixels: number, limit: number) {
 export function SplitCompare(props: {
   reference: ReactElement;
   candidate: ReactElement;
+  frameRatio?: number;
   onSelect: (side: number) => void;
 }) {
   const { t } = useTranslation();
@@ -54,8 +55,8 @@ export function SplitCompare(props: {
   // A shared fraction keeps both images anchored to the same edge as the zoom,
   // aspect ratio or available space changes.
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const left = panLimits(size.width, size.height, size.reference, zoom);
-  const right = panLimits(size.width, size.height, size.candidate, zoom);
+  const left = panLimits(size.width, size.height, props.frameRatio ?? size.reference, zoom);
+  const right = panLimits(size.width, size.height, props.frameRatio ?? size.candidate, zoom);
   const transform = (limit: typeof pan) =>
     `translate(${pan.x * limit.x}px, ${pan.y * limit.y}px) scale(${zoom})`;
   const drag = useRef<{ id: number; x: number; y: number; mode: 'tap' | 'pan' | 'split' } | null>(

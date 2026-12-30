@@ -13,6 +13,26 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 // imaging.crop_box removes 30% of the vertical excess at the top, leaving more headroom.
 export const AUTO_TOP = 0.3;
 
+/** Place a full image inside the saved panel, using the same crop as the strip renderer. */
+export function panelPreview(box?: readonly number[], crop?: readonly number[]) {
+  if (!box) return;
+  const [x0, y0, x1, y1] = box;
+  const ratio = (x1 - x0) / (y1 - y0);
+  const [left, top, right, bottom] = crop ?? [0, 0, 1, 1];
+  if (!(x1 > x0 && y1 > y0 && Number.isFinite(ratio) && right > left && bottom > top)) return;
+  return {
+    ratio,
+    imageStyle: {
+      objectFit: crop ? ('fill' as const) : ('cover' as const),
+      objectPosition: `50% ${AUTO_TOP * 100}%`,
+      width: `${100 / (right - left)}%`,
+      height: `${100 / (bottom - top)}%`,
+      left: `${(-100 * left) / (right - left)}%`,
+      top: `${(-100 * top) / (bottom - top)}%`,
+    },
+  };
+}
+
 function fit(size: ImageSize, box: Box) {
   const ratio = (box[2] - box[0]) / (box[3] - box[1]);
   const width = Math.min(size.width, size.height * ratio);
