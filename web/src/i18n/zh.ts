@@ -902,6 +902,7 @@ const zh = {
   },
   reader: {
     loadingImage: '正在载入画面…',
+    imageSlow: '载入较慢，可以继续等或重新载入。',
     imageFailed: '画面未能载入',
     retryImage: '重新载入',
     albumMissing: '这本画册可能已被移走或删除。',

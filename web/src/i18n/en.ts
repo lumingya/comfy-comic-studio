@@ -960,6 +960,7 @@ const en: Widen<Dict> = {
   },
   reader: {
     loadingImage: 'Loading image…',
+    imageSlow: 'Still loading. You can wait or reload the image.',
     imageFailed: 'Image failed to load',
     retryImage: 'Reload image',
     albumMissing: 'This album may have been moved or deleted.',
