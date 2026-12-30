@@ -54,6 +54,23 @@ describe('error notices', () => {
 });
 
 describe('toast keyboard and pointer timing', () => {
+  it('resumes a held notice when it moves to another dialog', async () => {
+    const { item } = showUndo();
+    fireEvent.mouseEnter(item);
+    const dialog = document.createElement('div');
+    dialog.className = 'dialog-frame';
+    try {
+      await act(async () => document.body.append(dialog));
+      expect(dialog).toContainElement(screen.getByText('Panel deleted'));
+      advance(2499);
+      expectPresent();
+      advance(1);
+      expectDismissed();
+    } finally {
+      dialog.remove();
+    }
+  });
+
   it('preserves the default action timeout when there is no interaction', () => {
     showUndo();
     advance(5999);

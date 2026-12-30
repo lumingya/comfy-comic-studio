@@ -1,11 +1,11 @@
 import { isCancelledError } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { ApiError } from '../api/client';
-import { useTopDialog } from './topLayer';
+import { topDialog, usePortalHost } from './topLayer';
 
 export interface ToastAction {
   label: string;
@@ -98,12 +98,27 @@ export function toastError(error: unknown): void {
   if (error instanceof Error) errorToasts.set(error, id);
 }
 
+function noticeHost() {
+  const dialog = topDialog();
+  const frames = (dialog ?? document.body).querySelectorAll<HTMLElement>(':scope > .dialog-frame');
+  return frames[frames.length - 1] ?? dialog;
+}
+
 export function Toaster() {
   const { t } = useTranslation();
   const { items, dismiss, hold, release } = useToasts();
   const hovered = useRef<number | null>(null);
-  // Shown inside the topmost modal <dialog> when one is open, or it would render behind it.
-  const host = useTopDialog(items.length > 0);
+  const focused = useRef<number | null>(null);
+  const host = usePortalHost(noticeHost, items.length > 0);
+  // Changing portal hosts removes the old buttons without a blur or mouseleave.
+  useLayoutEffect(
+    () => () => {
+      if (hovered.current !== null) release(hovered.current);
+      if (focused.current !== null) release(focused.current);
+      hovered.current = focused.current = null;
+    },
+    [host, release],
+  );
   const list = (
     <div className="toasts" role="status" aria-live="polite">
       {items.map((item) => (
@@ -121,8 +136,12 @@ export function Toaster() {
               release(item.id);
             }
           }}
-          onFocus={() => hold(item.id)}
+          onFocus={() => {
+            focused.current = item.id;
+            hold(item.id);
+          }}
           onBlur={(event) => {
+            if (focused.current === item.id) focused.current = null;
             if (!event.currentTarget.contains(event.relatedTarget) && hovered.current !== item.id) {
               release(item.id);
             }

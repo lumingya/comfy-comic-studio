@@ -21,14 +21,12 @@ export function topDialog(): HTMLElement | undefined {
   return open.at(-1);
 }
 
-/** {@link topDialog}, kept up to date while `active` (dialogs opening / closing). */
-export function useTopDialog(active = true): HTMLElement | undefined {
-  const [host, setHost] = useState<HTMLElement | undefined>(() =>
-    active ? topDialog() : undefined,
-  );
+/** Follow portals appearing and disappearing inside the browser's top layer. */
+export function usePortalHost(resolve: () => HTMLElement | undefined, active: boolean) {
+  const [host, setHost] = useState(() => (active ? resolve() : undefined));
   useEffect(() => {
     if (!active) return;
-    const update = () => setHost(topDialog());
+    const update = () => setHost(resolve());
     update();
     const observer = new MutationObserver(update);
     observer.observe(document.body, {
@@ -38,12 +36,17 @@ export function useTopDialog(active = true): HTMLElement | undefined {
       attributeFilter: ['open'],
     });
     return () => observer.disconnect();
-  }, [active]);
+  }, [active, resolve]);
   // Resolve synchronously on the first open render. A portal briefly mounted outside an
   // existing native modal is inert and its autofocus can be refused by the browser.
   // Keep the same portal during the exit animation. Moving it to body on close
   // unmounts the old focus scope before it receives the caller's restore handler.
-  return active ? topDialog() : host?.isConnected ? host : undefined;
+  return active ? resolve() : host?.isConnected ? host : undefined;
+}
+
+/** {@link topDialog}, kept up to date while `active` (dialogs opening / closing). */
+export function useTopDialog(active = true): HTMLElement | undefined {
+  return usePortalHost(topDialog, active);
 }
 
 /**

@@ -248,6 +248,15 @@ export function Modal(props: {
           id={props.id}
           className={`dialog dialog-frame ${props.size === 'lg' ? 'lg' : ''}`}
           onOpenAutoFocus={props.onOpenAutoFocus}
+          onPointerDownOutside={(event) => {
+            // A toast is portalled into this dialog from outside its React tree.
+            if (
+              event.target instanceof Element &&
+              event.target.closest('.dialog-frame > .toasts')
+            ) {
+              event.preventDefault();
+            }
+          }}
           onFocusCapture={(event) => {
             const button = event.relatedTarget;
             if (

@@ -63,6 +63,21 @@ describe('top layer', () => {
     rerender(<Probe active />);
     expect(paints[0]).toBe(dialog);
   });
+  it('follows a nested dialog inside a native reader and returns notices to the reader', async () => {
+    const reader = modal();
+    reader.setAttribute('open', '');
+    document.body.append(reader);
+    render(<Toaster />);
+    act(() => {
+      toast('retry later');
+    });
+    const nested = document.createElement('div');
+    nested.className = 'dialog-frame';
+    await act(async () => reader.append(nested));
+    expect(nested).toContainElement(screen.getByText('retry later'));
+    await act(async () => nested.remove());
+    expect(reader).toContainElement(screen.getByText('retry later'));
+  });
 
   it('retains a connected portal host until the closing focus scope has unmounted', () => {
     const dialog = modal();

@@ -128,6 +128,7 @@
 }
 
 .dialog-frame > .dialog-foot {
+  order: 1;
   flex: 0 0 auto;
   min-width: 0;
   margin: 0;
@@ -306,6 +307,29 @@
   box-shadow: var(--shadow);
   animation: rise 0.22s var(--ease);
   pointer-events: auto;
+}
+
+/* Keep notices inside the active dialog without covering its actions. */
+.dialog-frame > .toasts {
+  position: static;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 0;
+  max-height: min(160px, 22dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+
+.dialog-frame > .toasts .toast {
+  flex: none;
+  width: auto;
+  max-width: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
 }
 
 .toast-icon {

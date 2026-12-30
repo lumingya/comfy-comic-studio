@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { confirm, ConfirmHost, promptText } from './confirm';
-import { toast, Toaster } from './toast';
+import { toast, Toaster, toastError } from './toast';
 import { FilePick, InlineTitle, Modal, restoreDialogFocus, TagInput } from './ui';
 
 describe('FilePick', () => {
@@ -231,6 +231,30 @@ describe('confirm', () => {
 });
 
 describe('toast', () => {
+  it('keeps an earlier error and its close button inside the active dialog', async () => {
+    const user = userEvent.setup();
+    const dismiss = vi.fn();
+    const view = (open: boolean) => (
+      <>
+        <Toaster />
+        <Modal open={open} title="核对" onOpenChange={dismiss} footer={<button>保存内容</button>}>
+          <p>草稿</p>
+        </Modal>
+      </>
+    );
+    const { rerender } = render(view(false));
+    act(() => toastError(new Error('避让失败')));
+    expect(screen.getByRole('alert')).toHaveTextContent('避让失败');
+    rerender(view(true));
+    const dialog = await screen.findByRole('dialog');
+    const error = await screen.findByRole('alert');
+    expect(dialog).toContainElement(error);
+    await user.click(error.querySelector('button')!);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '保存内容' })).toBeEnabled();
+  });
+
   it('runs the action and closes', () => {
     const undo = vi.fn();
     render(<Toaster />);
