@@ -14,6 +14,7 @@ from mio_server.models import (
     Series,
 )
 from mio_server.pipeline import lettering as LT
+from mio_server.pipeline import readability
 from mio_server.pipeline import strip as SP
 
 from .api_harness import ApiCase
@@ -147,6 +148,88 @@ class ReadabilityVariablesTests(ApiCase):
             report["missing"], [{"panel_id": self.panel.id, "text": "Hello Local! {name}"}]
         )
         self.assertFalse(report["readable"])
+
+    def test_manual_wrap_cannot_be_restored_as_a_second_bubble(self):
+        text = "天快黑了，谁能借我一点光？"
+        wrapped = "天快黑了，\n谁能借我一点光？"
+        self.episode.panels[0].dialogues = [Dialogue(text=text)]
+        layer = self.episode.strip.lettering[0]
+        layer.kind = DialogueKind.speech
+        layer.manual_text = True
+        layer.text = layer.source_text = wrapped
+        self.ctx.store.save_episode(self.episode)
+        before = self.ctx.store.get_episode(self.episode.id)
+        self.assertEqual(self.ok(self.client.get(self.path))["missing"], [])
+        response = self.client.post(
+            self.path.removesuffix("/report") + "/restore-line",
+            json={"base_revision": before.revision, "panel_id": self.panel.id, "text": text},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.ctx.store.get_episode(self.episode.id), before)
+
+    def test_wrapping_preserves_word_boundaries_punctuation_and_literal_braces(self):
+        # A changed balloon kind still counts, but only when the displayed text matches.
+        strip = self.episode.strip
+        layer = strip.lettering[0]
+        for source, preview, missing in (
+            ("借一点光", "借\r\n  一点\n光", []),
+            ("Hello {alias}! {{name}}", "Hello\nLocal!\r\n{name}", []),
+            ("Hello {alias}! {{name}}", "Hello\nLocal!\nLocal", ["Hello Local! {name}"]),
+            ("a b", "a\nb", []),
+            ("Un café au lait", "Un café\nau lait", []),
+            ("Добрый день!", "Добрый\nдень!", []),
+            ("星を見よう", "星を\n見よう", []),
+            ("Hello, \t world!", "Hello,\r\n  world!", []),
+            ("a b", "ab", ["a b"]),
+            ("ab", "a b", ["ab"]),
+            ("天快黑了，谁？", "天快黑了。\n谁？", ["天快黑了，谁？"]),
+        ):
+            with self.subTest(source=source, preview=preview):
+                self.episode.panels[0].dialogues = [Dialogue(text=source)]
+                layer.text = preview
+                lines = readability.missing_lines(self.series, self.episode, strip)
+                self.assertEqual([line.text for line in lines], missing)
+                self.assertEqual(layer.text, preview)
+
+    def test_wrapped_word_separator_only_covers_one_spaced_occurrence(self):
+        self.episode.panels[0].dialogues = [Dialogue(text=t) for t in ("ab", "a b", "a b")]
+        self.episode.strip.lettering[0].text = "a\nb"
+        lines = readability.missing_lines(self.series, self.episode, self.episode.strip)
+        self.assertEqual([line.text for line in lines], ["ab", "a b"])
+
+    def test_one_wrapped_layer_reserves_its_speaker_and_kind_once_in_script_order(self):
+        raw = "Hello\n{alias}! {{name}}"
+        text = "Hello\nLocal! {name}"
+        self.episode.panels[0].dialogues = [
+            Dialogue(text=raw, speaker_id="a", kind="thought"),
+            Dialogue(text=raw, speaker_id="b"),
+            Dialogue(text=raw, speaker_id="b", kind="thought"),
+            Dialogue(text=raw, speaker_id="c"),
+        ]
+        layer = self.episode.strip.lettering[0]
+        layer.text = "Hello Local!\n{name}"
+        layer.speaker_id = "b"
+        layer.kind = DialogueKind.thought
+        self.ctx.store.save_episode(self.episode)
+        saved = self.ctx.store.get_episode(self.episode.id)
+        report = self.ok(self.client.get(self.path))
+        self.assertEqual(report["missing"], [{"panel_id": self.panel.id, "text": text}] * 3)
+        expected = [("a", "thought", 0), ("b", "speech", 0), ("c", "speech", 1)]
+        for occurrence, (speaker, kind, index) in enumerate(expected):
+            response = self.client.post(
+                self.path.removesuffix("/report") + "/restore-line",
+                json={
+                    "base_revision": saved.revision,
+                    "panel_id": self.panel.id,
+                    "text": text,
+                    "occurrence": occurrence,
+                },
+            )
+            preview = self.ok(response)
+            restored = preview["layer"]
+            self.assertEqual(preview["index"], index)
+            self.assertEqual((restored["text"], restored["source_text"]), (text, raw))
+            self.assertEqual((restored["speaker_id"], restored["kind"]), (speaker, kind))
 
     def test_literal_saved_text_is_not_expanded_again_and_duplicate_lines_still_count(self):
         self.episode.strip.lettering[0].text = self.panel.dialogues[0].text

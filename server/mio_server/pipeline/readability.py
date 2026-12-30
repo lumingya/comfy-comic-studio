@@ -17,6 +17,7 @@ from bisect import bisect_right
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from functools import lru_cache
+from unicodedata import east_asian_width
 
 from ..models import Dialogue, DialogueKind, Episode, LetteringLayer, Panel, Series, Strip
 from . import layout as LY
@@ -38,6 +39,29 @@ class MissingLine:
     following: LetteringLayer | None
 
 
+def _line_key(text: str) -> str:
+    """Compare manual wraps without changing the displayed text or its source template."""
+    parts = []
+    for segment in text.splitlines():
+        # Preserve word boundaries even when a tab or several spaces become a line break.
+        line = " ".join(segment.split())
+        if not line:
+            continue
+        # A wrap beside a full-width character adds no space. Preserve word breaks
+        # in other scripts, including accented names and non-Latin alphabets.
+        if parts:
+            left, right = parts[-1][-1], line[0]
+            if (
+                east_asian_width(left) not in {"W", "F"}
+                and east_asian_width(right) not in {"W", "F"}
+                and left not in "([{"
+                and right not in ",.!?;:)]}"
+            ):
+                parts.append(" ")
+        parts.append(line)
+    return "".join(parts)
+
+
 def missing_lines(series: Series, episode: Episode, strip: Strip, variant_id: str | None = None):
     """Match each visible layer once. Prefer the original speaker when lines repeat."""
     embedded = model_lettered_panels(episode, variant_id)
@@ -50,23 +74,25 @@ def missing_lines(series: Series, episode: Episode, strip: Strip, variant_id: st
         values = V.table(series, panel)
         lines = [(d, V.display(d.text, values)) for d in panel.dialogues]
         # Saved previews already contain literal braces. Never expand the preview again.
+        keys = [_line_key(text) for _, text in lines]
+        layers = [(_line_key(layer.text), layer) for layer in by_panel[panel.id]]
         exact = defaultdict(deque)
-        for layer in by_panel[panel.id]:
-            exact[layer.text, layer.kind, layer.speaker_id].append(layer)
+        for key, layer in layers:
+            exact[key, layer.kind, layer.speaker_id].append(layer)
         matches = {}
-        for i, (dialogue, text) in enumerate(lines):
+        for i, (dialogue, _) in enumerate(lines):
             speaker = None if dialogue.kind == DialogueKind.narration else dialogue.speaker_id
-            if found := exact[text, dialogue.kind, speaker]:
+            if found := exact[keys[i], dialogue.kind, speaker]:
                 matches[i] = found.popleft()
         # A change of balloon style or speaker should not make a visible line go missing.
         used = {id(layer) for layer in matches.values()}
         other = defaultdict(deque)
-        for layer in by_panel[panel.id]:
+        for key, layer in layers:
             if id(layer) not in used:
-                other[layer.text].append(layer)
-        for i, (_, text) in enumerate(lines):
-            if i not in matches and other[text]:
-                matches[i] = other[text].popleft()
+                other[key].append(layer)
+        for i, key in enumerate(keys):
+            if i not in matches and other[key]:
+                matches[i] = other[key].popleft()
         remaining = deque(matches[i] for i in sorted(matches))
         previous = None
         for i, (dialogue, text) in enumerate(lines):
