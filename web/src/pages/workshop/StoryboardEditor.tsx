@@ -31,6 +31,16 @@ function revealNeeded(page: HTMLElement | null | undefined, created = false) {
   return !!prompt && prompt.bottom > window.innerHeight;
 }
 
+// The list reveals the selected row inside its own scroller. Keep the search
+// field and the row together between the fixed bars when returning to it.
+function focusFrameList(list: HTMLElement | null) {
+  if (!list) return;
+  const current = list.querySelector<HTMLElement>('[data-selection-id][aria-current=true]');
+  current?.scrollIntoView?.({ block: 'nearest' });
+  list.closest('nav')?.scrollIntoView?.({ block: 'start' });
+  (current ?? list).focus({ preventScroll: true });
+}
+
 export default function StoryboardEditor({
   onRename,
   position,
@@ -92,7 +102,6 @@ export default function StoryboardEditor({
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollToFrame = useRef<string | null>(null);
   const index = panels.indexOf(active);
-  const outsideFilter = active && frames.filter.filtered && !visibleIds.includes(active.id);
   // The current frame can fall out of the results when a blank frame is filled.
   // Continue from its original position, even after an autosave.
   const previous = frames.filter.visible.findLast((row) => row.index < index);
@@ -140,14 +149,7 @@ export default function StoryboardEditor({
     onContext: menu.openAt,
     onCloseContext: menu.close,
   });
-  const returnToList = () => {
-    const list = desktop.ref.current;
-    if (!list) return;
-    const current = list.querySelector<HTMLElement>('[data-selection-id][aria-current=true]');
-    current?.scrollIntoView?.({ block: 'nearest' });
-    list.closest('nav')?.scrollIntoView?.({ block: 'start' });
-    (current ?? list).focus({ preventScroll: true });
-  };
+  const returnToList = () => focusFrameList(desktop.ref.current);
   const clearFilters = () => {
     frames.filter.setFrameQuery('');
     frames.filter.setFrameFilter('all');
@@ -183,7 +185,11 @@ export default function StoryboardEditor({
       focus.target = stacked ? 'list' : 'prompt';
     }
     pendingFocus.current = null;
-    if (focus.target !== 'prompt' && focus.target !== 'row') {
+    if (focus.target === 'row') {
+      focusFrameList(desktop.ref.current);
+      return;
+    }
+    if (focus.target !== 'prompt') {
       const group = editorRef.current?.querySelector('.workshop-frame-navigation');
       const button =
         group?.querySelector<HTMLButtonElement>(`[data-step="${focus.target}"]:enabled`) ??
@@ -191,13 +197,9 @@ export default function StoryboardEditor({
       button?.focus({ preventScroll: true });
       return;
     }
-    const next =
-      focus.target === 'prompt'
-        ? editorRef.current?.querySelector<HTMLElement>('#workshop-frame-prompt')
-        : [
-            ...(desktop.ref.current?.querySelectorAll<HTMLElement>('[data-selection-id]') ?? []),
-          ].find((row) => row.dataset.selectionId === focus.id);
-    next?.focus({ preventScroll: reveal });
+    editorRef.current
+      ?.querySelector<HTMLElement>('#workshop-frame-prompt')
+      ?.focus({ preventScroll: reveal });
   }, [active, desktop.ref, busy, batch, revealCreated, visibleIds]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -265,7 +267,15 @@ export default function StoryboardEditor({
             captionQuery={frames.filter.frameQuery}
             index={index}
             count={panels.length}
-            onShowCurrent={outsideFilter ? showCurrentFrame : undefined}
+            filter={
+              frames.filter.filtered
+                ? {
+                    position: visibleIds.indexOf(active.id) + 1,
+                    count: visibleIds.length,
+                    clear: showCurrentFrame,
+                  }
+                : undefined
+            }
             navigation={
               <FrameNavigation
                 index={index}

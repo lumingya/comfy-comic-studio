@@ -318,6 +318,8 @@ describe('storyboard editing recovery', () => {
     fireEvent.change(filter, { target: { value: 'empty' } });
     expect(rows()).toHaveLength(2);
     expect(screen.queryByText(/不在筛选结果中/)).not.toBeInTheDocument();
+    const context = screen.getByText('正在编辑第 1 幕 · 匹配 1 / 2');
+    const clear = screen.getByRole('button', { name: '清除筛选' });
     const field = prompt();
     field.focus();
     fireEvent.change(field, { target: { value: 'wind' } });
@@ -328,7 +330,8 @@ describe('storyboard editing recovery', () => {
     expect(filter).toHaveValue('empty');
     expect(field).toHaveFocus();
     expect(field).toHaveValue('wind');
-    expect(screen.getByText('正在编辑第 1 幕 · 不在筛选结果中')).toBeInTheDocument();
+    expect(context).toHaveTextContent('正在编辑第 1 幕 · 不在筛选结果中');
+    expect(screen.getByRole('button', { name: '回到当前幕' })).toBe(clear);
     expect(screen.getByLabelText('下一幕，切到第 2 幕')).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: '回到当前幕' }));
     expect(rows()[0]).toHaveFocus();

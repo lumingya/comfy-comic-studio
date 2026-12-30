@@ -33,7 +33,7 @@ export function FramePage({
   captionQuery = '',
   index,
   count,
-  onShowCurrent,
+  filter,
   navigation,
   applyNegative,
   known,
@@ -50,7 +50,7 @@ export function FramePage({
   captionQuery?: string;
   index: number;
   count: number;
-  onShowCurrent?: () => void;
+  filter?: { position: number; count: number; clear: () => void };
   navigation?: ReactNode;
   applyNegative: (sourceId: string, value: string) => void;
   known: KnownVariables;
@@ -229,13 +229,19 @@ export function FramePage({
       }}
     >
       <div className="workshop-page-title">
-        {onShowCurrent ? (
-          <div className="workshop-frame-outside-filter">
+        {filter ? (
+          <div className="workshop-frame-filter-context">
             <span id="workshop-frame-filter-status" role="status">
-              {t('ws.story.frameOutsideFilter', { n: index + 1 })}
+              {filter.position
+                ? t('ws.story.frameMatch', {
+                    n: index + 1,
+                    position: filter.position,
+                    total: filter.count,
+                  })
+                : t('ws.story.frameOutsideFilter', { n: index + 1 })}
             </span>
-            <button type="button" className="btn ghost sm" onClick={onShowCurrent}>
-              {t('ws.story.showCurrentFrame')}
+            <button type="button" className="btn ghost sm" onClick={filter.clear}>
+              {t(filter.position ? 'ws.story.clearFilters' : 'ws.story.showCurrentFrame')}
             </button>
           </div>
         ) : null}
@@ -244,7 +250,7 @@ export function FramePage({
           value={name.value}
           placeholder={t('ws.story.frameN', { n: index + 1 })}
           aria-label={t('ws.story.frameName')}
-          aria-describedby={onShowCurrent ? 'workshop-frame-filter-status' : undefined}
+          aria-describedby={filter ? 'workshop-frame-filter-status' : undefined}
           onChange={(e) => name.onChange(e.target.value)}
           onBlur={name.onBlur}
         />

@@ -107,6 +107,7 @@ export const wsEn: Widen<typeof wsZh> = {
     noFrameMatches: 'No frames match these filters.',
     clearFilters: 'Clear filters',
     frameOutsideFilter: 'Editing frame {{n}} · Hidden by filters',
+    frameMatch: 'Editing frame {{n}} · Match {{position}} of {{total}}',
     showCurrentFrame: 'Show current frame',
     frameSummary: '{{filled}} / {{total}} frames filled',
     frameMissing: 'The linked frame is no longer in this storyboard.',

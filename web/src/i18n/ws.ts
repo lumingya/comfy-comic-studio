@@ -101,6 +101,7 @@ export const wsZh = {
     noFrameMatches: '没有符合条件的分幕。',
     clearFilters: '清除筛选',
     frameOutsideFilter: '正在编辑第 {{n}} 幕 · 不在筛选结果中',
+    frameMatch: '正在编辑第 {{n}} 幕 · 匹配 {{position}} / {{total}}',
     showCurrentFrame: '回到当前幕',
     frameSummary: '{{filled}} / {{total}} 幕已填写',
     frameMissing: '链接中的分幕已不在这份分镜中。',

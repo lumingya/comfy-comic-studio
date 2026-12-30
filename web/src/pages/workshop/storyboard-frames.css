@@ -78,10 +78,9 @@
   text-overflow: ellipsis;
 }
 
-.workshop-frame-outside-filter {
+.workshop-frame-filter-context {
   display: flex;
   flex: 1 1 100%;
-  flex-wrap: wrap;
   align-items: center;
   gap: 2px 12px;
   min-width: 0;
@@ -92,10 +91,18 @@
   line-height: 1.5;
 }
 
-.workshop-frame-outside-filter .btn {
+.workshop-frame-filter-context .btn {
+  flex: none;
   min-height: 32px;
   margin-inline-start: auto;
   color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .workshop-frame-filter-context {
+    /* Both match and no-match messages need the same space above Save. */
+    min-height: calc(2lh + 8px);
+  }
 }
 
 .workshop-frame-actions {
@@ -186,6 +193,8 @@
 .resizable-split[data-stacked] > .workshop-frames {
   flex-direction: column;
   overflow: visible;
+  /* Autosave can remove a result. Anchor the page on the editor below it. */
+  overflow-anchor: none;
 }
 
 .resizable-split[data-stacked] .workshop-frame-filters {
