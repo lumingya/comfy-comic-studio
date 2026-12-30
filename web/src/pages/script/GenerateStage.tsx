@@ -1,6 +1,6 @@
 import { shortcutBlocked } from '../../app/shortcuts';
 import { flushEditors } from '../../app/useAutoDraft';
-import { Check, Maximize2, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Check, Clock, Maximize2, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -127,6 +127,7 @@ export function GenerateStage(props: {
   const { byPanel, checking, unavailable } = usePanelRequests(props.episode.id);
   const requests = byPanel[props.panelId] ?? [];
   const live = requests.filter(isGenerating);
+  const waiting = requests.some(isWaiting);
   const previews = live.filter((item) => !isWaiting(item));
   const sceneNumbers = useMemo(
     () =>
@@ -189,16 +190,18 @@ export function GenerateStage(props: {
         {!requests.some(needsReview) && (
           <button
             className={`btn primary generate ${live.length ? 'is-live' : ''}`}
-            disabled={props.busy || checking}
+            disabled={props.busy || checking || waiting}
             onClick={() => props.onGenerate(count)}
-            title="Ctrl+Enter"
+            title={waiting ? undefined : 'Ctrl+Enter'}
           >
-            <Sparkles size={16} />
-            {canceled
-              ? t('ws.queue.resendOne')
-              : live.length
-                ? t('classic.stage.generateMore', { count })
-                : t('classic.stage.generate', { count })}
+            {waiting ? <Clock size={16} /> : <Sparkles size={16} />}
+            {waiting
+              ? t('classic.stage.queued')
+              : canceled
+                ? t('ws.queue.resendOne')
+                : live.length
+                  ? t('classic.stage.generateMore', { count })
+                  : t('classic.stage.generate', { count })}
           </button>
         )}
       </header>

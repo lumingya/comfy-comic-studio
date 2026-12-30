@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Copy,
   History,
@@ -11,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { useScriptRender } from './useScriptRender';
+import { panelRequests } from '../../api/jobs';
 import { usePatchPanel } from '../../api/series';
 import {
   ANGLES,
@@ -43,6 +45,7 @@ import { biblePromptSources } from './biblePrompts';
 import { PanelVariableFix } from './PanelVariableFix';
 import { ReferencePreview } from './ReferencePreview';
 import { DrawingChanges, LetteringControls } from './LetteringControls';
+import { isWaiting } from '../jobs/renderWait';
 import { PromptSurface } from '../workshop/PromptSurface';
 import { authoredPrompt, switchPromptMode } from './authoredPrompt';
 
@@ -99,6 +102,7 @@ export function PanelEditor(props: {
 }) {
   const { t } = useTranslation();
   const { episode, series } = props;
+  const queryClient = useQueryClient();
   const inspectorOpen = useUI((s) => s.inspectorOpen);
   const setInspectorOpen = useUI((s) => s.setInspectorOpen);
   const patch = usePatchPanel(episode.id!);
@@ -208,7 +212,11 @@ export function PanelEditor(props: {
     !!draft.overrides.profile_id;
 
   const generate = () => {
-    if (nodeOverrides !== null) return render.submit([draft.id!]);
+    if (nodeOverrides === null) return;
+    // Read the stage's latest status for both the button and Ctrl/⌘+Enter.
+    const requests = queryClient.getQueryData(panelRequests(episode.id).queryKey);
+    if (requests?.[draft.id!]?.some(isWaiting)) return;
+    return render.submit([draft.id!]);
   };
 
   const cameraSummary = [
