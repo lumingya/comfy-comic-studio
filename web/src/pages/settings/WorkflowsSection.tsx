@@ -168,7 +168,9 @@ export function WorkflowsSection() {
                   aria-pressed={active?.id === w.id}
                   onClick={() => void choose(w.id)}
                 >
-                  <strong>{w.name}</strong>
+                  <strong title={w.name}>
+                    {w.source === 'builtin' ? w.name.replace(/\s*（内置）$/, '') || w.name : w.name}
+                  </strong>
                   <small>
                     {t('settings.nodes', { count: w.nodes })} ·{' '}
                     {t(`config.workflow.sources.${w.source}`)}

@@ -468,6 +468,32 @@ describe('workflow editor', () => {
     return calls;
   }
 
+  it('shortens only the redundant built-in suffix in the list, keeping full names searchable', async () => {
+    const name = '分区图生图（内置）';
+    const builtin = { ...configSummary, source: 'builtin', name };
+    mockFetch(
+      configurationRoutes({
+        'GET /api/workflows': [
+          builtin,
+          { ...configSummary, id: 'wf_copy', name: '副本（内置）', source: 'user' },
+          { ...builtin, id: 'wf_pose', name: '姿势（需自备 OpenPose 模型）' },
+        ],
+        'GET /api/workflows/wf_demo': { ...configWorkflow, source: 'builtin', name },
+      }),
+    );
+    renderWithProviders(<WorkflowsSection />);
+    const label = await screen.findByText('分区图生图');
+    expect(label).toHaveAttribute('title', name);
+    expect(screen.getByText('副本（内置）')).toBeVisible();
+    expect(screen.getByText('姿势（需自备 OpenPose 模型）')).toBeVisible();
+    expect(await screen.findByLabelText('名称')).toHaveValue(name);
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索工作流或模型' }), {
+      target: { value: name },
+    });
+    expect(label).toBeVisible();
+    expect(screen.queryByText('副本（内置）')).toBeNull();
+  });
+
   it('keeps the selected workflow open when no search results match', async () => {
     mockFetch(configurationRoutes());
     renderWithProviders(<WorkflowsSection />);
