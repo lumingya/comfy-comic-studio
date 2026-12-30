@@ -652,8 +652,9 @@ class JobEngine(
                 self.before_retry(job, reset)
             for idx in reset:
                 self.db.execute(
-                    "UPDATE job_items SET state = 'pending', error_json = NULL, sent = 0, upstream = NULL, "
-                    "instance_id = NULL, auto_retries = 0, retry_after = NULL, epoch = epoch + 1, updated = ? "
+                    "UPDATE job_items SET state = 'pending', result_json = NULL, "
+                    "error_json = NULL, sent = 0, upstream = NULL, instance_id = NULL, "
+                    "auto_retries = 0, retry_after = NULL, epoch = epoch + 1, updated = ? "
                     "WHERE job_id = ? AND idx = ?",
                     (now, job_id, idx),
                 )
