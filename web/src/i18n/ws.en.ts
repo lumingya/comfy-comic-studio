@@ -992,19 +992,19 @@ export const readerEn: Widen<typeof readerZh> = {
   profile: 'Image processing',
   profiles: {
     auto: {
-      label: 'Auto · lossless first, compress when over budget',
-      help: 'Uses “Lossless clean”; if the inlined book exceeds 512 MiB it switches to “Light publish” and says so.',
+      label: 'Auto · lossless first',
+      help: 'Starts with “Lossless clean”. If the album exceeds 512 MiB, Mio switches to “Light publish” and tells you.',
     },
     clean: {
-      label: 'Lossless clean · strip workflow & prompt metadata',
+      label: 'Lossless clean · strip metadata',
       help: 'Preserves image quality and removes embedded workflows, prompts and EXIF. Images that need an orientation correction are saved as lossless PNG.',
     },
     publish: {
-      label: 'Light publish · WebP, long side ≤ 2560 px',
-      help: 'Removes image metadata and converts to high-quality WebP. Larger images are scaled down proportionally.',
+      label: 'Light publish · smaller WebP',
+      help: 'Removes image metadata and converts to high-quality WebP. Images longer than 2560 px on either side are scaled down proportionally.',
     },
     archive: {
-      label: 'Lossless archive · keep embedded workflow',
+      label: 'Lossless archive · keep metadata',
       help: 'Original files can contain workflows and prompts even when import data is off. Choose Lossless clean for public sharing.',
     },
   },

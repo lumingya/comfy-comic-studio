@@ -202,6 +202,7 @@ export const configZh = {
     title: '工作流与参数映射',
     list: '工作流列表',
     search: '搜索工作流或模型',
+    searchPlaceholder: '搜索工作流或模型',
     editing: '正在编辑 · {{name}}',
     outsideFilter: '不在筛选结果中',
     clearFilter: '清除筛选',

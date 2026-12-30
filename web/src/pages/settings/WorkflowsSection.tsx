@@ -151,7 +151,7 @@ export function WorkflowsSection() {
               }}
               aria-controls={`${id}-results`}
               aria-label={t('config.workflow.search')}
-              placeholder={t('config.workflow.search')}
+              placeholder={t('config.workflow.searchPlaceholder')}
             />
             <div className="config-workflow-results" id={`${id}-results`} ref={results}>
               {!filtered.length ? (
