@@ -1,3 +1,10 @@
+/* The settings dialog can open before the selected card's stylesheet is active. */
+.dialog-desc:has(+ .theme-settings-body),
+.theme-setting-field small,
+.theme-setting-slider output {
+  color: var(--soft);
+}
+
 .theme-settings-body {
   display: flex;
   flex-direction: column;
@@ -19,7 +26,6 @@
 }
 
 .theme-setting-field small {
-  color: var(--muted);
   font-size: 12px;
 }
 
@@ -53,7 +59,6 @@
 
 .theme-setting-slider output {
   min-width: 3ch;
-  color: var(--muted);
   text-align: right;
 }
 

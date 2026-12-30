@@ -46,9 +46,3 @@
   color: #2c302d;
   text-shadow: 0 1px 10px rgb(86 122 98 / 0.2);
 }
-
-/* The settings dialog is portalled outside the wallpaper-backed settings page. */
-:root[data-theme='light'] .dialog-desc:has(+ .theme-settings-body),
-:root[data-theme='light'] .theme-settings-body .theme-setting-field :is(small, output) {
-  color: var(--soft);
-}
