@@ -1022,8 +1022,7 @@ export const readerEn: Widen<typeof readerZh> = {
   },
   report: {
     archive: 'Archived images can contain embedded workflows and prompts.',
-    scrubbed: 'Removed workflow / prompt metadata from {{count}} images',
-    kept: 'original resolution and encoding untouched',
+    scrubbed: 'Images with metadata removed · {{count}}',
     publish: 'Light publish: {{count}} re-encoded as WebP, images {{from}} → {{to}}',
     publishSize: 'Light publish: {{count}} re-encoded as WebP, {{to}} in total',
     auto: 'Originals exceeded the 512 MiB single-file budget, switched to light publish',

@@ -6,7 +6,7 @@ import i18n from '../../i18n';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { PresentationDrawer } from './ExportDrawer';
 import { ExportPreviewDialog } from './ExportPreviewDialog';
-import { TemplatePreview, useExportDraft, type ExportDraft } from './presentation';
+import { TemplatePreview, useExportDraft, useReport, type ExportDraft } from './presentation';
 import { ExportBooks } from './ShelfDialogs';
 import type { SeriesCard } from '../../api/types';
 import { series } from '../../test/fixtures';
@@ -48,6 +48,28 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+it('reports only recorded image operations after orientation correction or composition', () => {
+  const { result } = renderHook(() => useReport());
+  const report = (fields: object) =>
+    result.current(
+      new Response(null, {
+        headers: { 'x-mio-export': JSON.stringify(fields) },
+      }),
+    );
+  expect(report({ profile: 'clean', scrubbed: 0 })).toBe('');
+  expect(report({ profile: 'clean', scrubbed: 2 })).toBe(t('reader.report.scrubbed', { count: 2 }));
+  expect(report({ profile: 'archive' })).toBe(t('reader.report.archive'));
+  expect(report({ profile: 'publish', recompressed: 0 })).toBe('');
+  const light = report({
+    profile: 'publish',
+    auto_compressed: true,
+    recompressed: 3,
+    output_bytes: 4096,
+  });
+  expect(light).toContain(t('reader.report.auto'));
+  expect(light).toContain('WebP');
 });
 
 it('keeps export choices and submits an export when browser preferences cannot be saved', async () => {

@@ -350,7 +350,7 @@ export function useReport() {
     if (s.profile === 'archive') parts.push(t('reader.report.archive'));
     else {
       if (s.scrubbed) parts.push(t('reader.report.scrubbed', { count: s.scrubbed }));
-      if (s.profile === 'publish') {
+      if (s.profile === 'publish' && s.recompressed > 0) {
         if (s.auto_compressed) parts.push(t('reader.report.auto'));
         parts.push(
           t(s.original_bytes ? 'reader.report.publish' : 'reader.report.publishSize', {
@@ -359,10 +359,10 @@ export function useReport() {
             to: sizeText(s.output_bytes),
           }),
         );
-      } else parts.push(t('reader.report.kept'));
+      }
     }
     if (s.over_budget)
       parts.push(t('reader.report.budget', { size: sizeText((s.output_bytes * 4) / 3) }));
-    return parts.join('；') + '。';
+    return parts.join(' · ');
   };
 }

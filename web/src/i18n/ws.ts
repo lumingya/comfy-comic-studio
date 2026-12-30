@@ -986,8 +986,7 @@ export const readerZh = {
   },
   report: {
     archive: '已按无损归档导出，原图可能带有工作流和提示词。',
-    scrubbed: '已移除 {{count}} 张图片的工作流 / 提示词元数据',
-    kept: '原图分辨率与编码未改动',
+    scrubbed: '已清理 {{count}} 张图片的元数据',
     publish: '轻量发布：{{count}} 张重新编码为 WebP，图片 {{from}} → {{to}}',
     publishSize: '轻量发布：{{count}} 张重新编码为 WebP，共 {{to}}',
     auto: '原图超出 512 MiB 单文件预算，已自动改用轻量发布',
