@@ -19,6 +19,9 @@ vi.mock('./StripStage', () => ({
       <button onClick={() => props.onSelect({ type: 'letter', id: 'letter_1' })}>
         select text
       </button>
+      <button onClick={() => props.onLetter('letter_1', { box: [20, 400, 260, 500] })}>
+        move text
+      </button>
       <button onClick={() => props.onPanelBox('p0', [0, 200, 800, 1267])}>move panel</button>
       <button onClick={() => props.onSelect(null)}>deselect</button>
       <output data-testid="strip">{JSON.stringify(props.strip)}</output>
@@ -543,6 +546,49 @@ describe('canvas save and layout ordering', () => {
     expect(fireEvent.keyDown(panel, { key: 'Escape' })).toBe(false);
     expect(screen.getByLabelText(i18n.t('canvas.width'))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: i18n.t('canvas.undo') })).toBeDisabled();
+  });
+
+  it('handles undo, redo and save after a stage drag without native mouse focus', async () => {
+    const calls = mount({ 'PUT /api/episodes/ep_1/strip': (body: unknown) => body });
+    const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
+    const select = screen.getByRole('button', { name: 'select text' });
+    render(<button>open canvas</button>);
+    screen.getByRole('button', { name: 'open canvas' }).focus();
+    // Invoke the stage callbacks without moving focus to the mock buttons.
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('button', { name: 'move text' }));
+    expect(select.closest('.canvas-layout')).toHaveFocus();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(strip().lettering[0].box).toEqual(episode.strip.lettering[0].box);
+    await userEvent.keyboard('{Control>}y{/Control}');
+    expect(strip().lettering[0].box).toEqual([20, 400, 260, 500]);
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect((calls.find((c) => c.method === 'PUT')!.body as Strip).lettering).toEqual(
+      strip().lettering,
+    );
+  });
+
+  it('leaves typing alone during a swipe and blurs the field before a stage selection', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'select text' }));
+    const text = screen.getByDisplayValue('欢迎光临');
+    const viewport = document.querySelector<HTMLElement>('.canvas-scroll')!;
+    const blur = vi.fn();
+    text.addEventListener('blur', blur);
+    text.focus();
+    fireEvent.input(text, { target: { value: '天色暗了，' } });
+    fireEvent.pointerDown(viewport, { pointerType: 'touch' });
+    fireEvent.pointerCancel(viewport, { pointerType: 'touch' });
+    fireEvent.scroll(viewport, { target: { scrollTop: 320 } });
+    expect(text).toHaveFocus();
+    expect(fireEvent.keyDown(text, { key: 'z', ctrlKey: true })).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'select panel' }));
+    expect(blur).toHaveBeenCalledTimes(1);
+    expect(viewport.closest('.canvas-layout')).toHaveFocus();
+    expect(viewport.scrollTop).toBe(320);
+    fireEvent.click(screen.getByRole('button', { name: 'select text' }));
+    expect(screen.getByDisplayValue('天色暗了，')).toBeInTheDocument();
   });
 
   it('keeps shortcuts on the canvas after clicking the last undo and redo steps', async () => {

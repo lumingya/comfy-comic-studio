@@ -11,7 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client';
 import { useLayoutStrip, useSaveStrip } from '../../api/production';
@@ -63,6 +63,12 @@ export default function CanvasTab() {
   const dismissSaveNotice = useRef<(() => void) | null>(null);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
+  // A tap or long press suppresses native mouse focus. Wait for a stage selection
+  // so swiping can still scroll, and blur the old field before its inspector changes.
+  const selectOnStage = useCallback((target: Selection) => {
+    canvas.current?.focus({ preventScroll: true });
+    setSelection(target);
+  }, []);
   const visible = useMemo(() => visibleStrip(strip, takes), [strip, takes]);
   const visibleIds = useMemo(
     () => new Set(visible.lettering.map((l) => l.id)),
@@ -482,7 +488,7 @@ export default function CanvasTab() {
             images={images}
             scale={scale}
             selection={selection}
-            onSelect={setSelection}
+            onSelect={selectOnStage}
             onPanelBox={(id, box: Box, crop?: Box) =>
               change({
                 ...strip,
