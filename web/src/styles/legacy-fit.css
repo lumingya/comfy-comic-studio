@@ -732,7 +732,6 @@ dialog.template-dialog {
   display: none;
 }
 .template-library-label .spacer,
-.template-tools .spacer,
 .preview-toolbar .spacer {
   flex: 1;
 }
@@ -821,6 +820,16 @@ dialog.template-dialog {
 }
 .template-tools .tab.active::after {
   bottom: -11px;
+}
+.template-file-actions {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  margin-inline-start: auto;
+}
+.template-editor-grid,
+.template-edit-fields {
+  scroll-padding-block: 8px;
 }
 .template-editor-grid {
   display: grid;
@@ -1057,6 +1066,14 @@ dialog.template-dialog {
     gap: 7px;
     flex-wrap: wrap;
   }
+  .template-tools .tab {
+    align-self: stretch;
+    height: auto;
+    min-height: 31px;
+  }
+  .template-tools .tab.active::after {
+    bottom: -10px;
+  }
   .template-footer {
     padding: 10px 13px;
     flex-wrap: wrap;
@@ -1064,6 +1081,21 @@ dialog.template-dialog {
   }
   .template-footer .validation-result {
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .template-tools {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .template-file-actions .btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .template-file-actions .btn > span {
+    display: none;
   }
 }
 
@@ -1093,7 +1125,7 @@ dialog.template-dialog {
     padding-block: 5px;
   }
   .template-tools .tab.active::after {
-    bottom: -8px;
+    bottom: -6px;
   }
   .template-footer {
     padding-block: 6px;

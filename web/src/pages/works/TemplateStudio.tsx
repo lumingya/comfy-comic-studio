@@ -359,33 +359,41 @@ export function TemplateStudio(props: {
                 {t(`reader.studio.tab.${x}`)}
               </button>
             ))}
-            <span className="spacer" />
-            <button
-              type="button"
-              className="ibtn"
-              title={t('reader.studio.duplicate')}
-              aria-label={t('reader.studio.duplicate')}
-              disabled={!tpl}
-              onClick={() => void duplicate()}
-            >
-              <Icon name="copy" />
-            </button>
-            <button type="button" className="btn small" disabled={!tpl} onClick={exportFile}>
-              <Icon name="download" sm />
-              {t('reader.studio.exportFile')}
-            </button>
-            {!builtin && !fresh ? (
+            <div className="template-file-actions">
               <button
                 type="button"
-                className="ibtn danger"
-                title={t('reader.studio.delete')}
-                aria-label={t('reader.studio.delete')}
-                disabled={remove.isPending}
-                onClick={() => void destroy()}
+                className="ibtn"
+                title={t('reader.studio.duplicate')}
+                aria-label={t('reader.studio.duplicate')}
+                disabled={!tpl}
+                onClick={() => void duplicate()}
               >
-                <Icon name="trash" />
+                <Icon name="copy" />
               </button>
-            ) : null}
+              <button
+                type="button"
+                className="btn small"
+                disabled={!tpl}
+                onClick={exportFile}
+                title={t('reader.studio.exportFile')}
+                aria-label={t('reader.studio.exportFile')}
+              >
+                <Icon name="download" sm />
+                <span>{t('reader.studio.exportFile')}</span>
+              </button>
+              {!builtin && !fresh ? (
+                <button
+                  type="button"
+                  className="ibtn danger"
+                  title={t('reader.studio.delete')}
+                  aria-label={t('reader.studio.delete')}
+                  disabled={remove.isPending}
+                  onClick={() => void destroy()}
+                >
+                  <Icon name="trash" />
+                </button>
+              ) : null}
+            </div>
           </div>
           <div className="template-editor-grid">
             {stored.error ? (
