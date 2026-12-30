@@ -31,6 +31,11 @@ log = logging.getLogger("mio.jobs")
 # Revisit the queue head for new priority work while continuing a bounded scan past
 # resource-blocked items. Neither the candidate list nor decoded inputs grow with the queue.
 SCHEDULE_PAGE_SIZE = 250
+# While an automatic retry waits, sent records any unresolved request in its chain.
+# Running needs sent for this attempt's own checkpoint. Keep the prior risk in the
+# otherwise empty error slot until the attempt ends, without exposing a stale error.
+UNCONFIRMED_RETRY = canonical({"_previous_attempt_uncertain": True})
+
 # Definitive failures where repeating the exact same frozen snapshot cannot succeed.
 NON_RETRYABLE_KINDS = frozenset(
     {
@@ -253,9 +258,17 @@ class EngineRuntime:
                     cur = self.db.execute(
                         "UPDATE job_items SET state = 'running', epoch = epoch + 1, "
                         "attempts = attempts + 1, sent = 0, upstream = NULL, instance_id = ?, "
-                        "started = ?, finished = NULL, error_json = NULL, retry_after = NULL, updated = ? "
+                        "started = ?, finished = NULL, error_json = ?, "
+                        "retry_after = NULL, updated = ? "
                         "WHERE job_id = ? AND idx = ? AND state = 'pending'",
-                        (instance_id, now, now, cand.job_id, cand.idx),
+                        (
+                            instance_id,
+                            now,
+                            UNCONFIRMED_RETRY if item["sent"] and item["auto_retries"] else None,
+                            now,
+                            cand.job_id,
+                            cand.idx,
+                        ),
                     )
                     if cur.rowcount != 1:
                         return None
@@ -523,6 +536,7 @@ class EngineRuntime:
                 "detail": error,
             }
         with self.lock, self.db:
+            prior_uncertain = row["state"] == "running" and row["error_json"] == UNCONFIRMED_RETRY
             delay = None
             if (
                 row["state"] == "running"
@@ -552,7 +566,7 @@ class EngineRuntime:
                         json.dumps(error, ensure_ascii=False, default=str) if error else None,
                         next_retry,
                         retry_at,
-                        int(state == "uncertain"),
+                        int(prior_uncertain or state == "uncertain"),
                         now,
                         job_id,
                         idx,
@@ -575,15 +589,25 @@ class EngineRuntime:
                 )
                 self._aggregate(job_id, check_limit=False)
                 return
+            # Evaluate the frozen policy against the latest attempt first. Its rejection
+            # cannot settle an earlier request, but a received result still owns delivery.
+            if prior_uncertain and state == "failed" and delivery is None and not retained:
+                state = "uncertain"
+                error = {
+                    "kind": "previous_attempt_uncertain",
+                    "message": "本次重试失败，先前请求的结果仍未知。请核对渠道记录后再决定是否重发。",
+                    "detail": {"last_error": error},
+                }
             updated = self.db.execute(
                 "UPDATE job_items SET state = ?, result_json = ?, error_json = ?, finished = ?, "
-                "retry_after = NULL, updated = ? "
+                "retry_after = NULL, sent = sent OR ?, updated = ? "
                 "WHERE job_id = ? AND idx = ? AND epoch = ? AND state IN ('running', 'uncertain')",
                 (
                     state,
                     canonical(result) if result is not None else row["result_json"],
                     json.dumps(error, ensure_ascii=False, default=str) if error else None,
                     now,
+                    int(prior_uncertain and state in ("uncertain", "canceled")),
                     now,
                     job_id,
                     idx,
@@ -794,6 +818,7 @@ class EngineRuntime:
     def _item_dict(row, job) -> dict:
         payload = json.loads(row["input_json"])
         policy = _cloud_policy(job, row["resource"], payload)
+        error = row["error_json"]
         return {
             "idx": row["idx"],
             "state": row["state"],
@@ -810,7 +835,7 @@ class EngineRuntime:
             "input": payload,
             "bound_input": json.loads(row["bound_input_json"]) if row["bound_input_json"] else None,
             "result": json.loads(row["result_json"]) if row["result_json"] else None,
-            "error": json.loads(row["error_json"]) if row["error_json"] else None,
+            "error": json.loads(error) if error and error != UNCONFIRMED_RETRY else None,
             "upstream": row["upstream"],
             "sent": bool(row["sent"]),
             "instance_id": row["instance_id"],

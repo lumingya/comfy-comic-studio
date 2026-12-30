@@ -45,7 +45,7 @@ from .lease import FileLease
 from .operations import OperationRuntime, operation_serialized
 from .pool import InstanceSlot, ResourcePool
 from .publication import PublicationRuntime
-from .runtime import EngineRuntime
+from .runtime import UNCONFIRMED_RETRY, EngineRuntime
 from .state_leases import StateLeases
 from .types import (  # noqa: F401  (re-exported)
     ITEM_STATES,
@@ -197,7 +197,8 @@ class JobEngine(
         now = time.time()
         with self.lock, self.db:
             rows = self.db.execute(
-                "SELECT job_id, idx, upstream, sent FROM job_items WHERE state = 'running'"
+                "SELECT job_id, idx, upstream, sent, error_json "
+                "FROM job_items WHERE state = 'running'"
             ).fetchall()
             interrupted = set()
             for r in rows:
@@ -213,12 +214,16 @@ class JobEngine(
                     or self._pending_delivery(r["job_id"], r["idx"])
                     else "pending"
                 )
+                # An interrupted retry before its own send can resume the same authorized
+                # attempt. Restore the earlier risk on the pending item for the next claim.
                 self.db.execute(
-                    "UPDATE job_items SET state = ?, error_json = ?, epoch = epoch + 1, updated = ? "
+                    "UPDATE job_items SET state = ?, error_json = ?, sent = ?, "
+                    "epoch = epoch + 1, updated = ? "
                     "WHERE job_id = ? AND idx = ?",
                     (
                         state,
                         json.dumps(error, ensure_ascii=False) if state == "uncertain" else None,
+                        int(r["sent"] or r["error_json"] == UNCONFIRMED_RETRY),
                         now,
                         r["job_id"],
                         r["idx"],
@@ -538,24 +543,26 @@ class JobEngine(
                 if jid != job_id:
                     continue
                 row = self.db.execute(
-                    "SELECT state, sent, upstream FROM job_items WHERE job_id = ? AND idx = ?",
+                    "SELECT state, sent, upstream, error_json FROM job_items "
+                    "WHERE job_id = ? AND idx = ?",
                     (jid, idx),
                 ).fetchone()
                 if row["state"] != "running":
                     continue  # The callback committed before cancellation acquired the guard.
                 ctx.cancelled.set()
                 hooks.extend(ctx.abort_hooks)
+                sent = row["sent"] or row["error_json"] == UNCONFIRMED_RETRY
                 error = {
-                    "kind": "canceled_after_send" if row["sent"] else "canceled",
+                    "kind": "canceled_after_send" if sent else "canceled",
                     "message": "已停止。请求可能已到达上游，结果不会被采用。"
-                    if row["sent"]
+                    if sent
                     else "已停止。",
                     "upstream": row["upstream"],
                 }
                 self.db.execute(
-                    "UPDATE job_items SET state = 'canceled', error_json = ?, epoch = epoch + 1, "
-                    "finished = ?, updated = ? WHERE job_id = ? AND idx = ?",
-                    (json.dumps(error, ensure_ascii=False), now, now, jid, idx),
+                    "UPDATE job_items SET state = 'canceled', error_json = ?, sent = ?, "
+                    "epoch = epoch + 1, finished = ?, updated = ? WHERE job_id = ? AND idx = ?",
+                    (json.dumps(error, ensure_ascii=False), int(sent), now, now, jid, idx),
                 )
             self._event(job_id, None, "canceled", {})
             self._aggregate(job_id)
