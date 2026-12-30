@@ -256,6 +256,13 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   const exporter = useStoryboardExport(ws.data?.id, episode.data?.id);
   const loaded = episode.data;
   useStoryboardChanges(loaded, ws.kitId);
+  // A failed blur can leave focus on the page itself. Keep the promised retry
+  // available there, while fields, menus and conflict dialogs own their shortcuts.
+  useEffect(() => {
+    if (!renaming || titleDraft.state !== 'error' || drafts.conflict) return;
+    document.addEventListener('keydown', saveStoryShortcut);
+    return () => document.removeEventListener('keydown', saveStoryShortcut);
+  }, [renaming, titleDraft.state, drafts.conflict]);
   useEffect(() => {
     if (loaded) drafts.sync(loaded);
   }, [loaded, drafts]);
@@ -476,14 +483,15 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
   );
 }
 
-function saveStoryShortcut(e: React.KeyboardEvent) {
+function saveStoryShortcut(e: React.KeyboardEvent | KeyboardEvent) {
+  const scope = e.currentTarget instanceof Element ? e.currentTarget : null;
   if (
     !(e.ctrlKey || e.metaKey) ||
     e.altKey ||
     e.shiftKey ||
     e.keyCode === 229 ||
     e.key.toLowerCase() !== 's' ||
-    shortcutBlocked(e, e.currentTarget, true)
+    shortcutBlocked(e, scope, !!scope)
   )
     return false;
   e.preventDefault();

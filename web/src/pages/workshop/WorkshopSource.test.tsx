@@ -749,6 +749,44 @@ describe('workshop creation-kit sources', () => {
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
   });
 
+  it('retries a failed title save from the page after blur, without taking other shortcuts', async () => {
+    let attempts = 0;
+    mockFetch(
+      routes({
+        'PATCH /api/episodes/kit_board': (body: unknown) => {
+          if (++attempts === 1)
+            return new Response(JSON.stringify({ detail: 'offline' }), { status: 503 });
+          board = { ...board, ...(body as object), revision: board.revision + 1 };
+          return board;
+        },
+      }),
+    );
+    mount('/workshop/story/kit_board?kit=kit');
+    fireEvent.click(await screen.findByRole('button', { name: '重命名' }));
+    const title = screen.getByRole('textbox', { name: '分镜名称' });
+    fireEvent.change(title, { target: { value: '晴朗的一天' } });
+    act(() => title.blur());
+    await screen.findByText('保存失败（Ctrl+S 重试）');
+    expect(document.body).toHaveFocus();
+    const save = { key: 's', ctrlKey: true };
+    expect(fireEvent.keyDown(document.body, { ...save, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { ...save, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByRole('searchbox', { name: '搜索分幕…' }), save)).toBe(
+      true,
+    );
+    const modal = document.createElement('dialog');
+    modal.open = true;
+    document.body.append(modal);
+    expect(fireEvent.keyDown(document.body, save)).toBe(true);
+    modal.remove();
+    expect(attempts).toBe(1);
+    expect(fireEvent.keyDown(document.body, save)).toBe(false);
+    await waitFor(() => expect(board.title).toBe('晴朗的一天'));
+    await waitFor(() => expect(screen.queryByText('保存失败（Ctrl+S 重试）')).toBeNull());
+    expect(fireEvent.keyDown(document.body, save)).toBe(true);
+    expect(attempts).toBe(2);
+  });
+
   it('waits for a kit save before switching, preserves the default library and does not reuse the draft', async () => {
     let finish!: () => void;
     const calls = mockFetch(
