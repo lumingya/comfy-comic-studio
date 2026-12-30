@@ -742,6 +742,7 @@ const en: Widen<Dict> = {
     noPanels: 'This episode has no panels yet — write the script first.',
     zoom: 'View large',
     retryPreview: 'Failed · Retry',
+    slowPreview: 'Slow · Reload',
     showRejected: 'Show rejected',
     unadoptedOnly: 'Unadopted panels',
     selectionComplete: 'Every panel has an adopted image',

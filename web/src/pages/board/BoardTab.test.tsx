@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assetUrl } from '../../api/client';
@@ -665,6 +665,63 @@ describe('candidate board updates', () => {
     loadPreviews();
     expect(left.scrollLeft).toBe(190);
   });
+
+  it('lets a slow image finish normally and restarts the wait after navigating', () => {
+    vi.useFakeTimers();
+    try {
+      renderWithProviders(<BoardTab />);
+      fireEvent.click(imageButton(cards()[0]));
+      const view = within(screen.getByRole('dialog'));
+      act(() => vi.advanceTimersByTime(9_900));
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      act(() => vi.advanceTimersByTime(100));
+      expect(view.queryByText('载入较慢，重试')).toBeNull();
+      const image = view.getByRole('presentation');
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(view.getByText('载入较慢，重试')).toBeVisible();
+      expect(image).toBe(view.getByRole('presentation'));
+      expect(view.getByRole('button', { name: '采用 A' })).toBeDisabled();
+      fireEvent.load(image);
+      expect(view.queryByText('载入较慢，重试')).toBeNull();
+      expect(view.getByRole('button', { name: '采用 A' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['single', 'split', 'side'])(
+    'retries only the stalled %s image with a fresh URL',
+    (mode) => {
+      vi.useFakeTimers();
+      try {
+        renderWithProviders(<BoardTab />);
+        fireEvent.click(imageButton(cards()[0]));
+        const view = within(screen.getByRole('dialog'));
+        if (mode !== 'single') fireEvent.keyDown(window, { key: 'c' });
+        if (mode === 'side') fireEvent.click(view.getByRole('button', { name: '并排对比' }));
+        const reference = view.queryByRole('img', { name: '固定候选' });
+        if (reference) fireEvent.load(reference);
+        const image = () =>
+          mode === 'single'
+            ? view.getByRole('presentation')
+            : view.getByRole('img', { name: '浏览候选' });
+        const pending = image();
+        act(() => vi.advanceTimersByTime(10_000));
+        fireEvent.click(view.getByRole('button', { name: /载入较慢，重试/ }));
+        expect(image()).toHaveAttribute('src', `${pending.getAttribute('src')}?retry=1`);
+        expect(view.queryByText('载入较慢，重试')).toBeNull();
+        fireEvent.keyDown(window, { key: 'a' });
+        fireEvent.keyDown(window, { key: 'x' });
+        expect(actions.mutate).not.toHaveBeenCalled();
+        fireEvent.load(image());
+        fireEvent.error(pending);
+        expect(image()).toHaveAttribute('data-status', 'ready');
+        if (reference) expect(reference).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('blocks actions on a slow or failed image and retries the same take in place', () => {
     renderWithProviders(<BoardTab />);

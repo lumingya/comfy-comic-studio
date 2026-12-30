@@ -32,11 +32,29 @@ function useReviewImage(
 ) {
   const src = take ? assetUrl(take.asset_id) : '';
   const source = `${mode}:${src}`;
-  const initial = { source, attempt: 0, status: 'loading' as const };
-  const [state, setState] = useState<{ source: string; attempt: number; status: ImageStatus }>(
-    initial,
-  );
+  const initial = { source, attempt: 0, refresh: false, status: 'loading' as const };
+  const [state, setState] = useState<{
+    source: string;
+    attempt: number;
+    refresh: boolean;
+    status: ImageStatus;
+  }>(initial);
   if (state.source !== source) setState(initial);
+
+  // A slow request may still complete. Offer a fresh GET without changing the
+  // identity used by finish(), or starting another request automatically.
+  const [slow, setSlow] = useState<typeof state>();
+  useEffect(() => {
+    if (!src || state.status !== 'loading') return;
+    const timer = window.setTimeout(() => setSlow(state), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [src, state]);
+  const delayed = slow === state;
+  const retryLabel = delayed
+    ? 'board.slowPreview'
+    : state.status === 'failed'
+      ? 'board.retryPreview'
+      : undefined;
 
   // Replace the element when browsing. Updating src in place lets the browser keep
   // painting the previous take underneath the next take's title and actions.
@@ -44,7 +62,9 @@ function useReviewImage(
     setState((current) => (current === state ? { ...state, status } : current));
   return {
     status: state.status,
-    retry: () => setState({ ...initial, attempt: state.attempt + 1 }),
+    retryLabel,
+    retry: () =>
+      setState({ ...initial, attempt: state.attempt + 1, refresh: state.refresh || delayed }),
     image: (
       <span
         className="board-review-image"
@@ -57,7 +77,7 @@ function useReviewImage(
       >
         <img
           key={`${source}:${state.attempt}`}
-          src={src || undefined}
+          src={state.refresh ? `${src}?retry=${state.attempt}` : src || undefined}
           style={frame?.imageStyle}
           width={take?.width ?? undefined}
           height={take?.height ?? undefined}
@@ -218,17 +238,18 @@ export function BoardReview(props: {
     const ready = preview.status === 'ready';
     const action = ready
       ? t(adopted ? 'board.adopted' : 'board.adopt')
-      : t(preview.status === 'failed' ? 'board.retryPreview' : 'common.loading');
+      : t(preview.retryLabel ?? 'common.loading');
     return (
       <div className="board-compare-choice" data-selected={side === index}>
         <button type="button" aria-pressed={side === index} onClick={() => setSide(index)}>
           <span className="kbd">{index + 1}</span> {label}
         </button>
         <button
+          key={ready ? 'adopt' : 'preview'}
           type="button"
           className={ready && side === index && !adopted ? 'btn sm primary' : 'btn sm ghost'}
           aria-label={`${action} · ${label}`}
-          disabled={ready ? adopted : preview.status === 'loading'}
+          disabled={ready ? adopted : !preview.retryLabel}
           onClick={() => {
             if (!ready) return preview.retry();
             setSide(index);
@@ -412,9 +433,9 @@ export function BoardReview(props: {
           {candidate.image}
           {candidate.status !== 'ready' ? (
             <div className="board-preview-status" role="status">
-              {candidate.status === 'failed' ? (
+              {candidate.retryLabel ? (
                 <button type="button" className="btn" onClick={candidate.retry}>
-                  <RefreshCw size={15} /> {t('board.retryPreview')}
+                  <RefreshCw size={15} /> {t(candidate.retryLabel)}
                 </button>
               ) : (
                 t('common.loading')
