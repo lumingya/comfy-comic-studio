@@ -1,6 +1,6 @@
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { Copy, Download, Play, Stethoscope, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useCopyWorkflow,
@@ -15,16 +15,7 @@ import type { WorkflowConfig } from '../../api/types';
 import { QueryError } from '../../app/errors';
 import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
-import {
-  ActionMenu,
-  Empty,
-  Field,
-  FilePick,
-  Loading,
-  Modal,
-  Select,
-  TextInput,
-} from '../../components/ui';
+import { ActionMenu, Empty, Field, FilePick, Loading, Modal, Select } from '../../components/ui';
 import { ConfigurationGuard, jsonObject, saveJson, useDiscardChanges } from './ConfigurationParts';
 import { WorkflowEditor } from './WorkflowEditor';
 import { DiagnosisView, WorkflowImportPreview } from './WorkflowInspection';
@@ -41,6 +32,10 @@ export function WorkflowsSection() {
   const discard = useDiscardChanges();
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  const selectedItem = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const [dirty, setDirty] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
@@ -59,6 +54,8 @@ export function WorkflowsSection() {
     `${w.name} ${w.checkpoint ?? ''}`.toLowerCase().includes(query),
   );
   const active = list.find((w) => w.id === selected) ?? list[0];
+  const outsideFilter = !!query && !!active && !filtered.includes(active);
+  const actionContext = outsideFilter ? `${id}-editing ${id}-filtered` : `${id}-editing`;
   const detail = useWorkflow(active?.id);
   const busy = importWf.isPending || copy.isPending || remove.isPending;
   const instanceId =
@@ -66,10 +63,21 @@ export function WorkflowsSection() {
     instances.data?.instances.find((i) => i.enabled)?.id ||
     instances.data?.instances[0]?.id ||
     '';
-  const choose = async (id: string) => {
-    if (id === active?.id || !(await discard(dirty))) return;
+  const choose = async (workflowId: string) => {
+    if (workflowId === active?.id || !(await discard(dirty))) return;
     setDirty(false);
-    setSelected(id);
+    setSelected(workflowId);
+  };
+
+  useLayoutEffect(() => {
+    // Keep the page still while revealing the selection again after clearing a search.
+    if (!results.current) return;
+    results.current.scrollTop = query ? 0 : (selectedItem.current?.offsetTop ?? 0);
+  }, [query]);
+
+  const clearSearch = () => {
+    setSearch('');
+    searchInput.current?.focus();
   };
 
   const onFile = async (file: File) => {
@@ -118,41 +126,69 @@ export function WorkflowsSection() {
           storageKey="workflows"
           label={t('config.workflow.list')}
         >
-          <nav className="config-rail" aria-label={t('config.workflow.list')}>
-            <TextInput
+          <nav className="config-workflow-picker" aria-label={t('config.workflow.list')}>
+            <input
+              ref={searchInput}
+              className="input"
               type="search"
               value={search}
-              onChange={setSearch}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !search || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.stopPropagation();
+                clearSearch();
+              }}
+              aria-controls={`${id}-results`}
               aria-label={t('config.workflow.search')}
               placeholder={t('config.workflow.search')}
             />
-            {!filtered.length ? (
-              <p className="small muted" role="status">
-                {t('config.selector.empty')}
-              </p>
-            ) : null}
-            {filtered.map((w) => (
-              <button
-                type="button"
-                key={w.id}
-                className={`config-rail-item ${active?.id === w.id ? 'active' : ''}`}
-                aria-pressed={active?.id === w.id}
-                onClick={() => void choose(w.id)}
-              >
-                <strong>{w.name}</strong>
-                <small>
-                  {t('settings.nodes', { count: w.nodes })} ·{' '}
-                  {t(`config.workflow.sources.${w.source}`)}
-                </small>
-              </button>
-            ))}
+            <div className="config-workflow-results" id={`${id}-results`} ref={results}>
+              {!filtered.length ? (
+                <p className="small muted" role="status">
+                  {t('config.selector.empty')}
+                </p>
+              ) : null}
+              {filtered.map((w) => (
+                <button
+                  type="button"
+                  key={w.id}
+                  ref={active?.id === w.id ? selectedItem : null}
+                  className={`config-rail-item ${active?.id === w.id ? 'active' : ''}`}
+                  aria-pressed={active?.id === w.id}
+                  onClick={() => void choose(w.id)}
+                >
+                  <strong>{w.name}</strong>
+                  <small>
+                    {t('settings.nodes', { count: w.nodes })} ·{' '}
+                    {t(`config.workflow.sources.${w.source}`)}
+                  </small>
+                </button>
+              ))}
+            </div>
           </nav>
           {active ? (
-            <div className="config-editor">
+            <div className="config-editor" role="region" aria-labelledby={`${id}-editing`}>
               <div className="config-toolbar config-workflow-actions">
+                <div className="config-workflow-target" aria-live="polite" aria-atomic="true">
+                  <h3 id={`${id}-editing`}>
+                    {t('config.workflow.editing', { name: active.name })}
+                  </h3>
+                  {outsideFilter ? (
+                    <div className="config-toolbar">
+                      <span id={`${id}-filtered`} className="small muted">
+                        {t('config.workflow.outsideFilter')}
+                      </span>
+                      <button type="button" className="btn sm" onClick={clearSearch}>
+                        {t('config.workflow.clearFilter')}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   className="btn sm primary"
+                  aria-describedby={actionContext}
                   disabled={dirty || !detail.data || busy}
                   title={dirty ? t('config.workflow.trial.saveFirst') : undefined}
                   onClick={() => setTrialOpen(true)}
@@ -163,6 +199,7 @@ export function WorkflowsSection() {
                 <button
                   type="button"
                   className="btn sm"
+                  aria-describedby={actionContext}
                   disabled={dirty || !detail.data}
                   title={dirty ? t('config.workflow.saveFirst') : undefined}
                   onClick={() => {

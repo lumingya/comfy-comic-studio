@@ -224,6 +224,9 @@ export const configEn = {
     title: 'Workflows & parameter mapping',
     list: 'Workflow list',
     search: 'Search workflows or models',
+    editing: 'Editing · {{name}}',
+    outsideFilter: 'Outside the current results',
+    clearFilter: 'Clear filter',
     empty: 'No workflows yet',
     emptyHint:
       'Use Export (API) in ComfyUI, then import that JSON. The regular editor format cannot run directly.',

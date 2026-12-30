@@ -271,6 +271,41 @@
 .config-rail > p {
   padding: 10px 12px;
 }
+.config-workflow-picker {
+  container: workflow-picker / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.config-workflow-results {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  max-height: max(150px, 65vh - var(--control-height) - 7px);
+  overflow: auto;
+}
+.config-workflow-results > p {
+  padding: 10px 12px;
+}
+.config-form .config-workflow-results > button:focus-visible {
+  outline-offset: -2px;
+}
+.resizable-split[data-stacked] .config-workflow-results {
+  max-height: clamp(152px, 28vh, 272px);
+}
+@container workflow-picker (min-width: 400px) {
+  .config-workflow-results > .config-rail-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 8px;
+    gap: 12px;
+  }
+  .config-workflow-results small {
+    flex-shrink: 0;
+  }
+}
 .config-editor {
   display: flex;
   flex-direction: column;
@@ -406,6 +441,21 @@
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
+}
+.config-workflow-actions {
+  container: workflow-actions / inline-size;
+}
+.config-workflow-target {
+  flex: 1;
+  min-width: 0;
+}
+.config-workflow-target > .config-toolbar {
+  margin-top: 4px;
+}
+@container workflow-actions (max-width: 520px) {
+  .config-workflow-target {
+    flex-basis: 100%;
+  }
 }
 .config-workflow-actions > [aria-haspopup='menu'] {
   margin-inline-start: auto;

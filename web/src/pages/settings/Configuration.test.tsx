@@ -450,6 +450,24 @@ describe('render profiles', () => {
 });
 
 describe('workflow editor', () => {
+  function renderSearchableWorkflows() {
+    const pose = { id: 'wf_pose', name: '姿势参考' };
+    const calls = mockFetch(
+      configurationRoutes({
+        'GET /api/workflows': [configSummary, { ...configSummary, ...pose, checkpoint: 'PoseXL' }],
+        'GET /api/workflows/wf_pose': { ...configWorkflow, ...pose },
+        'GET /api/workflows/wf_demo/loras': { groups: [] },
+      }),
+    );
+    renderWithProviders(
+      <>
+        <WorkflowsSection />
+        <ConfirmHost />
+      </>,
+    );
+    return calls;
+  }
+
   it('keeps the selected workflow open when no search results match', async () => {
     mockFetch(configurationRoutes());
     renderWithProviders(<WorkflowsSection />);
@@ -457,13 +475,87 @@ describe('workflow editor', () => {
     const name = await screen.findByLabelText('名称');
     fireEvent.change(search, { target: { value: 'no-such-workflow' } });
     expect(screen.getByText('没有匹配项')).toBeVisible();
+    const editor = screen.getByRole('region', { name: '正在编辑 · 测试工作流' });
+    expect(within(editor).getByText('不在筛选结果中')).toBeVisible();
+    expect(within(editor).getByRole('button', { name: '清除筛选' })).toBeEnabled();
     expect(name).toHaveValue('测试工作流');
     fireEvent.change(search, { target: { value: ' 测试工作流 ' } });
     expect(screen.queryByText('没有匹配项')).toBeNull();
+    expect(screen.queryByText('不在筛选结果中')).toBeNull();
+    expect(screen.queryByRole('button', { name: '清除筛选' })).toBeNull();
     expect(screen.getByRole('button', { name: /测试工作流/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  });
+
+  it('identifies the workflow used for a trial when only another workflow matches', async () => {
+    const calls = renderSearchableWorkflows();
+    await screen.findByDisplayValue('测试工作流');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '姿势' } });
+    const list = screen.getByRole('navigation', { name: '工作流列表' });
+    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    expect(within(list).getByRole('button', { name: /姿势参考/, pressed: false })).toBeVisible();
+    const editor = screen.getByRole('region', { name: '正在编辑 · 测试工作流' });
+    const trial = within(editor).getByRole('button', { name: '试生成一张' });
+    expect(trial).toHaveAccessibleDescription('正在编辑 · 测试工作流 不在筛选结果中');
+    await userEvent.click(trial);
+    expect(await screen.findByRole('dialog', { name: '试生成 · 测试工作流' })).toBeVisible();
+    await waitFor(() =>
+      expect(calls.some((call) => call.url === '/api/workflows/wf_demo/loras')).toBe(true),
+    );
+    expect(calls.some((call) => call.url.includes('wf_pose'))).toBe(false);
+  });
+
+  it('keeps a draft through model search and clearing, guarding only an explicit switch', async () => {
+    const user = userEvent.setup();
+    renderSearchableWorkflows();
+    const name = await screen.findByLabelText('名称');
+    fireEvent.change(name, { target: { value: '未保存的草稿' } });
+    const search = screen.getByRole('searchbox');
+    await user.type(search, ' POSEXL ');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: '试生成一张' })).toBeDisabled();
+    await user.tab();
+    expect(screen.getByRole('button', { name: /姿势参考/ })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: '离开此页？' });
+    await user.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(search).toHaveValue(' POSEXL ');
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+    expect(screen.getByLabelText('名称')).toHaveValue('未保存的草稿');
+    expect(screen.getByRole('button', { name: /测试工作流/, pressed: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /姿势参考/ }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: '离开' }),
+    );
+    expect(await screen.findByDisplayValue('姿势参考')).toBeVisible();
+    expect(screen.getByRole('button', { name: '试生成一张' })).toBeEnabled();
+  });
+
+  it('keeps search outside the scrolling results and reveals the selection on Escape', async () => {
+    vi.stubGlobal('innerWidth', 740);
+    renderSearchableWorkflows();
+    const search = await screen.findByRole('searchbox', { name: '搜索工作流或模型' });
+    const results = document.getElementById(search.getAttribute('aria-controls')!)!;
+    expect(results).not.toContainElement(search);
+    const last = within(results).getByRole('button', { name: /姿势参考/ });
+    await userEvent.click(last);
+    await screen.findByDisplayValue('姿势参考');
+    await userEvent.click(search);
+    results.scrollTop = 120;
+    fireEvent.change(search, { target: { value: '姿势' } });
+    expect(results.scrollTop).toBe(0);
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect(search).toHaveValue('姿势');
+    Object.defineProperty(last, 'offsetTop', { value: 120 });
+    await userEvent.keyboard('{Escape}');
+    expect(search).toHaveValue('');
+    expect(search).toHaveFocus();
+    expect(last).toHaveAttribute('aria-pressed', 'true');
+    expect(results.scrollTop).toBe(120);
   });
 
   it('saves mappings without dropping advanced values, one-to-many mappings, notes or frontend state', async () => {
