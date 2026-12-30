@@ -463,6 +463,10 @@ export function useImportAlbumTemplate() {
             : [...items, saved]),
       );
       void client.invalidateQueries({ queryKey: k.albumTemplates });
+      // Editing HTML or cover text can leave both the template ID and request unchanged.
+      // Cancel even a first in-flight render, which an invalidation alone would reuse.
+      const preview = { queryKey: ['album-preview', { template_id: saved.id }] };
+      void client.cancelQueries(preview).then(() => client.invalidateQueries(preview));
     },
   });
 }
