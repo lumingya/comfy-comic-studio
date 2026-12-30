@@ -565,6 +565,36 @@ describe('canvas save and layout ordering', () => {
     expect(calls.find((item) => item.method === 'PUT')?.body).toMatchObject({ width: 960 });
   });
 
+  it('keeps undo and redo on the canvas when saving disables the focused button', async () => {
+    const calls = mount({ 'PUT /api/episodes/ep_1/strip': (body: unknown) => body });
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    const save = screen.getByRole('button', { name: i18n.t('common.save') });
+    fireEvent.change(width, { target: { value: '960' } });
+    save.focus();
+    fireEvent.click(save);
+    expect(width.closest('.canvas-layout')).toHaveFocus();
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    await waitFor(() => expect(save).toBeDisabled());
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(width).toHaveValue(800);
+    expect(save).toBeEnabled();
+    await userEvent.keyboard('{Control>}y{/Control}');
+    expect(width).toHaveValue(960);
+    expect(save).toBeDisabled();
+  });
+
+  it('leaves keyboard saves and subsequent typing in the inspector', async () => {
+    const calls = mount({ 'PUT /api/episodes/ep_1/strip': (body: unknown) => body });
+    const width = screen.getByLabelText(i18n.t('canvas.width'));
+    width.focus();
+    fireEvent.change(width, { target: { value: '960' } });
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1));
+    expect(width).toHaveFocus();
+    expect(fireEvent.keyDown(width, { key: 'z', ctrlKey: true })).toBe(true);
+    expect(width).toHaveValue(960);
+  });
+
   it('does not steal focus from another control after a history click', async () => {
     mount();
     const width = screen.getByLabelText(i18n.t('canvas.width'));

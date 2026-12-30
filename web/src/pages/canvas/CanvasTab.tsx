@@ -56,6 +56,8 @@ export default function CanvasTab() {
   const save = useSaveStrip(episode.id);
   const history = useStripHistory(episode.strip, episode.revision, episode.takes);
   const { strip, dirty, takes } = history;
+  const canvas = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
@@ -105,6 +107,10 @@ export default function CanvasTab() {
     }
     const snapshot = history.snapshot();
     saving.current = true;
+    // The pending mutation can disable Save after the click's animation frame.
+    // Leave keyboard saves in their input and never take focus back on completion.
+    if (document.activeElement === saveButton.current)
+      canvas.current?.focus({ preventScroll: true });
     save.mutate(snapshot, {
       onSuccess: (stored) => {
         history.acknowledge(snapshot, stored);
@@ -231,6 +237,7 @@ export default function CanvasTab() {
 
   return (
     <div
+      ref={canvas}
       className="canvas-layout"
       tabIndex={0}
       onClickCapture={(event) => {
@@ -438,6 +445,7 @@ export default function CanvasTab() {
             )}
           </div>
           <button
+            ref={saveButton}
             className="btn primary"
             disabled={!dirty || save.isPending || layout.isPending}
             title="Ctrl+S"
