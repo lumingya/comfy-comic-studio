@@ -55,7 +55,9 @@ function usePageScroll() {
     if (!changed || action === 'POP' || hash) return;
     // Leave explicit targets to the destination, including its own layout effects.
     const params = new URLSearchParams(search);
-    if (['frame', 'panel', 'task', 'job', 'item'].some((key) => params.has(key))) return;
+    // In the script editor a panel selects content, not a scroll destination.
+    if (params.has('panel') && !page.endsWith('/script')) return;
+    if (['frame', 'task', 'job', 'item'].some((key) => params.has(key))) return;
     if (window.scrollX === 0 && window.scrollY === 0) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [page, action, search, hash]);

@@ -150,6 +150,17 @@ describe('Shell page scroll', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it('reveals the script header when entering a panel but keeps the position during edits', async () => {
+    const { router, scrollTo } = renderNavigation('/workshop/assembly', 282);
+    await act(() => router.navigate('/workshop/assembly/one/script?panel=two'));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' });
+    await act(() =>
+      router.navigate('/workshop/assembly/one/script?panel=three', { replace: true }),
+    );
+    await act(() => router.navigate(-1));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
   it('lets destination pages reveal explicit targets', async () => {
     const { router, scrollTo } = renderNavigation('/');
     for (const path of [
