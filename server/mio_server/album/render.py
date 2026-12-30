@@ -68,6 +68,16 @@ class Frame:
     source_region: tuple[int, int, int, int] | None = None
     source_caption: str | None = None
     embedded_lettering: bool = False
+    caption_without_lettering: str | None = None
+
+    @property
+    def unplaced_caption(self) -> str:
+        # An empty string means every line is already on the page.
+        return (
+            self.caption
+            if self.caption_without_lettering is None
+            else self.caption_without_lettering
+        )
 
 
 @dataclass
@@ -382,7 +392,7 @@ def album_metadata(books, assets, tagged, opts, *, subtitle: str = "") -> str:
             entry = {"stepIndex": i, "name": f.name}
             entry["caption"] = f.caption if opts.show_captions else ""
             if f.embedded_lettering:
-                entry["captionWithoutModelText"] = entry["caption"]
+                entry["captionWithoutModelText"] = f.unplaced_caption if opts.show_captions else ""
             if opts.show_prompts:
                 entry["prompt"] = f.prompt
             if f.width and f.height:
@@ -415,7 +425,7 @@ def album_metadata(books, assets, tagged, opts, *, subtitle: str = "") -> str:
                 if frame.width is not None:
                     entry["width"] = frame.width
                 if frame.embedded_lettering:
-                    entry["captionWithoutModelText"] = frame.caption
+                    entry["captionWithoutModelText"] = frame.unplaced_caption
                 if frame.height is not None:
                     entry["height"] = frame.height
                 if frame.source_region is not None:

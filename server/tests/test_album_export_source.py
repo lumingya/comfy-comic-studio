@@ -290,6 +290,122 @@ class AlbumSourceExportApiTests(ApiCase):
                 self.assertEqual(result["imported_frames"], 1)
                 self.assertEqual(result["imported_assets"], 1)
 
+    def _check_band_round_trip(self, *, full, remaining, displayed, **options):
+        options = {
+            **self.options,
+            "template_id": "mio-fit",
+            "include_source_data": True,
+            "show_captions": True,
+            **options,
+        }
+        document = self.ok(self.client.post("/api/export/album", json=options)).text
+        payload = metadata(document)
+        (step,) = payload["books"][0]["album"]["steps"]
+        self.assertEqual(step["caption"], displayed)
+        self.assertEqual(
+            step["captionWithoutModelText"], remaining if options["show_captions"] else ""
+        )
+        if options["include_source_data"]:
+            (frame,) = payload["sourceData"]["books"][0]["frames"]
+            self.assertEqual(frame["caption"], full)
+            self.assertEqual(frame["captionWithoutModelText"], remaining)
+        imported = self.ok(
+            self.client.post(
+                "/api/imports/album-html",
+                content=document.encode("utf-8"),
+                headers={"Content-Type": "application/octet-stream"},
+            ),
+            201,
+        )
+        episode = self.ctx.store.get_episode(imported["episode_ids"][0])
+        (panel,) = episode.panels
+        self.assertEqual(panel.dialogues[0].text, full)
+        preview = ReadingCache().get(self.ctx, episode.id, None, 320).preview
+        self.assertEqual(preview.display_captions[panel.id], remaining)
+        options.update(episode_ids=[episode.id], show_captions=True, deduplicate_captions=True)
+        again = metadata(self.ok(self.client.post("/api/export/album", json=options)).text)
+        (repeated,) = again["books"][0]["album"]["steps"]
+        self.assertEqual(repeated["caption"], remaining)
+        if options["include_source_data"]:
+            (source,) = again["sourceData"]["books"][0]["frames"]
+            self.assertEqual(source["caption"], full)
+            self.assertEqual(source["captionWithoutModelText"], remaining)
+
+    def test_merged_band_tracks_unplaced_lines_independently_of_first_display_options(self):
+        def partial(episode):
+            episode.panel("first").dialogues.append(Dialogue(text="Not yet placed"))
+
+        self.ctx.store.update_episode(self.episode.id, partial)
+        remaining = "Not yet placed　Second full caption"
+        full = f"First full caption　{remaining}"
+        for show, deduplicate, source, displayed in (
+            (True, True, True, remaining),
+            (True, False, True, full),
+            (False, False, True, ""),
+            (True, False, False, full),
+        ):
+            with self.subTest(show=show, deduplicate=deduplicate, source=source):
+                self._check_band_round_trip(
+                    full=full,
+                    remaining=remaining,
+                    displayed=displayed,
+                    show_captions=show,
+                    deduplicate_captions=deduplicate,
+                    include_source_data=source,
+                )
+
+    def test_all_local_or_mixed_baked_dialogue_round_trips_with_empty_caption(self):
+        def complete(episode):
+            episode.strip.lettering.append(
+                LetteringLayer(
+                    panel_id="second",
+                    kind="speech",
+                    text="Second full caption",
+                    box=(20, 260, 300, 320),
+                    font_size=16,
+                )
+            )
+
+        self.ctx.store.update_episode(self.episode.id, complete)
+        full = "First full caption　Second full caption"
+        self._check_band_round_trip(full=full, remaining="", displayed="")
+
+        def mixed(episode):
+            episode.strip.lettering.pop(0)
+            episode.adopted("first").parameter_snapshot = {"lettering_mode": "model"}
+
+        self.ctx.store.update_episode(self.episode.id, mixed)
+        self._check_band_round_trip(
+            full=full, remaining="", displayed="Second full caption", deduplicate_captions=False
+        )
+
+    def test_originals_and_unmatched_bands_have_no_baked_dialogue_marker(self):
+        def separate(episode):
+            episode.strip.panel_boxes["second"] = (0, 1650, 320, 1850)
+            episode.strip.lettering.append(
+                LetteringLayer(
+                    panel_id="second",
+                    kind="sfx",
+                    text="Second full caption",
+                    box=(20, 1670, 300, 1730),
+                    font_size=16,
+                )
+            )
+
+        self.ctx.store.update_episode(self.episode.id, separate)
+        for lettered in (False, True):
+            with self.subTest(lettered=lettered):
+                options = {**self.options, "lettered": lettered, "include_source_data": True}
+                response = self.ok(self.client.post("/api/export/album", json=options))
+                payload = metadata(response.text)
+                first, second = payload["sourceData"]["books"][0]["frames"]
+                self.assertEqual(second["caption"], "Second full caption")
+                self.assertNotIn("captionWithoutModelText", second)
+                if lettered:
+                    self.assertEqual(first["captionWithoutModelText"], "")
+                else:
+                    self.assertNotIn("captionWithoutModelText", first)
+
     def test_model_text_never_turns_into_a_second_caption_on_html_round_trip(self):
         def mark_model(episode):
             episode.adopted("first").parameter_snapshot = {"lettering_mode": "model"}
@@ -436,10 +552,14 @@ class AlbumSourceExportApiTests(ApiCase):
         self.assertNotIn(self.asset.id, document)
 
     def test_default_and_background_export_respect_the_explicit_flag(self):
-        document = self.ok(self.client.post("/api/export/album", json=self.options)).text
-        self.assertNotIn("sourceData", document)
-        self.assertNotIn("full caption", document)
-        self.assertNotIn("first positive", document)
+        for options in (
+            self.options,
+            {**self.options, "include_source_data": False, "deduplicate_captions": False},
+        ):
+            document = self.ok(self.client.post("/api/export/album", json=options)).text
+            self.assertNotIn("sourceData", document)
+            self.assertNotIn("full caption", document)
+            self.assertNotIn("first positive", document)
         job = self.ok(
             self.client.post(
                 "/api/export/jobs/album", json={**self.options, "include_source_data": True}

@@ -51,6 +51,7 @@ class Page:
     composition: dict | None = None
     source_caption: str | None = None
     embedded_lettering: bool = False
+    caption_without_lettering: str | None = None
 
 
 def palette(im: Image.Image, n: int = 3) -> list[str]:
@@ -124,6 +125,24 @@ def caption(series: Series, panel, embedded_strip=None, *, take=None) -> str:
 def _source_caption(series, panel, current):
     source = panel.album_source
     return source.caption if source and current == source.mapped_caption else current
+
+
+def _page_captions(series, panel, take, strip, deduplicate) -> tuple[str, str, str | None]:
+    """Return display text, full source and the remaining caption for flattened artwork.
+
+    None means no dialogue was embedded. An empty string means all lines were embedded.
+    The current display choice must not change what a later import knows about the image.
+    """
+    full = caption(series, panel)
+    source = _source_caption(series, panel, full)
+    if model_lettered(take):
+        remaining = caption(series, panel, take=take)
+        return remaining, source, remaining
+    if strip and strip.lettering:
+        remaining = caption(series, panel, strip)
+        if remaining != full:
+            return remaining if deduplicate else full, source, remaining
+    return full, source, None
 
 
 def _positive(series, episode, panel, take=None):
@@ -260,7 +279,8 @@ def iter_episode_pages(
             for i, box in enumerate(band_regions(snapshot), start=1):
                 checkpoint()
                 captions, source_captions, prompts, included = [], [], [], []
-                contains_model_text = False
+                unplaced_captions = []
+                contains_lettering = False
                 for panel in panels:
                     if panel.id not in remaining:
                         continue
@@ -270,18 +290,14 @@ def iter_episode_pages(
                     if box[1] <= anchor < box[3]:
                         remaining.remove(panel.id)
                         included.append(panel)
-                        full_caption = caption(series, panel)
-                        source_captions.append(_source_caption(series, panel, full_caption))
                         take = ep.adopted(panel.id, variant_id)
-                        if model_lettered(take):
-                            contains_model_text = True
-                            captions.append(caption(series, panel, take=take))
-                        else:
-                            captions.append(
-                                caption(series, panel, snapshot.strip)
-                                if deduplicate_captions
-                                else full_caption
-                            )
+                        displayed, source_text, unplaced = _page_captions(
+                            series, panel, take, snapshot.strip, deduplicate_captions
+                        )
+                        captions.append(displayed)
+                        source_captions.append(source_text)
+                        contains_lettering = contains_lettering or unplaced is not None
+                        unplaced_captions.append(displayed if unplaced is None else unplaced)
                         prompts.append(_positive(series, ep, panel, take))
                 with snapshot.render_region(box) as im:
                     data, mime = M.process(
@@ -307,7 +323,10 @@ def iter_episode_pages(
                         source_region=box,
                         composition=metadata(snapshot),
                         source_caption="　".join(filter(None, source_captions)),
-                        embedded_lettering=contains_model_text,
+                        embedded_lettering=contains_lettering,
+                        caption_without_lettering="　".join(filter(None, unplaced_captions))
+                        if contains_lettering
+                        else None,
                     )
             return
         lettered_panels = set()
@@ -345,24 +364,21 @@ def iter_episode_pages(
                 with Image.open(io.BytesIO(data)) as encoded:
                     width, height = encoded.size
                 prompt = _positive(series, ep, panel, take)
-                full_caption = caption(series, panel)
+                displayed, source_text, unplaced = _page_captions(
+                    series, panel, take, snapshot.strip if snapshot else None, deduplicate_captions
+                )
                 page = Page(
                     data=data,
                     mime=mime,
                     name=_frame_name(panel, f"第 {i} 格"),
-                    caption=caption(series, panel, take=take)
-                    if model_lettered(take)
-                    else (
-                        caption(series, panel, snapshot.strip)
-                        if snapshot and deduplicate_captions
-                        else full_caption
-                    ),
+                    caption=displayed,
                     prompt=prompt,
                     width=width,
                     height=height,
                     palette=palette(im),
-                    source_caption=_source_caption(series, panel, full_caption),
-                    embedded_lettering=model_lettered(take) or panel.id in lettered_panels,
+                    source_caption=source_text,
+                    embedded_lettering=unplaced is not None or panel.id in lettered_panels,
+                    caption_without_lettering=unplaced,
                 )
             yield page
 
@@ -435,6 +451,7 @@ def episode_book(
                 source_region=page.source_region,
                 source_caption=page.source_caption,
                 embedded_lettering=page.embedded_lettering,
+                caption_without_lettering=page.caption_without_lettering,
             )
         )
     # Text outside the panels uses the album's variables too: a synopsis written in the workshop
