@@ -410,10 +410,10 @@ export const wsEn: Widen<typeof wsZh> = {
       held: 'Queue paused',
       many: 'Generating {{count}} albums at once',
       one: 'Generating one album',
+      waiting: '{{count}} in queue',
       standby: 'Queue on standby',
     },
     detail: {
-      running: '{{count}} generating',
       queued: '{{count}} queued',
       held: '{{count}} paused',
       laneHeld: 'sequential queue paused',

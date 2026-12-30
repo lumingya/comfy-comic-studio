@@ -439,6 +439,23 @@ function Overview() {
   );
 }
 
+it.each([
+  ['pending', '排队中'],
+  ['running', '生成中'],
+] as const)('shows the actual dispatch state for a %s panel', async (state, label) => {
+  const active = renderJob('active', 'running', [
+    renderItem(0, 'p0', state),
+    renderItem(1, 'p1', 'pending'),
+  ]);
+  mockFetch({
+    'GET /api/series': [task.album],
+    'GET /api/workshop/production': [productionEpisode([active], false)],
+  });
+  renderWithProviders(<Overview />);
+  expect(await screen.findByText(label, { selector: '.production-state' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '暂停派发' })).toBeEnabled();
+});
+
 it('blocks submissions on a failed snapshot and recovers at the batch boundary', async () => {
   let up = false;
   const calls = mockFetch({

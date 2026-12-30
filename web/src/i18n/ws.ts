@@ -395,10 +395,10 @@ export const wsZh = {
       held: '队列已暂停',
       many: '正在同时生成 {{count}} 本画册',
       one: '正在生成一本画册',
+      waiting: '{{count}} 本画册排队中',
       standby: '队列待命',
     },
     detail: {
-      running: '{{count}} 本生成中',
       queued: '{{count}} 本排队中',
       held: '{{count}} 本已暂停',
       laneHeld: '顺次队列已暂停',

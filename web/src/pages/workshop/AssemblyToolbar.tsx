@@ -34,6 +34,7 @@ export function AssemblyToolbar({
   const {
     globalConcurrency,
     running,
+    waiting,
     blocked,
     awaitingSave,
     failed,
@@ -48,30 +49,33 @@ export function AssemblyToolbar({
   } = assemblyQueueState(tasks, queue);
   const { act, queueRun, pauseAll, resumeAll, cancelAll, controllingAll, bulkBusy } = actions;
   const busy = controllingAll || bulkBusy;
+  const inProgress = running.length - held.length - waiting.length;
   const title = headlineTitle({
-    running: running.length,
+    running: inProgress,
+    waiting: waiting.length,
     queued: queued.length,
     heldBooks: held.length,
     lanePaused,
   });
+  const queuedCount = queued.length + waiting.length;
   const detailParts = [
-    running.length > held.length
-      ? t('ws.queue.detail.running', { count: running.length - held.length })
-      : '',
     blocked.length ? t('ws.queue.blockedCount', { count: blocked.length }) : '',
     awaitingSave.length ? t('ws.queue.saveCount', { count: awaitingSave.length }) : '',
     failed.length ? t('ws.queue.failedCount', { count: failed.length }) : '',
-    queued.length ? t('ws.queue.detail.queued', { count: queued.length }) : '',
+    queuedCount && title !== 'waiting' ? t('ws.queue.detail.queued', { count: queuedCount }) : '',
     held.length ? t('ws.queue.detail.held', { count: held.length }) : '',
-    lanePaused && queued.length && !(running.length - held.length)
-      ? t('ws.queue.detail.laneHeld')
-      : '',
+    lanePaused && queued.length ? t('ws.queue.detail.laneHeld') : '',
   ].filter(Boolean);
   const detail = detailParts.length
     ? detailParts.join(' · ')
-    : t('ws.queue.detail.idle', { count: tasks.length, n: globalConcurrency });
+    : title === 'idle' && tasks.length
+      ? t('ws.queue.detail.idle', { count: tasks.length, n: globalConcurrency })
+      : '';
+  const empty = listKnown && !tasks.length && !canCancel;
   const hasActiveControls = canPause || canResume || canCancel;
-  const showBatchControls = (!selecting && tasks.length > 0) || canPause || canResume;
+  const showSequence =
+    !selecting && tasks.length > 0 && (sequenceable.length > 0 || !hasActiveControls);
+  const showBatchControls = showSequence || canPause || canResume;
 
   const clearFinished = async () => {
     if (!done.length || clearing) return;
@@ -113,26 +117,30 @@ export function AssemblyToolbar({
     <section className="production-controls" aria-label={t('ws.head.assembly')}>
       <div className="production-controls-summary">
         <div className="production-controls-title">
-          <strong>
-            {!listKnown && title === 'idle'
-              ? t('ws.head.assembly')
-              : title === 'idle' && blocked.length
-                ? t('ws.queue.reviewTitle')
-                : title === 'idle' && awaitingSave.length
-                  ? t('ws.queue.saveTitle')
-                  : title === 'idle' && failed.length
-                    ? t('ws.queue.failedTitle')
-                    : t(`ws.queue.head.${title}`, { count: running.length - held.length })}
-          </strong>
+          {!empty && (
+            <strong>
+              {!listKnown && title === 'idle'
+                ? t('ws.head.assembly')
+                : title === 'idle' && blocked.length
+                  ? t('ws.queue.reviewTitle')
+                  : title === 'idle' && awaitingSave.length
+                    ? t('ws.queue.saveTitle')
+                    : title === 'idle' && failed.length
+                      ? t('ws.queue.failedTitle')
+                      : t(`ws.queue.head.${title}`, {
+                          count: title === 'waiting' ? queuedCount : inProgress,
+                        })}
+            </strong>
+          )}
           <SetupRemaining />
         </div>
-        {listKnown || detailParts.length ? <small>{detail}</small> : null}
+        {detail && <small>{detail}</small>}
       </div>
       <div className="production-toolbar">
         {showBatchControls ? (
           <>
             <div className="production-toolbar-group">
-              {!selecting && tasks.length ? (
+              {showSequence ? (
                 <button
                   type="button"
                   className={`btn${sequenceable.length && !hasActiveControls ? ' primary' : ''}`}

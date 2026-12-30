@@ -57,12 +57,14 @@ describe('paging', () => {
 });
 
 describe('headlineTitle', () => {
-  const c = { running: 0, queued: 0, heldBooks: 0, lanePaused: false };
+  const c = { running: 0, waiting: 0, queued: 0, heldBooks: 0, lanePaused: false };
   it('names what the queue is doing', () => {
     expect(headlineTitle(c)).toBe('idle');
     expect(headlineTitle({ ...c, running: 1 })).toBe('one');
     expect(headlineTitle({ ...c, running: 2 })).toBe('many');
-    expect(headlineTitle({ ...c, running: 1, heldBooks: 1 })).toBe('held');
+    expect(headlineTitle({ ...c, heldBooks: 1 })).toBe('held');
+    expect(headlineTitle({ ...c, waiting: 1, heldBooks: 1 })).toBe('waiting');
+    expect(headlineTitle({ ...c, running: 1, waiting: 2, heldBooks: 1 })).toBe('one');
     expect(headlineTitle({ ...c, queued: 2, lanePaused: true })).toBe('held');
     expect(headlineTitle({ ...c, queued: 2 })).toBe('standby');
   });

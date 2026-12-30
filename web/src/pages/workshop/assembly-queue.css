@@ -1,6 +1,45 @@
+/* Keep the settings dialog mounted when the first task arrives in another window. */
+.is-assembly:has(> .production-empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.is-assembly:has(> .production-empty) > .workshop-toolbar {
+  margin-bottom: 0;
+}
+
+.is-assembly:has(> .production-empty) > .production-controls {
+  padding: 0;
+  gap: 12px;
+  flex-direction: row;
+  align-items: center;
+}
+
+@media (max-width: 540px) {
+  .is-assembly:has(> .production-empty) > .production-controls {
+    flex-basis: 100%;
+  }
+}
+
+.is-assembly:has(> .production-empty) .production-controls-summary {
+  width: auto;
+}
+
+.is-assembly:has(> .production-empty) > :not(.workshop-toolbar, .production-controls) {
+  flex-basis: 100%;
+}
+
 .assembly-workshop .production-empty {
   gap: 10px;
   padding: clamp(32px, 8vh, 72px) 16px;
+}
+
+.production-state.state-queued {
+  color: var(--accent);
+  background: var(--tint);
 }
 
 .production-empty > svg {

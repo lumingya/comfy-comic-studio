@@ -912,8 +912,8 @@ describe('every route mounts with API data', () => {
     responses['GET /api/profiles'] = [configProfile];
     responses['GET /api/jobs'] = [];
     mount('/workshop/assembly');
-    expect(await screen.findByText('等待你的安排')).toBeInTheDocument();
-    const empty = screen.getByRole('region', { name: '还没有生成任务' });
+    const empty = await screen.findByRole('region', { name: '还没有生成任务' });
+    expect(document.querySelector('#topbar .top-queue')).toBeNull();
     fireEvent.click(within(empty).getByRole('button', { name: '新建生成任务' }));
     await screen.findByRole('dialog', { name: '新建生成任务' });
     await screen.findByRole('option', { name: /海风来信/ });

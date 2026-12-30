@@ -6,6 +6,7 @@ import {
   NavLink,
   Outlet,
   useLocation,
+  useMatch,
   useNavigate,
   useNavigationType,
 } from 'react-router-dom';
@@ -247,6 +248,7 @@ function Topbar() {
   const openHelp = useHelp((s) => s.set);
   const openCommand = useCommand((s) => s.set);
   const section = useSection();
+  const onTaskList = useMatch('/workshop/assembly');
   return (
     <header aria-label={t('legacy.toolbar')} className="topbar" id="topbar">
       <CollectionSwitch />
@@ -259,14 +261,16 @@ function Topbar() {
         </>
       )}
       <span className="spacer" />
-      <button
-        className="top-queue"
-        onClick={() => navigate('/workshop/assembly')}
-        title={t('ws.head.assembly')}
-      >
-        <Icon name="nodes" sm />
-        {t('ws.head.assembly')}
-      </button>
+      {!onTaskList && (
+        <button
+          className="top-queue"
+          onClick={() => navigate('/workshop/assembly')}
+          title={t('ws.head.assembly')}
+        >
+          <Icon name="nodes" sm />
+          {t('ws.head.assembly')}
+        </button>
+      )}
       <button
         type="button"
         className="ibtn mobile-command"

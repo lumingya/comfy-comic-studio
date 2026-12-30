@@ -16,7 +16,7 @@ import { useRenderReceipts } from '../../api/renderReceipts';
 
 export { isPaused };
 
-type TaskState = 'standby' | 'running' | 'paused' | 'done' | 'failed' | 'savePending';
+type TaskState = 'standby' | 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'savePending';
 
 interface Chapter {
   episode: ProductionEpisode;
@@ -96,6 +96,14 @@ export function canDispatch(job: ProductionJob) {
   );
 }
 
+// A job stays active while it waits for a retry, a reference, or a free slot.
+function waitingForDispatch(jobs: ProductionJob[]) {
+  return (
+    jobs.some((job) => canDispatch(job) && !isPaused(job)) &&
+    !jobs.some((job) => job.items.some((item) => item.state === 'running'))
+  );
+}
+
 function chapterStatus(episode: ProductionEpisode, seen: string[]): Chapter {
   const jobs = episode.jobs.filter((job) => ACTIVE_JOB.includes(job.state));
   const progress = pageProgress(episode);
@@ -110,7 +118,8 @@ function chapterStatus(episode: ProductionEpisode, seen: string[]): Chapter {
   const blocked = pages.some((page) => page.state === 'paused' && !!page.error && !page.asset);
   let state: TaskState = 'standby';
   if (savePending) state = 'savePending';
-  else if (jobs.length) state = jobs.every(isPaused) ? 'paused' : 'running';
+  else if (jobs.length)
+    state = jobs.every(isPaused) ? 'paused' : waitingForDispatch(jobs) ? 'queued' : 'running';
   else if (failed || blocked) state = 'failed';
   else if (pages.length && adopted.size === pages.length) state = 'done';
   const needsAttention =
@@ -240,12 +249,14 @@ export function assemblyQueueState(tasks: Task[], queue: QueueStatus | undefined
   const running = active.filter((task) => activeJobs(task).some(canDispatch));
   const blocked = active.filter((task) => !activeJobs(task).some(canDispatch));
   const held = running.filter((task) => activeJobs(task).filter(canDispatch).every(isPaused));
+  const waiting = running.filter((task) => waitingForDispatch(activeJobs(task)));
   const queued = tasks.filter((task) => task.position > 0);
   const lanePaused = !!queue?.paused;
   return {
     auto,
     globalConcurrency,
     running,
+    waiting,
     blocked,
     failed: tasks.filter(
       (task) =>

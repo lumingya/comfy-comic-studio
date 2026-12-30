@@ -77,8 +77,10 @@ export function pageNumbers(index: number, pages: number): (number | null)[] {
 }
 
 export interface QueueCounts {
-  /** Albums with an active job (paused ones included). */
+  /** Albums with at least one frame in progress. */
   running: number;
+  /** Submitted albums whose frames are all waiting to start. */
+  waiting: number;
   /** Albums waiting in the sequential lane. */
   queued: number;
   /** Albums whose job is paused. */
@@ -87,18 +89,14 @@ export interface QueueCounts {
   lanePaused: boolean;
 }
 
-export type HeadlineTitle = 'idle' | 'held' | 'many' | 'one' | 'standby';
+export type HeadlineTitle = 'idle' | 'held' | 'many' | 'one' | 'waiting' | 'standby';
 
-/** Legacy productionHeadline: 等待你的安排 / 队列已暂停 / 正在同时生成 n 本 / 正在生成一本 / 队列待命. */
 export function headlineTitle(c: QueueCounts): HeadlineTitle {
-  const pending = c.running + c.queued > 0;
-  const held = c.heldBooks > 0 || (c.queued > 0 && c.lanePaused);
-  const active = c.running - c.heldBooks;
-  if (!pending) return 'idle';
-  if (held && !active) return 'held';
-  if (active > 1) return 'many';
-  if (active) return 'one';
-  return 'standby';
+  if (c.running > 1) return 'many';
+  if (c.running) return 'one';
+  if (c.waiting) return 'waiting';
+  if (c.heldBooks || (c.queued && c.lanePaused)) return 'held';
+  return c.queued ? 'standby' : 'idle';
 }
 
 export interface OverridePart {

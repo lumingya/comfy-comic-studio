@@ -130,6 +130,7 @@ describe('AssemblyToolbar', () => {
     expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
     expect(screen.getByRole('button', { name: '开箱检查' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '生成设置' })).toBeVisible();
+    expect(screen.queryByText(/等待你的安排|0 个生成任务/)).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: '全局默认分幕并发' })).toBeNull();
     expect(screen.queryByRole('button', { name: '更多队列操作' })).toBeNull();
     expect(screen.queryByRole('button', { name: '全部暂停' })).not.toBeInTheDocument();
@@ -151,6 +152,38 @@ describe('AssemblyToolbar', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: '更多队列操作' }), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitem', { name: '取消全部生成…' }));
     expect(actions.cancelAll).toHaveBeenCalledOnce();
+  });
+
+  it('keeps pause available during a wait without claiming generation has started', () => {
+    const current = task('queued');
+    current.jobs = [renderJob('backoff', 'running', [renderItem(0, 'p0', 'pending')])];
+    const actions = queueActions();
+    renderWithProviders(
+      <AssemblyToolbar tasks={[current]} queue={{ paused: true } as never} actions={actions} />,
+    );
+    expect(screen.getByText('1 本画册排队中')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '按顺序开始生成' })).toBeNull();
+    expect(screen.queryByText(/正在生成|本生成中|本排队中|队列已暂停/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '全部暂停' }));
+    expect(actions.pauseAll).toHaveBeenCalledOnce();
+  });
+
+  it('counts each album once when a different chapter is running and other albums are queued', () => {
+    const active = task('running');
+    const pending = renderJob('later', 'queued', [renderItem(0, 'p0', 'pending')]);
+    const running = renderJob('live', 'running', [renderItem(0, 'p0', 'running')]);
+    const serial = serialTask(0);
+    active.chapters = serial.chapters!.map((chapter, i) => ({
+      ...chapter,
+      jobs: [i ? running : pending],
+    }));
+    const next = { ...task('queued'), jobs: [pending] };
+    renderWithProviders(
+      <AssemblyToolbar tasks={[active, next]} queue={undefined} actions={queueActions()} />,
+    );
+    expect(screen.getByText('正在生成一本画册')).toBeVisible();
+    expect(screen.getByText('1 本排队中')).toBeVisible();
+    expect(screen.queryByText(/本生成中/)).toBeNull();
   });
 
   it('counts unresolved albums separately and offers no ineffective pause or resume', () => {
