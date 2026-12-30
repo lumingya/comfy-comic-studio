@@ -36,7 +36,7 @@ function ItemRow({
   item,
   holdState,
   busy,
-  highlight,
+  reveal,
   parent,
   onRetry,
   onResolve,
@@ -47,7 +47,7 @@ function ItemRow({
   item: JobItem;
   holdState?: 'paused' | 'held';
   busy: boolean;
-  highlight: boolean;
+  reveal: 'focus' | 'scroll' | false;
   parent?: number;
   onRetry?: (i: JobItem) => void;
   onResolve: (i: JobItem, opener: HTMLButtonElement) => void;
@@ -57,8 +57,16 @@ function ItemRow({
   const { t } = useTranslation();
   const row = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
-    if (highlight) row.current?.scrollIntoView?.({ block: 'center' });
-  }, [highlight]);
+    const target = row.current;
+    if (!reveal || !target) return;
+    // Item links replace the filtered table. Continue from the target unless
+    // the user has already moved on while the job was loading.
+    if (reveal === 'focus') {
+      if (document.activeElement !== document.body) return;
+      target.focus({ preventScroll: true });
+    }
+    target.scrollIntoView?.({ block: 'center' });
+  }, [reveal]);
   const progress = useLive((s) => s.progress[`${jobId}:${item.idx}`]);
   const images = item.result?.images ?? [];
   const waiting = item.state === 'pending' && !!item.auto_retries;
@@ -77,7 +85,12 @@ function ItemRow({
   const related = item.error?.review_job_id;
   const relatedIndex = item.error?.review_index;
   return (
-    <tr ref={row} className={`item-${item.state}`} aria-current={highlight || undefined}>
+    <tr
+      ref={row}
+      className={`item-${item.state}`}
+      aria-current={reveal ? true : undefined}
+      tabIndex={reveal ? -1 : undefined}
+    >
       <td className="mono muted">{item.idx + 1}</td>
       <td>
         <div className="job-line">
@@ -467,7 +480,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             parent={parent}
             holdState={holdState}
             busy={pending}
-            highlight={focusItem === String(it.idx)}
+            reveal={focusItem === String(it.idx) && (navigation === 'POP' ? 'scroll' : 'focus')}
             onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
             onResolve={openReview}
             onSave={saveResult}

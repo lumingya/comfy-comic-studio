@@ -99,8 +99,9 @@ it('locates the unfinished prerequisite even from a filtered or previously linke
   renderWithProviders(<JobsPage />, '/jobs?job=job_1&item=1');
   fireEvent.click(await screen.findByRole('button', { name: '已跳过 1' }));
   expect(screen.queryByText('海滩')).toBeNull();
-  fireEvent.click(screen.getByRole('link', { name: '查看前置项 2' }));
+  await userEvent.click(screen.getByRole('link', { name: '查看前置项 2' }));
   expect((await screen.findByText('海滩')).closest('tr')).toHaveAttribute('aria-current', 'true');
+  expect(screen.getByText('海滩').closest('tr')).toHaveFocus();
   expect(screen.getByRole('button', { name: '全部 3' })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -121,10 +122,15 @@ it('links a waiting row to its unfinished prerequisite and skips resolved or mis
   const row = (await screen.findByText('街道')).closest('tr')!;
   expect(row).toHaveAttribute('aria-current', 'true');
   expect(screen.getAllByRole('link', { name: /等待第 .* 项完成/ })).toHaveLength(1);
-  fireEvent.click(within(row).getByRole('link', { name: '等待第 2 项完成' }));
+  expect(row).not.toHaveFocus();
+  const user = userEvent.setup();
+  within(row).getByRole('link', { name: '等待第 2 项完成' }).focus();
+  await user.keyboard('{Enter}');
   await waitFor(() =>
     expect(screen.getByText('窗外').closest('tr')).toHaveAttribute('aria-current', 'true'),
   );
+  expect(screen.getByText('窗外').closest('tr')).toHaveFocus();
+  expect(screen.getByText('窗外').closest('tr')).toHaveAttribute('tabindex', '-1');
   expect(calls.some((call) => call.method !== 'GET')).toBe(false);
 });
 
