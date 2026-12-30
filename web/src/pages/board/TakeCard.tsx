@@ -1,11 +1,17 @@
-import { Check, Maximize2, RotateCcw, X } from 'lucide-react';
-import { memo, type MouseEvent } from 'react';
+import { Check, RotateCcw, X } from 'lucide-react';
+import { memo, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import type { PanelRequest } from '../../api/jobs';
 import { useLive } from '../../api/jobs';
 import type { Take } from '../../api/types';
 import type { TakeAction } from '../../api/series';
+
+function imageRatio(width: number | null, height: number | null) {
+  if (!width || !height || width < 0 || height < 0) return;
+  const ratio = width / height;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : undefined;
+}
 
 export const TakeCard = memo(function TakeCard(props: {
   take: Take;
@@ -19,9 +25,15 @@ export const TakeCard = memo(function TakeCard(props: {
 }) {
   const { t } = useTranslation();
   const take = props.take;
+  const [preview, setPreview] = useState<{ assetId: string; ratio: number }>();
+  const ratio =
+    imageRatio(take.width, take.height) ??
+    (preview?.assetId === take.asset_id ? preview.ratio : undefined);
+  const oldDraft = take.status !== 'adopted' && take.parameter_snapshot?.previous_draft === true;
   return (
     <figure
       className={`take ${take.status} ${props.checked ? 'checked' : ''} ${props.context ? 'is-context' : ''}`}
+      style={{ '--take-ratio': ratio } as CSSProperties}
       data-selection-id={take.id}
       tabIndex={0}
       aria-selected={props.checked || undefined}
@@ -39,20 +51,32 @@ export const TakeCard = memo(function TakeCard(props: {
         aria-label={t('board.zoom')}
         title={t('board.zoom')}
       >
-        <img draggable={false} src={assetUrl(take.asset_id, 480)} alt="" loading="lazy" />
-        <Maximize2 aria-hidden="true" className="take-zoom-icon" size={14} />
+        <img
+          key={take.asset_id}
+          draggable={false}
+          src={assetUrl(take.asset_id, 480)}
+          alt=""
+          loading="lazy"
+          onLoad={
+            ratio
+              ? undefined
+              : ({ currentTarget }) => {
+                  const measured = imageRatio(
+                    currentTarget.naturalWidth,
+                    currentTarget.naturalHeight,
+                  );
+                  if (measured) setPreview({ assetId: take.asset_id, ratio: measured });
+                }
+          }
+        />
       </button>
-      <div className="take-badges">
-        {take.stage !== 'draft' ? <span className="chip">{take.stage}</span> : null}
-        {take.status === 'adopted' ? (
-          <span className="chip accent">
-            <Check size={11} /> {t('board.adopted')}
-          </span>
-        ) : take.parameter_snapshot?.previous_draft === true ? (
-          <span className="chip">{t('lettering.oldDraft')}</span>
-        ) : null}
-      </div>
       <figcaption className="take-actions">
+        {take.stage !== 'draft' || oldDraft ? (
+          <div className="take-badges">
+            {take.stage !== 'draft' ? <span className="chip">{take.stage}</span> : null}
+            {oldDraft ? <span className="chip">{t('lettering.oldDraft')}</span> : null}
+          </div>
+        ) : null}
         {take.status === 'rejected' ? (
           <button className="btn ghost sm" onClick={() => props.onAction(take, 'restore')}>
             <RotateCcw size={13} /> {t('board.restore')}
@@ -65,7 +89,7 @@ export const TakeCard = memo(function TakeCard(props: {
               disabled={take.status === 'adopted'}
             >
               <Check size={13} />{' '}
-              {take.status === 'adopted' ? t('board.adoptedShort') : t('board.adopt')}
+              {take.status === 'adopted' ? t('board.adopted') : t('board.adopt')}
             </button>
             <button
               className="btn ghost sm"

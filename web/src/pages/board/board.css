@@ -49,35 +49,50 @@
 
 /* Script history uses the same strip names with figure/img rules of its own. */
 .board .take-strip .take {
-  flex: 0 0 min(200px, 88%);
+  /* Fit three 16:9 previews across a desktop strip. Keep posters tall and panoramas bounded. */
+  --take-frame-ratio: clamp(0.75, var(--take-ratio, 0.75), 3);
+  flex: 0 0 clamp(200px, 210px * var(--take-frame-ratio) + 2px, 480px);
   min-width: 0;
+  max-width: 88%;
+}
+
+.board .take-strip .take:only-child {
+  max-width: 100%;
 }
 
 .board .take-image {
   position: relative;
-}
-
-.take-zoom-icon {
-  position: absolute;
-  bottom: 8px;
-  right: 8px;
-  box-sizing: content-box;
-  padding: 6px;
-  color: var(--text);
-  background: var(--panel-solid);
-  border-radius: var(--radius-control);
-  pointer-events: none;
-  opacity: 0;
-}
-
-.take-image:is(:hover, :focus-visible) .take-zoom-icon {
-  opacity: 1;
+  flex: 1 0 auto;
+  width: 100%;
+  aspect-ratio: var(--take-frame-ratio);
 }
 
 .board .take-strip .take-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+.board .take-badges {
+  position: static;
+  flex-basis: 100%;
+}
+
+.board .take-badges .chip {
+  height: auto;
+  min-height: 22px;
+}
+
+.board .take-badges .chip,
+.board .take-actions .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .board .take-actions {
