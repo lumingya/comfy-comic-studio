@@ -6,6 +6,7 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Episode, Strip } from '../../api/types';
 import { ConfirmHost } from '../../components/confirm';
+import { toastError, useToasts } from '../../components/toast';
 import i18n from '../../i18n';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
@@ -23,7 +24,10 @@ vi.mock('./StripStage', () => ({
     </>
   ),
 }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useToasts.getState().items.forEach(({ id }) => useToasts.getState().dismiss(id));
+});
 
 async function chooseLayout(name: string) {
   const user = userEvent.setup();
@@ -70,6 +74,7 @@ const save = () =>
     name: (label) => label === i18n.t('common.save') || label === i18n.t('common.saved'),
   });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
+const notices = () => useToasts.getState().items.map((item) => item.text);
 
 it('selects either overlapping layer, recovers only the lost one and undoes in one step', async () => {
   const { initial, receive, calls } = mount({
@@ -225,6 +230,67 @@ const radio = (key: string) =>
     name: i18n.t('canvas.width') + ' · ' + i18n.t(key),
   });
 
+describe('canvas save notices', () => {
+  it('replaces repeated failures and clears only this save error when retry succeeds', async () => {
+    let attempts = 0;
+    mount({
+      'PUT /api/episodes/ep_1/strip': (draft: Strip) => {
+        if (++attempts === 3) return draft;
+        const detail = attempts === 1 ? 'try again' : 'offline';
+        return new Response(JSON.stringify({ detail }), { status: 500 });
+      },
+    });
+    toastError(new Error('offline'));
+    const other = useToasts.getState().items;
+    fireEvent.change(width(), { target: { value: '900' } });
+    fireEvent.keyDown(width(), { key: 's', ctrlKey: true });
+    await waitFor(() => {
+      expect(notices()).toEqual(['offline', 'try again']);
+      expect(save()).toBeEnabled();
+    });
+    fireEvent.click(save());
+    await waitFor(() => {
+      expect(notices()).toEqual(['offline', 'offline']);
+      expect(save()).toBeEnabled();
+    });
+    fireEvent.click(save());
+    await waitFor(() => expect(save()).toHaveAccessibleName(i18n.t('common.saved')));
+    expect(useToasts.getState().items).toEqual(other);
+    expect(width()).toHaveValue(900);
+  });
+
+  it('keeps the failure until retry settles and later edits stay unsaved', async () => {
+    let finish!: (value: Strip) => void;
+    let attempts = 0;
+    mount({
+      'PUT /api/episodes/ep_1/strip': () => {
+        if (++attempts === 1) throw new Error('offline');
+        return new Promise<Strip>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    fireEvent.change(width(), { target: { value: '900' } });
+    fireEvent.click(save());
+    await waitFor(() => {
+      expect(notices()).toEqual(['offline']);
+      expect(save()).toBeEnabled();
+    });
+    fireEvent.click(save());
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    fireEvent.change(width(), { target: { value: '940' } });
+    expect(notices()).toEqual(['offline']);
+    await act(async () => finish({ ...episode.strip, width: 900 }));
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(notices()).toEqual([]);
+    expect(width()).toHaveValue(940);
+    expect(screen.getByText(i18n.t('canvas.unsaved'))).toBeVisible();
+    fireEvent.click(button('canvas.undo'));
+    expect(width()).toHaveValue(900);
+    expect(save()).toHaveAccessibleName(i18n.t('common.saved'));
+  });
+});
+
 describe('recovering a canvas from another editor', () => {
   it('keeps the image under the draft, previews both crops on the new image and adopts it after review', async () => {
     const latest = structuredClone(episode);
@@ -271,6 +337,7 @@ describe('recovering a canvas from another editor', () => {
     await screen.findByText(i18n.t('draftReview.localOnly'));
     expect(radio('draftReview.mine')).toBeChecked();
     fireEvent.click(button('common.cancel'));
+    expect(notices()).toContain(i18n.t('canvas.saveConflict'));
     expect(width()).toHaveValue(910);
     fireEvent.change(width(), { target: { value: '940' } });
     fireEvent.click(save());
@@ -278,6 +345,8 @@ describe('recovering a canvas from another editor', () => {
     expect(writes).toBe(1);
     fireEvent.click(button('draftReview.confirm'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(notices()).not.toContain(i18n.t('canvas.saveConflict'));
+    expect(notices()).toContain(i18n.t('draftReview.saved', { n: 1 }));
     const put = calls.filter((c) => c.method === 'PUT');
     expect(put).toHaveLength(2);
     expect(put[1]).toMatchObject({

@@ -19,7 +19,7 @@ import type { LetteringLayer } from '../../api/types';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useUnsavedGuard } from '../../app/autosave';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
-import { toast, toastError } from '../../components/toast';
+import { dismissErrorToast, toast, toastError, useToasts } from '../../components/toast';
 import { ActionMenu, Empty, Field, Select } from '../../components/ui';
 import { useEpisodeContext } from '../episode/EpisodePage';
 import { pickAdopted, visibleStrip } from './adopted';
@@ -60,6 +60,7 @@ export default function CanvasTab() {
   const canvas = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
+  const dismissSaveNotice = useRef<(() => void) | null>(null);
   const layingOut = useRef(false);
   const [picked, setSelection] = useState<Selection>(null);
   const visible = useMemo(() => visibleStrip(strip, takes), [strip, takes]);
@@ -100,6 +101,11 @@ export default function CanvasTab() {
     return Boolean(field);
   };
 
+  const clearSaveNotice = () => {
+    dismissSaveNotice.current?.();
+    dismissSaveNotice.current = null;
+  };
+
   const saveStrip = () => {
     if (saving.current || layingOut.current || focusInvalidField()) return;
     if (needsReview) {
@@ -113,12 +119,20 @@ export default function CanvasTab() {
     if (document.activeElement === saveButton.current)
       canvas.current?.focus({ preventScroll: true });
     save.mutate(snapshot, {
-      onSuccess: (stored) => history.acknowledge(snapshot, stored),
+      onSuccess: (stored) => {
+        clearSaveNotice();
+        history.acknowledge(snapshot, stored);
+      },
       onError: (error) => {
+        clearSaveNotice();
         if (error instanceof ApiError && error.status === 409) {
           setConflict(snapshot.baseRevision);
-          toast(t('canvas.saveConflict'));
-        } else toastError(error);
+          const id = toast(t('canvas.saveConflict'));
+          dismissSaveNotice.current = () => useToasts.getState().dismiss(id);
+        } else {
+          toastError(error);
+          dismissSaveNotice.current = () => dismissErrorToast(error);
+        }
       },
       onSettled: () => {
         saving.current = false;
@@ -591,6 +605,7 @@ export default function CanvasTab() {
           draft={strip}
           onClose={() => setReviewOpen(false)}
           onResolved={(previous, stored, version) => {
+            clearSaveNotice();
             history.acceptReview(previous, stored, version);
             setConflict(undefined);
             setReviewOpen(false);
