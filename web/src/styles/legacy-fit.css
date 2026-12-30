@@ -14,6 +14,12 @@
 }
 
 /* The rail, content and fixed bars share one width, including when labels are hidden. */
+html[data-nav-collapsed] {
+  /* Keep the browser's focus scroll clear of the sticky header and fixed footer. */
+  scroll-padding-block: calc(var(--topbar-h) + 5px)
+    calc(var(--mobile-bottom, var(--statusbar-h)) + 5px);
+}
+
 html[data-nav-collapsed='true'] {
   --nav-width: 66px;
 }
