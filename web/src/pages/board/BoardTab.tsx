@@ -19,6 +19,7 @@ import { useRetryError } from '../jobs/jobControls';
 import { rememberEditor } from '../script/editorPosition';
 import { BoardRow } from './BoardRow';
 import { BoardReview } from './BoardReview';
+import { planTakeBatch } from './takeBatch';
 import { useFillPanels } from './useFillPanels';
 import './board.css';
 
@@ -99,6 +100,7 @@ export default function BoardTab() {
   const visible = useMemo(() => rows.flatMap((row) => row.takes), [rows]);
   const visibleIds = useMemo(() => visible.map((tk) => tk.id), [visible]);
   const selection = useSelection(visibleIds);
+  const [batching, setBatching] = useState(false);
   const menu = useContextMenu<DesktopContext>();
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
@@ -115,6 +117,8 @@ export default function BoardTab() {
     onCloseContext: menu.close,
   });
 
+  const pickedIds = desktop.snapshot ?? selection.ids;
+  const selected = useMemo(() => planTakeBatch(pickedIds, takeIndex.byId), [pickedIds, takeIndex]);
   const takeById = (id: string) => takeIndex.byId.get(id);
   const zoom = zoomId ? takeIndex.byId.get(zoomId) : undefined;
   const zoomPanel = zoom ? panels.findIndex((p) => p.id === zoom.panel_id) : -1;
@@ -203,27 +207,30 @@ export default function BoardTab() {
     },
     [clearSelection],
   );
-  // Batch: sequential so exclusive adopts settle in list order (last adopted per panel wins).
   const actMany = async (ids: string[], a: TakeAction) => {
+    if (batching) return;
+    const changes = planTakeBatch(ids, takeIndex.byId)[a];
+    if (!changes.length) return;
+    setBatching(true);
+    let done = 0;
     try {
-      for (const id of ids) {
-        const take = takeById(id);
-        if (!take) continue;
-        if (a === 'adopt' && take.status === 'adopted') continue;
-        if (a === 'reject' && take.status === 'rejected') continue;
-        if (a === 'restore' && take.status !== 'rejected') continue;
-        await takeActionAsync({ takeId: id, action: a });
+      for (const take of changes) {
+        await takeActionAsync({ takeId: take.id, action: a });
+        done++;
         rememberEditor(episode.series_id, episode.id, take.panel_id);
       }
-      toast(t(`board.batch.${a}`, { count: ids.length }));
-      if (a === 'reject' && !showRejected) selection.clear();
+      toast(t(`board.batch.${a}`, { count: done }));
     } catch (error) {
+      if (ids.length > 1) selection.replace(changes.slice(done).map((take) => take.id));
       toastError(error);
+    } finally {
+      setBatching(false);
     }
   };
   const menuGroups = (ids: string[]): ContextGroup[] => {
     const one = ids.length === 1 ? takeById(ids[0]) : undefined;
     const n = ids.length;
+    const plan = planTakeBatch(ids, takeIndex.byId);
     return [
       {
         heading: n > 1 ? t('board.batch.selected', { count: n }) : undefined,
@@ -238,12 +245,20 @@ export default function BoardTab() {
               ]
             : []),
           {
-            label: n > 1 ? t('board.batch.adoptN', { count: n }) : t('board.adopt'),
+            label: !plan.adopt.length
+              ? t('board.adopted')
+              : n > 1
+                ? t('board.batch.adoptN', { count: plan.adopt.length })
+                : t('board.adopt'),
+            hint: plan.repeatedPanel ? t('board.batch.lastPerPanel') : undefined,
+            disabled: batching || !plan.adopt.length,
             icon: <Check size={14} />,
             onSelect: () => void actMany(ids, 'adopt'),
           },
           {
-            label: n > 1 ? t('board.batch.rejectN', { count: n }) : t('board.reject'),
+            label:
+              n > 1 ? t('board.batch.rejectN', { count: plan.reject.length }) : t('board.reject'),
+            disabled: batching || !plan.reject.length,
             icon: <X size={14} />,
             danger: true,
             onSelect: () => void actMany(ids, 'reject'),
@@ -252,7 +267,7 @@ export default function BoardTab() {
             label: t('board.restore'),
             icon: <RotateCcw size={14} />,
             onSelect: () => void actMany(ids, 'restore'),
-            disabled: !ids.some((id) => takeById(id)?.status === 'rejected'),
+            disabled: batching || !plan.restore.length,
           },
         ],
       },
@@ -376,20 +391,27 @@ export default function BoardTab() {
         onPointerDown={desktop.onPointerDown}
         onDragStartCapture={desktop.onDragStartCapture}
       >
-        {(desktop.snapshot ?? selection.ids).length > 1 ? (
+        {pickedIds.length > 1 ? (
           <div className="selection-bar" role="status">
-            <span className="count">
-              {t('board.batch.selected', { count: (desktop.snapshot ?? selection.ids).length })}
-            </span>
+            <span className="count">{t('board.batch.selected', { count: pickedIds.length })}</span>
             <span className="grow" />
-            <button className="btn ghost sm" onClick={() => void actMany(selection.ids, 'adopt')}>
-              <Check size={13} /> {t('board.adopt')}
+            {selected.repeatedPanel && <span>{t('board.batch.lastPerPanel')}</span>}
+            <button
+              className="btn ghost sm"
+              disabled={batching || !selected.adopt.length}
+              onClick={() => void actMany(selection.ids, 'adopt')}
+            >
+              <Check size={13} />{' '}
+              {selected.adopt.length
+                ? t('board.batch.adoptN', { count: selected.adopt.length })
+                : t('board.adopted')}
             </button>
             <button
               className="btn ghost sm danger"
+              disabled={batching || !selected.reject.length}
               onClick={() => void actMany(selection.ids, 'reject')}
             >
-              <X size={13} /> {t('board.reject')}
+              <X size={13} /> {t('board.batch.rejectN', { count: selected.reject.length })}
             </button>
             <button className="btn ghost sm" onClick={selection.clear} title="Esc">
               {t('common.cancel')}

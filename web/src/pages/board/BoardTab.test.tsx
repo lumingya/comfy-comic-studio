@@ -1,10 +1,11 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assetUrl } from '../../api/client';
 import type { PanelRequest } from '../../api/jobs';
 import type { Episode } from '../../api/types';
 import { useUI } from '../../app/ui-store';
+import { useToasts } from '../../components/toast';
 import { episode, series, take } from '../../test/fixtures';
 import { renderWithProviders } from '../../test/utils';
 import BoardTab from './BoardTab';
@@ -277,6 +278,40 @@ describe('candidate board updates', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(selected()).toHaveLength(0);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps an already adopted last take and submits just the final change per panel', async () => {
+    ep.takes[0].status = 'adopted';
+    renderWithProviders(<BoardTab />);
+    for (const index of [3, 0]) fireEvent.click(imageButton(cards()[index]), { ctrlKey: true });
+    const bar = within(document.querySelector<HTMLElement>('.selection-bar')!);
+    expect(bar.getByRole('button', { name: '已采用' })).toBeDisabled();
+    for (const index of [6, 4]) fireEvent.click(imageButton(cards()[index]), { ctrlKey: true });
+    fireEvent.click(bar.getByRole('button', { name: '采用 1 张' }));
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.text).toBe('已采用 1 张'));
+    expect(actions.mutateAsync).toHaveBeenCalledExactlyOnceWith({ takeId: 't5', action: 'adopt' });
+  });
+
+  it('keeps only unfinished changes selected after a partial failure', async () => {
+    actions.mutateAsync.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('失败'));
+    renderWithProviders(<BoardTab />);
+    for (const index of [0, 1, 4, 8])
+      fireEvent.click(imageButton(cards()[index]), { ctrlKey: true });
+    const run = screen.getByRole('button', { name: '采用 3 张' });
+    fireEvent.click(run);
+    fireEvent.click(run);
+    await waitFor(() =>
+      expect(selected().map((el) => el.dataset.selectionId)).toEqual(['t7', 't11']),
+    );
+    expect(actions.mutateAsync.mock.calls.map(([arg]) => arg.takeId)).toEqual(['t2', 't7']);
+    fireEvent.click(screen.getByRole('button', { name: '采用 2 张' }));
+    await waitFor(() => expect(useToasts.getState().items.at(-1)?.text).toBe('已采用 2 张'));
+    expect(actions.mutateAsync.mock.calls.map(([arg]) => arg.takeId)).toEqual([
+      't2',
+      't7',
+      't7',
+      't11',
+    ]);
   });
 
   it('updates live takes, hidden rejects, pending rows and action targets after memoization', () => {

@@ -709,7 +709,8 @@ const en: Widen<Dict> = {
     batch: {
       selected: '{{count}} takes selected',
       hint: 'Ctrl / Shift-click images to multi-select; right-click for a menu',
-      adoptN: 'Adopt {{count}} (last one per panel wins)',
+      adoptN: 'Adopt {{count}}',
+      lastPerPanel: 'Use the last selected take in each panel’s display order',
       rejectN: 'Reject {{count}}',
       adopt: 'Adopted {{count}}',
       reject: 'Rejected {{count}}',
