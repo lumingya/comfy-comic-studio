@@ -24,6 +24,8 @@ interface Options {
   escapeFromFields?: boolean;
   /** Lists whose items are Tab stops keep the current item when selecting or pressing Escape. */
   keepItemFocus?: boolean;
+  /** A preview can close back onto the current selection without resetting its range anchor. */
+  preserveSelectionOnOpen?: boolean;
   selection: Selection;
   enabled: boolean;
   pinned: boolean;
@@ -68,8 +70,10 @@ export function useDesktopSelection(options: Options) {
   const open = (id: string) => {
     const o = latest.current;
     o.onCloseContext();
-    o.onExit();
-    o.selection.anchorAt(id);
+    if (!o.preserveSelectionOnOpen || !o.selection.ids.length) {
+      o.onExit();
+      o.selection.anchorAt(id);
+    }
     o.onOpen(id);
   };
   const context = (target: HTMLElement, x: number, y: number, extend = false) => {
@@ -138,7 +142,12 @@ export function useDesktopSelection(options: Options) {
       ) {
         consume();
         if (!e.repeat) o.onDelete(o.selection.ids);
-      } else if (e.key === ' ' && id && el && canSelect(el)) {
+      } else if (
+        (e.key === ' ' || (e.key === 'Enter' && o.pinned && !e.altKey)) &&
+        id &&
+        el &&
+        canSelect(el)
+      ) {
         consume();
         if (!e.repeat) o.selection.click(id, e.shiftKey ? e : { ctrlKey: true });
         focus(item);

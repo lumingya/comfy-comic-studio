@@ -115,6 +115,7 @@ export default function BoardTab() {
     enabled: !zoomId,
     pinned: picking,
     keepItemFocus: true,
+    preserveSelectionOnOpen: true,
     contextOpen: !!menu.state,
     onExit: exitSelection,
     onOpen: setZoomId,

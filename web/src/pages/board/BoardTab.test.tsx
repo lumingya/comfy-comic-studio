@@ -309,6 +309,38 @@ describe('candidate board updates', () => {
     expect(screen.getByRole('dialog')).toBeVisible();
   });
 
+  it('toggles the focused card with Enter in multi-select, including the image button', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BoardTab />);
+    await user.click(screen.getByRole('button', { name: '多选' }));
+    await user.click(imageButton(cards()[0]));
+    await user.click(imageButton(cards()[5]));
+    expect(cards()[5]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(selected()).toEqual([cards()[0]]);
+    await user.tab();
+    expect(imageButton(cards()[5])).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(selected()).toEqual([cards()[0], cards()[5]]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}{Enter}');
+    expect(selected()).toHaveLength(0);
+    expect(screen.getByRole('dialog')).toBeVisible();
+  });
+
+  it('returns from preview to a shortcut selection with the same range anchor', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BoardTab />);
+    fireEvent.click(imageButton(cards()[1]), { ctrlKey: true });
+    fireEvent.click(imageButton(cards()[5]), { ctrlKey: true });
+    await user.click(imageButton(cards()[0]));
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(selected()).toEqual([cards()[1], cards()[5]]);
+    fireEvent.click(imageButton(cards()[6]), { shiftKey: true });
+    expect(selected()).toEqual([cards()[5], cards()[6]]);
+  });
+
   it('keeps an already adopted last take and submits just the final change per panel', async () => {
     ep.takes[0].status = 'adopted';
     renderWithProviders(<BoardTab />);
