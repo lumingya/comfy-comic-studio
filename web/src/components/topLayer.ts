@@ -1,4 +1,4 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 
 function isModal(d: HTMLDialogElement) {
   try {
@@ -55,4 +55,43 @@ export function useTopDialog(active = true): HTMLElement | undefined {
  */
 export function ownCancel(e: SyntheticEvent): boolean {
   return e.target === e.currentTarget;
+}
+
+/** Close one layer at a time when an in-dialog panel or an unsaved draft owns dismissal. */
+export function dialogDismissal(keepOpen: boolean, dismiss: () => void) {
+  return {
+    onKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
+      // A second native close request can be non-cancelable. Handle Escape
+      // before that happens, leaving child dialogs and menus alone.
+      if (
+        (!keepOpen && !e.repeat) ||
+        e.key !== 'Escape' ||
+        e.defaultPrevented ||
+        e.nativeEvent.isComposing ||
+        !(e.target instanceof Element) ||
+        e.target.closest(
+          'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+        ) !== e.currentTarget
+      )
+        return;
+      e.preventDefault();
+      if (!e.repeat) dismiss();
+    },
+    onCancel(e: SyntheticEvent<HTMLDialogElement>) {
+      if (!ownCancel(e)) return;
+      e.preventDefault();
+      // Platform back gestures can bypass keydown and force the modal closed.
+      if (keepOpen && !e.cancelable) {
+        const dialog = e.currentTarget;
+        dialog.addEventListener(
+          'close',
+          () => {
+            if (dialog.isConnected && !dialog.open) dialog.showModal();
+          },
+          { once: true },
+        );
+      }
+      dismiss();
+    },
+  };
 }

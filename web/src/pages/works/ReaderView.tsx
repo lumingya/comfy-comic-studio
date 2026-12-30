@@ -7,7 +7,7 @@ import { Icon } from '../../app/icons';
 import { QueryError } from '../../app/errors';
 import { rememberOpenedBook } from '../../app/onboarding';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
-import { ownCancel } from '../../components/topLayer';
+import { dialogDismissal } from '../../components/topLayer';
 import { SlicePreview, TemplatePreview } from './presentation';
 import { PresentationDrawer } from './ExportDrawer';
 import { READING_MODES } from './readingStage';
@@ -192,10 +192,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       aria-labelledby="reader-panel-label"
       data-mode={stage}
       data-reader-view={panel === 'layout' ? 'layout' : nativeStage ? 'native' : 'preview'}
-      onCancel={(e) => {
-        // A dismissed file picker (版式 → 导入) or a nested dialog must not close the drawer.
-        if (!ownCancel(e)) return;
-        e.preventDefault();
+      {...dialogDismissal(!!panel || infoOpen || (film && nativeStage), () => {
         if (panel) closePanel();
         else if (infoOpen) {
           setInfo(false);
@@ -206,7 +203,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
             ?.querySelector<HTMLButtonElement>('[aria-controls="room-filmstrip"]')
             ?.focus();
         } else close();
-      }}
+      })}
     >
       <ReaderHeader reader={reader} />
       <section className="room-stage">

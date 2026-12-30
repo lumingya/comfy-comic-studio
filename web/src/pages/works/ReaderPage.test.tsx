@@ -873,6 +873,36 @@ describe('saved reading composition', () => {
     expect(layout).toHaveFocus();
   });
 
+  it('keeps the native reader mounted across repeated drawer escapes and forced close requests', async () => {
+    const user = userEvent.setup();
+    mount();
+    const toggle = await screen.findByRole('button', { name: '模板与导出' });
+    const reader = toggle.closest('dialog')!;
+    reader.open = true;
+    for (let i = 0; i < 2; i++) {
+      await user.click(toggle);
+      const inside = await screen.findByRole('button', { name: '收起模板与导出' });
+      inside.focus();
+      expect(fireEvent.keyDown(inside, { key: 'Escape', isComposing: true })).toBe(true);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(fireEvent.keyDown(inside, { key: 'Escape' })).toBe(false);
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+      expect(toggle).toHaveFocus();
+      expect(fireEvent.keyDown(toggle, { key: 'Escape', repeat: true })).toBe(false);
+      expect(reader.open).toBe(true);
+    }
+    await user.click(toggle);
+    await screen.findByRole('button', { name: '收起模板与导出' });
+    reader.showModal = () => {
+      reader.open = true;
+    };
+    fireEvent(reader, new Event('cancel', { cancelable: false }));
+    reader.open = false;
+    fireEvent(reader, new Event('close'));
+    expect(reader.open).toBe(true);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+  });
+
   it('opens the same template gallery from the reader after viewing other formats', async () => {
     const { calls } = mount();
     const toggle = await screen.findByRole('button', { name: '模板与导出' });
