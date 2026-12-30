@@ -7,22 +7,44 @@ import math
 
 from PIL import Image, ImageDraw
 
+from .. import imaging
 from ..models import Episode, Series
-from . import backdrop as BD
 from . import layout as LY
 from . import lettering as LT
 from . import strip as SP
 
 
+def display_size(ctx, asset_id: str) -> tuple[int, int]:
+    """Probe the display dimensions without decoding pixels or changing stored dimensions."""
+    path = getattr(ctx.assets, "path", None)
+    source = path(asset_id) if path else io.BytesIO(ctx.assets.read(asset_id))
+    with Image.open(source) as image:
+        # On a PNG without an EXIF header, getexif() would load the entire image.
+        if "exif" in image.info and image.getexif().get(274) in (5, 6, 7, 8):
+            return image.height, image.width
+        return image.size
+
+
+def panel_image(ctx, asset_id: str, strip) -> Image.Image:
+    with Image.open(io.BytesIO(ctx.assets.read(asset_id))) as source:
+        return imaging.display_rgb(source, SP.background_color(strip))
+
+
 def adopted_images(ctx, ep: Episode, variant_id: str | None) -> tuple[dict, dict]:
     images, faces = {}, {}
-    for panel in ep.ordered_panels():
-        take = ep.adopted(panel.id, variant_id)
-        if take is None:
-            continue
-        with Image.open(io.BytesIO(ctx.assets.read(take.asset_id))) as im:
-            images[panel.id] = im.convert("RGB")
-        faces[panel.id] = [{"box": list(f.box), "character": f.character_id} for f in take.faces]
+    try:
+        for panel in ep.ordered_panels():
+            take = ep.adopted(panel.id, variant_id)
+            if take is None:
+                continue
+            images[panel.id] = panel_image(ctx, take.asset_id, ep.strip)
+            faces[panel.id] = [
+                {"box": list(f.box), "character": f.character_id} for f in take.faces
+            ]
+    except BaseException:
+        for image in images.values():
+            image.close()
+        raise
     return images, faces
 
 
@@ -136,7 +158,7 @@ def panel_crops(ep: Episode, strip, full, variant_id: str | None = None):
     """
     style = LY.Style(width=strip.width)
     fonts = SP._fonts(style)
-    background = strip.background if BD.HEX_RE.match(strip.background or "") else "#ffffff"
+    background = SP.background_color(strip)
     for panel in ep.ordered_panels():
         box = strip.panel_boxes.get(panel.id)
         if box is not None and ep.adopted(panel.id, variant_id) is not None:

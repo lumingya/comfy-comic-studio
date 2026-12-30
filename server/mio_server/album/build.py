@@ -186,11 +186,14 @@ def _edition_layout(ctx, ep, variant_id, checkpoint):
         return None
     layout = ep.model_copy(deep=True)
     panels = {panel.id: panel for panel in layout.panels}
+    sizes = {}
     for pid, take in local:
         checkpoint()
-        asset = ctx.store.get_asset(take.asset_id)
-        if asset.width and asset.height and 0.1 <= asset.width / asset.height <= 10:
-            panels[pid].aspect_ratio = f"{asset.width}:{asset.height}"
+        if take.asset_id not in sizes:
+            sizes[take.asset_id] = ES.display_size(ctx, take.asset_id)
+        width, height = sizes[take.asset_id]
+        if 0.1 <= width / height <= 10:
+            panels[pid].aspect_ratio = f"{width}:{height}"
             layout.strip.crops[pid] = (0, 0, 1, 1)
     return layout
 

@@ -41,8 +41,18 @@ def for_layout(episode: Episode, variant_id: str | None = None) -> Episode:
     return rendering
 
 
-def _crop(im: Image.Image, ratio: float, crop: tuple | None) -> Image.Image:
-    return im.crop(source_rect(im.size, ratio, crop))
+def background_color(strip: Strip) -> str:
+    return strip.background if BD.HEX_RE.match(strip.background or "") else "#ffffff"
+
+
+def scale_panel(im: Image.Image, size: tuple[int, int], crop: tuple | None) -> Image.Image:
+    """Crop in upright image coordinates, then filter only the selected pixels."""
+    rect = source_rect(im.size, size[0] / size[1], crop)
+    if rect == (0, 0, *im.size):
+        # A full-frame crop would duplicate the entire decoded source.
+        return im.resize(size, Image.Resampling.LANCZOS)
+    with im.crop(rect) as framed:
+        return framed.resize(size, Image.Resampling.LANCZOS)
 
 
 def _fonts(style: LY.Style) -> dict:
@@ -302,11 +312,9 @@ def layout(
         for panel in episode.ordered_panels():
             if panel.id in boxes:
                 x0, y0, x1, y1 = boxes[panel.id]
-                im = _crop(images[panel.id], (x1 - x0) / max(1, y1 - y0), strip.crops.get(panel.id))
-                try:
-                    scaled[panel.id] = im.resize((x1 - x0, y1 - y0), Image.LANCZOS)
-                finally:
-                    im.close()
+                scaled[panel.id] = scale_panel(
+                    images[panel.id], (x1 - x0, y1 - y0), strip.crops.get(panel.id)
+                )
         strip.panel_boxes = {pid: tuple(float(v) for v in b) for pid, b in boxes.items()}
         strip.height = height
         if relayout_lettering:
@@ -362,7 +370,7 @@ def render(
 ) -> Image.Image:
     style = style or LY.Style(width=strip.width)
     fonts = _fonts(style)
-    bg = strip.background if BD.HEX_RE.match(strip.background or "") else "#ffffff"
+    bg = background_color(strip)
     canvas = Image.new("RGB", (strip.width, max(strip.height, 1)), bg)
     draw = ImageDraw.Draw(canvas)
     ordered = [p for p in episode.ordered_panels() if p.id in strip.panel_boxes and p.id in scaled]

@@ -7,7 +7,6 @@ region and one lettering layer, not by the total strip height.
 
 from __future__ import annotations
 
-import io
 import math
 from collections.abc import Mapping
 from contextvars import ContextVar
@@ -148,12 +147,8 @@ class _PanelImages(Mapping):
         if key != self.key:
             self.close()
             x0, y0, x1, y1 = map(round, self.strip.panel_boxes[key])
-            with Image.open(io.BytesIO(self.ctx.assets.read(self.assets[key]))) as original:
-                with original.convert("RGB") as rgb:
-                    with SP._crop(
-                        rgb, (x1 - x0) / max(1, y1 - y0), self.strip.crops.get(key)
-                    ) as crop:
-                        self.image = crop.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS)
+            with ES.panel_image(self.ctx, self.assets[key], self.strip) as rgb:
+                self.image = SP.scale_panel(rgb, (x1 - x0, y1 - y0), self.strip.crops.get(key))
             self.key = key
         return self.image
 
@@ -203,7 +198,7 @@ class RenderSnapshot:
         x0, y0, x1, y1 = map(round, box)
         if x1 <= x0 or y1 <= y0:
             raise ValueError("渲染区域必须有宽度和高度")
-        bg = self.strip.background if BD.HEX_RE.match(self.strip.background or "") else "#ffffff"
+        bg = SP.background_color(self.strip)
         canvas = Image.new("RGB", (x1 - x0, y1 - y0), bg)
         try:
             BD.paint_track_region(
@@ -318,7 +313,7 @@ class RenderSnapshot:
             include_rendered_bounds=expand_lettering,
             bounds_for=lambda layer: self.layer_bounds[self._layer_indices[id(layer)]],
         )
-        bg = self.strip.background if BD.HEX_RE.match(self.strip.background or "") else "#ffffff"
+        bg = SP.background_color(self.strip)
         image = Image.new("RGB", (x1 - x0, y1 - y0), bg)
         try:
             with self.render_region(box, lettering=False) as artwork:
@@ -394,9 +389,7 @@ def prepare_snapshot(ctx, series, ep, variant_id=None, *, checkpoint=_noop):
                     if pid not in assets or not (faces.get(pid) or panel.characters):
                         continue
                     checkpoint()
-                    asset = ctx.store.get_asset(assets[pid])
-                    if asset.width and asset.height:
-                        sizes[pid] = (asset.width, asset.height)
+                    sizes[pid] = ES.display_size(ctx, assets[pid])
                 strip.lettering = SP.auto_lettering(
                     series,
                     rendering,
