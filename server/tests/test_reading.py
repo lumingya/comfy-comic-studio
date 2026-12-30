@@ -18,6 +18,7 @@ from unittest import mock
 from PIL import Image, ImageDraw
 
 from mio_server.album.build import episode_pages
+from mio_server.album_interchange import ImportedAlbumFrame
 from mio_server.context import AppContext
 from mio_server.models import (
     Bible,
@@ -29,10 +30,12 @@ from mio_server.models import (
     Series,
     Strip,
     Take,
+    VariantSet,
 )
 from mio_server.pipeline import layout as LY
 from mio_server.pipeline import regions as R
 from mio_server.pipeline import strip as SP
+from mio_server.pipeline import variables as V
 from mio_server.pipeline.reading import ReadingCache
 from mio_server.storage import NotFound
 
@@ -396,6 +399,60 @@ class ReadingTests(ApiCase):
         self.assertEqual((lettered[0].width, lettered[0].height), (200, 100))
         self.assert_pixels_equal(lettered[0].data, self.ctx.assets.read(self.asset.id))
         self.assert_pixels_equal(plain[0].data, self.ctx.assets.read(self.asset.id))
+
+    def test_reading_expands_plain_dialogue_once_and_skips_model_only_text(self):
+        def edit(ep):
+            ep.strip = Strip(width=320)
+            ep.adopted("p2").parameter_snapshot = {"lettering_mode": "model"}
+
+        self.ctx.store.update_episode(self.ep.id, edit)
+        with mock.patch.object(V, "table", wraps=V.table) as table:
+            preview = self.preview().preview
+        self.assertEqual(preview.captions, {"p1": "Mio arrives", "p2": ""})
+        self.assertEqual(preview.display_captions, preview.captions)
+        self.assertEqual([call.args[1].id for call in table.call_args_list], ["p1"])
+
+    def test_local_caption_replay_uses_the_selected_variant_dialogue_and_take(self):
+        variant = VariantSet(id="alt", name="Other cast", variables={"hero": "Nova"})
+        self.ctx.store.update_series(self.series.id, lambda series: series.variants.append(variant))
+
+        def edit(ep):
+            ep.strip = Strip(width=320)
+            panel = ep.panel("p1")
+            panel.dialogues[0].text = "Model only　{hero} arrives　Unplaced"
+            panel.album_source = ImportedAlbumFrame(
+                caption=panel.dialogues[0].text,
+                mapped_caption="Model only　Mio arrives　Unplaced",
+                mapped_asset_id=self.asset.id,
+                caption_without_model_text="Unplaced",
+                mapped_description="",
+                mapped_prompt="",
+            )
+            ep.adopted("p1").parameter_snapshot = {
+                "lettering_mode": "model",
+                "album_caption": "Unplaced",
+                "album_caption_with_local_text": "Mio arrives　Unplaced",
+            }
+            for pid in ("p1", "p2"):
+                ep.takes.append(
+                    Take(
+                        panel_id=pid,
+                        variant_id=variant.id,
+                        asset_id=self.asset.id,
+                        status="adopted",
+                        parameter_snapshot=ep.adopted("p1").parameter_snapshot
+                        if pid == "p1"
+                        else {"lettering_mode": "model"},
+                    )
+                )
+
+        self.ctx.store.update_episode(self.ep.id, edit)
+        original = self.ok(self.client.get(self.path + "/reading"))
+        other = self.ok(self.client.get(self.path + "/reading", params={"variant_id": variant.id}))
+        self.assertEqual(original["captions"], {"p1": "Mio arrives　Unplaced", "p2": "Ada：Mio"})
+        self.assertEqual(original["display_captions"], {"p1": "Unplaced", "p2": "Ada：Mio"})
+        self.assertEqual(other["captions"], {"p1": "Unplaced", "p2": ""})
+        self.assertEqual(other["display_captions"], other["captions"])
 
     def test_caption_deduplication_is_per_line_and_panel_and_ignores_sfx(self):
         def edit(ep):

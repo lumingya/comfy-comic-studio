@@ -34,5 +34,6 @@ export interface PresentationDrawerProps {
   retryTemplates?: () => unknown;
   title: string;
   lettered: boolean;
+  hasEmbeddedCaptions?: boolean;
   onPlatform: (open: boolean) => void;
 }

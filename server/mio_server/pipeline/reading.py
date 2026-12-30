@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from ..album.build import caption
+from ..album.build import page_captions
 from ..models import Episode, Series
 from ..storage import NotFound
 from . import episode_strip as ES
@@ -96,7 +96,11 @@ class ReadingCache:
 
     def _build(self, ctx, series, ep, variant_id, width, revision):
         series = variant_series(series, variant_id)
-        adopted = [p for p in ep.ordered_panels() if ep.adopted(p.id, variant_id)]
+        adopted = [
+            (p, take)
+            for p in ep.ordered_panels()
+            if (take := ep.adopted(p.id, variant_id)) is not None
+        ]
         if not adopted:
             return ReadingEntry(
                 ReadingPreview(
@@ -113,7 +117,7 @@ class ReadingCache:
         if has_composition(ep):
             snapshot = R.prepare_snapshot(ctx, series, ep, variant_id)
             strip = snapshot.strip
-            boxes = {p.id: ES.panel_crop_box(strip, p.id) for p in adopted}
+            boxes = {p.id: ES.panel_crop_box(strip, p.id) for p, _ in adopted}
             page_width, page_height = strip.width, strip.height
         else:
             # Opening an album must not implicitly crop or letter its images. Those choices
@@ -121,8 +125,7 @@ class ReadingCache:
             # The strip compositor flattens to RGB. Plain reading preserves image transparency.
             boxes = {}
             page_width, page_height = 0, 0
-            for panel in adopted:
-                take = ep.adopted(panel.id, variant_id)
+            for panel, take in adopted:
                 with Image.open(io.BytesIO(ctx.assets.read(take.asset_id))) as image:
                     boxes[panel.id] = (0, page_height, image.width, page_height + image.height)
                     page_width = max(page_width, image.width)
@@ -133,11 +136,10 @@ class ReadingCache:
             while True:
                 images = {}
                 size = 0
-                for panel in adopted:
+                for panel, take in adopted:
                     if snapshot:
                         crop = snapshot.render_panel(panel.id)
                     else:
-                        take = ep.adopted(panel.id, variant_id)
                         with Image.open(io.BytesIO(ctx.assets.read(take.asset_id))) as image:
                             alpha = "A" in image.getbands() or "transparency" in image.info
                             crop = image.convert("RGBA" if alpha else "RGB")
@@ -156,24 +158,21 @@ class ReadingCache:
                 if width == 1:
                     raise ValueError("阅读预览超过缓存容量，请减少单话分幕数量")
                 width = max(1, width // 2)
+            captions, display_captions = {}, {}
+            for panel, take in adopted:
+                text = page_captions(
+                    series, panel, take, snapshot.strip if snapshot else None, include_source=False
+                )
+                captions[panel.id] = text.available
+                display_captions[panel.id] = text.display(True)
             return ReadingEntry(
                 ReadingPreview(
                     revision=revision,
                     width=page_width,
                     height=page_height,
                     panel_boxes=boxes,
-                    captions={
-                        p.id: caption(series, p, take=ep.adopted(p.id, variant_id)) for p in adopted
-                    },
-                    display_captions={
-                        p.id: caption(
-                            series,
-                            p,
-                            strip if snapshot is not None else None,
-                            take=ep.adopted(p.id, variant_id),
-                        )
-                        for p in adopted
-                    },
+                    captions=captions,
+                    display_captions=display_captions,
                 ),
                 images,
                 size,

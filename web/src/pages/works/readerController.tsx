@@ -131,6 +131,22 @@ export function useReaderController() {
   }, [panel, refreshTemplates]);
   usePageTitle(series.data?.title ?? t('reader.title'));
   const reading = useReadingPreview(chapter, series.data, look === NATIVE && panel !== 'layout');
+  const hasEmbeddedCaptions = useMemo(() => {
+    const preview = reading.data;
+    if (preview) {
+      return Object.entries(preview.display_captions ?? {}).some(
+        ([id, visible]) => visible !== preview.captions[id],
+      );
+    }
+    // Template readers do not fetch native previews. A restored local caption
+    // can be shown separately even though the imported page has no canvas.
+    return chapter?.takes.some(
+      (take) =>
+        take.status === 'adopted' &&
+        !take.variant_id &&
+        !!take.parameter_snapshot?.album_caption_with_local_text,
+    );
+  }, [chapter?.takes, reading.data]);
 
   const pages = useMemo(() => {
     const ep = chapter;
@@ -451,6 +467,7 @@ export function useReaderController() {
     readAlternative,
     canExport,
     savedLayout,
+    hasEmbeddedCaptions,
     exportLayout: native ? layout : nativeLayout(openings[look]),
     mode,
     layout,

@@ -165,10 +165,13 @@ class _Captions:
         )
 
 
-def _page_captions(series, panel, take, strip) -> _Captions:
-    full = caption(series, panel)
-    source = _source_caption(series, panel, full)
-    if model_lettered(take):
+def page_captions(series, panel, take, strip, *, include_source=True) -> _Captions:
+    """Resolve both subtitle choices once per panel for reading and export."""
+    model = model_lettered(take)
+    # Reading need not expand hidden dialogue unless it can restore a local caption.
+    full = caption(series, panel) if include_source or not model else None
+    source = _source_caption(series, panel, full) if include_source else ""
+    if model:
         remaining = caption(series, panel, take=take)
         # Imported artwork is marked as model-lettered to avoid typesetting it twice.
         # Only the original, unchanged frame may restore its explicit local caption.
@@ -178,10 +181,12 @@ def _page_captions(series, panel, take, strip) -> _Captions:
             imported
             and isinstance(local, str)
             and imported.mapped_asset_id == take.asset_id
-            and imported.mapped_caption == full
             and imported.caption_without_model_text == remaining
         ):
-            return _Captions(local, source, remaining)
+            if full is None:
+                full = caption(series, panel)
+            if imported.mapped_caption == full:
+                return _Captions(local, source, remaining)
         return _Captions(remaining, source, remaining)
     if strip and strip.lettering:
         remaining = caption(series, panel, strip)
@@ -337,7 +342,7 @@ def iter_episode_pages(
                         remaining.remove(panel.id)
                         included.append(panel)
                         take = ep.adopted(panel.id, variant_id)
-                        parts.append(_page_captions(series, panel, take, snapshot.strip))
+                        parts.append(page_captions(series, panel, take, snapshot.strip))
                         prompts.append(_positive(series, ep, panel, take))
                 captions = _Captions.band(parts)
                 with snapshot.render_region(box) as im:
@@ -403,7 +408,7 @@ def iter_episode_pages(
                 with Image.open(io.BytesIO(data)) as encoded:
                     width, height = encoded.size
                 prompt = _positive(series, ep, panel, take)
-                captions = _page_captions(series, panel, take, snapshot.strip if snapshot else None)
+                captions = page_captions(series, panel, take, snapshot.strip if snapshot else None)
                 page = Page(
                     data=data,
                     mime=mime,

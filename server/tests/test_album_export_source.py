@@ -369,6 +369,7 @@ class AlbumSourceExportApiTests(ApiCase):
         (panel,) = episode.panels
         self.assertEqual(panel.dialogues[0].text, full)
         preview = ReadingCache().get(self.ctx, episode.id, None, 320).preview
+        self.assertEqual(preview.captions[panel.id], available)
         self.assertEqual(preview.display_captions[panel.id], remaining)
         options.update(episode_ids=[episode.id], show_captions=True, deduplicate_captions=True)
         again = metadata(self.ok(self.client.post("/api/export/album", json=options)).text)
@@ -512,6 +513,10 @@ class AlbumSourceExportApiTests(ApiCase):
                         self.episode, template, visible, source=source, show=show, skip=skip
                     )
                     imported = self._import_album(document)
+                    preview = self.ok(self.client.get(f"/api/episodes/{imported.id}/reading"))
+                    panel_id = imported.panels[0].id
+                    self.assertEqual(preview["captions"], {panel_id: text if source else visible})
+                    self.assertEqual(preview["display_captions"], {panel_id: ""})
                     export(imported, template, text if source else visible)
                     if source and show:
                         again = export(imported, template, visible, source=True, skip=skip)
@@ -609,17 +614,26 @@ class AlbumSourceExportApiTests(ApiCase):
             deduplicate_captions=False,
             include_source_data=False,
         )
-        for change in ("art", "dialogue"):
+        for change in ("art", "dialogue", "remaining"):
             with self.subTest(change=change):
                 episode = imported.model_copy(deep=True)
+                remaining = "Second full caption"
                 if change == "art":
                     replacement = self.ctx.assets.put(image_bytes("blue"), source="test")
                     episode.takes[0].asset_id = replacement.id
-                else:
+                elif change == "dialogue":
                     episode.panels[0].dialogues[0].text = "Revised"
+                else:
+                    remaining = "New subtitle"
+                    episode.takes[0].parameter_snapshot["album_caption"] = remaining
                 self.ctx.store.save_episode(episode)
+                preview = self.ok(self.client.get(f"/api/episodes/{episode.id}/reading"))
+                self.assertEqual(preview["captions"], {episode.panels[0].id: remaining})
+                self.assertEqual(preview["display_captions"], preview["captions"])
                 public = self.ok(self.client.post("/api/export/album", json=options)).text
                 self.assertNotIn("First full caption", public)
+                (step,) = metadata(public)["books"][0]["album"]["steps"]
+                self.assertEqual(step["caption"], remaining)
 
     def test_legacy_flattened_source_with_unknown_lettering_stays_hidden(self):
         frame = Frame(
@@ -633,6 +647,9 @@ class AlbumSourceExportApiTests(ApiCase):
             TEMPLATE, [Book("Legacy", [frame])], AlbumOptions(include_source_data=True)
         )
         imported = self._import_album(document)
+        preview = self.ok(self.client.get(f"/api/episodes/{imported.id}/reading"))
+        self.assertEqual(preview["captions"], {imported.panels[0].id: "Unplaced"})
+        self.assertEqual(preview["display_captions"], preview["captions"])
         options = {
             **self.options,
             "episode_ids": [imported.id],

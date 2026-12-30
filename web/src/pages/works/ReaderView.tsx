@@ -35,6 +35,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     readAlternative,
     canExport,
     savedLayout,
+    hasEmbeddedCaptions,
     exportLayout,
     mode,
     layout,
@@ -528,6 +529,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
           episodes={items}
           title={series.data?.title ?? ''}
           lettered={savedLayout}
+          hasEmbeddedCaptions={hasEmbeddedCaptions}
           onPlatform={setPlatformOpen}
         />
       )}

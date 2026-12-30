@@ -1140,6 +1140,52 @@ describe('saved reading composition', () => {
     });
   });
 
+  it('offers restored local captions without treating imported artwork as a saved canvas', async () => {
+    currentEpisode = {
+      ...savedEpisode,
+      strip: { ...savedEpisode.strip, panel_boxes: {}, crops: {}, lettering: [] },
+    };
+    metadata = { ...geometry, display_captions: { p0: '', p1: '' } };
+    mount('continuous', 'webtoon', '/export');
+    const skip = await screen.findByLabelText('跳过已排在图中的台词');
+    expect(skip).toBeChecked();
+    expect(document.querySelector('.scroll-caption')).toBeNull();
+    fireEvent.click(skip);
+    expect(skip).not.toBeChecked();
+    expect(document.querySelector('.scroll-caption')).toHaveTextContent(
+      'Resolved caption from server',
+    );
+    fireEvent.click(skip);
+    expect(document.querySelector('.scroll-caption')).toBeNull();
+  });
+
+  it('honors the restored caption choice in a template without fetching another preview', async () => {
+    currentEpisode = {
+      ...savedEpisode,
+      strip: { ...savedEpisode.strip, panel_boxes: {}, crops: {}, lettering: [] },
+      takes: [
+        {
+          ...savedEpisode.takes[0],
+          status: 'adopted',
+          parameter_snapshot: { album_caption_with_local_text: 'Restored local caption' },
+        },
+      ],
+    };
+    saveLook('ser_1', 'export-monograph');
+    const { calls } = mount('continuous', 'webtoon', '/export');
+    await screen.findByTitle('展示模板预览');
+    const skip = await screen.findByLabelText('跳过已排在图中的台词');
+    fireEvent.click(skip);
+    await waitFor(() =>
+      expect(calls.filter((c) => c.url === '/api/export/album').at(-1)?.body).toMatchObject({
+        lettered: false,
+        show_captions: true,
+        deduplicate_captions: false,
+      }),
+    );
+    expect(calls.some((c) => c.url.endsWith('/reading'))).toBe(false);
+  });
+
   it('keeps saved lettering but shows its scene text separately only when requested', async () => {
     currentEpisode = { ...savedEpisode, strip: episode.strip };
     metadata = { ...geometry, display_captions: { p0: '', p1: '' } };

@@ -175,7 +175,7 @@ export function AlbumExportOptions(
               draft={d}
               onDraft={onDraft}
               edition={!!edition}
-              lettered={props.lettered}
+              lettered={props.lettered || !!props.hasEmbeddedCaptions}
             />
           ) : null}
           <AlbumImageProfile
