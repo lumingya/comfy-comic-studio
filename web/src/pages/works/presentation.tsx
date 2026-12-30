@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
@@ -9,9 +10,34 @@ import { browserStorage } from '../../app/browserStorage';
 import { limitTitle } from '../../app/format';
 import { exportControls } from './edition';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
+import type { Format } from './exportTypes';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
 export const PROFILES: Profile[] = ['auto', 'clean', 'publish', 'archive'];
+// A PDF renders pages, while a ZIP stores individual files. Only HTML has a size budget.
+export function deliveryProfile(format: Format, profile: Profile): Profile {
+  if (format === 'pdf') return profile === 'publish' ? 'publish' : 'auto';
+  if (format === 'zip' && profile === 'clean') return 'auto';
+  return profile;
+}
+
+export function deliveryLabel(
+  t: TFunction,
+  action: string,
+  format: Format,
+  settings: Pick<ExportDraft, 'profile' | 'includeSourceData'>,
+  edition: boolean,
+) {
+  const source = format === 'html' && settings.includeSourceData;
+  if (settings.profile === 'archive' && (format === 'html' || (format === 'zip' && !edition))) {
+    return t(source ? 'exportUi.archiveWithSource' : 'exportUi.archiveImages', { action });
+  }
+  return source ? t('exportUi.withSource', { action }) : action;
+}
+
+export function reusableProfile(profile: Profile): Profile {
+  return PROFILES.includes(profile) && profile !== 'archive' ? profile : 'auto';
+}
 export type Quality = 'lossless' | 'q95' | 'q90' | 'q80';
 export const QUALITIES: Record<Quality, number> = { lossless: 0, q95: 95, q90: 90, q80: 80 };
 
@@ -70,6 +96,7 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
           : {}),
         signature: null,
         includeSourceData: false,
+        profile: reusableProfile(stored.profile),
       };
     } catch {
       return { ...DEFAULT_DRAFT, signature: null };
@@ -79,7 +106,10 @@ export function useExportDraft(): [ExportDraft, (patch: Partial<ExportDraft>) =>
     setDraft((d) => {
       const next = { ...d, ...patch };
       const { signature: _signature, includeSourceData: _sourceData, ...kept } = next;
-      browserStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
+      browserStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ ...kept, profile: reusableProfile(next.profile) }),
+      );
       return next;
     });
   return [{ ...draft, signature: draft.signature ?? fallback }, update];

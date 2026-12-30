@@ -15,12 +15,16 @@
 .export-consent:has(input:checked) {
   box-shadow: inset 3px 0 var(--amber);
 }
-#reader .export-consent p.help,
-.book-export-form .export-consent p.help {
+#reader :is(.export-consent, .export-captions, .export-profile) p.help,
+.book-export-form :is(.export-consent, .export-captions, .export-profile) p.help {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.65;
   margin: 6px 0 0;
+}
+#reader .export-captions p.help,
+.book-export-form .export-captions p.help {
+  margin: 0 0 0 24px;
 }
 .export-check input {
   flex-shrink: 0;

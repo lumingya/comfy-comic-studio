@@ -508,6 +508,36 @@ it('tracks canvas sections, individual images and fixed pages as the format and 
   expect(screen.getByText(/可导入 Mio 继续编辑/)).toBeVisible();
 });
 
+it('describes baked text, limits PDF to page encodings and clears archival intent on reopen', () => {
+  mockFetch(routes());
+  const view = mount();
+  const profile = () => screen.getByLabelText(/^图片处理/);
+  fireEvent.click(screen.getByLabelText('包含旁白与台词'));
+  expect(screen.getByText(/只隐藏图外配文/)).toBeVisible();
+  fireEvent.click(screen.getByLabelText('包含旁白与台词'));
+  expect(screen.queryByText(/只隐藏图外配文/)).toBeNull();
+  fireEvent.change(profile(), { target: { value: 'clean' } });
+  expect(screen.getByText(/无损 PNG/)).toBeVisible();
+  fireEvent.change(profile(), { target: { value: 'archive' } });
+  expect(screen.getByText(/即使关闭回导资料/)).toBeVisible();
+  expect(screen.getByRole('button', { name: '导出 · 图片归档' })).toBeVisible();
+  fireEvent.click(screen.getByLabelText(/^附带可回导资料/));
+  expect(screen.getByRole('button', { name: '导出 · 归档及回导资料' })).toBeVisible();
+  choose('pdf');
+  expect(profile()).toHaveValue('auto');
+  expect(profile().querySelectorAll('option')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: '导出' })).toBeVisible();
+  choose('zip');
+  expect(profile()).toHaveValue('archive');
+  expect(screen.queryByText(/即使关闭回导资料/)).toBeNull();
+  choose('html');
+  expect(profile()).toHaveValue('archive');
+  view.rerender({ open: false });
+  view.rerender({ open: true });
+  expect(profile()).toHaveValue('auto');
+  expect(screen.getByRole('button', { name: '导出' })).toBeVisible();
+});
+
 it.each(['html', 'pdf', 'zip'])(
   'downloads only %s with the settings available for that format',
   async (format) => {

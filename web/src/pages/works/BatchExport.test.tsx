@@ -82,6 +82,24 @@ afterEach(() => {
   useToasts.getState().items.forEach((item) => useToasts.getState().dismiss(item.id));
 });
 
+it('sends lossless PDF pages after changing from an HTML archive in a collection', async () => {
+  const calls = mockFetch({ ...routes(), 'POST /api/export/portable': portableFile });
+  const close = mount();
+  await screen.findByRole('option', { name: '典藏画集' });
+  fireEvent.change(screen.getByLabelText(/^图片处理/), { target: { value: 'archive' } });
+  expect(screen.getByRole('button', { name: '导出 · 图片归档' })).toBeVisible();
+  fireEvent.click(screen.getByLabelText('包含旁白与台词'));
+  expect(screen.getByText(/只隐藏图外配文/)).toBeVisible();
+  choose('pdf');
+  expect(screen.getByLabelText(/^图片处理/)).toHaveValue('auto');
+  run();
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls.find((c) => c.url === '/api/export/portable')?.body).toMatchObject({
+    format: 'pdf',
+    image_profile: 'auto',
+  });
+});
+
 it('does not cut through a multi-code-point character in the default collection title', async () => {
   const calls = mockFetch({ ...routes(), 'POST /api/export/album': htmlFile });
   const title = '白'.repeat(119);

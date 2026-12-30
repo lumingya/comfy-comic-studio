@@ -14,7 +14,14 @@ import { confirm } from '../../components/confirm';
 import { toast, toastError } from '../../components/toast';
 import { TitleInput } from '../../components/TitleInput';
 import { Field, Select, NumberInput } from '../../components/ui';
-import { PROFILES, QUALITIES, type ExportDraft, type Profile, type Quality } from './presentation';
+import {
+  deliveryProfile,
+  PROFILES,
+  QUALITIES,
+  type ExportDraft,
+  type Profile,
+  type Quality,
+} from './presentation';
 import { NATIVE_LAYOUTS, nativeLayout } from './readingStage';
 import type { Format, PresentationDrawerProps } from './exportTypes';
 import { AlbumTemplatePicker } from './AlbumTemplatePicker';
@@ -35,7 +42,11 @@ export function AlbumExportOptions(
   const onDraftRef = useRef(onDraft);
   onDraftRef.current = onDraft;
   useEffect(() => {
-    if (props.open) onDraftRef.current({ includeSourceData: false });
+    if (props.open)
+      onDraftRef.current({
+        includeSourceData: false,
+        ...(d.profile === 'archive' ? { profile: 'auto' } : {}),
+      });
   }, [props.open, props.seriesId, props.episodeId]);
   const native = props.look === props.native;
   const rendered = ['html', 'pdf', 'zip'].includes(format);
@@ -176,19 +187,11 @@ export function AlbumExportOptions(
               lettered={props.lettered}
             />
           ) : null}
-          <div className="concept-hint-field">
-            <Field label={t('reader.profile')}>
-              <Select
-                value={d.profile}
-                onChange={(profile) => onDraft({ profile: profile as Profile })}
-                options={PROFILES.map((value) => ({
-                  value,
-                  label: t(`reader.profiles.${value}.label`),
-                }))}
-              />
-            </Field>
-            <ConceptHint concept="imageProfiles" />
-          </div>
+          <AlbumImageProfile
+            format={format}
+            profile={d.profile}
+            onChange={(profile) => onDraft({ profile })}
+          />
         </>
       ) : null}
       {format === 'html' && !native && more ? (
@@ -300,6 +303,44 @@ export function AlbumExportOptions(
   );
 }
 
+export function AlbumImageProfile(props: {
+  format: Format;
+  profile: Profile;
+  onChange: (value: Profile) => void;
+}) {
+  const { t } = useTranslation();
+  const { format, onChange } = props;
+  const current = deliveryProfile(format, props.profile);
+  const pdf = format === 'pdf';
+  const choices = PROFILES.filter((value) => deliveryProfile(format, value) === value);
+  const label = (value: Profile) => {
+    if (pdf) return t(value === 'publish' ? 'exportUi.pdfLight' : 'exportUi.pdfLossless');
+    return t(`reader.profiles.${format === 'zip' && value === 'auto' ? 'clean' : value}.label`);
+  };
+  const help = format === 'zip' && current === 'auto' ? 'clean' : current;
+  return (
+    <div className="export-profile">
+      <div className="concept-hint-field">
+        <Field label={t('exportUi.imageProfile')}>
+          <Select
+            value={current}
+            onChange={(value) => onChange(value as Profile)}
+            options={choices.map((value) => ({ value, label: label(value) }))}
+          />
+        </Field>
+        {!pdf ? <ConceptHint concept="imageProfiles" /> : null}
+      </div>
+      {!pdf && help !== 'auto' ? (
+        <p className="help" aria-live="polite">
+          {format === 'zip' && help === 'archive'
+            ? t('exportUi.zipArchive')
+            : t(`reader.profiles.${help}.help`)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 type CaptionOptions = Pick<ExportDraft, 'captions' | 'deduplicateCaptions'>;
 
 export function AlbumCaptionOptions(props: {
@@ -320,6 +361,9 @@ export function AlbumCaptionOptions(props: {
         />
         {t(edition ? 'exportUi.edition.captions' : 'exportUi.captions')}
       </label>
+      {!draft.captions && (lettered || edition) ? (
+        <p className="help">{t('exportUi.letteringKept')}</p>
+      ) : null}
       {draft.captions && (lettered || edition) ? (
         <label className="export-check">
           <input

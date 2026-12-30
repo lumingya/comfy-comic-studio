@@ -57,6 +57,10 @@ export const exportEn = {
   includePresets: 'Include character and style presets',
   includeSourceData: 'Include importable data (full prompts and hidden dialogue)',
   withSource: '{{action}} with import data',
+  archiveImages: '{{action}} with archived images',
+  zipArchive:
+    'Original files can contain workflows and prompts. Choose Lossless clean for public sharing.',
+  archiveWithSource: '{{action}} with archives and import data',
   sourceDataWarning:
     'Anyone with this HTML can extract these details. Enable only for local backup or reimport.',
   sourceDataScope:
@@ -71,7 +75,10 @@ export const exportEn = {
     'Some selected storyboards or presets were removed. Check the remaining selections before exporting.',
   captions: 'Include narration and dialogue',
   deduplicateCaptions: 'Skip lines already typeset in the image',
+  letteringKept: 'This hides separate captions. Bubbles and text in the artwork stay visible.',
   imageProfile: 'Image processing',
+  pdfLossless: 'Lossless · keep image dimensions',
+  pdfLight: 'Light · long side up to 2560 px',
   done: 'File downloaded',
   started: 'Download started',
   recovery: {

@@ -997,15 +997,15 @@ export const readerEn: Widen<typeof readerZh> = {
     },
     clean: {
       label: 'Lossless clean · strip workflow & prompt metadata',
-      help: 'Pixels, resolution and format stay identical; only the embedded workflow, prompts and EXIF are removed.',
+      help: 'Preserves image quality and removes embedded workflows, prompts and EXIF. Images that need an orientation correction are saved as lossless PNG.',
     },
     publish: {
       label: 'Light publish · WebP, long side ≤ 2560 px',
-      help: 'Metadata removed and re-encoded as high-quality WebP (long side ≤ 2560 px), usually ten times smaller.',
+      help: 'Removes image metadata and converts to high-quality WebP. Larger images are scaled down proportionally.',
     },
     archive: {
       label: 'Lossless archive · keep embedded workflow',
-      help: 'Original files byte for byte, ComfyUI workflow and prompts included. For local backup only — do not share.',
+      help: 'Original files can contain workflows and prompts even when import data is off. Choose Lossless clean for public sharing.',
     },
   },
   zip: 'ZIP image bundle',
@@ -1021,8 +1021,7 @@ export const readerEn: Widen<typeof readerZh> = {
     long: 'Long image downloaded.',
   },
   report: {
-    archive:
-      'Images written as-is (lossless archive), embedded workflow and prompt metadata included.',
+    archive: 'Archived images can contain embedded workflows and prompts.',
     scrubbed: 'Removed workflow / prompt metadata from {{count}} images',
     kept: 'original resolution and encoding untouched',
     publish: 'Light publish: {{count}} re-encoded as WebP, images {{from}} → {{to}}',

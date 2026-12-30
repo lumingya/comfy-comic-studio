@@ -18,7 +18,7 @@ import { QueryError } from '../../app/errors';
 import { toastError } from '../../components/toast';
 import { TitleInput } from '../../components/TitleInput';
 import { Field, Select } from '../../components/ui';
-import { albumBody, QUALITIES, useReport } from './presentation';
+import { albumBody, deliveryLabel, deliveryProfile, QUALITIES, useReport } from './presentation';
 import { TemplateStudio } from './TemplateStudio';
 import { useEpisodeDirectory } from '../../api/episodeDirectory';
 import { AlbumExportOptions, PlatformExportOptions } from './ExportOptions';
@@ -81,7 +81,7 @@ function exportRequest(props: PresentationDrawerProps, format: Format): ExportRe
           : {
               show_captions: d.captions,
               deduplicate_captions: d.deduplicateCaptions,
-              image_profile: d.profile,
+              image_profile: deliveryProfile(format, d.profile),
             }),
       },
       name: `${name}.${format}`,
@@ -108,8 +108,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const [format, setFormat] = useState<Format>('html');
   const formatLabel = (value: Format) =>
     t(value === 'zip' && edition ? 'exportUi.edition.zip' : `exportUi.formats.${value}`);
-  const actionLabel = (action: string) =>
-    format === 'html' && d.includeSourceData ? t('exportUi.withSource', { action }) : action;
+  const actionLabel = (action: string) => deliveryLabel(t, action, format, d, !!edition);
   const deliveryLayout =
     format === 'html'
       ? (template?.title ?? props.templates.find((item) => item.id === props.look)?.title)

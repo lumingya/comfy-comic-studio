@@ -13,7 +13,8 @@ import { templateRank } from './templateFile';
 import { useSettings } from '../../api/system';
 import { QueryError } from '../../app/errors';
 import { limitTitle } from '../../app/format';
-import { AlbumCaptionOptions, AlbumSourceDataOption } from './ExportOptions';
+import { AlbumCaptionOptions, AlbumImageProfile, AlbumSourceDataOption } from './ExportOptions';
+import { deliveryLabel, deliveryProfile, reusableProfile, type Profile } from './presentation';
 import { exportControls, readLook, saveLook } from './edition';
 import { albumOrigin } from './shelf';
 
@@ -202,15 +203,16 @@ export function ExportBooks(props: {
   };
   const [includePresets, setIncludePresets] = useState(true);
   const [includeSourceData, setIncludeSourceData] = useState(false);
+  const [profile, setProfile] = useState<Profile>('auto');
   useEffect(() => {
     setIncludeSourceData(false);
+    setProfile(reusableProfile);
     if (props.open) setTemplateId(lastLook(seriesId));
   }, [props.open, seriesId]);
   const [captionOptions, setCaptionOptions] = useState({
     captions: true,
     deduplicateCaptions: true,
   });
-  const [profile, setProfile] = useState('auto');
   const [results, setResults] = useState(new Map<string, BookResult>());
   const completed = [...results.values()].filter((item) => item.state === 'done').length;
   const failed = [...results.values()].filter((item) => item.state === 'failed').length;
@@ -244,7 +246,7 @@ export function ExportBooks(props: {
     if (failed) return t('exportUi.retryFailed', { count: failed });
     if (!included) return t('common.refresh');
     const action = skipped ? t('exportUi.batchRemaining', { count: included }) : t('common.export');
-    return format === 'html' && includeSourceData ? t('exportUi.withSource', { action }) : action;
+    return deliveryLabel(t, action, format, { profile, includeSourceData }, !!edition);
   };
   const list = useMemo(
     () => [...(templates.data ?? [])].sort((a, b) => templateRank(a.id) - templateRank(b.id)),
@@ -383,7 +385,7 @@ export function ExportBooks(props: {
         const options = {
           episode_ids,
           title: title.trim(),
-          image_profile: fullPages ? 'auto' : profile,
+          image_profile: fullPages ? 'auto' : deliveryProfile(format, profile),
           lettered: true,
           ...(fullPages || format === 'pdf'
             ? {}
@@ -510,16 +512,7 @@ export function ExportBooks(props: {
               </Field>
             ) : null}
             {!fullPages ? (
-              <Field label={t('exportUi.imageProfile')}>
-                <Select
-                  value={profile}
-                  onChange={setProfile}
-                  options={['auto', 'clean', 'publish', 'archive'].map((value) => ({
-                    value,
-                    label: t(`reader.profiles.${value}.label`),
-                  }))}
-                />
-              </Field>
+              <AlbumImageProfile format={format} profile={profile} onChange={setProfile} />
             ) : null}
             {format !== 'pdf' && !fullPages && controls.captions ? (
               <AlbumCaptionOptions

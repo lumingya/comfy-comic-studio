@@ -126,8 +126,15 @@ it('never restores or stores source-data consent in saved export preferences or 
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const first = renderHook(() => useExportDraft(), { wrapper });
-  expect(first.result.current[0]).toMatchObject({ includeSourceData: false, preset: 'remembered' });
-  act(() => first.result.current[1]({ includeSourceData: true, preset: 'chosen' }));
+  expect(first.result.current[0]).toMatchObject({
+    includeSourceData: false,
+    preset: 'remembered',
+    profile: 'auto',
+  });
+  act(() =>
+    first.result.current[1]({ includeSourceData: true, preset: 'chosen', profile: 'archive' }),
+  );
+  expect(first.result.current[0].profile).toBe('archive');
   expect(first.result.current[0]).toMatchObject({ includeSourceData: true, prompts: false });
   const stored = JSON.parse(localStorage.getItem('mio.reader.export')!);
   expect(stored).not.toHaveProperty('includeSourceData');
@@ -135,7 +142,11 @@ it('never restores or stores source-data consent in saved export preferences or 
   expect(stored.preset).toBe('chosen');
   first.unmount();
   const second = renderHook(() => useExportDraft(), { wrapper });
-  expect(second.result.current[0]).toMatchObject({ includeSourceData: false, preset: 'chosen' });
+  expect(second.result.current[0]).toMatchObject({
+    includeSourceData: false,
+    preset: 'chosen',
+    profile: 'auto',
+  });
 });
 
 it('requires fresh consent each time the reader export dialog opens and does not enable prompt display', async () => {
