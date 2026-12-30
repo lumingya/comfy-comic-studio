@@ -33,6 +33,33 @@ describe('Modal content regions', () => {
     );
   }
 
+  it('reveals a direct opener on Escape only when rotation moved it outside the viewport', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 844);
+    try {
+      render(<Settings />);
+      const trigger = screen.getByRole('button', { name: 'More settings' });
+      trigger.getBoundingClientRect = () => new DOMRect(80, 540, 120, 32);
+      trigger.scrollIntoView = vi.fn();
+
+      await user.click(trigger);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(trigger.scrollIntoView).not.toHaveBeenCalled();
+
+      await user.keyboard('{Enter}');
+      vi.stubGlobal('innerWidth', 667);
+      vi.stubGlobal('innerHeight', 375);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(trigger.scrollIntoView).toHaveBeenCalledOnce();
+      expect(trigger.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('restores a direct opener after Escape or close, including a nested StrictMode dialog', async () => {
     const user = userEvent.setup();
     render(
@@ -43,6 +70,8 @@ describe('Modal content regions', () => {
       </StrictMode>,
     );
     const trigger = screen.getByRole('button', { name: 'More settings' });
+    trigger.getBoundingClientRect = () => new DOMRect(80, -48, 120, 32);
+    trigger.scrollIntoView = vi.fn();
     await user.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     expect(within(dialog).getByRole('button', { name: '关闭' })).toHaveFocus();
@@ -52,6 +81,7 @@ describe('Modal content regions', () => {
     const reopened = await screen.findByRole('dialog', { name: 'Settings' });
     await user.click(within(reopened).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger.scrollIntoView).not.toHaveBeenCalled();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Next card' })).toHaveFocus();
   });

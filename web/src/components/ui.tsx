@@ -201,7 +201,22 @@ function returnToDialogOpener(event: Event) {
   const dialog = event.target;
   if (event.defaultPrevented || !(dialog instanceof Element) || dialog.isConnected) return;
   const opener = dialogOpeners.get(dialog);
-  if (opener?.href === window.location.href) restoreDialogFocus(opener.button);
+  if (opener?.href !== window.location.href) return;
+  const { button } = opener;
+  restoreDialogFocus(button);
+  // A rotation can move the page opener off screen. Menus and outer dialogs own their scroll.
+  if (
+    document.activeElement !== button ||
+    !button.matches('[aria-haspopup="dialog"]') ||
+    button.closest('dialog, [role="dialog"]')
+  ) {
+    return;
+  }
+  const { top, bottom, left, right } = button.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight || left < 0 || right > window.innerWidth) {
+    // Keep the restored control clear of the sticky toolbar and fixed status bar.
+    button.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  }
 }
 
 export function Modal(props: {
