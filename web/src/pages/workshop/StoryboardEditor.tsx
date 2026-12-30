@@ -243,6 +243,8 @@ export default function StoryboardEditor({
         storageKey="storyboard"
         label={t('ws.story.framesLabel')}
         defaultWidth={240}
+        minPrimary={158}
+        minSecondary={330}
       >
         <StoryboardFramesList
           filter={frames.filter}

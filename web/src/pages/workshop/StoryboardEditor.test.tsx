@@ -110,6 +110,20 @@ describe('storyboard editing recovery', () => {
     expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(2);
   });
 
+  it('keeps the frame list beside the prompt at tablet width and stacks on phones', () => {
+    vi.stubGlobal('innerWidth', 768);
+    start();
+    const editor = document.querySelector('.workshop-editor')!;
+    Object.defineProperty(editor, 'clientWidth', { value: 520 });
+    fireEvent(window, new Event('resize'));
+    expect(editor).not.toHaveAttribute('data-stacked');
+    expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '166');
+    vi.stubGlobal('innerWidth', 760);
+    fireEvent(window, new Event('resize'));
+    expect(editor).toHaveAttribute('data-stacked');
+    expect(screen.queryByRole('separator')).toBeNull();
+  });
+
   it('resizes the frame list without changing the active frame or saving story content', () => {
     const calls = start();
     const handle = screen.getByRole('separator');
