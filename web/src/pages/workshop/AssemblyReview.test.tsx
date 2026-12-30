@@ -56,13 +56,41 @@ function Review() {
 function setup(
   response: (body: AssembleVars) => AssemblyPreview | Promise<AssemblyPreview> = report,
 ) {
-  mockFetch({
+  const calls = mockFetch({
     'POST /api/workshop/assemble/preview': (body: unknown) => response(body as AssembleVars),
   });
   renderWithProviders(<Review />);
+  return calls;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+// Hold the actual network response after the preview's input debounce, including
+// refetches for previously cached bodies such as undo.
+function delayedReview() {
+  let initial = true;
+  const pending: (() => void)[] = [];
+  const calls = setup((body) => {
+    if (initial) {
+      initial = false;
+      return report(body);
+    }
+    return new Promise<AssemblyPreview>((resolve) => pending.push(() => resolve(report(body))));
+  });
+  const waitForRequest = async () => {
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(screen.getByRole('status')).toHaveTextContent('正在核对实际替换结果');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/处待核对|变量待核对|已替换|未定义/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Prompt \d+$/)).not.toBeInTheDocument();
+    return pending.shift()!;
+  };
+  return { calls, waitForRequest };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('focused assembly review', () => {
   it('flags a blank built-in until a creator supplies a value or chooses an empty one', async () => {
@@ -94,14 +122,20 @@ describe('focused assembly review', () => {
     const problem = { name: /第 2 幕.*\{画风\}.*未赋值/ };
     expect(await screen.findByRole('button', problem)).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('1 处变量待核对');
+    expect(screen.getByText('原始提示词 · 内置 · 未赋值')).toBeVisible();
+    expect(screen.getByText('原始提示词 · 预设 · 空值')).toBeVisible();
+    expect(screen.getByRole('article').querySelector('q')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: '使用空值' }));
     await screen.findByText('已核对 2 幕，没有未解决的变量。');
+    expect(screen.getByText('原始提示词 · 本次临时值 · 空值')).toBeVisible();
     expect(screen.queryByRole('button', problem)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '撤销临时值' }));
     await screen.findByRole('button', problem);
+    expect(screen.getByRole('textbox', { name: '临时变量 画风' })).toHaveFocus();
     await userEvent.type(screen.getByRole('textbox', { name: '临时变量 画风' }), '水彩');
     await screen.findByText('已核对 2 幕，没有未解决的变量。');
     expect(screen.getByRole('textbox', { name: '临时变量 画风' })).toHaveValue('水彩');
+    expect(screen.getByRole('article').querySelector('q')).toHaveTextContent('水彩');
   });
 
   it('finds blank final positive prompts even with dialogue, negative text or an empty variable', async () => {
@@ -177,7 +211,10 @@ describe('focused assembly review', () => {
     const place = within(jump).getByRole('option', { name: /第 60 幕.*place/ });
     await userEvent.selectOptions(jump, place);
     expect(tabs.getByRole('tab', { name: /Scene 60/, selected: true })).toBeVisible();
-    expect(screen.getByRole('listitem', { name: '台词 1 · {place}' })).toHaveFocus();
+    const missing = screen.getByRole('listitem', { name: '台词 1 · {place}' });
+    expect(missing).toHaveFocus();
+    expect(missing.querySelector('span')).toHaveTextContent(/^台词 1 · 未定义$/);
+    expect(missing.querySelector('q')).toBeNull();
     expect(screen.getByRole('listitem', { name: '台词 1 · {person}' })).not.toHaveFocus();
     expect(screen.getByText('Line 60')).toBeVisible();
     expect(screen.queryByText('Line 2')).not.toBeInTheDocument();
@@ -189,29 +226,23 @@ describe('focused assembly review', () => {
     expect(tabs.getByRole('tab', { name: /Scene 60/, selected: true })).toHaveFocus();
   });
 
-  it('preserves a focused temporary editor through refresh and removes the issue when verified', async () => {
-    let complete = false;
-    setup((body) => {
-      const result = report(body);
-      if (body.variables?.weather && !complete) {
-        // Keep the intermediate request open so the test can observe the updating state.
-        return new Promise<AssemblyPreview>(() => {});
-      }
-      return result;
-    });
+  it('keeps typing in one field across delayed results, including a filtered-out issue', async () => {
+    const { waitForRequest } = delayedReview();
     await screen.findByText('Prompt 2');
     await userEvent.click(screen.getByRole('checkbox', { name: '仅看有问题的分幕' }));
     const input = screen.getByRole('textbox', { name: '临时变量 weather' });
-    await userEvent.click(input);
-    fireEvent.change(input, { target: { value: 'rai' } });
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('正在核对实际替换结果'),
-    );
+    await userEvent.type(input, 'rai');
+    const first = await waitForRequest();
     expect(input).toHaveFocus();
-    expect(screen.queryByText('Prompt 2')).not.toBeInTheDocument();
-    complete = true;
-    fireEvent.change(input, { target: { value: 'rain' } });
+    first();
     await screen.findByText('共 60 幕 · 2 处变量待核对');
+    expect(input).toHaveFocus();
+    await userEvent.keyboard('n');
+    const second = await waitForRequest();
+    expect(screen.queryByText('rai')).not.toBeInTheDocument();
+    expect(input).toHaveValue('rain');
+    second();
+    await screen.findByText('rain');
     expect(input).toHaveFocus();
     expect(screen.getByRole('listitem', { name: '原始提示词 · {weather}' })).toHaveTextContent(
       '已替换',
@@ -220,5 +251,87 @@ describe('focused assembly review', () => {
     await userEvent.click(screen.getByRole('button', { name: '下一幕' }));
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(screen.getByText('Prompt 60')).toBeVisible();
+  });
+
+  it.each([
+    { width: 568, top: 212, height: 340, row: 34, buttonOffset: 0 },
+    { width: 280, top: 309, height: 320, row: 54, buttonOffset: 44 },
+  ])(
+    'anchors the active control through empty and undo at $width px',
+    async ({ width, top, height, row, buttonOffset }) => {
+      const { calls, waitForRequest } = delayedReview();
+      await screen.findByText('Prompt 2');
+      const scroll = screen.getByRole('tabpanel');
+      const input = screen.getByRole('textbox', { name: '临时变量 weather' });
+      const action = screen.getByRole('button', { name: '使用空值' });
+      const findings = scroll.querySelector<HTMLElement>('.assembly-review-findings')!;
+      const result = screen.getByRole('article');
+
+      // jsdom has no layout. Model the variable row below a jump menu and a changing
+      // list of issues, with its action wrapped below the textbox on narrow screens.
+      scroll.scrollTop = 236;
+      vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, width, height));
+      vi.spyOn(result, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, 540));
+      vi.spyOn(findings, 'getBoundingClientRect').mockImplementation(
+        () => new DOMRect(0, 0, width, 36 + findings.querySelectorAll('li').length * row),
+      );
+      const rect = (offset: number) =>
+        new DOMRect(
+          0,
+          top + 300 + findings.getBoundingClientRect().height + offset - scroll.scrollTop,
+          width,
+          36,
+        );
+      vi.spyOn(input, 'getBoundingClientRect').mockImplementation(() => rect(0));
+      vi.spyOn(action, 'getBoundingClientRect').mockImplementation(() => rect(buttonOffset));
+
+      await userEvent.click(input);
+      await userEvent.tab();
+      expect(action).toHaveFocus();
+      const before = input.getBoundingClientRect().top;
+      await userEvent.keyboard('{Enter}');
+      const empty = await waitForRequest();
+      expect(action).toHaveFocus();
+      expect(action).toHaveAccessibleName('撤销临时值');
+      expect(input.getBoundingClientRect().top).toBe(before);
+      empty();
+      await screen.findByText('原始提示词 · 本次临时值 · 空值');
+      expect(action).toHaveFocus();
+      expect(input.getBoundingClientRect().top).toBe(before);
+
+      await userEvent.keyboard('{Enter}');
+      const undo = await waitForRequest();
+      expect(input).toHaveFocus();
+      expect(input.getBoundingClientRect().top).toBe(before);
+      expect(findings.style.getPropertyValue('--review-height')).toBe('36px');
+      expect(result.style.getPropertyValue('--review-height')).toBe('540px');
+      undo();
+      await screen.findByText('共 60 幕 · 3 处变量待核对');
+      expect(input).toHaveFocus();
+      expect(input.getBoundingClientRect().top).toBe(before);
+      expect(scroll.scrollTop).toBe(236);
+      expect(calls.every(({ url }) => url === '/api/workshop/assemble/preview')).toBe(true);
+    },
+  );
+
+  it('allows immediate undo and respects a new scene and field while another check is pending', async () => {
+    const { waitForRequest } = delayedReview();
+    await screen.findByText('Prompt 2');
+    const original = screen.getByRole('textbox', { name: '临时变量 weather' });
+    fireEvent.click(screen.getByRole('button', { name: '使用空值' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销临时值' }));
+    expect(original).toHaveFocus();
+    fireEvent.change(original, { target: { value: 'rain' } });
+    const finish = await waitForRequest();
+    await userEvent.click(screen.getByRole('tab', { name: /Scene 60/ }));
+    const next = screen.getByRole('textbox', { name: '临时变量 place' });
+    await userEvent.click(next);
+    finish();
+    await screen.findByText('Prompt 60');
+    expect(next).toHaveFocus();
+    expect(screen.queryByText('Prompt 2')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /第 60 幕.*person/ }));
+    expect(screen.getByRole('listitem', { name: '台词 1 · {person}' })).toHaveFocus();
   });
 });

@@ -16,6 +16,15 @@
 .assembly-review-summary p {
   margin: 0;
 }
+.assembly-review-findings,
+.assembly-review-result {
+  display: flow-root;
+}
+.assembly-review[data-checking] .assembly-review-summary,
+.assembly-review[data-checking] .assembly-review-findings,
+.assembly-review[data-checking] .assembly-review-result {
+  min-height: var(--review-height, 0px);
+}
 .assembly-review-blank {
   display: block;
   font-weight: 600;
@@ -99,6 +108,7 @@
   margin: 6px 0 0;
   padding: 10px;
   overflow: auto;
+  overflow-anchor: none;
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   border: 1px solid var(--line);

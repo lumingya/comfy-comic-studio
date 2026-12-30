@@ -1,5 +1,13 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
@@ -44,6 +52,49 @@ function locateVariable(scene: Scene | undefined, location: VariableLocation | u
     : scene.variables.findIndex(matches);
 }
 
+type DetailProps = {
+  panelId: string;
+  details: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+};
+type EditorPosition = { control: HTMLElement; top: number };
+
+// Read the live position immediately before React changes the problem list. The user
+// may have scrolled, moved to another field or changed scenes since starting the request.
+class ReviewDetail extends Component<DetailProps, unknown, EditorPosition | null> {
+  getSnapshotBeforeUpdate(previous: DetailProps) {
+    const control = document.activeElement;
+    if (
+      previous.panelId !== this.props.panelId ||
+      !(control instanceof HTMLElement) ||
+      !this.props.details.current?.contains(control) ||
+      !control.closest('.assembly-review-input')
+    ) {
+      return null;
+    }
+    return { control, top: control.getBoundingClientRect().top };
+  }
+
+  componentDidUpdate(_previous: DetailProps, _state: unknown, position?: EditorPosition | null) {
+    const scroll = this.props.details.current;
+    if (!scroll || !position || position.control !== document.activeElement) return;
+    const bounds = scroll.getBoundingClientRect();
+    const rect = position.control.getBoundingClientRect();
+    if (!bounds.height || !rect.height) return;
+    const top = Math.max(bounds.top + 4, Math.min(position.top, bounds.bottom - rect.height - 4));
+    scroll.scrollTop += rect.top - top;
+  }
+
+  render() {
+    const { details, panelId, children } = this.props;
+    return (
+      <Tabs.Content ref={details} className="assembly-review-detail" value={panelId}>
+        {children}
+      </Tabs.Content>
+    );
+  }
+}
+
 export function AssemblyReview({
   body,
   variables,
@@ -59,10 +110,13 @@ export function AssemblyReview({
   const preview = useAssemblyPreview(body, true, kitId);
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [selectedId, setSelectedId] = useState<string>();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<string>();
   const [location, setLocation] = useState<VariableLocation>();
   const [snapshot, setSnapshot] = useState<{ kitId?: string; report: AssemblyPreview }>();
   const details = useRef<HTMLDivElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const findings = useRef<HTMLDivElement>(null);
+  const result = useRef<HTMLElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
   const target = useRef<HTMLLIElement>(null);
   const loading = preview.isFetching || preview.isPending;
@@ -85,7 +139,9 @@ export function AssemblyReview({
   const visible = filterActive
     ? scenes.filter(
         ({ scene, problems, blank }) =>
-          problems.length || (someBlank && blank) || (editing && scene.panel_id === selectedId),
+          problems.length ||
+          (someBlank && blank) ||
+          (editing !== undefined && scene.panel_id === selectedId),
       )
     : scenes;
   const preferred = visible.findIndex(({ scene }) => scene.panel_id === selectedId);
@@ -94,17 +150,38 @@ export function AssemblyReview({
   const index = preferred >= 0 ? preferred : Math.max(0, fallback);
   const current = visible[index];
   const scene = current?.scene;
+  // Undo drops the override before the server tells us whether the key still needs input.
+  // Keep the active row until focus leaves, even if a preset supplies the new value.
   const keys = [
     ...new Set(
       scene?.variables
-        .filter((v) => needsReview(v) || Object.hasOwn(variables, v.key))
+        .filter(
+          (v) =>
+            needsReview(v) ||
+            Object.hasOwn(variables, v.key) ||
+            (scene.panel_id === selectedId && editing === v.key) ||
+            (!report && v.source === 'request'),
+        )
         .map((v) => v.key),
     ),
   ];
   const highlightedIndex = locateVariable(scene, location);
 
+  // Reserve just the measured space while checking. No previous prompts, issues or
+  // links stay in the DOM, and the inner scroll range doesn't collapse around the editor.
+  useLayoutEffect(() => {
+    if (!report) return;
+    for (const slot of [summary.current, findings.current, result.current]) {
+      if (slot)
+        slot.style.setProperty('--review-height', `${slot.getBoundingClientRect().height}px`);
+    }
+  }, [report, scene?.panel_id]);
+
   useLayoutEffect(() => {
     if (details.current) details.current.scrollTop = 0;
+  }, [scene?.panel_id]);
+
+  useLayoutEffect(() => {
     const list = tabList.current;
     const tab = list?.querySelector('[aria-selected="true"]');
     if (!list || !tab) return;
@@ -112,7 +189,7 @@ export function AssemblyReview({
     const chip = tab.getBoundingClientRect();
     if (chip.left < track.left) list.scrollLeft += chip.left - track.left - 4;
     else if (chip.right > track.right) list.scrollLeft += chip.right - track.right + 4;
-  }, [scene?.panel_id]);
+  }, [scene?.panel_id, report, visible.length]);
 
   useLayoutEffect(() => {
     const scroll = details.current;
@@ -123,10 +200,12 @@ export function AssemblyReview({
   }, [location]);
 
   const selectScene = (panelId: string) => {
+    setEditing(undefined);
     setSelectedId(panelId);
     setLocation(undefined);
   };
   const locate = (item: VariableLocation) => {
+    setEditing(undefined);
     setSelectedId(item.scene.panel_id);
     setLocation({ ...item });
   };
@@ -134,8 +213,13 @@ export function AssemblyReview({
     field.startsWith('dialogues.')
       ? t('ws.assemble.review.dialogue', { n: Number(field.split('.')[1]) + 1 })
       : t(`ws.assemble.review.fields.${field.split('.').at(-1)}`);
-  const sourceName = (variable: AssemblyVariable) =>
-    [t(`ws.assemble.review.sources.${variable.source}`), variable.source_title]
+  const variableDescription = (variable: AssemblyVariable) =>
+    [
+      fieldName(variable.field),
+      variable.source !== 'missing' && t(`ws.assemble.review.sources.${variable.source}`),
+      variable.source_title,
+      t(`ws.assemble.review.status.${reviewStatus(variable)}`),
+    ]
       .filter(Boolean)
       .join(' · ');
   const describe = ({ scene, variable }: VariableLocation) =>
@@ -147,11 +231,15 @@ export function AssemblyReview({
     ].join(' · ');
 
   return (
-    <section className="designer-card assembly-review" aria-label={t('ws.assemble.review.title')}>
+    <section
+      className="designer-card assembly-review"
+      aria-label={t('ws.assemble.review.title')}
+      data-checking={!report || undefined}
+    >
       <header className="designer-card-head">
         <h4>{t('ws.assemble.review.title')}</h4>
       </header>
-      <div className="assembly-review-summary">
+      <div ref={summary} className="assembly-review-summary">
         {preview.isError ? (
           <div role="alert">
             <p>{t('ws.assemble.review.failed', { message: preview.error.message })}</p>
@@ -243,51 +331,56 @@ export function AssemblyReview({
               </button>
             </div>
           </div>
-          <Tabs.Content ref={details} className="assembly-review-detail" value={scene.panel_id}>
-            {report && problems.length > (current?.problems.length ?? 0) ? (
-              <select
-                className="input assembly-review-jump"
-                aria-label={t('ws.assemble.review.jumpToProblem')}
-                value=""
-                onChange={(event) => {
-                  const item = problems[Number(event.target.value)];
-                  if (item && event.target.value) locate(item);
-                }}
-              >
-                <option value="">{t('ws.assemble.review.jumpToProblem')}</option>
-                {problems.map((item, i) => (
-                  <option key={i} value={i}>
-                    {describe(item)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {report && current?.problems.length ? (
-              <ul className="assembly-review-problems">
-                {current.problems.map((item) => (
-                  <li key={item.index}>
-                    <button type="button" className="btn ghost" onClick={() => locate(item)}>
+          <ReviewDetail details={details} panelId={scene.panel_id}>
+            <div key={scene.panel_id} ref={findings} className="assembly-review-findings">
+              {report && problems.length > (current?.problems.length ?? 0) ? (
+                <select
+                  className="input assembly-review-jump"
+                  aria-label={t('ws.assemble.review.jumpToProblem')}
+                  value=""
+                  onChange={(event) => {
+                    const item = problems[Number(event.target.value)];
+                    if (item && event.target.value) locate(item);
+                  }}
+                >
+                  <option value="">{t('ws.assemble.review.jumpToProblem')}</option>
+                  {problems.map((item, i) => (
+                    <option key={i} value={i}>
                       {describe(item)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {report && current?.problems.length ? (
+                <ul className="assembly-review-problems">
+                  {current.problems.map((item) => (
+                    <li key={item.index}>
+                      <button type="button" className="btn ghost" onClick={() => locate(item)}>
+                        {describe(item)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
             {keys.length ? (
               <fieldset
                 className="assembly-review-variables"
-                onFocus={() => {
-                  setEditing(true);
-                  setSelectedId(scene.panel_id);
-                }}
                 onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) setEditing(false);
+                  if (!event.currentTarget.contains(event.relatedTarget)) setEditing(undefined);
                 }}
               >
                 <legend>{t('ws.assemble.review.temporary')}</legend>
                 <p className="help">{t('ws.assemble.review.temporaryHelp')}</p>
                 {keys.map((key) => (
-                  <div key={key} className="assembly-review-input">
+                  <div
+                    key={key}
+                    className="assembly-review-input"
+                    onFocus={() => {
+                      setEditing(key);
+                      setSelectedId(scene.panel_id);
+                    }}
+                  >
                     <label>
                       <span>{`{${key}}`}</span>
                       <input
@@ -302,13 +395,16 @@ export function AssemblyReview({
                       <button
                         type="button"
                         className="btn ghost"
-                        onClick={() =>
+                        onClick={(event) => {
+                          event.currentTarget.parentElement
+                            ?.querySelector('input')
+                            ?.focus({ preventScroll: true });
                           onVariables(
                             Object.fromEntries(
                               Object.entries(variables).filter(([k]) => k !== key),
                             ),
-                          )
-                        }
+                          );
+                        }}
                       >
                         {t('ws.assemble.review.remove')}
                       </button>
@@ -325,67 +421,76 @@ export function AssemblyReview({
                 ))}
               </fieldset>
             ) : null}
-            {report ? (
-              <article aria-label={t('ws.assemble.review.scene', { n: scene.order + 1 })}>
-                <div className="assembly-review-heading">
-                  <h5>{scene.title}</h5>
-                  <Link
-                    to={workshopHref(`/workshop/story/${body.storyboard_id}`, kitId, {
-                      frame: scene.panel_id,
-                    })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
-                    title={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
-                  >
-                    {t('ws.assemble.review.editFrame')} <span aria-hidden="true">↗</span>
-                  </Link>
-                </div>
-                <dl className="assembly-review-text">
-                  <dt>{t('ws.assemble.review.positive')}</dt>
-                  <dd>{current.blank ? t('ws.assemble.review.empty') : scene.positive}</dd>
-                  <dt>{t('ws.assemble.review.negative')}</dt>
-                  <dd>{scene.negative.trim() ? scene.negative : t('ws.assemble.review.empty')}</dd>
-                  {scene.dialogues.map((line, i) => (
-                    <div key={i}>
-                      <dt>
-                        {t('ws.assemble.review.dialogue', { n: i + 1 })} ·{' '}
-                        {t(`lettering.${scene.lettering_mode}`)}
-                      </dt>
-                      <dd>{line || t('ws.assemble.review.empty')}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {scene.variables.length ? (
-                  <ul className="assembly-review-values">
-                    {scene.variables.map((variable, i) => {
-                      const highlighted = highlightedIndex === i;
-                      return (
-                        <li
-                          key={`${variable.field}-${variable.key}-${i}`}
-                          tabIndex={-1}
-                          ref={highlighted ? target : undefined}
-                          data-highlighted={highlighted || undefined}
-                          data-problem={needsReview(variable) || undefined}
-                          aria-label={`${fieldName(variable.field)} · {${variable.key}}`}
-                        >
-                          <code>{`{${variable.key}}`}</code>
-                          <span>
-                            {fieldName(variable.field)} · {sourceName(variable)} ·{' '}
-                            {t(`ws.assemble.review.status.${reviewStatus(variable)}`)}
-                          </span>
-                          <q>{variable.value ?? t('ws.assemble.review.unresolved')}</q>
-                          {variable.chain.length > 1 ? (
-                            <small>{variable.chain.join(' → ')}</small>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </article>
-            ) : null}
-          </Tabs.Content>
+            <article
+              key={`result-${scene.panel_id}`}
+              ref={result}
+              className="assembly-review-result"
+              aria-hidden={!report || undefined}
+              aria-label={
+                report ? t('ws.assemble.review.scene', { n: scene.order + 1 }) : undefined
+              }
+            >
+              {report ? (
+                <>
+                  <div className="assembly-review-heading">
+                    <h5>{scene.title}</h5>
+                    <Link
+                      to={workshopHref(`/workshop/story/${body.storyboard_id}`, kitId, {
+                        frame: scene.panel_id,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
+                      title={t('ws.assemble.review.editFrameLabel', { n: scene.order + 1 })}
+                    >
+                      {t('ws.assemble.review.editFrame')} <span aria-hidden="true">↗</span>
+                    </Link>
+                  </div>
+                  <dl className="assembly-review-text">
+                    <dt>{t('ws.assemble.review.positive')}</dt>
+                    <dd>{current.blank ? t('ws.assemble.review.empty') : scene.positive}</dd>
+                    <dt>{t('ws.assemble.review.negative')}</dt>
+                    <dd>
+                      {scene.negative.trim() ? scene.negative : t('ws.assemble.review.empty')}
+                    </dd>
+                    {scene.dialogues.map((line, i) => (
+                      <div key={i}>
+                        <dt>
+                          {t('ws.assemble.review.dialogue', { n: i + 1 })} ·{' '}
+                          {t(`lettering.${scene.lettering_mode}`)}
+                        </dt>
+                        <dd>{line || t('ws.assemble.review.empty')}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {scene.variables.length ? (
+                    <ul className="assembly-review-values">
+                      {scene.variables.map((variable, i) => {
+                        const highlighted = highlightedIndex === i;
+                        return (
+                          <li
+                            key={`${variable.field}-${variable.key}-${i}`}
+                            tabIndex={-1}
+                            ref={highlighted ? target : undefined}
+                            data-highlighted={highlighted || undefined}
+                            data-problem={needsReview(variable) || undefined}
+                            aria-label={`${fieldName(variable.field)} · {${variable.key}}`}
+                          >
+                            <code>{`{${variable.key}}`}</code>
+                            <span>{variableDescription(variable)}</span>
+                            {variable.value ? <q>{variable.value}</q> : null}
+                            {variable.chain.length > 1 ? (
+                              <small>{variable.chain.join(' → ')}</small>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </>
+              ) : null}
+            </article>
+          </ReviewDetail>
         </Tabs.Root>
       ) : onlyProblems && report ? (
         <p className="assembly-review-detail assembly-review-no-problems">
