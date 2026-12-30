@@ -1,5 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Shell } from '../../app/Shell';
 import { ConfirmHost } from '../../components/confirm';
 import { useToasts } from '../../components/toast';
 import i18n from '../../i18n';
@@ -124,6 +127,50 @@ it('links a waiting row to its unfinished prerequisite and skips resolved or mis
   );
   expect(calls.some((call) => call.method !== 'GET')).toBe(false);
 });
+
+it.each([false, true])(
+  'hands off footer review focus after loading unless the user moved on (%s)',
+  async (moveFocus) => {
+    const user = userEvent.setup();
+    const blocked = { ...job, id: 'review', state: 'blocked', uncertain: 1, blocked: true };
+    let finish!: () => void;
+    const details = new Promise((resolve) => {
+      finish = () => resolve(blocked);
+    });
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        close() {}
+      },
+    );
+    mockFetch({
+      'GET /api/settings': {},
+      'GET /api/update': { current: '4.0.0' },
+      'GET /api/series': [],
+      'GET /api/extension-surfaces': { items: [] },
+      'GET /api/jobs': [job, blocked],
+      'GET /api/jobs/review': () => details,
+    });
+    renderWithProviders(
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="/" element={null} />
+          <Route path="/jobs" element={<JobsPage />} />
+        </Route>
+      </Routes>,
+    );
+    const link = await screen.findByRole('link', { name: '1 个任务待核对' });
+    link.focus();
+    await user.keyboard('{Enter}');
+    const filter = await screen.findByRole('switch', { name: '只看未结束' });
+    expect(filter).toBeChecked();
+    if (moveFocus) filter.focus();
+    finish();
+    const banner = await screen.findByRole('button', { name: '核对第 2 项' });
+    expect(moveFocus ? filter : banner).toHaveFocus();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  },
+);
 
 it('shows both the earlier uncertainty and the latest rejection before resending', async () => {
   const unresolved = {

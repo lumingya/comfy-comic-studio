@@ -12,6 +12,7 @@ export function ResultReview({
   busy,
   miss,
   onClose,
+  onCloseAutoFocus,
   onResolve,
 }: {
   item: JobItem;
@@ -19,6 +20,7 @@ export function ResultReview({
   busy: boolean;
   miss: boolean;
   onClose: () => void;
+  onCloseAutoFocus: () => void;
   onResolve: (action: 'failed' | 'reconcile' | 'resubmit') => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -52,6 +54,7 @@ export function ResultReview({
       open
       closeDisabled={busy}
       onOpenChange={(open) => !open && onClose()}
+      onCloseAutoFocus={onCloseAutoFocus}
       title={t('jobs.resolveTitle', {
         label: item.label || t('jobs.itemNumber', { n: item.idx + 1 }),
       })}

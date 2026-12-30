@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { keys } from '../../api/keys';
 import * as clipboard from '../../app/clipboard';
@@ -358,6 +359,33 @@ function uncertainAttempt(epoch: number) {
   };
 }
 
+it.each([
+  ['核对第 2 项', 'Escape'],
+  ['核对', 'close button'],
+])('returns to %s after dismissing review with %s', async (label, dismiss) => {
+  const user = userEvent.setup();
+  const calls = mockFetch({ 'GET /api/jobs/job_1': uncertainAttempt(1) });
+  renderWithProviders(<JobDetail id="job_1" />);
+  const opener = await screen.findByRole('button', { name: label });
+  opener.focus();
+  await user.keyboard('{Enter}');
+  const dialog = within(await screen.findByRole('dialog'));
+  const close = dialog.getByRole('button', { name: '关闭' });
+  expect(close).toHaveFocus();
+  await user.click(dialog.getByRole('checkbox'));
+  const resend = dialog.getByRole('button', { name: '确认重发' });
+  expect(resend).toBeEnabled();
+  resend.focus();
+  if (dismiss === 'Escape') await user.keyboard('{Escape}');
+  else await user.click(close);
+  await waitFor(() => expect(opener).toHaveFocus());
+  await user.keyboard('{Enter}');
+  const reopened = within(await screen.findByRole('dialog'));
+  expect(reopened.getByRole('checkbox')).not.toBeChecked();
+  expect(reopened.getByRole('button', { name: '确认重发' })).toBeDisabled();
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+});
+
 it('closes review if a live update replaces the request at the same index', async () => {
   const calls = mockFetch({ 'GET /api/jobs/job_1': uncertainAttempt(1) });
   let publishUpdate!: () => void;
@@ -434,6 +462,7 @@ it('does not flag a successful review as a conflict when its own refresh changes
   );
   expect(await screen.findByRole('button', { name: '重跑失败项（1）' })).toBeEnabled();
   expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('heading', { level: 2 })).toHaveFocus());
   expect(useToasts.getState().items).toHaveLength(0);
 });
 

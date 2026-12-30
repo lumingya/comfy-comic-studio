@@ -2,7 +2,7 @@ import { QueryError } from '../../app/errors';
 import { Ban, CircleAlert, Pause, Play, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { assetUrl, downloadFile } from '../../api/client';
 import {
   isJobItemChanged,
@@ -16,7 +16,7 @@ import {
 import type { JobItem } from '../../api/types';
 import { acknowledgeJob } from '../../api/renderReceipts';
 import { toast, toastError } from '../../components/toast';
-import { ActionMenu, Loading, Progress } from '../../components/ui';
+import { ActionMenu, Loading, Progress, restoreDialogFocus } from '../../components/ui';
 import {
   canRetryItem,
   confirmCancel,
@@ -50,7 +50,7 @@ function ItemRow({
   highlight: boolean;
   parent?: number;
   onRetry?: (i: JobItem) => void;
-  onResolve: (i: JobItem) => void;
+  onResolve: (i: JobItem, opener: HTMLButtonElement) => void;
   onSave: (i: JobItem) => void;
   saving: boolean;
 }) {
@@ -184,7 +184,11 @@ function ItemRow({
             <Progress value={progress} />
           ) : null}
           {item.state === 'uncertain' ? (
-            <button className="btn sm" disabled={busy} onClick={() => onResolve(item)}>
+            <button
+              className="btn sm"
+              disabled={busy}
+              onClick={(event) => onResolve(item, event.currentTarget)}
+            >
               {t('jobs.resolve')}
             </button>
           ) : null}
@@ -204,11 +208,26 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const retryError = useRetryError();
   const [params] = useSearchParams();
   const location = useLocation();
+  const navigation = useNavigationType();
+  const reviewNotice = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (params.get('job') === id && !job.isError && job.data?.id === id) acknowledgeJob(id);
-  }, [params, location.key, id, job.isError, job.data?.id]);
+    if (params.get('job') !== id || job.isError || job.data?.id !== id) return;
+    acknowledgeJob(id);
+    // Only hand off focus if the user is still on the review link when details arrive.
+    const notice = reviewNotice.current;
+    if (
+      notice &&
+      navigation !== 'POP' &&
+      params.get('active') === '1' &&
+      document.activeElement?.matches('#statusbar [data-state="reviewJobs"]')
+    ) {
+      (notice.querySelector<HTMLButtonElement>('button:enabled') ?? notice).focus();
+    }
+  }, [params, location.key, navigation, id, job.isError, job.data?.id]);
   const focusItem = params.get('job') === id ? params.get('item') : null;
-  const [reviewKey, setReviewKey] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [review, setReview] = useState<{ key: string; opener: HTMLButtonElement } | null>(null);
+  const reviewKey = review?.key;
   const [miss, setMiss] = useState(false);
   const [reviewSent, setReviewSent] = useState(false);
   const resolving = reviewKey
@@ -217,7 +236,7 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
   const changed = !!reviewKey && !!job.data && !resolving && !resolve.isPending;
   useEffect(() => {
     if (changed) {
-      setReviewKey(null);
+      setReview(null);
       toastError(t('jobs.requestChanged'));
     }
   }, [changed, t]);
@@ -278,9 +297,9 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
     if (action === 'cancel' && !(await confirmCancel(t, [j]))) return;
     control.mutate({ id, action }, { onError: toastError });
   };
-  const openReview = (item: JobItem) => {
+  const openReview = (item: JobItem, opener: HTMLButtonElement) => {
     setMiss(false);
-    setReviewKey(attemptKey(item));
+    setReview({ key: attemptKey(item), opener });
   };
   const doResolve = (action: 'reconcile' | 'failed' | 'resubmit') =>
     resolving &&
@@ -296,11 +315,11 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             setMiss(true);
             return;
           }
-          setReviewKey(null);
+          setReview(null);
         },
         onError: (error) => {
           if (action !== 'resubmit' && !isJobItemChanged(error)) return toastError(error);
-          setReviewKey(null);
+          setReview(null);
           void retryError(error);
         },
       },
@@ -316,7 +335,9 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
     <div className="col job-detail">
       <header className="job-detail-head">
         <div className="job-detail-title">
-          <h2>{j.title}</h2>
+          <h2 ref={heading} tabIndex={-1}>
+            {j.title}
+          </h2>
           <div className="job-detail-meta small muted">
             <span className={`chip state-${status}`}>{t(`jobs.states.${status}`)}</span>
             <span>{t('jobs.doneCount', { count: done, total: items.length })}</span>
@@ -420,20 +441,22 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
         <div className="notice error">{j.error}</div>
       ) : null}
       {uncertain.length ? (
-        <div className="notice warn job-review">
+        <div className="notice warn job-review" ref={reviewNotice} tabIndex={-1}>
           <CircleAlert size={17} aria-hidden />
           <span>{t('jobs.uncertainHint', { count: uncertain.length })}</span>
           <button
             type="button"
             className="btn sm"
             disabled={pending}
-            onClick={() => openReview(toReview)}
+            onClick={(event) => openReview(toReview, event.currentTarget)}
           >
             {t('jobs.reviewFirst', { n: toReview.idx + 1 })}
           </button>
         </div>
       ) : j.state === 'blocked' ? (
-        <div className="notice warn">{t('jobs.blockedHint')}</div>
+        <div className="notice warn" ref={reviewNotice} tabIndex={-1}>
+          {t('jobs.blockedHint')}
+        </div>
       ) : null}
       <JobItemFilter key={location.key} items={items}>
         {(it, parent) => (
@@ -467,7 +490,10 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
           paused={j.paused}
           busy={pending}
           miss={miss}
-          onClose={() => setReviewKey(null)}
+          onClose={() => setReview(null)}
+          onCloseAutoFocus={() =>
+            restoreDialogFocus(review?.opener.isConnected ? review.opener : heading.current)
+          }
           onResolve={doResolve}
         />
       )}
