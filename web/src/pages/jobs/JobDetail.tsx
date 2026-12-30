@@ -1,6 +1,6 @@
 import { QueryError } from '../../app/errors';
 import { Ban, CircleAlert, Pause, Play, RotateCcw, Save } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { assetUrl, downloadFile } from '../../api/client';
@@ -15,6 +15,7 @@ import {
 } from '../../api/jobs';
 import type { JobItem } from '../../api/types';
 import { acknowledgeJob } from '../../api/renderReceipts';
+import { overlayBlocksShortcut } from '../../app/shortcuts';
 import { toast, toastError } from '../../components/toast';
 import { ActionMenu, Loading, Progress, restoreDialogFocus } from '../../components/ui';
 import {
@@ -37,6 +38,7 @@ function ItemRow({
   holdState,
   busy,
   reveal,
+  popFocus,
   parent,
   onRetry,
   onResolve,
@@ -47,7 +49,8 @@ function ItemRow({
   item: JobItem;
   holdState?: 'paused' | 'held';
   busy: boolean;
-  reveal: 'focus' | 'scroll' | false;
+  reveal: 'link' | 'history' | false;
+  popFocus?: RefObject<Element | null>;
   parent?: number;
   onRetry?: (i: JobItem) => void;
   onResolve: (i: JobItem, opener: HTMLButtonElement) => void;
@@ -59,14 +62,17 @@ function ItemRow({
   useEffect(() => {
     const target = row.current;
     if (!reveal || !target) return;
-    // Item links replace the filtered table. Continue from the target unless
-    // the user has already moved on while the job was loading.
-    if (reveal === 'focus') {
-      if (document.activeElement !== document.body) return;
+    // Links replace the focused table. History can leave focus on the toolbar.
+    // Consume the handoff once, even if a filter later remounts this row.
+    const from = reveal === 'link' ? document.body : popFocus?.current;
+    if (popFocus) popFocus.current = null;
+    if (from) {
+      if (document.activeElement !== from) return;
+      if (reveal === 'history' && overlayBlocksShortcut()) return;
       target.focus({ preventScroll: true });
     }
     target.scrollIntoView?.({ block: 'center' });
-  }, [reveal]);
+  }, [reveal, popFocus]);
   const progress = useLive((s) => s.progress[`${jobId}:${item.idx}`]);
   const images = item.result?.images ?? [];
   const waiting = item.state === 'pending' && !!item.auto_retries;
@@ -211,7 +217,15 @@ function ItemRow({
   );
 }
 
-export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) {
+export function JobDetail({
+  id,
+  busy = false,
+  popFocus,
+}: {
+  id: string;
+  busy?: boolean;
+  popFocus?: RefObject<Element | null>;
+}) {
   const { t } = useTranslation();
   const job = useJob(id);
   const control = useJobControl();
@@ -480,7 +494,8 @@ export function JobDetail({ id, busy = false }: { id: string; busy?: boolean }) 
             parent={parent}
             holdState={holdState}
             busy={pending}
-            reveal={focusItem === String(it.idx) && (navigation === 'POP' ? 'scroll' : 'focus')}
+            reveal={focusItem === String(it.idx) && (navigation === 'POP' ? 'history' : 'link')}
+            popFocus={popFocus}
             onRetry={failed.length > 1 ? (item) => retryItems([item]) : undefined}
             onResolve={openReview}
             onSave={saveResult}

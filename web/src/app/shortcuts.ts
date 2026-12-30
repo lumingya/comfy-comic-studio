@@ -19,6 +19,11 @@ export function shortcutBlocked(
     target?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')
   )
     return true;
+  return overlayBlocksShortcut(scope);
+}
+
+/** Only the topmost dialog owns global keyboard actions and focus. */
+export function overlayBlocksShortcut(scope?: Element | null): boolean {
   if (document.querySelector('[role="menu"]')) return true;
   const layers = [
     ...document.querySelectorAll(

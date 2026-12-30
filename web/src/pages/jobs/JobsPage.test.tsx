@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Shell } from '../../app/Shell';
 import { ConfirmHost } from '../../components/confirm';
@@ -14,6 +14,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
 });
+
+// Browser back/forward leaves the current control focused during navigation.
+function renderJobHistory(route: string) {
+  let navigate!: ReturnType<typeof useNavigate>;
+  function Page() {
+    navigate = useNavigate();
+    return <JobsPage />;
+  }
+  renderWithProviders(<Page />, route);
+  return (delta: number) => act(async () => navigate(delta));
+}
 
 it('separates skipped and canceled work from results in the list and the detail', async () => {
   const complete = { ...job.items![0], state: 'complete', label: '海面' };
@@ -118,7 +129,7 @@ it('links a waiting row to its unfinished prerequisite and skips resolved or mis
     ],
   };
   const calls = mockFetch({ 'GET /api/jobs': [queued], 'GET /api/jobs/job_1': queued });
-  renderWithProviders(<JobsPage />, '/jobs?job=job_1&item=2');
+  const go = renderJobHistory('/jobs?job=job_1&item=2');
   const row = (await screen.findByText('街道')).closest('tr')!;
   expect(row).toHaveAttribute('aria-current', 'true');
   expect(screen.getAllByRole('link', { name: /等待第 .* 项完成/ })).toHaveLength(1);
@@ -131,8 +142,72 @@ it('links a waiting row to its unfinished prerequisite and skips resolved or mis
   );
   expect(screen.getByText('窗外').closest('tr')).toHaveFocus();
   expect(screen.getByText('窗外').closest('tr')).toHaveAttribute('tabindex', '-1');
+  await go(-1);
+  expect(screen.getByText('街道').closest('tr')).toHaveFocus();
+  await go(1);
+  expect(screen.getByText('窗外').closest('tr')).toHaveFocus();
+  const filter = screen.getByRole('switch', { name: '只看未结束' });
+  await user.click(filter);
+  expect(filter).toBeChecked();
+  expect(filter).toHaveFocus();
+  await go(-1);
+  expect(filter).not.toBeChecked();
+  expect(screen.getByText('街道').closest('tr')).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole('link', { name: '等待第 2 项完成' })).toHaveFocus();
   expect(calls.some((call) => call.method !== 'GET')).toBe(false);
 });
+
+it.each(['unchanged', 'moved', 'dialog'])(
+  'respects focus when a history item arrives late (%s)',
+  async (focus) => {
+    const user = userEvent.setup();
+    const linked = {
+      ...job,
+      items: [
+        {
+          ...job.items![0],
+          error: { kind: 'failed', message: '重复请求', review_job_id: 'older', review_index: 0 },
+        },
+      ],
+    };
+    let finish!: () => void;
+    const details = new Promise((resolve) => {
+      finish = () => resolve({ ...job, id: 'older', title: '原任务' });
+    });
+    mockFetch({
+      'GET /api/jobs': [linked],
+      'GET /api/jobs/job_1': linked,
+      'GET /api/jobs/older': () => details,
+      'GET /api/workshop/queue': { concurrency: 4, auto_concurrency: 2, lane: [] },
+      'GET /api/settings': { retry_count: 2, image_channels: [] },
+    });
+    const go = renderJobHistory('/jobs');
+    await user.click(await screen.findByRole('link', { name: i18n.t('jobs.openRelated') }));
+    await go(-1);
+    const filter = screen.getByRole('switch', { name: '只看未结束' });
+    const settings = screen.getByRole('button', { name: '生成设置' });
+    filter.focus();
+    let expected = filter;
+    if (focus === 'dialog') {
+      await user.click(settings);
+      expected = await screen.findByRole('spinbutton', { name: '全局默认分幕并发' });
+      await waitFor(() => expect(expected).toBeEnabled());
+      expected.focus();
+    }
+    await go(1);
+    if (focus === 'moved') {
+      settings.focus();
+      expected = settings;
+    }
+    expect(expected).toHaveFocus();
+    finish();
+    await screen.findByText('原任务');
+    const row = screen.getByText(job.items![0].label).closest('tr');
+    expect(row).toHaveAttribute('aria-current', 'true');
+    expect(focus === 'unchanged' ? row : expected).toHaveFocus();
+  },
+);
 
 it.each([false, true])(
   'hands off footer review focus after loading unless the user moved on (%s)',

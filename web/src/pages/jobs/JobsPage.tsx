@@ -1,8 +1,8 @@
 import { useDesktopSelection, type DesktopContext } from '../../app/useDesktopSelection';
 import { Ban, ListTodo, Pause, Play, RotateCcw } from 'lucide-react';
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { fetchJob, useJobControl, useJobs, useRetryJob, type JobControl } from '../../api/jobs';
 import type { Job } from '../../api/types';
 import { QueryError } from '../../app/errors';
@@ -29,6 +29,17 @@ import './jobs.css';
 export default function JobsPage() {
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const { key } = useLocation();
+  const navigation = useNavigationType();
+  const previousKey = useRef(key);
+  const popFocus = useRef<Element | null>(null);
+  // The page survives history navigation even when the job list or detail remounts.
+  // Leave initial deep links scroll-only and remember focus before waiting for data.
+  useLayoutEffect(() => {
+    if (previousKey.current === key) return;
+    previousKey.current = key;
+    popFocus.current = navigation === 'POP' && params.has('item') ? document.activeElement : null;
+  }, [key, navigation, params]);
   const activeOnly = params.get('active') === '1';
   const jobs = useJobs(undefined, activeOnly);
   // Deep links can point to an unresolved job older than the current list window.
@@ -286,7 +297,9 @@ export default function JobsPage() {
             ))}
           </div>
           <section className="split-main">
-            {selected ? <JobDetail key={selected} id={selected} busy={batchBusy} /> : null}
+            {selected ? (
+              <JobDetail key={selected} id={selected} busy={batchBusy} popFocus={popFocus} />
+            ) : null}
           </section>
         </div>
       ) : null}
