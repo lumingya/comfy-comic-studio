@@ -26,6 +26,8 @@ export interface PageProgress {
   idx?: number;
   locked?: boolean;
   retryMessage?: string;
+  retryAfter?: number;
+  waitingFor?: string[];
   /** A prior dependency skip now has adopted references. Submit a new request explicitly. */
   resumable?: boolean;
 }
@@ -54,10 +56,14 @@ function terminalPriority(item: ProductionItem) {
 }
 
 function priority(job: ProductionJob, item: ProductionItem): number {
-  if (item.save_pending) return 4;
-  if (item.state === 'uncertain') return 3;
-  if (item.state === 'running') return 2;
-  if (item.state === 'pending' && ACTIVE_JOB.includes(job.state)) return 1;
+  if (item.save_pending) return 6;
+  if (item.state === 'uncertain') return 5;
+  if (item.state === 'running') return 4;
+  if (item.state === 'pending' && ACTIVE_JOB.includes(job.state)) {
+    // A queued sibling must not hide another candidate's scheduled retry.
+    if (item.retry_after || item.error?.message) return 3;
+    return item.waiting_for?.length ? 2 : 1;
+  }
   return 0;
 }
 
@@ -110,6 +116,8 @@ export function pageProgress(
         ...ref,
         state: job.state === 'blocked' ? 'held' : isPaused(job) ? 'paused' : 'queued',
         ...(item.error?.message ? { retryMessage: item.error.message } : {}),
+        ...(item.retry_after ? { retryAfter: item.retry_after } : {}),
+        ...(item.waiting_for?.length ? { waitingFor: item.waiting_for } : {}),
       });
     else if (canceledAfterSend(item))
       out.set(id, {

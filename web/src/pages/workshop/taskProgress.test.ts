@@ -18,6 +18,32 @@ const episode = (adopted: string[] = []) => {
 };
 
 describe('pageProgress', () => {
+  it('distinguishes a scheduled retry and its dependent scene from ordinary queued siblings', () => {
+    const scheduled = {
+      ...item(1, 'a', 'pending', 'HTTP 429'),
+      retry_after: 1900000000,
+    };
+    const items = [
+      item(0, 'a', 'pending'),
+      scheduled,
+      { ...item(2, 'b', 'pending'), waiting_for: ['a'] },
+    ];
+    const queued = pageProgress(episode(), [job('j', 'queued', items)]);
+    expect(queued.get('a')).toMatchObject({
+      state: 'queued',
+      idx: 1,
+      retryMessage: 'HTTP 429',
+      retryAfter: 1900000000,
+    });
+    expect(queued.get('b')).toMatchObject({ state: 'queued', waitingFor: ['a'] });
+    expect(pageProgress(episode(), [job('j', 'paused', items)]).get('a')?.state).toBe('paused');
+    const running = pageProgress(episode(), [
+      job('j', 'running', [...items, item(3, 'a', 'running')]),
+    ]);
+    expect(running.get('a')).toMatchObject({ state: 'running', idx: 3 });
+    expect(running.get('a')?.retryMessage).toBeUndefined();
+  });
+
   it('does not infer who made a historical decision when no original cause was saved', () => {
     const old = {
       ...item(0, 'a', 'failed'),

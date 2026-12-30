@@ -6,6 +6,7 @@ import { reviewSubmission } from '../../api/renderReceipts';
 import { Icon } from '../../app/icons';
 import { Modal } from '../../components/ui';
 import { reviewPath } from '../jobs/jobControls';
+import { scheduledRetry, waitingForReference } from '../jobs/renderWait';
 import type { PageProgress, ProductionEpisode } from './taskProgress';
 import type { Task } from './assemblyTasks';
 
@@ -30,6 +31,7 @@ export function AssemblyTaskPages({
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [preview, setPreview] = useState<{ asset: string; n: number } | null>(null);
   const pageOf = (id: string): PageProgress => pages.get(id) ?? { state: 'standby' };
+  const sceneNumbers = new Map(panels.map((panel, i) => [panel.id, i + 1]));
   const isIssue = (page: PageProgress) =>
     ['failed', 'uncertain', 'canceledSent', 'savePending'].includes(page.state) ||
     (page.state === 'paused' && !!page.error);
@@ -59,6 +61,12 @@ export function AssemblyTaskPages({
           {panels.map((p, i) => {
             const page = pageOf(p.id!);
             const st = page.state;
+            const wait =
+              st === 'queued'
+                ? (waitingForReference(page.waitingFor, sceneNumbers, p.id) ??
+                  scheduledRetry(page.retryAfter)?.label ??
+                  (page.retryMessage || page.retryAfter ? t('jobs.waitingRetry') : undefined))
+                : undefined;
             if (canFilter && issuesOnly && !needsReview(p.id)) return null;
             const pending = task.pendingPanels?.get(p.id);
             const kept = (st === 'failed' || !!pending) && !!page.asset;
@@ -106,15 +114,14 @@ export function AssemblyTaskPages({
                     <span className="production-page-status">
                       {showStatus ? (
                         <strong className={`page-${st}`}>
-                          {page.retryMessage && st === 'queued'
-                            ? t('jobs.waitingRetry')
-                            : page.resumable
+                          {wait ??
+                            (page.resumable
                               ? t('ws.queue.state.ready')
                               : st === 'standby' && p.has_candidate
                                 ? t('composition.takeStatus.candidate')
                                 : kept || (!!pending && st === 'failed')
                                   ? t('ws.queue.fail.retainedBadge')
-                                  : t(`ws.queue.state.${st}`)}
+                                  : t(`ws.queue.state.${st}`))}
                         </strong>
                       ) : null}
                       {pending ? (

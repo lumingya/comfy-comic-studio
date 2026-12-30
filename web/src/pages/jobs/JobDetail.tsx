@@ -29,6 +29,7 @@ import { attemptKey, retrySelection } from './jobAttempts';
 import { ResendReview } from './ResendReview';
 import { JobItemFilter } from './JobItemFilter';
 import { ResultReview } from './ResultReview';
+import { scheduledRetry } from './renderWait';
 
 function ItemRow({
   jobId,
@@ -61,11 +62,9 @@ function ItemRow({
   const progress = useLive((s) => s.progress[`${jobId}:${item.idx}`]);
   const images = item.result?.images ?? [];
   const waiting = item.state === 'pending' && !!item.auto_retries;
-  const scheduled =
-    waiting && !holdState && item.retry_after && item.retry_after * 1000 > Date.now()
-      ? new Date(item.retry_after * 1000)
-      : null;
+  const scheduled = waiting && !holdState ? scheduledRetry(item.retry_after) : undefined;
   const providerCode = item.error?.detail?.provider_code;
+  const httpCode = item.error?.message?.match(/^HTTP (\d{3})\b/)?.[1];
   const state = item.save_status
     ? 'savePending'
     : item.state === 'pending' && holdState
@@ -100,7 +99,9 @@ function ItemRow({
         {item.error && !(sent && item.error.kind === 'canceled_after_send') ? (
           <div className={waiting || item.state === 'skipped' ? 'small muted' : 'small danger'}>
             {item.error.kind === 'resolved_failed' ? t('jobs.noOriginalError') : item.error.message}
-            {typeof providerCode === 'string' && <code> {providerCode}</code>}
+            {typeof providerCode === 'string' && providerCode !== httpCode && (
+              <code> {providerCode}</code>
+            )}
             {item.error.resolution?.action === 'failed' ? (
               <div className="muted">{t(`jobs.resolution.${item.error.resolution.source}`)}</div>
             ) : null}
@@ -126,9 +127,9 @@ function ItemRow({
               max: item.max_retries,
             })}
             {scheduled ? (
-              <time dateTime={scheduled.toISOString()}>
+              <time dateTime={scheduled.dateTime}>
                 {' · '}
-                {scheduled.toLocaleTimeString()}
+                {scheduled.earliest}
               </time>
             ) : null}
           </div>

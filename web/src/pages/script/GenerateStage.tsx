@@ -1,7 +1,7 @@
 import { shortcutBlocked } from '../../app/shortcuts';
 import { flushEditors } from '../../app/useAutoDraft';
 import { Check, Maximize2, RotateCcw, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { assetUrl } from '../../api/client';
@@ -14,6 +14,7 @@ import {
 } from '../../api/jobs';
 import { QueryError } from '../../app/errors';
 import { PanelRequestNotices } from '../jobs/PanelRequestNotices';
+import { isWaiting } from '../jobs/renderWait';
 import { useTakeAction, type TakeAction } from '../../api/series';
 import type { Episode, RenderProfile, Take } from '../../api/types';
 import { useRenderRoute } from '../../app/renderRoute';
@@ -126,6 +127,14 @@ export function GenerateStage(props: {
   const { byPanel, checking, unavailable } = usePanelRequests(props.episode.id);
   const requests = byPanel[props.panelId] ?? [];
   const live = requests.filter(isGenerating);
+  const previews = live.filter((item) => !isWaiting(item));
+  const sceneNumbers = useMemo(
+    () =>
+      new Map(
+        [...props.episode.panels].sort((a, b) => a.order - b.order).map((p, i) => [p.id, i + 1]),
+      ),
+    [props.episode.panels],
+  );
   const canceled = requests.some((item) => item.state === 'canceledSent');
   const takes = props.episode.takes
     .filter((tk) => tk.panel_id === props.panelId && !tk.variant_id && tk.status !== 'rejected')
@@ -194,7 +203,7 @@ export function GenerateStage(props: {
         )}
       </header>
       {unavailable && <QueryError error={unavailable.error} onRetry={unavailable.refetch} />}
-      <PanelRequestNotices items={requests} />
+      <PanelRequestNotices items={requests} sceneNumbers={sceneNumbers} panelId={props.panelId} />
 
       {blocked ? (
         <div className="notice warn stage-notice">
@@ -210,9 +219,9 @@ export function GenerateStage(props: {
         <p className="small muted">{t('cloudRequest.generationHint')}</p>
       ) : null}
 
-      {live.length || shown.length ? (
+      {previews.length || shown.length ? (
         <div className="stage-grid">
-          {live.map((it) => (
+          {previews.map((it) => (
             <LiveCard key={`${it.jobId}:${it.idx}`} item={it} />
           ))}
           {shown.map((tk) => (

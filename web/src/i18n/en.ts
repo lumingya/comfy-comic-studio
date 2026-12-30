@@ -1101,6 +1101,12 @@ const en: Widen<Dict> = {
       running: 'Item {{n}} in another job is generating the same frame. Wait for its result.',
     },
     waitingRetry: 'Waiting to retry',
+    retryAt: 'Automatic retry after {{time}}',
+    retryEarliest: 'From {{time}}',
+    waitingReference: 'Waiting for a reference image',
+    waitingScene: 'Waiting for the reference from scene {{n}}',
+    waitingScenes: 'Waiting for references from scenes {{scenes}}',
+    waitingStep: 'Waiting for the previous step in this scene',
     noOriginalError: 'Failure confirmed. The original error is unavailable.',
     resolution: {
       api_v2: 'Failure confirmed via the public API',

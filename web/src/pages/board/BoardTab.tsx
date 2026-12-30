@@ -45,6 +45,10 @@ export default function BoardTab() {
     () => [...episode.panels].sort((a, b) => a.order - b.order),
     [episode.panels],
   );
+  const sceneNumbers = useMemo(
+    () => new Map(panels.map((panel, i) => [panel.id, i + 1])),
+    [panels],
+  );
   // Index once per data update, rather than scanning and sorting all candidates per row
   // whenever a selection, context menu or zoom changes. Other variants stay untouched.
   const takeIndex = useMemo(() => {
@@ -469,6 +473,7 @@ export default function BoardTab() {
               key={panel.id}
               panel={panel}
               index={index}
+              sceneNumbers={sceneNumbers}
               takes={takes}
               pending={byPanel[panel.id] ?? []}
               focused={focus === panel.id}

@@ -80,6 +80,28 @@ const expectComparison = (reference: string, candidate: string) => {
 };
 
 describe('candidate board updates', () => {
+  it('refreshes a queued card when only its dependencies or retry time change', () => {
+    const base = { jobId: 'j', idx: 2, state: 'pending' as const };
+    pending.p2 = [{ ...base, waitingFor: ['p0'] }];
+    const view = renderWithProviders(<BoardTab />);
+    expect(screen.getByText('等待第 1 幕的参考图')).toBeVisible();
+    pending.p2 = [{ ...base, waitingFor: ['p1'] }];
+    view.rerender(<BoardTab />);
+    expect(screen.getByText('等待第 2 幕的参考图')).toBeVisible();
+    for (const retryAfter of [Date.now() / 1000 + 180, Date.now() / 1000 + 360]) {
+      pending.p2 = [{ ...base, retryAfter }];
+      view.rerender(<BoardTab />);
+      expect(screen.getByText(/后自动重试/)).toHaveAttribute(
+        'datetime',
+        new Date(retryAfter * 1000).toISOString(),
+      );
+    }
+    pending.p2 = [base];
+    view.rerender(<BoardTab />);
+    expect(screen.queryByText(/后自动重试/)).toBeNull();
+    expect(document.querySelector('.take.pending')).toBeInTheDocument();
+  });
+
   it('excludes deleted panels retained for recovery from the adoption count', () => {
     ep.takes[0].status = 'adopted';
     ep.takes[4].status = 'adopted';

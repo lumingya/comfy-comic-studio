@@ -7,10 +7,12 @@ import type { TakeAction } from '../../api/series';
 import type { Panel, Take } from '../../api/types';
 import { PendingCard, TakeCard } from './TakeCard';
 import { PanelRequestNotices } from '../jobs/PanelRequestNotices';
+import { isWaiting } from '../jobs/renderWait';
 
 interface Props {
   panel: Panel;
   index: number;
+  sceneNumbers: ReadonlyMap<string, number>;
   takes: Take[];
   pending: PanelRequest[];
   focused: boolean;
@@ -27,7 +29,7 @@ interface Props {
 export const BoardRow = memo(function BoardRow(props: Props) {
   const { t } = useTranslation();
   const { panel, index, takes, pending, selected, contextId, onAction, onZoom } = props;
-  const live = pending.filter(isGenerating);
+  const live = pending.filter((item) => isGenerating(item) && !isWaiting(item));
   const canceled = pending.some((item) => item.state === 'canceledSent');
   return (
     <section
@@ -59,7 +61,7 @@ export const BoardRow = memo(function BoardRow(props: Props) {
           )}
         </div>
       </header>
-      <PanelRequestNotices items={pending} />
+      <PanelRequestNotices items={pending} sceneNumbers={props.sceneNumbers} panelId={panel.id} />
       {!!(live.length || takes.length || !pending.length) && (
         <div className="take-strip">
           {live.map((item) => (
@@ -114,6 +116,11 @@ function sameRow(previous: Props, next: Props) {
         item.jobId === other.jobId &&
         item.idx === other.idx &&
         item.state === other.state &&
+        item.retryAfter === other.retryAfter &&
+        item.waitingFor?.length === other.waitingFor?.length &&
+        (!item.waitingFor?.length ||
+          (previous.sceneNumbers === next.sceneNumbers &&
+            item.waitingFor.every((id, i) => id === other.waitingFor?.[i]))) &&
         item.error?.message === other.error?.message &&
         item.error?.kind === other.error?.kind
       );

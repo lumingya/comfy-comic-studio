@@ -1036,6 +1036,12 @@ const zh = {
       running: '另一任务的第 {{n}} 项正在生成同一分幕，请等待结果。',
     },
     waitingRetry: '等待重试',
+    retryAt: '{{time}} 后自动重试',
+    retryEarliest: '最早 {{time}}',
+    waitingReference: '等待参考图',
+    waitingScene: '等待第 {{n}} 幕的参考图',
+    waitingScenes: '等待第 {{scenes}} 幕的参考图',
+    waitingStep: '等待本幕上一步完成',
     noOriginalError: '结果已确认为失败，未记录原始错误。',
     resolution: {
       api_v2: '由开放 API 确认为失败',

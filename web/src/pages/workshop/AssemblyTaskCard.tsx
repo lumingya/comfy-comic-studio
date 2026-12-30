@@ -8,6 +8,7 @@ import { Icon } from '../../app/icons';
 import { toastError } from '../../components/toast';
 import { InlineTitle } from '../../components/ui';
 import { reviewPath, useRetryError } from '../jobs/jobControls';
+import { scheduledRetry } from '../jobs/renderWait';
 import {
   errorCategory,
   failureSummary,
@@ -90,9 +91,10 @@ export function AssemblyTaskCard({
   const checking = !task.ready;
   const pages = pageProgress(episode, task.recent);
   const unresolved = [...pages.values()].find((page) => page.state === 'uncertain');
-  const waiting = [...pages.values()].filter(
-    (page) => page.state === 'queued' && page.retryMessage,
-  );
+  const waiting = [...pages.values()]
+    .filter((page) => page.state === 'queued' && (page.retryMessage || page.retryAfter))
+    .sort((a, b) => (a.retryAfter ?? Infinity) - (b.retryAfter ?? Infinity));
+  const nextRetry = scheduledRetry(waiting[0]?.retryAfter);
   const blocked = !unresolved && task.jobs.find((job) => job.state === 'blocked');
   const reviewLink =
     unresolved?.jobId && unresolved.idx != null
@@ -333,7 +335,14 @@ export function AssemblyTaskCard({
       <OverridesSummary parts={overrides} />
       {waiting.length > 0 && (
         <div className="production-notice" role="status">
-          {t('jobs.retryPending', { count: waiting.length })} · {waiting[0].retryMessage}{' '}
+          {t('jobs.retryPending', { count: waiting.length })}
+          {nextRetry && (
+            <>
+              {' '}
+              · <time dateTime={nextRetry.dateTime}>{nextRetry.earliest}</time>
+            </>
+          )}
+          {waiting[0].retryMessage && <> · {waiting[0].retryMessage}</>}{' '}
           <button
             className="btn ghost sm"
             type="button"

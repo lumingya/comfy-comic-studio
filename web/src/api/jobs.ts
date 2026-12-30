@@ -356,6 +356,8 @@ export function useJobEvents() {
 export interface PanelRequest {
   jobId: string;
   idx: number;
+  retryAfter?: number;
+  waitingFor?: string[];
   state:
     | 'pending'
     | 'running'
@@ -416,6 +418,10 @@ export function panelRequests(episodeId: string) {
             idx: item.idx,
             state,
             error: item.error,
+            ...(state === 'pending' && item.retry_after ? { retryAfter: item.retry_after } : {}),
+            ...(state === 'pending' && item.waiting_for?.length
+              ? { waitingFor: item.waiting_for }
+              : {}),
           });
         }
       }

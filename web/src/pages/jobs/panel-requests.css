@@ -22,6 +22,11 @@
   --request-tone: var(--red);
 }
 
+.panel-requests .panel-request.pending {
+  --request-tone: var(--accent);
+  font-size: 0.875rem;
+}
+
 /* Board rows use paint containment, which clips outlines outside the row. */
 .panel-requests .panel-request:focus-visible {
   outline: 2px solid var(--accent);

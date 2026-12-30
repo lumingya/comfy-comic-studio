@@ -224,6 +224,38 @@ it('shows the upcoming retry, provider code and local time without offering anot
   expect(screen.queryByRole('button', { name: /重跑失败项/ })).toBeNull();
 });
 
+it('hides an identical HTTP code and the retry deadline while paused', async () => {
+  mockFetch({
+    'GET /api/jobs/job_paused': {
+      id: 'job_paused',
+      kind: 'cloud.render',
+      title: 'Harbour',
+      state: 'paused',
+      paused: true,
+      items: [
+        {
+          idx: 0,
+          label: 'Lighthouse',
+          state: 'pending',
+          attempts: 1,
+          auto_retries: 1,
+          max_retries: 3,
+          retry_after: Date.now() / 1000 + 600,
+          error: {
+            message: 'HTTP 429 · 限流',
+            kind: 'rate_limited',
+            detail: { provider_code: '429' },
+          },
+        },
+      ],
+    },
+  });
+  renderWithProviders(<JobDetail id="job_paused" />);
+  expect(await screen.findByText('HTTP 429 · 限流')).toBeInTheDocument();
+  expect(screen.queryByText('429')).toBeNull();
+  expect(document.querySelector('.item-pending time')).toBeNull();
+});
+
 it('asks before retrying a canceled item whose upstream result is unknown', async () => {
   const job = {
     id: 'job_1',

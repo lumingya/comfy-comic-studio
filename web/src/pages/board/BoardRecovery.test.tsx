@@ -50,6 +50,42 @@ function openBoard(jobs: unknown, receipt: unknown, number = 2, render?: unknown
 }
 
 describe('recovering original results from the board', () => {
+  it('shows the scheduled attempt and the dependent scene, keeping both requests occupied', async () => {
+    const seconds = Math.floor(Date.now() / 1000) + 660;
+    const calls = openBoard(
+      [
+        {
+          id: 'waiting',
+          owner: 'ep_1',
+          state: 'queued',
+          items: [
+            {
+              idx: 0,
+              panel_id: 'p0',
+              state: 'pending',
+              retry_after: seconds,
+              error: { kind: 'rate_limited', message: 'HTTP 429' },
+            },
+            { idx: 1, panel_id: 'p1', state: 'pending', waiting_for: ['p0'] },
+          ],
+        },
+      ],
+      null,
+    );
+    const wait = await screen.findByRole('link', { name: /等待第 1 幕的参考图/ });
+    expect(document.querySelector('time')).toHaveAttribute(
+      'datetime',
+      new Date(seconds * 1000).toISOString(),
+    );
+    expect(screen.getByText('HTTP 429')).toBeVisible();
+    expect(document.querySelector('.take.pending')).toBeNull();
+    for (const button of screen.getAllByRole('button', { name: '出图' }))
+      expect(button).toBeDisabled();
+    fireEvent.click(wait);
+    expect(await screen.findByRole('status')).toHaveTextContent(/waiting.*1/);
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+  });
+
   it('refreshes the original job on a stale blank without falling back to an explicit rerun', async () => {
     let reads = 0;
     const calls = openBoard(
