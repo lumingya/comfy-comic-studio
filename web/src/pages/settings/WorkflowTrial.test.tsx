@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -191,7 +192,7 @@ it('shows running progress and the completed image in place without another gene
   expect(within(dialog).getByRole('button', { name: '调整参数' })).toBeDisabled();
   completed = true;
   const image = await within(dialog).findByRole('img', { name: '试生成结果' }, { timeout: 4000 });
-  expect(image).toHaveAttribute('src', '/api/assets/trial_image?thumb=480');
+  expect(image).toHaveAttribute('src', assetUrl('trial_image', 480));
   expect(within(dialog).queryByRole('progressbar')).toBeNull();
   expect(within(dialog).getByRole('button', { name: '调整参数' })).toBeEnabled();
   await userEvent.click(within(dialog).getByRole('button', { name: '调整参数' }));

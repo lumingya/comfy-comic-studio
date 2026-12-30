@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { fireEvent, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { take } from '../../test/fixtures';
@@ -30,7 +31,7 @@ it('reserves each poster, landscape and panorama from its own dimensions before 
     expect(Number(ratio(card))).toBeCloseTo(width / height);
     const img = card.querySelector('img')!;
     expect(img).toHaveAttribute('loading', 'lazy');
-    expect(img).toHaveAttribute('src', `/api/assets/asset_${width}?thumb=480`);
+    expect(img).toHaveAttribute('src', assetUrl(`asset_${width}`, 480));
   });
 });
 

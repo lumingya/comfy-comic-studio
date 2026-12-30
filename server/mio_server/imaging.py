@@ -39,11 +39,31 @@ def fit(data: bytes, size: tuple[int, int], top_bias: float = 0.3) -> bytes:
     return to_bytes(im.crop(box).resize(size, Image.LANCZOS))
 
 
+def flatten_rgb(source: Image.Image, background: str = "#ffffff") -> Image.Image:
+    """Composite before resampling so hidden colors cannot bleed into visible edges."""
+    if not source.has_transparency_data:
+        return source.convert("RGB")
+    rgba = source if source.mode == "RGBA" else source.convert("RGBA")
+    paper = Image.new("RGB", source.size, background)
+    paper.paste(rgba, mask=rgba)
+    return paper
+
+
+def display_rgb(source: Image.Image, background: str = "#ffffff") -> Image.Image:
+    """Return an independent, upright copy on paper. Keep stored asset geometry intact."""
+    source.load()
+    if source.getexif().get(274) in range(2, 9):
+        upright = ImageOps.exif_transpose(source)
+        if upright.mode == "RGB" and not upright.has_transparency_data:
+            return upright
+        with upright:
+            return flatten_rgb(upright, background)
+    return flatten_rgb(source, background)
+
+
 def thumbnail(data: bytes, max_side: int = 512, quality: int = 80) -> bytes:
-    """Honor display orientation in the preview without changing source asset geometry."""
-    with Image.open(io.BytesIO(data)) as source:
-        ImageOps.exif_transpose(source, in_place=True)
-        im = source.convert("RGB")
+    """Render an oriented JPEG preview on white without changing the source asset."""
+    with Image.open(io.BytesIO(data)) as source, display_rgb(source) as im:
         im.thumbnail((max_side, max_side))
         return to_bytes(im, "JPEG", quality)
 

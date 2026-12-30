@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -310,9 +311,9 @@ describe('recovering a canvas from another editor', () => {
     await screen.findByText(i18n.t('canvas.reviewImageChanged'));
     const crops = screen.getAllByRole('img', { name: i18n.t('canvas.reviewCropPreview') });
     expect(crops).toHaveLength(2);
-    expect(
-      crops.every((img) => img.getAttribute('src') === '/api/assets/replacement?thumb=1200'),
-    ).toBe(true);
+    expect(crops.every((img) => img.getAttribute('src') === assetUrl('replacement', 1200))).toBe(
+      true,
+    );
     expect(button('draftReview.confirm')).toBeDisabled();
     fireEvent.click(
       screen.getByRole('radio', {

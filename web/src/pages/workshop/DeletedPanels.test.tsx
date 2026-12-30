@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -89,7 +90,7 @@ it('loads only the selected deletion, copies authored text and keeps an unsaved 
   expect(screen.getByText('2 个文字图层')).toBeVisible();
   expect(screen.getByRole('img', { name: '这版的采用图' })).toHaveAttribute(
     'src',
-    '/api/assets/art?thumb=256',
+    assetUrl('art', 256),
   );
   expect(calls.some((c) => c.url.endsWith('/9'))).toBe(false);
   await userEvent.click(screen.getByRole('button', { name: '复制原第 4 幕的文字' }));

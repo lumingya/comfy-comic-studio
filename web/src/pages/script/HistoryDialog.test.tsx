@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,7 +67,7 @@ describe('restore one panel', () => {
     );
     expect(await screen.findByRole('img', { name: '这版的采用图' })).toHaveAttribute(
       'src',
-      '/api/assets/old?thumb=96',
+      assetUrl('old', 96),
     );
     expect(screen.getByText(/3 个文字图层/)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '回退到此版本' }));

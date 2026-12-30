@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
@@ -31,13 +32,13 @@ it('does not use the previously selected artwork while another image is loading'
     wrapper,
   });
   act(() => images[0].onload?.());
-  await waitFor(() => expect(result.current.data?.src).toBe('/api/assets/first?thumb=1200'));
+  await waitFor(() => expect(result.current.data?.src).toBe(assetUrl('first', 1200)));
   rerender({ src: 'second' });
   expect(result.current.data).toBeUndefined();
   expect(images[0].onload).toBeNull();
   expect(images[0].onerror).toBeNull();
   act(() => images[1].onload?.());
-  await waitFor(() => expect(result.current.data?.src).toBe('/api/assets/second?thumb=1200'));
+  await waitFor(() => expect(result.current.data?.src).toBe(assetUrl('second', 1200)));
 });
 
 it('deduplicates reused art, shares failure with the inspector and retries only that file', async () => {
@@ -55,7 +56,7 @@ it('deduplicates reused art, shares failure with the inspector and retries only 
   act(() => {
     void inspector.result.current.refetch();
   });
-  expect(images[2].src).toBe('/api/assets/one?thumb=1200');
+  expect(images[2].src).toBe(assetUrl('one', 1200));
   expect(images).toHaveLength(3);
   act(() => images[2].onload?.());
   await waitFor(() => expect(stage.result.current.get('one')?.data).toBe(images[2]));

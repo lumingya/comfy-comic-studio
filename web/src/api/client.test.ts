@@ -46,7 +46,7 @@ describe('api client', () => {
 
   it('builds asset URLs with optional thumbnails', () => {
     expect(assetUrl('a1')).toBe('/api/assets/a1');
-    expect(assetUrl('a1', 240)).toBe('/api/assets/a1?thumb=240');
+    expect(assetUrl('a1', 240)).toBe('/api/assets/a1?thumb=240&v=2');
   });
 
   it('hands completed files to the native downloader and cancels the header probe without buffering', async () => {

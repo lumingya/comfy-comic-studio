@@ -1,4 +1,4 @@
-"""Image thumbnails follow display orientation without rewriting source assets."""
+"""JPEG thumbnails honor display orientation and transparency without rewriting assets."""
 
 import io
 import unittest
@@ -82,12 +82,47 @@ class ThumbnailTests(unittest.TestCase):
         with Image.open(io.BytesIO(source)) as original:
             self.assertEqual(original.getexif().get(274), 6)
 
-    def test_transparent_png_keeps_existing_rgb_conversion(self):
-        source = Image.new("RGBA", (40, 20), (240, 20, 20, 0))
-        output = io.BytesIO()
-        source.save(output, "PNG")
-        with Image.open(io.BytesIO(imaging.thumbnail(output.getvalue(), max_side=20))) as thumb:
-            self.assertEqual((thumb.mode, thumb.size), ("RGB", (20, 10)))
-            self.assertLessEqual(
-                max(abs(a - b) for a, b in zip(thumb.getpixel((10, 5)), COLORS[0])), 3
-            )
+    def test_alpha_and_palette_transparency_are_composited_on_white(self):
+        rgba = Image.new("RGBA", (96, 32), (255, 0, 255, 0))
+        rgba.paste((255, 0, 0, 128), (32, 0, 64, 32))
+        rgba.paste((0, 0, 255, 255), (64, 0, 96, 32))
+        indexed = Image.new("P", rgba.size)
+        indexed.putpalette([255, 0, 255, 255, 0, 0, 0, 0, 255])
+        indexed.info["transparency"] = bytes((0, 128, 255))
+        indexed.paste(1, (32, 0, 64, 32))
+        indexed.paste(2, (64, 0, 96, 32))
+
+        samples = ((8, (255, 255, 255)), (24, (255, 127, 127)), (40, (0, 0, 255)))
+        for source in (rgba, indexed):
+            with self.subTest(mode=source.mode):
+                result = imaging.thumbnail(imaging.to_bytes(source), max_side=48)
+                with Image.open(io.BytesIO(result)) as thumb:
+                    self.assertEqual(thumb.format, "JPEG")
+                    self.assertEqual((thumb.mode, thumb.size), ("RGB", (48, 16)))
+                    for x, color in samples:
+                        for actual, expected in zip(thumb.getpixel((x, 8)), color):
+                            self.assertAlmostEqual(actual, expected, delta=4)
+
+    def test_downsampling_rgb_with_a_transparent_color_key_keeps_edges_neutral(self):
+        source = Image.new("RGB", (128, 64))
+        magenta = (255, 0, 255)
+        source.info["transparency"] = magenta
+        source.putdata([magenta, (0, 0, 0)] * (source.width * source.height // 2))
+        result = imaging.thumbnail(imaging.to_bytes(source), max_side=16)
+        with Image.open(io.BytesIO(result)) as thumb:
+            self.assertEqual(thumb.size, (16, 8))
+            for low, high in thumb.getextrema():
+                self.assertAlmostEqual(low, 128, delta=4)
+                self.assertAlmostEqual(high, 128, delta=4)
+
+    def test_upright_artwork_uses_the_canvas_color_without_mutating_the_source(self):
+        source = Image.new("RGBA", (2, 1), (255, 0, 255, 0))
+        source.putpixel((1, 0), (255, 0, 0, 128))
+        source.getexif()[274] = 6
+        with imaging.display_rgb(source, "#006644") as result:
+            self.assertEqual(result.size, (1, 2))
+            self.assertEqual(result.getpixel((0, 0)), (0, 102, 68))
+            self.assertEqual(result.getpixel((0, 1)), (128, 51, 34))
+        self.assertEqual(source.size, (2, 1))
+        self.assertEqual(source.getexif()[274], 6)
+        self.assertEqual(source.getpixel((0, 0)), (255, 0, 255, 0))

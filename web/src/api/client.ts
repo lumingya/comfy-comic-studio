@@ -103,7 +103,8 @@ export async function raw(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export function assetUrl(assetId: string, thumb = 0): string {
-  return `/api/assets/${assetId}${thumb ? `?thumb=${thumb}` : ''}`;
+  // Thumbnail responses are immutable. Refresh old opaque previews without reloading originals.
+  return `/api/assets/${assetId}${thumb ? `?thumb=${thumb}&v=2` : ''}`;
 }
 
 export async function uploadAsset(file: Blob, filename = ''): Promise<{ id: string }> {

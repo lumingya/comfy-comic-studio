@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -109,7 +110,7 @@ describe('Bible assistance controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '预览参考图来源' }));
     await screen.findByRole('dialog', { name: '预览参考图来源' });
     expect(screen.getByText('#1 · 林夏')).toBeInTheDocument();
-    expect(screen.getByRole('img')).toHaveAttribute('src', '/api/assets/front?thumb=320');
+    expect(screen.getByRole('img')).toHaveAttribute('src', assetUrl('front', 320));
     expect(screen.queryByText('private upstream prompt')).toBeNull();
     expect(screen.queryByText('never display this')).toBeNull();
     expect(calls).toHaveLength(1);
@@ -155,7 +156,7 @@ describe('Bible assistance controls', () => {
       expect(screen.getByText('等待采用')).toBeVisible();
       expect(screen.getByRole('img')).toHaveAttribute(
         'src',
-        `/api/assets/chosen?thumb=${view === 'modal' ? 320 : 160}`,
+        assetUrl('chosen', view === 'modal' ? 320 : 160),
       );
     },
   );

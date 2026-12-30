@@ -1,3 +1,4 @@
+import { assetUrl } from '../../api/client';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
@@ -620,12 +621,12 @@ describe('WorksPage showcase', () => {
       }),
     );
     await waitFor(() =>
-      expect(cover.querySelector('img')).toHaveAttribute('src', '/api/assets/img_first?thumb=1024'),
+      expect(cover.querySelector('img')).toHaveAttribute('src', assetUrl('img_first', 1024)),
     );
     fireEvent.click(screen.getByRole('button', { name: /紧凑网格/ }));
     const tile = screen.getByRole('button', { name: '晴天修理铺' });
     const image = within(tile).getByRole('img', { name: '晴天修理铺' });
-    expect(image).toHaveAttribute('src', '/api/assets/img_first?thumb=480');
+    expect(image).toHaveAttribute('src', assetUrl('img_first', 480));
     fireEvent.error(image);
     expect(tile.querySelector('.parchment-title')).toHaveAttribute('data-text', '晴天修理铺');
     expect(tile.querySelector('.parchment-sub')).toHaveAttribute('data-text', '番外');
