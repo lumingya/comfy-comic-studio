@@ -3,17 +3,23 @@ import { useTranslation } from 'react-i18next';
 
 // Measure the image inside object-fit: contain. The empty margins of a portrait
 // on a wide screen must not count towards the distance it can be dragged.
-function panLimits(width: number, height: number, ratio: number, zoom: number) {
-  const fittedWidth = ratio ? Math.min(width, height * ratio) : width;
-  const fittedHeight = ratio ? Math.min(height, width / ratio) : height;
+function imageSize(width: number, height: number, ratio: number, zoom: number) {
   return {
-    x: Math.max(0, (fittedWidth * zoom - width) / 2),
-    y: Math.max(0, (fittedHeight * zoom - height) / 2),
+    width: (ratio ? Math.min(width, height * ratio) : width) * zoom,
+    height: (ratio ? Math.min(height, width / ratio) : height) * zoom,
   };
 }
 
-function move(position: number, pixels: number, limit: number) {
-  return limit ? Math.max(-1, Math.min(1, position + pixels / limit)) : 0;
+function offset(position: number, image: number, viewport: number, delta = 0) {
+  const limit = Math.max(0, (image - viewport) / 2);
+  const clamp = (value: number) => Math.max(-limit, Math.min(limit, value));
+  // Start a new drag from the visible position, including after a resize clamped it.
+  return clamp(clamp(position * image) + delta);
+}
+
+function move(position: number, pixels: number, image: number, viewport: number) {
+  if (!pixels || image <= viewport) return position;
+  return offset(position, image, viewport, pixels) / image;
 }
 
 export function SplitCompare(props: {
@@ -52,13 +58,16 @@ export function SplitCompare(props: {
     };
   }, []);
 
-  // A shared fraction keeps both images anchored to the same edge as the zoom,
-  // aspect ratio or available space changes.
+  // Preserve the point under the center of the viewport as a fraction of the
+  // image. The available drag distance can be just a few pixels in landscape.
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const left = panLimits(size.width, size.height, props.frameRatio ?? size.reference, zoom);
-  const right = panLimits(size.width, size.height, props.frameRatio ?? size.candidate, zoom);
-  const transform = (limit: typeof pan) =>
-    `translate(${pan.x * limit.x}px, ${pan.y * limit.y}px) scale(${zoom})`;
+  const left = imageSize(size.width, size.height, props.frameRatio ?? size.reference, zoom);
+  const right = imageSize(size.width, size.height, props.frameRatio ?? size.candidate, zoom);
+  const transform = (image: typeof left) => {
+    const x = offset(pan.x, image.width, size.width);
+    const y = offset(pan.y, image.height, size.height);
+    return `translate(${x}px, ${y}px) scale(${zoom})`;
+  };
   const drag = useRef<{ id: number; x: number; y: number; mode: 'tap' | 'pan' | 'split' } | null>(
     null,
   );
@@ -102,8 +111,8 @@ export function SplitCompare(props: {
           current.x = event.clientX;
           current.y = event.clientY;
           setPan((position) => ({
-            x: move(position.x, dx, Math.max(left.x, right.x)),
-            y: move(position.y, dy, Math.max(left.y, right.y)),
+            x: move(position.x, dx, Math.max(left.width, right.width), size.width),
+            y: move(position.y, dy, Math.max(left.height, right.height), size.height),
           }));
         }}
         onPointerUp={(event) => {

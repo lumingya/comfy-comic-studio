@@ -3,6 +3,46 @@ import { expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../test/utils';
 import { SplitCompare } from './SplitCompare';
 
+it('keeps a small landscape drag over the same detail when the screen turns', () => {
+  renderWithProviders(
+    <SplitCompare
+      frameRatio={2}
+      reference={<img src="/a" alt="A" />}
+      candidate={<img src="/b" alt="B" />}
+      onSelect={vi.fn()}
+    />,
+  );
+  const viewport = screen.getByRole('region', { name: '分屏对比' });
+  const bounds = vi.spyOn(viewport, 'getBoundingClientRect');
+  const resize = (width: number, height: number) => {
+    bounds.mockReturnValue(new DOMRect(0, 0, width, height));
+    fireEvent(window, new Event('resize'));
+  };
+  const drag = (dx: number) => {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+      const clientX = type === 'pointerdown' ? 50 : 50 + dx;
+      fireEvent(viewport, new MouseEvent(type, { clientX, clientY: 50, bubbles: true }));
+    }
+  };
+  const expectX = (x: number) => {
+    for (const image of screen.getAllByRole('img')) {
+      expect(image.parentElement).toHaveStyle({ transform: `translate(${x}px, 0px) scale(4)` });
+    }
+  };
+  fireEvent.change(screen.getByRole('slider', { name: '同步缩放' }), { target: { value: '4' } });
+  resize(790, 100); // 800px image, 5px available on either side
+  drag(11);
+  expectX(5);
+  resize(400, 640); // image doubled in width, the offset should double too
+  expectX(10);
+  drag(120);
+  expectX(130);
+  resize(790, 100);
+  expectX(5);
+  drag(-8);
+  expectX(-3);
+});
+
 it('keeps a panned pair in view across zoom, resize and differently shaped images', () => {
   const select = vi.fn();
   const pair = (frameRatio?: number) => (
