@@ -13,6 +13,7 @@ cross-panel bubbles, SFX and vertical text live in ``lettering``.
 from __future__ import annotations
 
 import math
+from contextlib import closing
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw
@@ -51,7 +52,7 @@ def scale_panel(im: Image.Image, size: tuple[int, int], crop: tuple | None) -> I
     if rect == (0, 0, *im.size):
         # A full-frame crop would duplicate the entire decoded source.
         return im.resize(size, Image.Resampling.LANCZOS)
-    with im.crop(rect) as framed:
+    with closing(im.crop(rect)) as framed:
         return framed.resize(size, Image.Resampling.LANCZOS)
 
 

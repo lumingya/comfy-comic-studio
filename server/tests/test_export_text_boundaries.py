@@ -163,16 +163,38 @@ class ExportTextBoundariesTests(unittest.TestCase):
             [layer.box for layer in result.lettering], [layer.box for layer in moved.lettering]
         )
 
+    def test_scale_failure_closes_intermediate_crop_but_keeps_the_source(self):
+        source = Image.new("RGB", (32, 32), "red")
+        crops = []
+
+        def fail_resize(image, *args, **kwargs):
+            crops.append(image)
+            raise ValueError("resize failed")
+
+        try:
+            with (
+                patch.object(Image.Image, "resize", new=fail_resize),
+                self.assertRaisesRegex(ValueError, "resize failed"),
+            ):
+                strip.scale_panel(source, (20, 20), (0, 0, 0.5, 0.5))
+            self.assertEqual(source.getpixel((0, 0)), (255, 0, 0))
+            self.assertEqual(len(crops), 1)
+            with self.assertRaises(ValueError):
+                crops[0].getpixel((0, 0))
+        finally:
+            source.close()
+
     def test_layout_internal_error_closes_crops_and_scaled_before_return(self):
         for entry in ("full", "api"):
             with self.subTest(entry=entry):
                 self.setUp()
                 self.episode.strip.width = 320
+                self.episode.strip.crops["p"] = (0.1, 0, 0.9, 1)
                 self.panel.dialogues = [Dialogue(text="x" * 1_048_577)]
                 original_episode = self.episode.model_dump_json()
                 original_series = self.series.model_dump_json()
                 crops, scaled = [], []
-                real_crop, real_resize = strip._crop, Image.Image.resize
+                real_crop, real_resize = Image.Image.crop, Image.Image.resize
 
                 def capture_crop(*args, **kwargs):
                     result = real_crop(*args, **kwargs)
@@ -187,7 +209,7 @@ class ExportTextBoundariesTests(unittest.TestCase):
                 retained = None
                 try:
                     with (
-                        patch.object(strip, "_crop", side_effect=capture_crop),
+                        patch.object(Image.Image, "crop", new=capture_crop),
                         patch.object(Image.Image, "resize", new=capture_resize),
                     ):
                         try:
