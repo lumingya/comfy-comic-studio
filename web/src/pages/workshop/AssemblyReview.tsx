@@ -15,7 +15,15 @@ import './assembly-review.css';
 type Scene = AssemblyPreview['panels'][number];
 type VariableLocation = { scene: Scene; index: number; variable: AssemblyVariable };
 
-const needsReview = ({ status }: AssemblyVariable) => status !== 'resolved' && status !== 'empty';
+// An empty built-in is a fallback. A blank preset or temporary value is an author's choice.
+function reviewStatus({ status, source }: AssemblyVariable) {
+  return status === 'empty' && source === 'builtin' ? 'unassigned' : status;
+}
+
+function needsReview(variable: AssemblyVariable) {
+  const status = reviewStatus(variable);
+  return status !== 'resolved' && status !== 'empty';
+}
 
 function indexScenes(report: AssemblyPreview | undefined) {
   return (report?.panels ?? []).map((scene) => ({
@@ -135,7 +143,7 @@ export function AssemblyReview({
       t('ws.assemble.review.scene', { n: scene.order + 1 }),
       fieldName(variable.field),
       `{${variable.key}}`,
-      t(`ws.assemble.review.status.${variable.status}`),
+      t(`ws.assemble.review.status.${reviewStatus(variable)}`),
     ].join(' · ');
 
   return (
@@ -364,7 +372,7 @@ export function AssemblyReview({
                           <code>{`{${variable.key}}`}</code>
                           <span>
                             {fieldName(variable.field)} · {sourceName(variable)} ·{' '}
-                            {t(`ws.assemble.review.status.${variable.status}`)}
+                            {t(`ws.assemble.review.status.${reviewStatus(variable)}`)}
                           </span>
                           <q>{variable.value ?? t('ws.assemble.review.unresolved')}</q>
                           {variable.chain.length > 1 ? (

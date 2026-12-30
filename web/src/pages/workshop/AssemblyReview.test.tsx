@@ -65,6 +65,45 @@ function setup(
 afterEach(() => vi.unstubAllGlobals());
 
 describe('focused assembly review', () => {
+  it('flags a blank built-in until a creator supplies a value or chooses an empty one', async () => {
+    setup((body) => {
+      const result = report(body);
+      result.panels = result.panels.slice(0, 2);
+      const value = body.variables?.['画风'];
+      result.panels[1].variables = [
+        {
+          key: '画风',
+          field: 'overrides.raw_prompt',
+          chain: ['画风'],
+          source: value === undefined ? 'builtin' : 'request',
+          status: value ? 'resolved' : 'empty',
+          value: value ?? '',
+        },
+        {
+          key: 'scene',
+          field: 'overrides.raw_prompt',
+          chain: ['scene'],
+          source: 'preset',
+          status: 'empty',
+          value: '',
+        },
+      ];
+      return result;
+    });
+
+    const problem = { name: /第 2 幕.*\{画风\}.*未赋值/ };
+    expect(await screen.findByRole('button', problem)).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('1 处变量待核对');
+    await userEvent.click(screen.getByRole('button', { name: '使用空值' }));
+    await screen.findByText('已核对 2 幕，没有未解决的变量。');
+    expect(screen.queryByRole('button', problem)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '撤销临时值' }));
+    await screen.findByRole('button', problem);
+    await userEvent.type(screen.getByRole('textbox', { name: '临时变量 画风' }), '水彩');
+    await screen.findByText('已核对 2 幕，没有未解决的变量。');
+    expect(screen.getByRole('textbox', { name: '临时变量 画风' })).toHaveValue('水彩');
+  });
+
   it('finds blank final positive prompts even with dialogue, negative text or an empty variable', async () => {
     setup((body) => {
       const result = report({ ...body, variables: { weather: '' } });

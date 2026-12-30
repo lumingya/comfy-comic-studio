@@ -761,6 +761,7 @@ export const wsZh = {
       },
       status: {
         resolved: '已替换',
+        unassigned: '未赋值',
         empty: '空值',
         missing: '未定义',
         cycle: '循环引用',

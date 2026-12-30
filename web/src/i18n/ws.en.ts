@@ -791,6 +791,7 @@ export const wsEn: Widen<typeof wsZh> = {
       },
       status: {
         resolved: 'Resolved',
+        unassigned: 'Unassigned',
         empty: 'Empty',
         missing: 'Undefined',
         cycle: 'Circular reference',
