@@ -64,6 +64,60 @@ function mount(route = '/workshop/presets') {
 }
 
 describe('preset editing across library and variable controls', () => {
+  it('surfaces blank variables in collapsed groups without exposing values or reordering the cards', async () => {
+    const preset = workshop.presets[0];
+    const visual = { id: 'visual', title: '画风与场景' };
+    preset.groups.push(visual);
+    const [hero, outfit] = preset.entries;
+    const style = { ...outfit, group_id: visual.id, label: '画风', key: 'style' };
+    preset.entries = [
+      { ...hero, group_id: preset.groups[0].id, label: '主角 {hero}' },
+      style,
+      { ...style, id: 'prop', label: '道具', key: 'weapon', value: '  ', hint: '可留空。' },
+      { ...style, id: 'extra', label: '', key: 'lora', value: '' },
+    ];
+    const calls = mount();
+    const toggle = await screen.findByRole('button', { name: '展开「画风与场景」' });
+    const summary = '道具 {weapon} · {lora} · 画风 {style}';
+    expect(screen.getByTitle(summary).textContent).toBe(summary);
+    expect(screen.getByText('3 个变量')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: '添加变量' })).toHaveLength(2);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+    expect(screen.queryByTitle(summary)).toBeNull();
+    expect(screen.getByTitle('主角 {hero}')).toBeVisible();
+    const fields = screen.getAllByRole('textbox');
+    expect(fields[0]).toHaveAccessibleName('画风');
+    expect(fields[1]).toHaveAccessibleName('道具');
+    expect(fields[2]).toHaveAccessibleName('lora');
+    await userEvent.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTitle(summary)).toBeVisible();
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('keeps long summaries separate from group names and management controls', async () => {
+    const preset = workshop.presets[0];
+    const longName = '角色展示名'.repeat(25);
+    preset.entries = preset.entries.map((entry, index) => ({
+      ...entry,
+      group_id: preset.groups[0].id,
+      label: index ? entry.key : longName,
+    }));
+    mount();
+    const toggle = await screen.findByRole('button', { name: '展开「first group」' });
+    const summary = `${longName} {hero} · {outfit}`;
+    expect(screen.getByTitle(summary).textContent).toBe(summary);
+    await userEvent.click(screen.getByRole('button', { name: '分组管理' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: '编辑分组' }));
+    expect(screen.getByRole('textbox', { name: '分组名称' })).toHaveValue('first group');
+    expect(screen.getByRole('button', { name: '删除分组' })).toBeVisible();
+    expect(toggle).toHaveAccessibleName('展开「first group」');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTitle(summary)).toBeVisible();
+  });
+
   it('reveals a variable added to a closed group and selects its placeholder key', async () => {
     mount();
     await userEvent.click(await screen.findByRole('button', { name: '添加变量' }));
@@ -232,6 +286,7 @@ describe('preset editing across library and variable controls', () => {
     );
     expect(workshop.presets[1]).toEqual(untouched);
     expect(screen.queryByRole('toolbar', { name: '已选变量操作' })).toBeNull();
+    expect(screen.getByTitle('first hero {hero} · first outfit {outfit}')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '展开「first group」' }));
     expect(screen.getByLabelText('first hero')).toHaveValue('new hero');
     expect(screen.getByLabelText('first outfit')).toHaveValue('new outfit');

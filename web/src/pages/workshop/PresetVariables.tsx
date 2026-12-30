@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { PresetEntry, PresetGroup } from '../../api/workshop';
 import { Icon } from '../../app/icons';
 import { PresetField } from './PresetField';
+import './preset-variables.css';
 
 export interface DropZone {
   'data-drop-group': string;
@@ -31,6 +32,19 @@ export function DropArea({
       {children}
     </div>
   );
+}
+
+function groupSummary(entries: PresetEntry[]) {
+  // Keep blanks easy to find when the line clips, without marking optional fields as errors.
+  const empty: string[] = [];
+  const filled: string[] = [];
+  for (const { key, label, value } of entries) {
+    const name = label.trim();
+    const token = `{${key}}`;
+    const item = !name || name === key ? token : name.includes(token) ? name : `${name} ${token}`;
+    (value.trim() ? filled : empty).push(item);
+  }
+  return [...empty, ...filled].join(' · ');
 }
 
 export function Group({
@@ -69,6 +83,7 @@ export function Group({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const body = `group-body-${group.id}`;
+  const summary = open ? '' : groupSummary(entries);
   const { isDropTarget, ...dropHandlers } = drop;
   return (
     <section
@@ -126,6 +141,11 @@ export function Group({
             {t('ws.presets.addToGroup')}
           </button>
         )}
+        {summary ? (
+          <span className="preset-group-summary" title={summary}>
+            {summary}
+          </span>
+        ) : null}
       </header>
       <div id={body} className="group-content setting-cards" hidden={!open}>
         {entries.length ? (
