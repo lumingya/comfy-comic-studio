@@ -21,7 +21,7 @@
   min-width: 0;
 }
 @container (max-width: 18rem) {
-  /* The all-clear message can wrap even when the issue count fits on one line. */
+  /* Keep the filter in place when an update takes a second line. */
   .assembly-review-summary [role='status'] {
     min-height: 2lh;
   }
@@ -111,7 +111,7 @@
   padding-inline: 4px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--red) 12%, transparent);
-  color: var(--red);
+  color: color-mix(in srgb, var(--red) 70%, var(--text));
   text-align: center;
   font-variant-numeric: tabular-nums;
 }

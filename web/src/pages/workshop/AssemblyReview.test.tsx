@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssembleVars, AssemblyPreview, AssemblyVariable } from '../../api/workshop';
+import i18n, { setLocale } from '../../i18n';
 import { mockFetch, renderWithProviders } from '../../test/utils';
 import { AssemblyReview } from './AssemblyReview';
 
@@ -93,6 +94,68 @@ afterEach(() => {
 });
 
 describe('focused assembly review', () => {
+  it('keeps red issue counts readable on selected tabs in both default themes', async () => {
+    // jsdom exposes the declarations but does not composite color-mix over the selected tab.
+    const { readFileSync } = await vi.importActual<{
+      readFileSync: (path: URL, encoding: 'utf8') => string;
+    }>('node:fs');
+    const moduleUrl = import.meta.url;
+    const style = document.createElement('style');
+    style.textContent = ['../../styles/base.css', './assembly-review.css']
+      .map((path) => readFileSync(new URL(path, moduleUrl), 'utf8'))
+      .join('\n');
+    document.head.append(style);
+    const rules = Array.from(style.sheet!.cssRules).filter(
+      (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule,
+    );
+    style.remove();
+    const rule = (selector: string) => rules.find((item) => item.selectorText === selector)!.style;
+    const badge = rule('.assembly-review-count');
+    const redShare = (color: string, other: string) => {
+      const mix = color.match(/^color-mix\(in srgb, var\(--red\) (\d+)%, (.+)\)$/);
+      expect(mix?.[2]).toBe(other);
+      return Number(mix?.[1]) / 100;
+    };
+    const ink = redShare(badge.color, 'var(--text)');
+    const tint = redShare(badge.background, 'transparent');
+    const selected = rule(".assembly-review-navigation [role='tab'][aria-selected='true']");
+    expect(selected.background).toBe('var(--panel-2)');
+
+    for (const theme of [':root', "[data-theme='light']"]) {
+      const palette = rule(theme);
+      const rgb = (key: string) =>
+        palette
+          .getPropertyValue(key)
+          .match(/[a-f\d]{2}/gi)!
+          .map((hex) => parseInt(hex, 16));
+      const red = rgb('--red');
+      const luminance = (base: string, share: number) => {
+        const [r, g, b] = rgb(base).map((channel, i) => {
+          const value = (channel * (1 - share) + red[i] * share) / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const fg = luminance('--text', ink);
+      const bg = luminance('--panel-2', tint);
+      expect((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05), theme).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  });
+
+  it('distinguishes an empty preview from one or more checked scenes in English', async () => {
+    await setLocale('en');
+    try {
+      const checked = (count: number) => i18n.t('ws.assemble.review.checked', { count });
+      expect(checked(0)).toBe('No scenes to check');
+      expect(checked(1)).toBe('Variables checked in 1 scene');
+      expect(checked(12)).toBe('Variables checked in 12 scenes');
+    } finally {
+      await setLocale('zh-CN');
+    }
+  });
+
   it('flags a blank built-in until a creator supplies a value or chooses an empty one', async () => {
     setup((body) => {
       const result = report(body);
@@ -126,14 +189,14 @@ describe('focused assembly review', () => {
     expect(screen.getByText('原始提示词 · 预设 · 空值')).toBeVisible();
     expect(screen.getByRole('article').querySelector('q')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: '使用空值' }));
-    await screen.findByText('已核对 2 幕，没有未解决的变量。');
+    await screen.findByText('已核对 2 幕的变量');
     expect(screen.getByText('原始提示词 · 本次临时值 · 空值')).toBeVisible();
     expect(screen.queryByRole('button', problem)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '撤销临时值' }));
     await screen.findByRole('button', problem);
     expect(screen.getByRole('textbox', { name: '临时变量 画风' })).toHaveFocus();
     await userEvent.type(screen.getByRole('textbox', { name: '临时变量 画风' }), '水彩');
-    await screen.findByText('已核对 2 幕，没有未解决的变量。');
+    await screen.findByText('已核对 2 幕的变量');
     expect(screen.getByRole('textbox', { name: '临时变量 画风' })).toHaveValue('水彩');
     expect(screen.getByRole('article').querySelector('q')).toHaveTextContent('水彩');
   });
@@ -149,7 +212,7 @@ describe('focused assembly review', () => {
     });
 
     await screen.findByText('2 / 4 幕的正向提示词为空。');
-    expect(screen.queryByText(/没有未解决的变量/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/已核对 \d+ 幕的变量/)).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Scene 2.*正向提示词为空/ })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -271,7 +334,7 @@ describe('focused assembly review', () => {
       await user.click(screen.getByRole('tab', { name: /Scene 9/ }));
       const input = screen.getByRole('textbox', { name: '临时变量 person' });
       await user.type(input, '版画');
-      await screen.findByText('已核对 12 幕，没有未解决的变量。');
+      expect(await screen.findByText('已核对 12 幕的变量')).toHaveAttribute('role', 'status');
       expect(input).toHaveFocus();
       expect(filter).toBeChecked();
       expect(filter).toBeEnabled();
@@ -315,7 +378,7 @@ describe('focused assembly review', () => {
     const filter = await screen.findByRole('checkbox', { name: '仅看有问题的分幕' });
     const input = screen.getByRole('textbox', { name: '临时变量 weather' });
     await user.type(input, '版画');
-    await screen.findByText('已核对 12 幕，没有未解决的变量。');
+    await screen.findByText('已核对 12 幕的变量');
     expect(screen.getByRole('checkbox')).toBe(filter);
     expect(filter).toBeDisabled();
     expect(input).toHaveFocus();

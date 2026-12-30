@@ -456,7 +456,7 @@ describe('assembly review and durable retry intent', () => {
     await mount();
     next();
     expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法核对变量');
-    expect(screen.queryByText(/没有未解决的变量/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/已核对 \d+ 幕的变量|暂无分幕可核对/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稍后生成' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: '重试预览' }));
     await screen.findByRole('button', { name: /第 1 幕.*weather/ });
@@ -481,7 +481,8 @@ describe('assembly review and durable retry intent', () => {
       expect(calls.some((call) => call.url.endsWith('/assemble/preview'))).toBe(true),
     );
     fireEvent.change(screen.getByLabelText('画册名称'), { target: { value: 'new' } });
-    await screen.findByText('已核对 0 幕，没有未解决的变量。');
+    expect(await screen.findByText('暂无分幕可核对')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     finishOld(report(oldBody!));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /第 1 幕.*weather/ })).not.toBeInTheDocument(),
