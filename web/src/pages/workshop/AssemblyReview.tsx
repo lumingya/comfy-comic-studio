@@ -181,6 +181,7 @@ export function AssemblyReview({
     if (details.current) details.current.scrollTop = 0;
   }, [scene?.panel_id]);
 
+  // A refresh must not undo a horizontal scroll to another scene while checking.
   useLayoutEffect(() => {
     const list = tabList.current;
     const tab = list?.querySelector('[aria-selected="true"]');
@@ -189,7 +190,7 @@ export function AssemblyReview({
     const chip = tab.getBoundingClientRect();
     if (chip.left < track.left) list.scrollLeft += chip.left - track.left - 4;
     else if (chip.right > track.right) list.scrollLeft += chip.right - track.right + 4;
-  }, [scene?.panel_id, report, visible.length]);
+  }, [scene?.panel_id, index, visible.length]);
 
   useLayoutEffect(() => {
     const scroll = details.current;

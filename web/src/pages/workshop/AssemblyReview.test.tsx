@@ -314,6 +314,42 @@ describe('focused assembly review', () => {
     },
   );
 
+  it('keeps scene navigation and horizontal position while refreshing counts', async () => {
+    const { waitForRequest } = delayedReview();
+    await screen.findByText('Prompt 2');
+    const list = screen.getByRole('tablist');
+    const selected = within(list).getByRole('tab', { selected: true });
+    const fourth = within(list).getByRole('tab', { name: /Scene 4$/ });
+    const filter = screen.getByRole('checkbox', { name: '仅看有问题的分幕' });
+    const expectStableControls = () => {
+      expect(within(list).getByRole('tab', { selected: true })).toBe(selected);
+      expect(within(list).getAllByRole('tab')[3]).toBe(fourth);
+      expect(screen.getByRole('checkbox', { name: '仅看有问题的分幕' })).toBe(filter);
+    };
+    expect(selected).toHaveAccessibleName(/Scene 2.*1 处待核对/);
+    expectStableControls();
+    await userEvent.type(screen.getByRole('textbox', { name: '临时变量 weather' }), '版画');
+    const finish = await waitForRequest();
+    expect(selected).toHaveAccessibleName(/Scene 2$/);
+    expect(list.querySelector('.assembly-review-count')).toBeNull();
+    expectStableControls();
+
+    // The user scrolls horizontally to the fourth scene before the response arrives.
+    list.scrollLeft = 184;
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 188, 36));
+    vi.spyOn(selected, 'getBoundingClientRect').mockReturnValue(new DOMRect(-50, 0, 130, 32));
+    finish();
+    await screen.findByText('共 60 幕 · 2 处变量待核对');
+    expectStableControls();
+    expect(list.scrollLeft).toBe(184);
+    expect(selected).toHaveAccessibleName(/Scene 2$/);
+    await userEvent.click(fourth);
+    expect(screen.getByText('Prompt 4')).toBeVisible();
+    await userEvent.click(filter);
+    expect(filter).toBeChecked();
+    expect(screen.getByText('Prompt 60')).toBeVisible();
+  });
+
   it('allows immediate undo and respects a new scene and field while another check is pending', async () => {
     const { waitForRequest } = delayedReview();
     await screen.findByText('Prompt 2');
