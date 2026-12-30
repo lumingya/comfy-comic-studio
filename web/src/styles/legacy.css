@@ -6520,9 +6520,9 @@ select.choice-list:focus-visible {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  width: calc(100% + 16px);
+  width: 100%;
   padding: 4px 8px;
-  margin: -4px -8px;
+  margin: -4px 0 -4px -8px;
   border-radius: 8px;
   text-align: left;
   color: inherit;
