@@ -509,6 +509,7 @@ function Synopsis({
   const sources = usePromptSources(series);
   const draft = useAutoDraft({ synopsis: value, base_prompt: savedBase }, onSave);
   const commit = () => void draft.flushAll().catch(toastError);
+  const saveOnBlur = draft.state === 'error' ? undefined : commit;
   // Before the field existed the template was kept in this browser only: move it over once.
   const migrate = useRef({ savedBase, draft });
   useEffect(() => {
@@ -539,7 +540,7 @@ function Synopsis({
           value={draft.value.synopsis}
           placeholder={t('ws.story.outlineHint')}
           onChange={(e) => draft.change((old) => ({ ...old, synopsis: e.target.value }))}
-          onBlur={commit}
+          onBlur={saveOnBlur}
         />
       </div>
       <div className="field">
@@ -554,7 +555,7 @@ function Synopsis({
           sources={sources}
           placeholder={t('ws.story.baseHint')}
           onChange={(base_prompt) => draft.change((old) => ({ ...old, base_prompt }))}
-          onBlur={commit}
+          onBlur={saveOnBlur}
         />
         <p className="help">{t('ws.story.baseHelp')}</p>
         <SaveState state={draft.state} />

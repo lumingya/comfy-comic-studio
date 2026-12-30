@@ -7,6 +7,7 @@ import type { Episode, Series } from '../../api/types';
 import { keys } from '../../api/keys';
 import { workshopKey } from '../../api/workshop';
 import { confirm } from '../../components/confirm';
+import { useToasts } from '../../components/toast';
 import { episode, series } from '../../test/fixtures';
 import { mockFetch } from '../../test/utils';
 import { configProfile } from '../../test/configuration';
@@ -521,6 +522,129 @@ describe('workshop creation-kit sources', () => {
     mount('/workshop/story/kit_board?kit=kit');
     await screen.findByDisplayValue('kit synopsis');
     expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', current);
+  });
+
+  it('reviews a focused negative prompt in one click and saves only that change', async () => {
+    const user = userEvent.setup();
+    board.panels[0].overrides.raw_prompt = 'harbour';
+    const calls = mockFetch(
+      routes({
+        'PATCH /api/episodes/kit_board/draft': (body: unknown) => {
+          const { changes } = body as { changes: { overrides: { raw_negative: string } } };
+          board.panels[0].overrides.raw_negative = changes.overrides.raw_negative;
+          board.revision++;
+          return board;
+        },
+      }),
+    );
+    mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    const field = document.getElementById('workshop-frame-negative')!;
+    // The other tab saves a new name and moves on to another frame.
+    board.panels[0].description = '灯塔的来信';
+    board.revision++;
+    localStorage.setItem(
+      'mio.workshop.frame.kit_board',
+      JSON.stringify({ episodeId: board.id, panelId: 'p1', index: 1 }),
+    );
+    field.focus();
+    fireEvent.change(field, { target: { value: 'black clouds' } });
+    const open = await screen.findByRole('button', { name: '核对草稿' }, { timeout: 3000 });
+    expect(field).toHaveFocus();
+    expect(useToasts.getState().items.at(-1)?.text).toBe('本话已有新版本');
+    await user.click(open);
+    expect(await screen.findByRole('radio', { name: '负向提示词 · 我的草稿' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '负向提示词 · 最新稿' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(field).toHaveValue('black clouds');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '核对草稿' }));
+    await screen.findByRole('radio', { name: '负向提示词 · 我的草稿' });
+    fireEvent.click(screen.getByRole('button', { name: '保存所选内容' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveValue('灯塔的来信');
+    expect(document.getElementById('workshop-frame-negative')).toHaveValue('black clouds');
+    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
+      expect.objectContaining({ revision: 3 }),
+      { revision: 4, panel_id: 'p0', changes: { overrides: { raw_negative: 'black clouds' } } },
+    ]);
+    await user.click(screen.getByRole('button', { name: '预设工坊' }));
+    await screen.findByDisplayValue('kit hero');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps the review action available when the synopsis loses focus', async () => {
+    const calls = mockFetch(routes());
+    mount('/workshop/story/kit_board?kit=kit');
+    const outline = await screen.findByDisplayValue('kit synopsis');
+    fireEvent.click(outline.closest('details')!.querySelector('summary')!);
+    board.synopsis = 'remote outline';
+    board.revision++;
+    outline.focus();
+    fireEvent.change(outline, { target: { value: 'my outline' } });
+    fireEvent.keyDown(outline, { key: 's', ctrlKey: true });
+    await userEvent.click(await screen.findByRole('button', { name: '核对草稿' }));
+    expect(await screen.findByRole('radio', { name: '梗概 · 我的草稿' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '保存所选内容' })).toBeDisabled();
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('protects a conflicted frame on workshop navigation until discard is confirmed', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch(routes());
+    const { router } = mount('/workshop/story/kit_board?kit=kit');
+    await screen.findByDisplayValue('kit synopsis');
+    const field = document.getElementById('workshop-frame-negative')!;
+    board.panels[0].description = '灯火 · 清晨';
+    board.revision++;
+    field.focus();
+    fireEvent.change(field, { target: { value: 'sea breeze' } });
+    fireEvent.keyDown(field, { key: 's', ctrlKey: true });
+    await screen.findByRole('button', { name: '核对草稿' });
+    const presets = screen.getByRole('button', { name: '预设工坊' });
+    await user.click(presets);
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(router.state.location.pathname).toBe('/workshop/story/kit_board');
+    expect(field).toHaveValue('sea breeze');
+    expect(screen.getByRole('button', { name: '核对草稿' })).toBeInTheDocument();
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    vi.mocked(confirm).mockResolvedValueOnce(true);
+    await user.click(presets);
+    await screen.findByDisplayValue('kit hero');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(board.panels[0].description).toBe('灯火 · 清晨');
+    expect(board.panels[0].overrides.negative_prompt).toBe('');
+    for (const call of calls.filter((c) => c.method === 'PATCH')) {
+      expect(call.body).toMatchObject({ revision: 3 });
+    }
+  });
+
+  it('waits for a frame save on workshop navigation without asking to discard', async () => {
+    let finish!: () => void;
+    const saving = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const calls = mockFetch(
+      routes({
+        'PATCH /api/episodes/kit_board/panels/p0': async () => {
+          await saving;
+          board.panels[0].description = 'saved before leaving';
+          board.revision++;
+          return board;
+        },
+      }),
+    );
+    const { router } = mount('/workshop/story/kit_board?kit=kit');
+    const field = await screen.findByRole('textbox', { name: '分幕名称' });
+    field.focus();
+    fireEvent.change(field, { target: { value: 'saved before leaving' } });
+    await userEvent.click(screen.getByRole('button', { name: '预设工坊' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(router.state.location.pathname).toBe('/workshop/story/kit_board');
+    await act(async () => finish());
+    await screen.findByDisplayValue('kit hero');
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('keeps the edited frame through a draft review when browser storage is unavailable', async () => {

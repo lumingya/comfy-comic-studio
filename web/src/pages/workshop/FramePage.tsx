@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../api/client';
 import { usePatchPanel } from '../../api/series';
 import type { Panel, PanelOverrides } from '../../api/types';
 import { Icon } from '../../app/icons';
@@ -80,18 +81,28 @@ export function FramePage({
   const modeSave = useRef<Promise<void> | null>(null);
   const frameDraft = useAutoDraft(initial, async (changes) => {
     if (modeSave.current) await modeSave.current;
-    await drafts.write(episode.revision, (revision) =>
-      patch.mutateAsync({ panelId: panel.id!, changes, revision }),
-    );
+    try {
+      await drafts.write(episode.revision, (revision) =>
+        patch.mutateAsync({ panelId: panel.id!, changes, revision }),
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409)
+        throw new ApiError(t('draftReview.title'), error.status, error.kind);
+      throw error;
+    }
   });
+  // The navigation guard reads the registered editors during a route change.
+  // Keep this flush stable so a rerender cannot unregister the frame mid-check.
+  const { flush } = frameDraft;
+  const flushFrame = useCallback(async () => {
+    if (modeSave.current) await modeSave.current;
+    await flush();
+  }, [flush]);
   // Episode lettering and frame edits share a revision, including when switching frames.
   const draft = {
     ...frameDraft,
     busy: () => !!modeSave.current || frameDraft.busy(),
-    flush: async () => {
-      if (modeSave.current) await modeSave.current;
-      await frameDraft.flush();
-    },
+    flush: flushFrame,
     flushAll: async () => {
       if (modeSave.current) await modeSave.current;
       await frameDraft.flushAll();
@@ -129,25 +140,27 @@ export function FramePage({
   const commit = () => {
     void draft.flushAll().catch(toastError);
   };
+  // A blur precedes the click on Review. Retrying here would unmount its button.
+  const saveOnBlur = draft.state === 'error' ? undefined : commit;
   const setOverrides = (changes: Partial<PanelOverrides>) =>
     draft.change((previous) => ({ ...previous, overrides: { ...previous.overrides, ...changes } }));
   const name = {
     value: draft.value.description,
     onChange: (description: string) => draft.change((previous) => ({ ...previous, description })),
-    onBlur: commit,
+    onBlur: saveOnBlur,
   };
   const authored = authoredPrompt(ov);
   const prompt = {
     value: authored.positive,
     onChange: (value: string) =>
       setOverrides(authored.raw ? { raw_prompt: value } : { append_prompt: value }),
-    onBlur: commit,
+    onBlur: saveOnBlur,
   };
   const negative = {
     value: authored.negative,
     onChange: (value: string) =>
       setOverrides(authored.raw ? { raw_negative: value || null } : { negative_prompt: value }),
-    onBlur: commit,
+    onBlur: saveOnBlur,
   };
   // Clearing a line removes it from the saved draft. Until blur, typing in the same
   // field still edits that line, even if an autosave has already echoed the deletion.
@@ -183,7 +196,7 @@ export function FramePage({
     },
     onBlur: () => {
       setCleared(null);
-      commit();
+      saveOnBlur?.();
     },
   };
 
@@ -223,7 +236,10 @@ export function FramePage({
           onBlur={name.onBlur}
         />
         <div className="workshop-frame-actions">
-          <SaveState state={draft.state} errorLabel={t('ws.story.saveFailed')} />
+          <SaveState
+            state={draft.state}
+            errorLabel={t(drafts.conflict ? 'draftReview.title' : 'ws.story.saveFailed')}
+          />
           <EpisodeDraftGuard
             save={draft}
             read={() => ({ panel: { id: panel.id, values: draft.read() } })}
@@ -394,7 +410,7 @@ export function FramePage({
                 value={value ?? ''}
                 placeholder={t('ws.story.paramDefault')}
                 onChange={(e) => set(e.target.value)}
-                onBlur={commit}
+                onBlur={saveOnBlur}
               />
             </div>
           ))}
