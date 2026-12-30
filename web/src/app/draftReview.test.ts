@@ -3,6 +3,21 @@ import { episode } from '../test/fixtures';
 import { compareDraft, reviewedPatch } from './draftReview';
 
 describe('reviewing concurrent drafts', () => {
+  it('ignores persisted field order but preserves dialogue sequence', () => {
+    const latest = structuredClone(episode);
+    const [panel] = latest.panels;
+    const first = { ...panel.dialogues[0], text: 'Stay.' };
+    const second = { ...first, text: 'I will.' };
+    const { text, ...other } = first;
+    panel.dialogues = [{ text, ...other }, second];
+    const local = { panel: { id: panel.id, values: { dialogues: [first, second] } } };
+    expect(compareDraft(episode, local, latest).options).toEqual([]);
+    panel.dialogues.reverse();
+    expect(compareDraft(episode, local, latest).options).toMatchObject([
+      { key: 'panel.dialogues', conflict: true },
+    ]);
+  });
+
   it('only posts local changes, retaining newer fields, candidate data and shared edits', () => {
     const latest = structuredClone(episode);
     latest.revision++;

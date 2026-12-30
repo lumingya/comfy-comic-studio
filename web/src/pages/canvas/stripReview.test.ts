@@ -28,6 +28,20 @@ describe('canvas draft reconciliation', () => {
     lettering: [edited, caption],
   };
 
+  it('recognizes a saved new layer after a lost receipt, including its full geometry', () => {
+    const local = { ...original, lettering: [...original.lettering, caption] };
+    const remote = structuredClone(episode);
+    const { manual_text, ...rest } = caption;
+    const stored = { manual_text, ...rest };
+    remote.strip.lettering.push(stored);
+    expect(compareStrip(original, local, remote, episode.takes)).toEqual([]);
+
+    stored.box = [caption.box[0], caption.box[1] + 1, caption.box[2], caption.box[3]];
+    expect(compareStrip(original, local, remote, episode.takes)).toMatchObject([
+      { key: 'layer:caption', conflict: true },
+    ]);
+  });
+
   it('keeps unrelated remote settings and layers, composes independent edits and leaves both inputs intact', () => {
     const remote = structuredClone(episode);
     remote.strip.margin = 66;

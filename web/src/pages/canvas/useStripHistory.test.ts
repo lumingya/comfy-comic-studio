@@ -4,6 +4,22 @@ import { episode } from '../../test/fixtures';
 import { useStripHistory } from './useStripHistory';
 
 describe('canvas edit history', () => {
+  it('keeps undo history when the same save returns with fields in server order', () => {
+    const { result } = renderHook(() => useStripHistory(episode.strip, 3));
+    const saved = { ...episode.strip, width: 900 };
+    act(() => result.current.change(saved));
+    act(() => result.current.acknowledge(result.current.snapshot(), saved));
+    const { lettering, ...other } = saved;
+    act(() => {
+      result.current.receive({ lettering, ...other }, 5);
+    });
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.canUndo).toBe(true);
+    act(() => result.current.undo());
+    expect(result.current.strip).toBe(episode.strip);
+    expect(result.current.dirty).toBe(true);
+  });
+
   it('keeps earlier steps through a long drag and restores a redo branch on a round trip', () => {
     const { result } = renderHook(() => useStripHistory(episode.strip, 3));
     const first = { ...episode.strip, width: 900 };

@@ -1,5 +1,6 @@
 import type { Episode, LetteringLayer, Strip, Take } from '../../api/types';
 import type { DraftSide } from '../../app/draftReview';
+import { sameDraftValue as same } from '../../app/draftValue';
 import { pickAdopted } from './adopted';
 
 type Setting = 'width' | 'margin' | 'background' | 'text_direction';
@@ -19,7 +20,6 @@ export interface StripChange {
   apply: (strip: Strip) => void;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const layerMap = (strip: Strip) => new Map(strip.lettering.map((l) => [l.id, l]));
 const framing = (strip: Strip, id: string) =>
   strip.panel_boxes[id] ? { box: strip.panel_boxes[id], crop: strip.crops[id] } : undefined;

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import type { Episode, Strip, Take } from '../../api/types';
+import { sameDraftValue as same } from '../../app/draftValue';
 
 const LIMIT = 100;
-const same = (a: Strip, b: Strip) => a === b || JSON.stringify(a) === JSON.stringify(b);
 interface Timeline {
   past: Strip[];
   present: Strip;

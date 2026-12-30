@@ -1,4 +1,5 @@
 import type { Episode, EpisodeDraftPatch, Panel } from '../api/types';
+import { sameDraftValue as equal } from './draftValue';
 
 export type DraftFields = Partial<Pick<Episode, 'title' | 'synopsis' | 'base_prompt'>> & {
   panel?: { id: string; values: Partial<Panel> };
@@ -15,7 +16,6 @@ export type DraftOption = {
   write: (patch: EpisodeDraftPatch) => void;
 };
 
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const promptKeys = ['raw_prompt', 'raw_negative', 'append_prompt', 'negative_prompt'] as const;
 const prompt = (p: Panel['overrides']) => Object.fromEntries(promptKeys.map((k) => [k, p[k]]));
 
