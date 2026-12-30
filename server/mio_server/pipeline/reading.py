@@ -15,7 +15,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from ..album.build import page_captions
@@ -126,10 +126,10 @@ class ReadingCache:
             boxes = {}
             page_width, page_height = 0, 0
             for panel, take in adopted:
-                with Image.open(io.BytesIO(ctx.assets.read(take.asset_id))) as image:
-                    boxes[panel.id] = (0, page_height, image.width, page_height + image.height)
-                    page_width = max(page_width, image.width)
-                    page_height += image.height
+                w, h = ES.display_size(ctx, take.asset_id)
+                boxes[panel.id] = (0, page_height, w, page_height + h)
+                page_width = max(page_width, w)
+                page_height += h
         try:
             # Never drop an oversized entry and repeat the full render on every panel request.
             # Lower the common preview width until all encoded panels fit the bounded cache.
@@ -141,8 +141,8 @@ class ReadingCache:
                         crop = snapshot.render_panel(panel.id)
                     else:
                         with Image.open(io.BytesIO(ctx.assets.read(take.asset_id))) as image:
-                            alpha = "A" in image.getbands() or "transparency" in image.info
-                            crop = image.convert("RGBA" if alpha else "RGB")
+                            ImageOps.exif_transpose(image, in_place=True)
+                            crop = image.convert("RGBA" if image.has_transparency_data else "RGB")
                     try:
                         crop.thumbnail((width, max(1, round(crop.height * width / crop.width))))
                         out = io.BytesIO()

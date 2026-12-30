@@ -517,6 +517,46 @@ class ReadingTests(ApiCase):
         )
         self.assertEqual(pages[0].caption, "天黑了，借点光？")
 
+    def test_plain_reading_uses_display_coordinates_and_keeps_original_files(self):
+        for fmt, direction, rotation in (
+            ("JPEG", 6, Image.Transpose.ROTATE_270),
+            ("PNG", 8, Image.Transpose.ROTATE_90),
+        ):
+            with self.subTest(fmt=fmt):
+                mode = "RGB" if fmt == "JPEG" else "RGBA"
+                with Image.new(mode, (200, 100), (255, 0, 0, 0)) as image:
+                    image.paste((0, 0, 255, 128), (100, 0, 200, 100))
+                    exif = Image.Exif()
+                    exif[274] = direction
+                    buf = io.BytesIO()
+                    image.save(buf, fmt, exif=exif)
+                asset = self.ctx.assets.put(buf.getvalue(), source="test")
+
+                def replace(ep):
+                    ep.strip = Strip()
+                    ep.takes[0].asset_id = asset.id
+
+                self.ctx.store.update_episode(self.ep.id, replace)
+                reading = self.ok(self.client.get(self.path + "/reading"))
+                self.assertEqual((reading["width"], reading["height"]), (200, 300))
+                self.assertEqual(
+                    reading["panel_boxes"], {"p1": [0, 0, 100, 200], "p2": [0, 200, 200, 300]}
+                )
+                for width in (1600, 64):
+                    packet = self.ok(self.client.get(self.path + f"/panels/p1/image?width={width}"))
+                    with (
+                        Image.open(io.BytesIO(buf.getvalue())) as raw,
+                        raw.transpose(rotation) as upright,
+                        Image.open(io.BytesIO(packet.content)) as panel,
+                    ):
+                        w = min(width, 100)
+                        self.assertEqual(panel.size, (w, 2 * w))
+                        self.assertEqual(panel.mode, mode)
+                        self.assertIsNone(panel.getexif().get(274))
+                        upright.thumbnail((w, 2 * w))
+                        self.assertEqual(panel.tobytes(), upright.tobytes())
+                self.assertEqual(self.ctx.assets.read(asset.id), buf.getvalue())
+
     def test_plain_reading_preserves_png_and_webp_alpha_in_panels_and_thumbnails(self):
         for fmt in ("PNG", "WEBP"):
             with self.subTest(fmt=fmt):
