@@ -135,6 +135,37 @@ it('tabs directly between the bulk actions and tasks and keeps focus on keyboard
   expect(posts()).toEqual([]);
 });
 
+it('returns to a task when deselecting removes the bulk bar or the last checkbox', async () => {
+  const posts = mount();
+  const first = (await screen.findByRole('heading', { name: '海岸来信' })).closest('article')!;
+  first.focus();
+  fireEvent.keyDown(first, { key: 'a', ctrlKey: true });
+  const clear = button('取消全选');
+  clear.focus();
+  fireEvent.click(clear);
+  expect(first).toHaveFocus();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  fireEvent.keyDown(first, { key: ' ' });
+  const check = screen.getByRole('checkbox', { name: '选择《海岸来信》' });
+  check.focus();
+  fireEvent.click(check);
+  expect(first).toHaveFocus();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(posts()).toEqual([]);
+});
+
+it('keeps the clear button in place when multi-select was explicitly enabled', async () => {
+  const posts = mount();
+  await pick();
+  fireEvent.click(button('全选 4 本'));
+  const clear = button('取消全选');
+  clear.focus();
+  fireEvent.click(clear);
+  expect(button('全选 4 本')).toHaveFocus();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+  expect(posts()).toEqual([]);
+});
+
 it('selects on touch, excludes existing candidates and exits without dispatching', async () => {
   const posts = mount();
   await pick();

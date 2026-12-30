@@ -8,11 +8,13 @@ import { cloneRestriction } from './taskChapter';
 
 export function TaskSelection({
   selection,
+  onClear,
   total,
   actions,
   snapshot,
 }: {
   selection: Selection;
+  onClear: () => void;
   total: number;
   actions: AssemblyActions;
   snapshot: string[] | null;
@@ -71,7 +73,7 @@ export function TaskSelection({
           type="button"
           className="btn small"
           disabled={busy}
-          onClick={all ? selection.clear : selection.all}
+          onClick={all ? onClear : selection.all}
         >
           {all ? t('classic.shelf.bulkNone') : t('ws.queue.pickAll', { count: total })}
         </button>

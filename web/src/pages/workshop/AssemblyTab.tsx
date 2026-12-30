@@ -61,16 +61,17 @@ export default function AssemblyTab() {
     cancelTasks,
     removeTasks,
   } = actions;
-  const { page, goToPage, drag, desktop, onContextMenu, onGripDown } = useAssemblyInteraction(
-    tasks,
-    taskIds,
-    selection,
-    menu,
-    actions,
-    params.get('task') ?? '',
-    picking,
-    exitSelection,
-  );
+  const { page, goToPage, drag, desktop, onContextMenu, onGripDown, toggleTask, clearSelection } =
+    useAssemblyInteraction(
+      tasks,
+      taskIds,
+      selection,
+      menu,
+      actions,
+      params.get('task') ?? '',
+      picking,
+      exitSelection,
+    );
   const menuGroups = useAssemblyMenus(tasks, queue, selection, actions, setOpen);
   const { globalConcurrency } = assemblyQueueState(tasks, queue);
   const profileOf = (album: SeriesCard) => {
@@ -140,6 +141,7 @@ export default function AssemblyTab() {
       {(selecting || desktop.snapshot?.length) && tasks.length ? (
         <TaskSelection
           selection={selection}
+          onClear={clearSelection}
           total={tasks.length}
           actions={actions}
           snapshot={desktop.snapshot}
@@ -184,7 +186,7 @@ export default function AssemblyTab() {
                 key={task.album.id}
                 task={task}
                 selected={selection.has(task.album.id!)}
-                onToggle={selecting ? () => selection.toggle(task.album.id!) : undefined}
+                onToggle={selecting ? () => toggleTask(task.album.id!) : undefined}
                 context={menu.state?.payload.focusId === task.album.id}
                 profileName={profile?.name}
                 overrides={(profile?.draft ?? [])

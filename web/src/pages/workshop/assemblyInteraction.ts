@@ -95,6 +95,27 @@ export function useAssemblyInteraction(
     return () => document.body.classList.remove('production-reordering');
   }, [drag]);
 
+  // In temporary selection mode both the bulk bar and the last checkbox
+  // disappear on clear. Move focus before their DOM nodes are detached.
+  const exitSelection = () => {
+    const active = document.activeElement;
+    const bar = active?.closest('.production-selection');
+    if (bar) {
+      const top = bar.getBoundingClientRect().bottom;
+      const cards = Array.from(
+        bar.parentElement?.querySelectorAll<HTMLElement>('[data-production-task]') ?? [],
+      );
+      const visible = cards.find((card) => card.getBoundingClientRect().bottom > top);
+      (visible ?? cards[0])?.focus({ preventScroll: true });
+    } else if (active?.matches('.production-select-task input')) {
+      active.closest<HTMLElement>('[data-production-task]')?.focus({ preventScroll: true });
+    }
+    onExit();
+  };
+  const toggleTask = (id: string) => {
+    if (!pinned && selection.ids.length === 1 && selection.has(id)) exitSelection();
+    else selection.toggle(id);
+  };
   const desktop = useDesktopSelection({
     itemAttribute: 'data-selection-id',
     selection,
@@ -104,19 +125,7 @@ export function useAssemblyInteraction(
     escapeFromFields: true,
     keepItemFocus: true,
     contextOpen: !!menu.state,
-    onExit: () => {
-      // The active bulk command disappears on Escape. Return to a task in view.
-      const bar = document.activeElement?.closest('.production-selection');
-      if (bar) {
-        const top = bar.getBoundingClientRect().bottom;
-        const cards = bar.parentElement?.querySelectorAll<HTMLElement>('[data-production-task]');
-        const visible = Array.from(cards ?? []).find(
-          (card) => card.getBoundingClientRect().bottom > top,
-        );
-        visible?.focus({ preventScroll: true });
-      }
-      onExit();
-    },
+    onExit: exitSelection,
     onOpen: () => {},
     onDelete: (ids) => {
       void removeTasks(ids);
@@ -229,5 +238,14 @@ export function useAssemblyInteraction(
     grip.addEventListener('lostpointercapture', cancel);
   };
 
-  return { page, goToPage, drag, desktop, onContextMenu, onGripDown };
+  return {
+    page,
+    goToPage,
+    drag,
+    desktop,
+    onContextMenu,
+    onGripDown,
+    toggleTask,
+    clearSelection: pinned ? selection.clear : exitSelection,
+  };
 }
