@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { browserStorage } from '../app/browserStorage';
 import i18n from '../i18n';
-import { api, ApiError, data } from './client';
+import { api, ApiError, data, isNetworkError } from './client';
 
 type Operation = 'render' | 'render-missing';
 type PanelPosition = { id: string; order: number };
@@ -150,13 +150,7 @@ export async function trackSubmission<T>(
   } catch (error) {
     if (receiptUncertain(error)) {
       remember(error instanceof ApiError ? error.status : undefined);
-      if (
-        error instanceof TypeError &&
-        /^(Failed to fetch|Load failed|NetworkError(?: when attempting to fetch resource)?)[.]?$/i.test(
-          error.message,
-        )
-      )
-        throw new Error(i18n.t('ws.queue.receipt.interrupted'));
+      if (isNetworkError(error)) throw new Error(i18n.t('ws.queue.receipt.interrupted'));
     } else if (!prior.some((v) => v.key === key)) forgetReceipt(key);
     throw error;
   } finally {

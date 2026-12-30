@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, raw } from '../../api/client';
+import { ApiError, isNetworkError, raw } from '../../api/client';
 import {
   continueExport,
   submitExport,
@@ -167,11 +167,6 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const ready = exportJob?.state === 'completed';
   const retry = exportJob?.state === 'failed' || exportJob?.state === 'canceled';
   const recoveringLabel = !exportJob ? 'submit' : ready ? 'download' : retry ? 'retry' : 'resume';
-  const networkError =
-    failure instanceof TypeError &&
-    /^(Failed to fetch|Load failed|NetworkError(?: when attempting to fetch resource)?)[.]?$/i.test(
-      failure.message,
-    );
   const chapterTitle = props.episodes.find((item) => item.id === props.episodeId)?.title;
   const scope =
     format === 'html' && props.lettered && !edition ? 'exportUi.canvas.scope' : 'exportUi.scope';
@@ -490,7 +485,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           </p>
         ) : failure ? (
           <p className="notice error" role="alert">
-            {networkError
+            {isNetworkError(failure)
               ? t(ready ? 'exportUi.recovery.downloadInterrupted' : 'exportUi.recovery.interrupted')
               : ['canceled', 'blocked', 'paused'].includes(failure.message)
                 ? t(`jobs.states.${failure.message}`)

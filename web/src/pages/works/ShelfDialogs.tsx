@@ -2,12 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { api, data, download, downloadPost } from '../../api/client';
+import { api, data, download, downloadPost, isNetworkError } from '../../api/client';
 import { useAlbumTemplates } from '../../api/open';
 import { exportCreationKit } from '../../api/creationKits';
 import { listEpisodeDirectory } from '../../api/episodeDirectory';
 import type { SeriesCard } from '../../api/types';
-import { toast, toastError } from '../../components/toast';
+import { createStatusToast, toast, toastError } from '../../components/toast';
 import { TitleInput } from '../../components/TitleInput';
 import { Field, Modal, Select } from '../../components/ui';
 import { templateRank } from './templateFile';
@@ -184,6 +184,7 @@ type BookResult = { state: 'done' } | { state: 'failed'; message: string };
 // download. Keep short selections immediate and pace longer runs, including retries.
 const DOWNLOADS_PER_WINDOW = 8;
 const DOWNLOAD_WINDOW_MS = 1200;
+const batchResult = createStatusToast();
 
 /** All batch export choices share one entry point and one explicit download action. */
 export function ExportBooks(props: {
@@ -234,6 +235,15 @@ export function ExportBooks(props: {
   const failed = [...results.values()].filter((item) => item.state === 'failed').length;
   const [error, setError] = useState<{ message: string; bookId?: string } | null>(null);
   const notice = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (props.open) batchResult.clear();
+  }, [props.open]);
+  const failureMessage = (error: unknown) =>
+    isNetworkError(error)
+      ? t('exportUi.recovery.interrupted')
+      : error instanceof Error
+        ? error.message
+        : String(error);
   const changedBook = useRef<HTMLLIElement>(null);
   const exportList = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
@@ -367,7 +377,7 @@ export function ExportBooks(props: {
             if (signal.aborted) return;
             batch.set(id, {
               state: 'failed',
-              message: e instanceof Error ? e.message : String(e),
+              message: failureMessage(e),
             });
           }
           setResults(new Map(batch));
@@ -440,12 +450,12 @@ export function ExportBooks(props: {
       const done = t('classic.shelf.exportDone', { count: included });
       // Remove the dialog's toast portal before posting the result to the shelf.
       flushSync(() => props.onOpenChange(false));
-      if (archive) toast(`${done} · ${archive}`, { duration: 7000 });
-      else toast(done);
+      if (archive) batchResult.show(`${done} · ${archive}`, { duration: 7000 });
+      else batchResult.show(done);
     } catch (e) {
       if (signal.aborted) return;
-      setError({ message: e instanceof Error ? e.message : String(e) });
-      toastError(e);
+      // The focused inline alert stays with the settings until the reader retries.
+      setError({ message: failureMessage(e) });
     } finally {
       if (!signal.aborted) {
         running.current = null;

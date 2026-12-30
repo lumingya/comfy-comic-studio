@@ -127,6 +127,44 @@ it.each([
   },
 );
 
+it('keeps the latest batch result and focuses one localized error on connection loss', async () => {
+  let attempts = 0;
+  mockFetch({
+    ...routes(),
+    'POST /api/export/album': () => {
+      if (++attempts === 2) return htmlFile();
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  function Shelf() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Reopen</button>
+        {open && <ExportBooks books={books} open collectionTitle="画册集" onOpenChange={setOpen} />}
+        <Toaster />
+      </>
+    );
+  }
+  renderWithProviders(<Shelf />);
+  const interrupted = '连接中断，请检查网络和工作室服务。';
+  await screen.findByRole('option', { name: '典藏画集' });
+  run();
+  expect(await screen.findByText(interrupted)).toHaveFocus();
+  expect(useToasts.getState().items).toHaveLength(0);
+  run();
+  expect(await screen.findByText('已导出 2 本画册')).toBeVisible();
+  expect(screen.queryByText(interrupted)).toBeNull();
+  expect(downloads).toEqual(['画册集.html']);
+  fireEvent.click(screen.getByText('Reopen'));
+  await screen.findByRole('option', { name: '典藏画集' });
+  expect(screen.queryByText('已导出 2 本画册')).toBeNull();
+  run();
+  expect(await screen.findByText(interrupted)).toHaveFocus();
+  expect(useToasts.getState().items).toHaveLength(0);
+  expect(downloads).toHaveLength(1);
+});
+
 it('does not infer an archive from the requested profile when the report says otherwise', async () => {
   const file = htmlFile();
   file.headers.set('X-Mio-Export', JSON.stringify({ profile: 'clean', scrubbed: 2 }));

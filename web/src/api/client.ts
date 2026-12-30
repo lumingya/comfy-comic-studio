@@ -24,6 +24,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Browser fetch failures have no HTTP response. Preserve server errors with similar wording. */
+export function isNetworkError(error: unknown): boolean {
+  return (
+    error instanceof TypeError &&
+    /^(Failed to fetch|Load failed|NetworkError(?: when attempting to fetch resource)?)[.]?$/i.test(
+      error.message,
+    )
+  );
+}
+
 const origin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
 
 // Resolve fetch per request (not at import time) so tests and polyfills can replace it.
