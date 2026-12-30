@@ -65,7 +65,10 @@ function mount(routes: Record<string, unknown> = {}) {
 }
 
 const width = () => screen.getByLabelText(i18n.t('canvas.width'));
-const save = () => screen.getByRole('button', { name: i18n.t('common.save') });
+const save = () =>
+  screen.getByRole('button', {
+    name: (label) => label === i18n.t('common.save') || label === i18n.t('common.saved'),
+  });
 const strip = (): Strip => JSON.parse(screen.getByTestId('strip').textContent!);
 
 it('selects either overlapping layer, recovers only the lost one and undoes in one step', async () => {

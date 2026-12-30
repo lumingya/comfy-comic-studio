@@ -296,11 +296,13 @@ describe('canvas save and layout ordering', () => {
     fireEvent.change(width, { target: { value: '900' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(screen.getByText(i18n.t('common.saving'))).toBeVisible();
     fireEvent.change(width, { target: { value: '1000' } });
     finish(calls.find((c) => c.method === 'PUT')!.body);
     await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
     expect(width).toHaveValue(1000);
     expect(screen.getByText(i18n.t('canvas.unsaved'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('common.saved'))).toBeNull();
   });
 
   it('allows undo across a save and redo to the clean checkpoint', async () => {
@@ -309,13 +311,17 @@ describe('canvas save and layout ordering', () => {
     fireEvent.change(width, { target: { value: '900' } });
     const save = screen.getByRole('button', { name: i18n.t('common.save') });
     fireEvent.click(save);
-    await waitFor(() => expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull());
+    await waitFor(() => expect(save).toHaveAccessibleName(i18n.t('common.saved')));
+    expect(screen.queryByText(i18n.t('canvas.unsaved'))).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.undo') }));
     expect(width).toHaveValue(800);
     expect(save).toBeEnabled();
+    expect(save).toHaveAccessibleName(i18n.t('common.save'));
+    expect(screen.queryByText(i18n.t('common.saved'))).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('canvas.redo') }));
     expect(width).toHaveValue(900);
     expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleName(i18n.t('common.saved'));
   });
 
   it('keeps an undo made during save dirty when the request completes', async () => {

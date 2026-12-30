@@ -56,6 +56,7 @@ export default function CanvasTab() {
   const save = useSaveStrip(episode.id);
   const history = useStripHistory(episode.strip, episode.revision, episode.takes);
   const { strip, dirty, takes } = history;
+  const saved = !dirty && save.isSuccess;
   const canvas = useRef<HTMLDivElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
@@ -112,10 +113,7 @@ export default function CanvasTab() {
     if (document.activeElement === saveButton.current)
       canvas.current?.focus({ preventScroll: true });
     save.mutate(snapshot, {
-      onSuccess: (stored) => {
-        history.acknowledge(snapshot, stored);
-        toast(t('common.saved'));
-      },
+      onSuccess: (stored) => history.acknowledge(snapshot, stored),
       onError: (error) => {
         if (error instanceof ApiError && error.status === 409) {
           setConflict(snapshot.baseRevision);
@@ -412,6 +410,8 @@ export default function CanvasTab() {
               <button className="btn sm" onClick={() => setReviewOpen(true)}>
                 {t('draftReview.open')}
               </button>
+            ) : save.isPending ? (
+              <span className="small">{t('common.saving')}</span>
             ) : dirty ? (
               <span className="small">{t('canvas.unsaved')}</span>
             ) : (
@@ -447,11 +447,14 @@ export default function CanvasTab() {
           <button
             ref={saveButton}
             className="btn primary"
+            aria-live="polite"
+            aria-busy={save.isPending}
             disabled={!dirty || save.isPending || layout.isPending}
             title="Ctrl+S"
             onClick={saveStrip}
           >
-            <Save size={15} /> {t('common.save')}
+            {!saved && <Save size={15} />}
+            {t(saved ? 'common.saved' : 'common.save')}
           </button>
         </div>
       </div>
