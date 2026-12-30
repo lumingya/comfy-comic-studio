@@ -658,6 +658,7 @@ class ExportService:
                 border=opts.get("border", 0),
                 signature=opts.get("signature", ""),
                 theme_color=opts.get("theme_color", ""),
+                initial_view=opts.get("initial_view", "template"),
                 collection_title=opts.get("title", ""),
                 include_source_data=opts.get("include_source_data", False),
             ).for_template(tpl)

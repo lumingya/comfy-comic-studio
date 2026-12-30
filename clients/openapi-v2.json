@@ -44,6 +44,17 @@
       "title": "Include Source Data",
       "type": "boolean"
      },
+     "initial_view": {
+      "default": "template",
+      "description": "Opening view for the standard HTML reader when the template explicitly enables initial_view. Fixed editions and custom readers keep their own presentation.",
+      "enum": [
+       "template",
+       "single",
+       "double"
+      ],
+      "title": "Initial View",
+      "type": "string"
+     },
      "lettered": {
       "default": true,
       "description": "Preserve a saved canvas as complete full-width composition parts; without a saved composition, or when false, use complete adopted originals",
@@ -175,6 +186,17 @@
       "description": "Include captions and compiled positive prompts for reimporting the exported reading projection; independent of visible captions/prompts. Use a .mio.zip source file to preserve the complete editable project.",
       "title": "Include Source Data",
       "type": "boolean"
+     },
+     "initial_view": {
+      "default": "template",
+      "description": "Opening view for the standard HTML reader when the template explicitly enables initial_view. Fixed editions and custom readers keep their own presentation.",
+      "enum": [
+       "template",
+       "single",
+       "double"
+      ],
+      "title": "Initial View",
+      "type": "string"
      },
      "lettered": {
       "default": true,

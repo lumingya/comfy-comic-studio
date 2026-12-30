@@ -2,10 +2,11 @@
  "id": "mio-fit",
  "formatVersion": 1,
  "title": "留白 · 完整画面",
- "description": "桌面完整画面的自适应双页与单页，手机连续阅读；不裁切、不放大小图。可显示贴近画面的台词。",
+ "description": "手机默认连续阅读。导出时可指定以单页或双页打开，读者可随时切换。画面不裁切，可显示贴近画面的台词。",
  "author": "Mio",
  "version": "1.1.0",
  "layout": "webtoon",
+ "controls": ["captions", "prompts", "signature", "theme_color", "border", "initial_view"],
  "options": {
   "accent": "#a9c4ac",
   "background": "#101719",

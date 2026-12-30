@@ -8,8 +8,10 @@
   const defaultPaged = ["flip", "folio", "cinema"].includes(layout);
   const zine =
     layout === "editorial" && !!body.querySelector(".zine[data-cc-book]");
+  const printed = layout === "edition";
   const modes = ["template", "single", "double"];
-  let mode = "template";
+  const initialView = body.dataset.mioInitialView;
+  let mode = !printed && modes.includes(initialView) ? initialView : "template";
   let current = 0;
   let idleTimer;
   let scrollFrame;
@@ -164,7 +166,6 @@
   controls.append(turns, directory, view);
   // Printed lettering is part of the image. An edition can only hide the
   // separate captions available when an artwork opens in its lightbox.
-  const printed = layout === "edition";
   const zoomAllowed = !printed || body.dataset.mioZoomEnabled === "true";
   const textSelector = printed
     ? "[data-mio-art] [data-cc-caption]"

@@ -22,7 +22,7 @@ from pathlib import Path
 from .. import album_interchange as interchange
 from .document import DocumentShell, document_shell
 from .readers import AlbumReader, builtin_reader
-from .templates import LAYOUTS, AlbumTemplate
+from .templates import LAYOUTS, AlbumTemplate, InitialView
 
 VAR_RE = re.compile(r"\{\{\s*([a-zA-Z][a-zA-Z0-9]*)\s*\}\}")
 ASSET_RE = re.compile(r"\{\{asset:([a-zA-Z][a-zA-Z0-9_-]{0,47})\}\}")
@@ -102,6 +102,7 @@ class AlbumOptions:
     theme_color: str = ""
     collection_title: str = ""
     include_source_data: bool = False
+    initial_view: InitialView = "template"
 
     def for_template(self, tpl: AlbumTemplate) -> AlbumOptions:
         """Keep delivery and explicit reimport choices independent of presentation controls."""
@@ -113,6 +114,7 @@ class AlbumOptions:
             signature=self.signature if tpl.allows("signature") else "",
             theme_color=self.theme_color if tpl.allows("theme_color") else "",
             border=self.border if tpl.allows("border") else 0,
+            initial_view=self.initial_view if tpl.allows("initial_view") else "template",
         )
 
 
@@ -369,6 +371,9 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts, 
     prefix = tpl.html[: shell.head_start]
     if not shell.has_doctype:
         prefix = "<!DOCTYPE html>\n" + prefix.removeprefix("\ufeff")
+    initial_view = ""
+    if reader is None and opts.initial_view in ("single", "double"):
+        initial_view = f' data-mio-initial-view="{opts.initial_view}"'
     return "".join(
         (
             prefix,
@@ -376,7 +381,7 @@ def _finish(tpl, shell: DocumentShell, head, body, books, assets, tagged, opts, 
             head,
             f"<style>{extra}</style>",
             tpl.html[shell.head_end : shell.body_start - 1],
-            f' data-layout="{tpl.layout}">',
+            f' data-layout="{tpl.layout}"{initial_view}>',
             body,
             tail,
             tpl.html[shell.body_end :],

@@ -44,6 +44,11 @@ class AlbumExport(BaseModel):
     )
     theme_color: str = ""
     border: int = Field(default=0, ge=0, le=8)
+    initial_view: T.InitialView = Field(
+        default="template",
+        description="Opening view for the standard HTML reader when the template explicitly "
+        "enables initial_view. Fixed editions and custom readers keep their own presentation.",
+    )
     signature: str = Field(default="", max_length=120)
     title: str = Field(default="", max_length=120)
     max_width: int = Field(

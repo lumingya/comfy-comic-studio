@@ -13,7 +13,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -76,7 +76,9 @@ class TemplateOptions(BaseModel):
         return value
 
 
-ExportControl = Literal["captions", "prompts", "signature", "theme_color", "border"]
+_DefaultControl = Literal["captions", "prompts", "signature", "theme_color", "border"]
+ExportControl = Literal[_DefaultControl, "initial_view"]
+InitialView = Literal["template", "single", "double"]
 
 
 class AlbumTemplate(BaseModel):
@@ -104,7 +106,7 @@ class AlbumTemplate(BaseModel):
         "chromatic",
     ] = "webtoon"
     options: TemplateOptions = Field(default_factory=TemplateOptions)
-    controls: list[ExportControl] | None = Field(default=None, max_length=5)
+    controls: list[ExportControl] | None = Field(default=None, max_length=6)
     reader: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
     edition: EditionSpec | None = None
     html: str = Field(max_length=400_000)
@@ -119,7 +121,11 @@ class AlbumTemplate(BaseModel):
         return self
 
     def allows(self, control: ExportControl) -> bool:
-        return self.controls is None or control in self.controls
+        if self.controls is None:
+            return control in get_args(_DefaultControl)
+        if control == "initial_view" and (self.reader or self.edition):
+            return False
+        return control in self.controls
 
     @model_validator(mode="before")
     @classmethod
@@ -187,7 +193,7 @@ def summary(tpl: AlbumTemplate, source: str) -> dict:
         "layout": tpl.layout,
         "layout_name": LAYOUTS[tpl.layout],
         "options": tpl.options.model_dump(),
-        "controls": tpl.controls,
+        "controls": None if tpl.controls is None else [c for c in tpl.controls if tpl.allows(c)],
         "reader": tpl.reader,
         "edition": tpl.edition.model_dump() if tpl.edition else None,
         "source": source,

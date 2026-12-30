@@ -3890,6 +3890,13 @@ export interface components {
              */
             border?: number;
             /**
+             * Initial View
+             * @description Opening view for the standard HTML reader when the template explicitly enables initial_view. Fixed editions and custom readers keep their own presentation.
+             * @default template
+             * @enum {string}
+             */
+            initial_view?: "template" | "single" | "double";
+            /**
              * Signature
              * @default
              */
@@ -3967,6 +3974,13 @@ export interface components {
              * @default 0
              */
             border?: number;
+            /**
+             * Initial View
+             * @description Opening view for the standard HTML reader when the template explicitly enables initial_view. Fixed editions and custom readers keep their own presentation.
+             * @default template
+             * @enum {string}
+             */
+            initial_view?: "template" | "single" | "double";
             /**
              * Signature
              * @default
