@@ -11672,6 +11672,17 @@
       "title": "Panel Id",
       "type": "string"
      },
+     "retry_after": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retry After"
+     },
      "save_pending": {
       "default": false,
       "title": "Save Pending",
@@ -11689,6 +11700,13 @@
       ],
       "title": "State",
       "type": "string"
+     },
+     "waiting_for": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Waiting For",
+      "type": "array"
      }
     },
     "required": [

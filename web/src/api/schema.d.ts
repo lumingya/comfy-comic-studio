@@ -7597,6 +7597,10 @@ export interface components {
              */
             state: "pending" | "running" | "complete" | "failed" | "uncertain" | "canceled" | "skipped";
             error: components["schemas"]["ProductionError"] | null;
+            /** Retry After */
+            retry_after?: number | null;
+            /** Waiting For */
+            waiting_for?: string[];
         };
         /** ProductionJob */
         ProductionJob: {

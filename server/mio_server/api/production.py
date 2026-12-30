@@ -140,6 +140,8 @@ class ProductionItem(BaseModel):
     panel_id: str
     state: Literal["pending", "running", "complete", "failed", "uncertain", "canceled", "skipped"]
     error: ProductionError | None
+    retry_after: float | None = None
+    waiting_for: list[str] = Field(default_factory=list)
 
 
 class ProductionJob(BaseModel):
@@ -178,7 +180,7 @@ def _production_jobs(
     with ctx.engine.lock:
         rows = ctx.engine.db.execute(
             """SELECT j.id, j.owner, j.state AS job_state, j.paused, j.error, NULL AS variant,
-                      i.idx, i.epoch, i.state, i.sent, i.depends_on,
+                      i.idx, i.epoch, i.state, i.sent, i.depends_on, i.retry_after,
                       i.state = 'failed' AND j.canceled = 0 AND EXISTS (
                           SELECT 1 FROM job_deliveries d WHERE d.job_id = j.id
                             AND d.idx = i.idx AND d.attempt = i.attempts AND d.state = 'pending'
@@ -205,7 +207,11 @@ def _production_jobs(
     # of the latest attempt even when another candidate completed more recently.
     # A later dependency skip still matters if the previous attempt succeeded.
     attempts = {}
+    unfinished = {}
     for row in rows:
+        # Edges refer to job-local item indexes, even for multiple candidates of one panel.
+        if row["state"] != "complete":
+            unfinished[row["id"], row["idx"]] = row["panel_id"]
         if row["state"] in ("canceled", "skipped"):
             continue
         key = row["owner"], row["panel_id"]
@@ -240,6 +246,12 @@ def _production_jobs(
             or canceled_after_send
             or (row["kind"] == "dependency_blocked" and row["job_state"] != "canceled")
         ):
+            pending = row["state"] == "pending"
+            waiting_for = {}
+            if pending and row["depends_on"] != "[]":
+                for idx in json.loads(row["depends_on"]):
+                    if type(idx) is int and (parent := unfinished.get((job_id, idx))):
+                        waiting_for[parent] = None
             jobs[job_id].items.append(
                 ProductionItem(
                     idx=row["idx"],
@@ -247,6 +259,8 @@ def _production_jobs(
                     save_pending=bool(row["save_pending"]),
                     panel_id=panel,
                     state=row["state"],
+                    retry_after=row["retry_after"] if pending else None,
+                    waiting_for=list(waiting_for),
                     error=ProductionError(
                         kind=(
                             "canceled_after_send"
