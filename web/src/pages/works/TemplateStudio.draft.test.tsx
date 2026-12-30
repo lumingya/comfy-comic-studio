@@ -189,6 +189,54 @@ it('fetches current artwork when reopening the studio', async () => {
   );
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
 });
+it('retries the current draft preview without saving or losing the edits', async () => {
+  let attempts = 0;
+  const calls = mockFetch({
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/export/album': () => {
+      if (++attempts === 1) return new Response('<p>First</p>');
+      if (attempts === 2) throw new TypeError('Failed to fetch');
+      return new Response('<p>Reconnected</p>');
+    },
+  });
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: 'ep_1', lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  // jsdom does not implement showModal. Expose the dialog to role and focus queries.
+  document.querySelector<HTMLDialogElement>('.template-dialog')!.open = true;
+  await screen.findByTitle(i18n.t('reader.studio.livePreview'));
+  const title = document.getElementById('et-title')!;
+  fireEvent.change(title, { target: { value: 'Edited' } });
+  const retry = await screen.findByRole('button', { name: '重试预览' });
+  expect(screen.getByRole('alert')).toHaveTextContent('预览连接中断');
+  expect(document.querySelector('.preview-viewport')).toHaveTextContent('预览暂不可用');
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(document.querySelector('#template-preview')).toHaveAttribute(
+      'srcdoc',
+      '<p>Reconnected</p>',
+    ),
+  );
+  expect(document.getElementById('template-save-status')).toHaveFocus();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(title).toHaveValue('Edited');
+  expect(document.querySelector('.template-footer .primary')).toBeEnabled();
+  const posts = calls.filter((c) => c.method === 'POST');
+  expect(posts).toHaveLength(3);
+  expect(posts[2]).toMatchObject({
+    url: '/api/export/album',
+    body: { template: { title: 'Edited' } },
+  });
+});
+
 it('shows template fetch errors with a working retry', async () => {
   const routes: Record<string, unknown> = {
     'GET /api/album-templates/user-test': new Response('{"detail":"offline"}', { status: 503 }),

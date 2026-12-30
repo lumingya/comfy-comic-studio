@@ -854,6 +854,10 @@ export const readerEn: Widen<typeof readerZh> = {
   previewStatus: 'Whole album · {{done}} / {{total}} scenes generated',
   previewUpdating: 'updating',
   previewFailed: 'Preview failed: {{message}}',
+  previewDisconnected: 'Preview connection lost',
+  previewPaused: 'Preview will resume when you reconnect',
+  previewUnavailable: 'Preview unavailable',
+  retryPreview: 'Retry preview',
   previewTitle: 'Layout preview',
   templatePreview: {
     eyebrow: 'Trial read before export',

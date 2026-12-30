@@ -959,6 +959,17 @@ dialog.template-dialog {
 }
 .validation-result.error {
   color: var(--red);
+  max-height: min(18svh, 110px);
+  overflow: auto;
+}
+.link-button.preview-retry {
+  margin-inline-start: 0.8em;
+  font-weight: 600;
+  min-height: 30px;
+  white-space: nowrap;
+}
+.validation-result .preview-retry:focus-visible {
+  outline-offset: -2px;
 }
 .template-colors {
   display: grid;

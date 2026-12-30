@@ -932,6 +932,37 @@ describe('saved reading composition', () => {
     expect(screen.queryByRole('region', { name: 'Layout editor' })).toBeNull();
   });
 
+  it('recovers the same album preview after a lost connection or service interruption', async () => {
+    localStorage.setItem('mio.reader.look', 'export-monograph');
+    let attempts = 0;
+    const { calls } = mount('single', 'webtoon', '', undefined, {
+      'POST /api/export/album': () => {
+        if (++attempts === 1) throw new TypeError('Load failed');
+        if (attempts === 2) return new Response('{"detail":"正在恢复服务"}', { status: 503 });
+        return new Response('<p>Try again</p>');
+      },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('预览连接中断');
+    fireEvent.click(screen.getByRole('button', { name: '重试预览' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('正在恢复服务');
+    fireEvent.click(screen.getByRole('button', { name: '重试预览' }));
+    expect(await screen.findByTitle('展示模板预览')).toHaveAttribute('srcdoc', '<p>Try again</p>');
+    expect(document.querySelector('.presentation-preview-wrap')).toHaveFocus();
+    expect(document.getElementById('presentation-preview-status')).toBeNull();
+    const previews = calls.filter((c) => c.url === '/api/export/album');
+    expect(previews).toHaveLength(3);
+    expect(previews[2].body).toEqual(previews[0].body);
+  });
+
+  it('keeps template validation errors visible without suggesting a network retry', async () => {
+    localStorage.setItem('mio.reader.look', 'export-monograph');
+    mount('single', 'webtoon', '', undefined, {
+      'POST /api/export/album': () => new Response('{"detail":"缺少图片字段"}', { status: 422 }),
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('缺少图片字段');
+    expect(screen.queryByRole('button', { name: '重试预览' })).toBeNull();
+  });
+
   it('gives the template its own reading area without an empty footer or success banner', async () => {
     localStorage.setItem('mio.reader.look', 'export-monograph');
     const { calls } = mount();

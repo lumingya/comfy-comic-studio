@@ -16,6 +16,7 @@ import { dialogDismissal } from '../../components/topLayer';
 import { Select } from '../../components/ui';
 import { createStatusToast, dismissErrorToast, toastError } from '../../components/toast';
 import { TemplateEditorFields } from './TemplateEditorFields';
+import { PreviewProblem } from './PreviewProblem';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
 import { exportControls, initialView } from './edition';
 import type { NativeLayout } from './readingStage';
@@ -242,8 +243,10 @@ export function TemplateStudio(props: {
       ).text(),
   });
 
-  const status = preview.error
-    ? { kind: 'error', text: (preview.error as Error).message }
+  const statusRef = useRef<HTMLSpanElement>(null);
+  const unavailable = !!preview.error || preview.isPaused;
+  const status = unavailable
+    ? { kind: 'error', text: <PreviewProblem query={preview} focusTarget={statusRef} /> }
     : dirty
       ? { kind: '', text: t('reader.studio.unsaved') }
       : { kind: 'ok', text: t('reader.studio.clean') };
@@ -402,6 +405,7 @@ export function TemplateStudio(props: {
             <TemplateEditorFields tpl={tpl} tab={tab} builtin={builtin} onChange={setEdit} />
             <TemplateStudioPreview
               html={preview.data}
+              unavailable={unavailable}
               title={tpl?.title ?? ''}
               episodeId={props.preview.episodeId}
             />
@@ -409,6 +413,8 @@ export function TemplateStudio(props: {
           <div data-notice-slot="" />
           <footer className="template-footer">
             <span
+              ref={statusRef}
+              tabIndex={-1}
               id="template-save-status"
               className={`validation-result grow ${status.kind}`}
               role={status.kind === 'error' ? 'alert' : 'status'}

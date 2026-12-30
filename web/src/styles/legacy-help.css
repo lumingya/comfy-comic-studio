@@ -518,11 +518,18 @@ dialog.help-drawer::backdrop {
   flex-direction: column;
   width: 100%;
 }
-.presentation-preview-wrap > div {
+#presentation-preview-status {
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--reader-soft, var(--muted));
   padding: 10px 18px;
   text-align: center;
+  overflow-wrap: anywhere;
+}
+#presentation-preview-status .preview-retry {
+  color: var(--reader-text);
+}
+#presentation-preview-status .preview-retry:focus-visible {
+  outline-color: currentColor;
 }
 .presentation-preview-wrap iframe {
   flex: 1;

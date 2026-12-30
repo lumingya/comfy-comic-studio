@@ -824,6 +824,10 @@ export const readerZh = {
   previewStatus: '整册阅读 · 已生成 {{done}} / {{total}} 幕',
   previewUpdating: '正在更新',
   previewFailed: '预览失败：{{message}}',
+  previewDisconnected: '预览连接中断',
+  previewPaused: '恢复连接后将自动预览',
+  previewUnavailable: '预览暂不可用',
+  retryPreview: '重试预览',
   previewTitle: '展示模板预览',
   templatePreview: {
     eyebrow: '导出前试读',

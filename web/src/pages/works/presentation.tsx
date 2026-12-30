@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import type { AlbumInitialView, AlbumPresentation } from '../../api/open';
@@ -11,6 +11,7 @@ import { limitTitle } from '../../app/format';
 import { exportControls, initialView } from './edition';
 import type { NativeLayout } from './readingStage';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
+import { PreviewProblem } from './PreviewProblem';
 import type { Format } from './exportTypes';
 
 export type Profile = 'auto' | 'clean' | 'publish' | 'archive';
@@ -218,17 +219,23 @@ export function TemplatePreview(props: {
     },
   });
   // Reserve space only for actionable loading/error feedback, not a permanent success banner.
-  const status = q.error
-    ? t('reader.previewFailed', { message: (q.error as Error).message })
-    : !q.data
-      ? q.isFetching
-        ? t('reader.previewLoading')
-        : ''
-      : q.isFetching
-        ? t('reader.previewUpdating')
-        : '';
+  const stage = useRef<HTMLDivElement>(null);
+  const status =
+    q.error || q.isPaused ? (
+      <PreviewProblem query={q} focusTarget={stage} />
+    ) : !q.data ? (
+      q.isFetching ? (
+        t('reader.previewLoading')
+      ) : (
+        ''
+      )
+    ) : q.isFetching ? (
+      t('reader.previewUpdating')
+    ) : (
+      ''
+    );
   return (
-    <div className="presentation-preview-wrap">
+    <div className="presentation-preview-wrap" ref={stage} tabIndex={-1}>
       {status ? (
         <div id="presentation-preview-status" role={q.error ? 'alert' : 'status'}>
           {status}
@@ -280,16 +287,17 @@ export function SlicePreview(props: {
       ).json() as Promise<SlicePlan>,
   });
   const p = plan.data;
+  const stage = useRef<HTMLDivElement>(null);
   const label = presets.data?.find((x) => x.id === props.preset)?.label ?? props.preset;
   const src = p
     ? `/api/episodes/${props.episodeId}/strip.png?width=${p.width}&rev=${props.revision ?? 0}`
     : '';
   let top = 0;
   return (
-    <div className="room-canvas slice-preview" id="reader-canvas">
-      {plan.error ? (
-        <div id="presentation-preview-status" role="alert">
-          {t('reader.previewFailed', { message: (plan.error as Error).message })}
+    <div className="room-canvas slice-preview" id="reader-canvas" ref={stage} tabIndex={-1}>
+      {plan.error || plan.isPaused ? (
+        <div id="presentation-preview-status" role={plan.error ? 'alert' : 'status'}>
+          <PreviewProblem query={plan} focusTarget={stage} />
         </div>
       ) : !p ? (
         <div id="presentation-preview-status" role="status">

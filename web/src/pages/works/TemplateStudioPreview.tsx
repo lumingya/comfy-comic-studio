@@ -7,6 +7,7 @@ import { usePreviewRevision } from './usePreviewRevision';
 
 export function TemplateStudioPreview(props: {
   html: string | undefined;
+  unavailable?: boolean;
   title: string;
   episodeId: string | undefined;
 }) {
@@ -71,7 +72,11 @@ export function TemplateStudioPreview(props: {
             />
           ) : (
             <p className="help">
-              {props.episodeId ? t('reader.previewing') : t('reader.studio.noEpisode')}
+              {props.unavailable
+                ? t('reader.previewUnavailable')
+                : props.episodeId
+                  ? t('reader.previewing')
+                  : t('reader.studio.noEpisode')}
             </p>
           )}
         </div>
