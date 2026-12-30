@@ -4,10 +4,12 @@ import io
 import json
 import re
 import zipfile
+from asyncio import CancelledError
 from pathlib import Path
 from unittest import mock
+from weakref import ref
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, Series, Strip, Take
 from mio_server.pipeline import episode_strip as ES
@@ -105,6 +107,74 @@ class RegionExportTests(ApiCase):
         ):
             R.RenderSnapshot(self.series, self.ep, self.ep.strip, {}, checkpoint=stop)
         wrap.assert_not_called()
+
+    def _failed_render(self, render, expected, *, cancellation=None):
+        canvases, draws, masks = [], [], []
+        init_draw = ImageDraw.ImageDraw.__init__
+        frameless_mask = R.BD.frameless_mask
+
+        def track_draw(draw, image, *args, **kwargs):
+            init_draw(draw, image, *args, **kwargs)
+            if image.mode == "RGB":
+                canvases.append(image)
+                draws.append(ref(draw))
+
+        def track_mask(*args, **kwargs):
+            mask = frameless_mask(*args, **kwargs)
+            masks.append(mask)
+            return mask
+
+        def checkpoint():
+            # Cancel after compositing without depending on the number of image loads.
+            if masks and cancellation is not None:
+                raise cancellation
+
+        with R.prepare_snapshot(self.ctx, self.series, self.ep, checkpoint=checkpoint) as plan:
+            source = plan.images["a"]
+            pixel = source.getpixel((0, 0))
+            with (
+                mock.patch.object(ImageDraw.ImageDraw, "__init__", track_draw),
+                mock.patch.object(R.BD, "frameless_mask", track_mask),
+            ):
+                # assertRaises would discard the traceback before the lifetime checks.
+                try:
+                    render(plan)
+                except expected as error:
+                    self.assertIsNotNone(error.__traceback__)
+                    self.assertTrue(masks)
+                    self.assertTrue(draws)
+                    self.assertTrue(all(draw() is None for draw in draws))
+                    for image in canvases + masks:
+                        with self.assertRaises(ValueError):
+                            image.getpixel((0, 0))
+                    self.assertEqual(source.getpixel((0, 0)), pixel)
+                    return error
+                self.fail("render unexpectedly succeeded")
+
+    def _check_lettering_failures(self, render):
+        stop = CancelledError()
+        self.assertIs(self._failed_render(render, CancelledError, cancellation=stop), stop)
+        # A single glyph passes line breaking but exceeds the rasterization budget.
+        layer = self.ep.strip.lettering[0]
+        layer.source_text = layer.text = "W"
+        layer.font_size = 10000
+        error = self._failed_render(render, ValueError)
+        self.assertIn("文字渲染超过尺寸上限", str(error))
+
+    def test_slice_releases_mask_and_draw_on_cancellation_and_text_limit(self):
+        self._check_lettering_failures(lambda plan: F.render_slice(plan, 320, 0, 510))
+
+    def test_panel_releases_artwork_and_draw_on_cancellation_and_text_limit(self):
+        self._check_lettering_failures(lambda plan: plan.render_panel("a"))
+
+    def test_title_interruption_releases_region_and_sample_row(self):
+        stop = InterruptedError("title colour")
+        with mock.patch.object(R.BD, "ink_for", side_effect=stop):
+            error = self._failed_render(
+                lambda plan: plan.render_region((20, 0, 320, 510), lettering=False),
+                InterruptedError,
+            )
+        self.assertIs(error, stop)
 
     def test_odd_panel_origin_does_not_reround_fractional_lettering(self):
         self.ep.strip.panel_boxes["a"] = (21, 181, 301, 511)

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from contextlib import closing
 from contextvars import ContextVar
+from weakref import proxy
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -204,6 +206,8 @@ class RenderSnapshot:
             BD.paint_track_region(
                 canvas, bg, self.panels, self.strip.panel_boxes, (x0, y0), self.strip.height
             )
+            # ImageDraw keeps the pixel core alive after close(). Give helpers
+            # weak references so their tracebacks cannot retain the canvas.
             draw = _RegionDraw(canvas, (x0, y0))
             for panel in self.panels:
                 bx0, by0, bx1, by1 = map(round, self.strip.panel_boxes[panel.id])
@@ -212,7 +216,7 @@ class RenderSnapshot:
                 self.checkpoint()
                 im = self.images[panel.id]
                 if panel.width_mode == PanelWidth.frameless:
-                    with BD.frameless_mask(im.size) as mask:
+                    with closing(BD.frameless_mask(im.size)) as mask:
                         canvas.paste(im, (bx0 - x0, by0 - y0), mask)
                 else:
                     canvas.paste(im, (bx0 - x0, by0 - y0))
@@ -241,7 +245,7 @@ class RenderSnapshot:
                         )
                     LT.draw_layer(
                         canvas,
-                        draw,
+                        proxy(draw),
                         shifted,
                         self.fonts,
                         self.style,
@@ -251,16 +255,17 @@ class RenderSnapshot:
 
             # Colours are sampled at the global x=0, as in the full-strip renderer.
             def ink(y):
-                if x0 <= 0 < x1 and y0 <= round(y) < y1:
-                    return BD.ink_for(canvas.getpixel((-x0, round(y) - y0)))
-                with self.render_region(
-                    (0, round(y), 1, round(y) + 1), lettering=lettering, _decorations=False
+                y = round(y)
+                if x0 <= 0 < x1 and y0 <= y < y1:
+                    return BD.ink_for(canvas.getpixel((-x0, y - y0)))
+                with closing(
+                    self.render_region((0, y, 1, y + 1), lettering=lettering, _decorations=False)
                 ) as row:
                     return BD.ink_for(row.getpixel((0, 0)))
 
             if _decorations:
                 draw_titles(
-                    draw,
+                    proxy(draw),
                     self.series,
                     self.episode,
                     self.strip,
@@ -285,6 +290,7 @@ class RenderSnapshot:
                 )
             return canvas
         except BaseException:
+            draw = im = None
             canvas.close()
             raise
 
@@ -316,7 +322,7 @@ class RenderSnapshot:
         bg = SP.background_color(self.strip)
         image = Image.new("RGB", (x1 - x0, y1 - y0), bg)
         try:
-            with self.render_region(box, lettering=False) as artwork:
+            with closing(self.render_region(box, lettering=False)) as artwork:
                 image.paste(artwork, (box[0] - x0, box[1] - y0))
             draw = ImageDraw.Draw(image)
             for layer in ES.panel_lettering(self.strip, panel_id):
@@ -325,7 +331,7 @@ class RenderSnapshot:
                 # Round half-pixel boxes and tails before translating to an odd crop origin.
                 LT.draw_layer(
                     image,
-                    draw,
+                    proxy(draw),
                     _shift(layer, x0, y0),
                     self.fonts,
                     self.style,
@@ -334,6 +340,7 @@ class RenderSnapshot:
                 )
             return image
         except BaseException:
+            draw = None
             image.close()
             raise
 
