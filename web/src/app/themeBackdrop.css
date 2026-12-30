@@ -15,7 +15,9 @@
 }
 
 /* Text sits directly on these surfaces, including the small labels outside form fields. */
-:root[data-theme-background='true'] :is(.settings-layout, .assembly-workshop, .config-page) {
+:root[data-theme-background='true']
+  :is(.settings-layout, .assembly-workshop, .config-page, .extension-center),
+:root[data-theme-background='true'] :is(#mio-home, #collection-home, .main > .page) {
   background: var(--wallpaper-editor, var(--modal-surface));
   --muted: var(--soft);
   border: 1px solid var(--line);
@@ -43,13 +45,28 @@
 
 /* Filtering a form itself anchors its fixed save bar to the form instead of the viewport. */
 :root[data-theme-background='true'][data-theme-dynamic-background='false']
-  :is(.settings-layout, .assembly-workshop, .config-page) {
+  :is(
+    .settings-layout,
+    .assembly-workshop,
+    .config-page,
+    .extension-center,
+    .main > .page,
+    :where(#mio-home, #collection-home)
+  ) {
   position: relative;
   isolation: isolate;
 }
 
 :root[data-theme-background='true'][data-theme-dynamic-background='false']
-  :is(.sidebar, .settings-layout, .assembly-workshop, .config-page)::before {
+  :is(
+    .sidebar,
+    .settings-layout,
+    .assembly-workshop,
+    .config-page,
+    .extension-center,
+    .main > .page,
+    :where(#mio-home, #collection-home)
+  )::before {
   content: '';
   position: absolute;
   inset: 0;

@@ -67,16 +67,37 @@ function mount(
 }
 
 describe('wallpaper navigation and workspace surfaces', () => {
+  const editor = 'var(--wallpaper-editor, var(--modal-surface))';
+  const sidebar = [
+    '.sidebar',
+    '<aside class="sidebar"></aside>',
+    'var(--wallpaper-navigation, var(--side))',
+  ] as const;
+  const workspaces = [
+    ['.settings-layout', '<div class="settings-layout"></div>', editor],
+    ['.assembly-workshop', '<div class="assembly-workshop"></div>', editor],
+    ['.config-page', '<div class="config-page"></div>', editor],
+    ['.extension-center', '<div class="extension-center"></div>', editor],
+    ['#mio-home', '<section id="mio-home"></section>', editor],
+    ['#collection-home', '<section id="collection-home"></section>', editor],
+    ['.page', '<main class="main"><div class="page"></div></main>', editor],
+  ] as const;
   it.each([
-    ['sidebar', 'var(--wallpaper-navigation, var(--side))'],
-    ['topbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
-    ['statusbar', 'var(--wallpaper-overlay, var(--modal-surface))'],
-    ['settings-layout', 'var(--wallpaper-editor, var(--modal-surface))'],
-    ['assembly-workshop', 'var(--wallpaper-editor, var(--modal-surface))'],
-    ['config-page', 'var(--wallpaper-editor, var(--modal-surface))'],
-  ])('protects %s whenever a wallpaper is visible', (surface, expected) => {
+    sidebar,
+    [
+      '.topbar',
+      '<header class="topbar"></header>',
+      'var(--wallpaper-overlay, var(--modal-surface))',
+    ],
+    [
+      '.statusbar',
+      '<footer class="statusbar"></footer>',
+      'var(--wallpaper-overlay, var(--modal-surface))',
+    ],
+    ...workspaces,
+  ] as const)('protects %s whenever a wallpaper is visible', (selector, markup, expected) => {
     const backgrounds = (mode: string, dynamic: boolean, background: boolean) =>
-      mount(`<div class="${surface}"></div>`, `.${surface}`, mode, dynamic, background)
+      mount(markup, selector, mode, dynamic, background)
         .matchingRules.map((rule) => rule.style.getPropertyValue('background'))
         .filter(Boolean);
     for (const mode of ['dark', 'light']) {
@@ -86,13 +107,13 @@ describe('wallpaper navigation and workspace surfaces', () => {
     }
   });
 
-  it.each(['sidebar', 'assembly-workshop', 'config-page', 'settings-layout'])(
+  it.each([sidebar, ...workspaces])(
     'softens the wallpaper behind %s only for still images',
-    (surface) => {
+    (selector, markup) => {
       const filters = (dynamic: boolean, background: boolean) => {
         const { rules, matchingRules, target } = mount(
-          `<div class="${surface}"></div>`,
-          `.${surface}`,
+          markup,
+          selector,
           'light',
           dynamic,
           background,
@@ -114,6 +135,17 @@ describe('wallpaper navigation and workspace surfaces', () => {
       expect(filters(true, true)).toEqual([]);
     },
   );
+
+  it('leaves page content nested inside another workspace alone', () => {
+    const { matchingRules } = mount(
+      '<main class="main"><section class="extension-center"><div class="page"></div></section></main>',
+      '.page',
+      'light',
+      false,
+      true,
+    );
+    expect(matchingRules.some((rule) => rule.style.getPropertyValue('background'))).toBe(false);
+  });
 });
 
 describe('dynamic wallpaper overlay surfaces', () => {
