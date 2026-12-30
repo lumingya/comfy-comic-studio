@@ -1,0 +1,72 @@
+.series-details .page-subtitle:not(:focus) {
+  text-overflow: ellipsis;
+}
+
+.series-episodes {
+  container: episodes / inline-size;
+}
+
+.series-episodes .page-toolbar > .grow {
+  flex-basis: auto;
+  white-space: nowrap;
+}
+
+.episode-no {
+  white-space: nowrap;
+}
+
+.episode-row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The rail and wallpaper can make the list much narrower than the viewport. */
+@container episodes (max-width: 720px) {
+  .episode-list .episode-row {
+    grid-template-columns: 48px minmax(0, 1fr) minmax(120px, 25%);
+    grid-template-areas:
+      'cover main progress'
+      'cover main time';
+    gap: 2px 12px;
+  }
+
+  .episode-list .episode-thumb {
+    grid-area: cover;
+    width: 48px;
+    height: 48px;
+  }
+
+  .episode-main {
+    grid-area: main;
+  }
+
+  .episode-list .episode-progress {
+    grid-area: progress;
+    display: flex;
+    gap: 4px;
+  }
+
+  .episode-list .episode-time {
+    grid-area: time;
+    display: block;
+    text-align: left;
+  }
+}
+
+@container episodes (max-width: 420px) {
+  .series-episodes .page-toolbar {
+    gap: 8px;
+  }
+
+  .series-episodes .page-toolbar > .btn {
+    flex-grow: 1;
+  }
+
+  .episode-list .episode-row {
+    grid-template-columns: 48px minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'cover main main'
+      'progress progress time';
+    gap: 6px 10px;
+    padding-inline: 10px 6px;
+  }
+}

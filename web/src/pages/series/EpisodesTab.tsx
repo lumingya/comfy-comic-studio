@@ -180,7 +180,7 @@ export default function EpisodesTab() {
   };
 
   return (
-    <section>
+    <section className="series-episodes">
       {page.data && total === 0 ? null : (
         <div className="page-toolbar">
           <span className="muted small grow">{t('works.episodes', { count: total })}</span>

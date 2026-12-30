@@ -9,6 +9,7 @@ import { usePageTitle } from '../../app/title';
 import { toastError } from '../../components/toast';
 import { ActionMenu, InlineTitle, Loading, Select } from '../../components/ui';
 import { CheckpointDialog } from '../workshop/CheckpointDialog';
+import './SeriesPage.css';
 
 export function useSeriesContext() {
   return useOutletContext<{ series: Series }>();
