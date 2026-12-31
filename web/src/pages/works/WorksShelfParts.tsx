@@ -171,7 +171,7 @@ export function SeriesCardView(props: {
         type="button"
         data-shelf-open
       >
-        {props.selecting ? (
+        {props.selecting || props.selected ? (
           <span className="bulk-check" aria-hidden>
             {props.selected ? <Icon name="check" sm /> : null}
           </span>

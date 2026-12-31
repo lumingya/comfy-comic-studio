@@ -10,6 +10,10 @@
   outline: 1px dashed var(--muted);
   outline-offset: 5px;
 }
+#gallery-results .shelf-item:not(.is-selected) .shelf-cover:focus-visible {
+  outline: 2px dashed var(--text);
+  outline-offset: 3px;
+}
 /* Only the current card offers a Tab stop, without covering the artwork during selection. */
 #gallery-results .shelf-item:not(:focus-within) .shelf-selection-jump,
 #gallery-results .is-dragging .shelf-selection-jump {

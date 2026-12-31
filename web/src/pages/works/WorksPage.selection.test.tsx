@@ -277,6 +277,8 @@ describe('legacy shelf selection', () => {
     const second = card('乙册');
     expect(second).toHaveFocus();
     expect(picked()).toEqual([card(), second]);
+    expect(cover('乙册').querySelector('.bulk-check svg')).toBeInTheDocument();
+    expect(cover('丙册').querySelector('.bulk-check')).toBeNull();
     key(' ', { shiftKey: true });
     expect(second).toHaveAttribute('aria-grabbed', 'true');
     key('Escape');
@@ -294,6 +296,7 @@ describe('legacy shelf selection', () => {
     expect(screen.queryByRole('button', { name: '跳到批量操作' })).toBeNull();
     await user.tab();
     expect(cover('乙册')).toHaveFocus();
+    expect(cover('乙册').querySelector('.bulk-check')).toBeNull();
   });
 
   it('the single-selected album has a status and can be opened from shelf focus with Enter', async () => {
