@@ -80,7 +80,8 @@ class InitialViewTests(unittest.TestCase):
         self.assertIn("bottom: var(--mio-controls-bottom)", css)
         self.assertNotIn("data-idle", rules)
         self.assertRegex(rules, r"> img \{[^}]*height: auto;[^}]*min-height: 0;")
-        self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*max-height: 60%;[^}]*overflow: auto;")
+        self.assertIn("max-height: var(--mio-caption-limit, 60%);", rules)
+        self.assertRegex(rules, r"figcaption[^{}]*\[data-cc-prompt\][^{}]*\{[^}]*overflow: auto;")
         self.assertRegex(rules, r"figcaption[^{}]*:empty \{ display: none;")
         self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*line-height: 1\.5;")
         self.assertIn("overflow-wrap: anywhere", rules)
@@ -97,6 +98,21 @@ class InitialViewTests(unittest.TestCase):
         )
         observer = script.split("new ResizeObserver(", 1)[1].split(".observe(controls)", 1)[0]
         self.assertNotRegex(observer, r"scrollTo|reframe\(|go\(")
+
+    def test_fitted_caption_and_prompt_leave_room_for_the_image(self):
+        frame = Frame("", caption="配文" * 80, prompt="绘画提示" * 100)
+        book = Book("海边", [frame, Frame("")])
+        for mode in ("template", "single", "double"):
+            options = AlbumOptions(initial_view=mode, show_prompts=True)
+            document = render_album(FIT, [book], options)
+            self.assertIn("<figcaption data-cc-caption>配文", document)
+            self.assertIn("<pre data-cc-prompt>绘画提示", document)
+            css = re.sub(r"\s+", " ", document)
+            self.assertIn(":has(> [data-cc-prompt]:not(:empty))", css)
+            self.assertIn("max-height: var(--mio-caption-limit, 40%);", css)
+            self.assertIn("max-height: max(1lh, var(--mio-prompt-limit, 25%));", css)
+            self.assertIn("grid-row: 3; min-height: 1lh;", css)
+            self.assertIn("--mio-caption-limit: 100%;", css)
 
     def test_text_free_spread_measures_controls_without_an_immersive_toggle(self):
         document = render_album(

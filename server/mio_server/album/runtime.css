@@ -269,7 +269,6 @@ body[data-mio-paged] [data-cc-frame] {
     }
     & [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]) {
       flex: none;
-      max-height: 60%;
       overflow: auto;
       overflow-wrap: anywhere;
     }
@@ -277,13 +276,22 @@ body[data-mio-paged] [data-cc-frame] {
       display: none;
     }
     & [data-cc-frame] > figcaption[data-cc-caption] {
+      max-height: var(--mio-caption-limit, 60%);
       white-space: pre-line;
       line-height: 1.5;
       padding: 6px min(2vw, 12px) 0;
     }
+    /* Keep room for the picture when both texts scroll. Round down to whole
+       lines where supported, including the caption's top padding. */
+    & [data-cc-frame]:has(> [data-cc-prompt]:not(:empty)) > figcaption[data-cc-caption] {
+      max-height: var(--mio-caption-limit, 40%);
+      max-height: calc(max(1lh, round(down, var(--mio-caption-limit, 40%) - 6px, 1lh)) + 6px);
+    }
     & [data-cc-frame] > [data-cc-prompt] {
-      margin-block: 8px 0;
-      max-height: 25%;
+      --mio-prompt-gap: 8px;
+      margin-block: var(--mio-prompt-gap) 0;
+      max-height: max(1lh, var(--mio-prompt-limit, 25%));
+      max-height: max(1lh, round(down, var(--mio-prompt-limit, 25%), 1lh));
     }
   }
   /* Share the caption baseline only on fitted spreads. Reserve the toolbar
@@ -295,6 +303,7 @@ body[data-mio-paged] [data-cc-frame] {
       align-content: center;
 
       & > [data-cc-frame] {
+        --mio-caption-limit: 100%;
         display: grid;
         padding-block: 0;
         grid-row: 1 / -1;
@@ -308,12 +317,13 @@ body[data-mio-paged] [data-cc-frame] {
       body:not([data-mio-immersive]) & > [data-cc-frame]:has(> figcaption:not(:empty)) > img {
         align-self: end;
       }
-      & > [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]) {
-        max-height: none;
+      & > [data-cc-frame] > figcaption[data-cc-caption] {
         min-height: 0;
       }
       & > [data-cc-frame] > [data-cc-prompt] {
+        --mio-prompt-limit: calc(100% - var(--mio-prompt-gap));
         grid-row: 3;
+        min-height: 1lh;
       }
     }
   }
@@ -327,6 +337,23 @@ body[data-mio-paged] [data-cc-frame] {
   [data-mio-fit-viewport] + footer:not(:empty) {
     padding-bottom: calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom) + 12px);
     overflow-wrap: anywhere;
+  }
+}
+@media screen and (max-height: 360px) {
+  [data-cc-book][data-mio-fit-viewport] {
+    & > header {
+      padding-block: 3px;
+    }
+    & > header h1 {
+      line-height: 1.35;
+    }
+    & [data-cc-frame] > figcaption[data-cc-caption] {
+      line-height: 1.3;
+    }
+    & [data-cc-frame] > [data-cc-prompt] {
+      --mio-prompt-gap: 4px;
+      line-height: 1.35;
+    }
   }
 }
 /* Let contact-print turns breathe into the book's gutters without widening the page.
@@ -580,7 +607,7 @@ body[data-mio-direction] [data-mio-enter][data-mio-turn="right"] {
     font-size: 13px;
   }
 }
-@media (max-width: 480px) {
+@media (max-width: 480px), (max-height: 360px) and (max-width: 680px) {
   .mio-controls {
     gap: 2px;
     padding-inline: 6px;
