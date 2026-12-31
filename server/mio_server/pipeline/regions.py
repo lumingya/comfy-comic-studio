@@ -15,6 +15,7 @@ from weakref import proxy
 
 from PIL import Image, ImageDraw, ImageFont
 
+from ..album_interchange import MAX_IMAGE_PIXELS
 from ..models import PanelWidth
 from . import backdrop as BD
 from . import episode_strip as ES
@@ -149,7 +150,7 @@ class _PanelImages(Mapping):
         if key != self.key:
             self.close()
             x0, y0, x1, y1 = map(round, self.strip.panel_boxes[key])
-            with ES.panel_image(self.ctx, self.assets[key], self.strip) as rgb:
+            with closing(ES.panel_image(self.ctx, self.assets[key], self.strip)) as rgb:
                 self.image = SP.scale_panel(rgb, (x1 - x0, y1 - y0), self.strip.crops.get(key))
             self.key = key
         return self.image
@@ -311,14 +312,29 @@ class RenderSnapshot:
         finally:
             _panel_lettering_owner.reset(token)
 
+    def _checked_layer_bounds(self, layer):
+        # Check the exact wrapped lines before allocating an expanded panel. SFX
+        # were already checked when their sprites were measured for the snapshot.
+        index = self._layer_indices[id(layer)]
+        _, _, layout = self._layers[index]
+        if layout is not None:
+            font = LT.layer_font(layer, self.fonts, self.style)
+            try:
+                LT._check_text_masks(layout.lines, font, layout.vertical)
+            except ValueError as exc:
+                raise ValueError(f"{exc}，请减小字号") from exc
+        return self.layer_bounds[index]
+
     def _render_panel(self, panel_id, *, expand_lettering):
         box = tuple(map(round, self.strip.panel_boxes[panel_id]))
         x0, y0, x1, y1 = ES.panel_crop_box(
             self.strip,
             panel_id,
             include_rendered_bounds=expand_lettering,
-            bounds_for=lambda layer: self.layer_bounds[self._layer_indices[id(layer)]],
+            bounds_for=self._checked_layer_bounds,
         )
+        if expand_lettering and (x1 - x0) * (y1 - y0) > MAX_IMAGE_PIXELS:
+            raise ValueError("带字画格超过尺寸上限，请减小字号或调整画布上的文字位置")
         bg = SP.background_color(self.strip)
         image = Image.new("RGB", (x1 - x0, y1 - y0), bg)
         try:
