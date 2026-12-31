@@ -5,6 +5,7 @@ import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { ownCancel } from '../../components/topLayer';
 import { PreviewProblem, type PreviewQuery } from './PreviewProblem';
 import { usePreviewRevision } from './usePreviewRevision';
+import { useTrialEscape } from './useTrialEscape';
 
 export function TemplateStudioPreview(props: {
   html: string | undefined;
@@ -49,6 +50,7 @@ export function TemplateStudioPreview(props: {
     const target = opener.current?.disabled ? props.statusRef?.current : opener.current;
     target?.focus({ preventScroll: true });
   };
+  const trial = useTrialEscape(fullPreview ? close : undefined);
   const status = problem ? (
     <PreviewProblem query={problem} focusTarget={stage} />
   ) : props.updating ? (
@@ -145,6 +147,8 @@ export function TemplateStudioPreview(props: {
           {fullPreview && props.html && (
             <iframe
               key={revision}
+              ref={trial.ref}
+              onLoad={trial.enableTrial}
               className="album-preview-frame"
               title={t('reader.studio.previewTitle')}
               sandbox="allow-scripts allow-popups"

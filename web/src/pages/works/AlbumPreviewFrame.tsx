@@ -1,6 +1,7 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { AlbumInitialView } from '../../api/open';
 import { usePreviewRevision } from './usePreviewRevision';
+import { useTrialEscape } from './useTrialEscape';
 
 type PreviewSpot = {
   y: number;
@@ -74,12 +75,11 @@ export function AlbumPreviewFrame(props: {
   kind: 'reader' | 'trial';
   onEscape?: () => void;
 }) {
-  const ref = useRef<HTMLIFrameElement>(null);
+  const { ref, enableTrial } = useTrialEscape(props.kind === 'trial' ? props.onEscape : undefined);
   const resume = useRef<{ position?: PreviewSpot } | undefined>(undefined);
   const key = JSON.stringify([props.episodeId, props.templateId]);
   const { kind, initialView } = props;
   const revision = usePreviewRevision(props.srcDoc);
-  const onEscape = useEffectEvent(() => props.onEscape?.());
 
   useLayoutEffect(() => {
     const frame = ref.current!;
@@ -92,10 +92,6 @@ export function AlbumPreviewFrame(props: {
     const onMessage = (event: MessageEvent) => {
       // A resize or refresh of the covered reader must not move the active trial.
       if ((pair.trial ?? pair.reader) !== frame || event.source !== frame.contentWindow) return;
-      if (event.data?.type === 'mio-reader-escape') {
-        if (kind === 'trial' && document.activeElement === frame) onEscape();
-        return;
-      }
       if (event.data?.type !== 'mio-reader-state') return;
       pair.position = readPosition(event.data);
       pair.initialView = initialView;
@@ -115,7 +111,7 @@ export function AlbumPreviewFrame(props: {
       }
       if (!pair.position && !pair.trial && !pair.reader) previews.delete(key);
     };
-  }, [key, kind, initialView, revision]);
+  }, [key, kind, initialView, revision, ref]);
 
   return (
     <iframe
@@ -126,9 +122,7 @@ export function AlbumPreviewFrame(props: {
       sandbox="allow-scripts allow-popups"
       srcDoc={props.srcDoc}
       onLoad={({ currentTarget }) => {
-        if (kind === 'trial' && props.onEscape) {
-          currentTarget.contentWindow?.postMessage({ type: 'mio-reader-trial' }, '*');
-        }
+        enableTrial();
         restore(currentTarget, (resume.current ?? previews.get(key))?.position);
         resume.current = undefined;
       }}

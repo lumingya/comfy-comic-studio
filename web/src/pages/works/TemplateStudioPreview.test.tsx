@@ -8,6 +8,36 @@ import { TemplateStudioPreview } from './TemplateStudioPreview';
 const liveFrame = () => screen.getByTitle(i18n.t('reader.studio.livePreview'));
 const fullFrame = () => screen.getByTitle(i18n.t('reader.studio.previewTitle'));
 
+it('only exits for Escape from the currently focused full preview, including after a refresh', () => {
+  const view = (html: string) => (
+    <TemplateStudioPreview html={html} title="Draft" episodeId="ep_1" />
+  );
+  const { rerender } = render(view('<p>Before</p>'));
+  const opener = screen.getByLabelText(i18n.t('reader.studio.readFullscreen'));
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog');
+  const old = (fullFrame() as HTMLIFrameElement).contentWindow!;
+  rerender(view('<p>After</p>'));
+  const frame = fullFrame() as HTMLIFrameElement;
+  const child = frame.contentWindow!;
+  const enable = vi.spyOn(child, 'postMessage').mockImplementation(() => {});
+  fireEvent.load(frame);
+  expect(enable).toHaveBeenCalledExactlyOnceWith({ type: 'mio-reader-trial' }, '*');
+  const escape = (source: Window) =>
+    fireEvent(window, new MessageEvent('message', { source, data: { type: 'mio-reader-escape' } }));
+  escape(child);
+  expect(dialog).toHaveAttribute('open');
+  frame.focus();
+  escape(old);
+  escape((liveFrame() as HTMLIFrameElement).contentWindow!);
+  escape(window);
+  expect(dialog).toHaveAttribute('open');
+  escape(child);
+  expect(dialog).not.toHaveAttribute('open');
+  expect(opener).toHaveFocus();
+  expect(liveFrame()).toHaveAttribute('srcdoc', '<p>After</p>');
+});
+
 it('keeps details for an invalid draft and closes to the studio status when the opener is disabled', () => {
   const statusRef = createRef<HTMLSpanElement>();
   const refetch = vi.fn(async () => undefined);
