@@ -130,7 +130,7 @@ def panel_crop_box(strip, panel_id, *, include_rendered_bounds=False, bounds_for
             bounds = bounds_for(layer)
         else:
             fonts = fonts or SP._fonts(style)
-            bounds, _ = LT.layer_bounds(layer, fonts, style)
+            bounds = LT.layer_bounds(layer, fonts, style)
         # Pillow text can overhang the nominal line box (especially large glyphs and
         # fractional origins). Keep the standalone crop conservative without rendering
         # a full-strip probe just to discover the actual ink bounds.

@@ -217,6 +217,35 @@ class RegionExportTests(ApiCase):
                     if pid == "a":
                         self.assertEqual(panel.tobytes(), expected.tobytes())
 
+    def test_sfx_at_half_pixels_align_across_odd_panel_and_slice_origins(self):
+        box = self.ep.strip.panel_boxes["a"] = (21, 181, 301, 511)
+        self.ep.strip.lettering = [
+            LetteringLayer(kind="sfx", panel_id="a", text="BOOM", box=(80.5, 305.5, 240.5, 399.5))
+        ]
+
+        # An even sprite puts both coordinates exactly on a tie, independent of installed fonts.
+        def sprite(*args):
+            return Image.new("RGBA", (58, 40), "red")
+
+        with mock.patch.object(LT, "render_sfx", side_effect=sprite):
+            _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)
+            _, _, _, bare = ES.render_snapshot(self.ctx, self.series, self.ep, panel_images=True)
+            with (
+                full,
+                bare,
+                full.crop(box) as expected,
+                R.prepare_snapshot(self.ctx, self.series, self.ep) as snapshot,
+                snapshot.render_region(box) as region,
+                snapshot.render_panel("a") as panel,
+                snapshot.render_panel_with_lettering("a") as expanded,
+            ):
+                for image in (region, panel, expanded):
+                    self.assertEqual(image.tobytes(), expected.tobytes())
+                for pid, crop in ES.panel_crops(self.ep, strip, bare):
+                    with crop:
+                        if pid == "a":
+                            self.assertEqual(crop.tobytes(), expected.tobytes())
+
     def test_regions_and_standalone_panels_match_full_composition(self):
         _, _, strip, full = ES.render_snapshot(self.ctx, self.series, self.ep)
         _, _, _, unlettered = ES.render_snapshot(self.ctx, self.series, self.ep, panel_images=True)

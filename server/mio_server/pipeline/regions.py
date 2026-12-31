@@ -184,10 +184,10 @@ class RenderSnapshot:
         for layer in strip.lettering:
             checkpoint()
             layout = None if layer.kind == "sfx" else LT.text_layout(layer, self.fonts, self.style)
-            bounds, sprite = LT.layer_bounds(layer, self.fonts, self.style, layout=layout)
+            bounds = LT.layer_bounds(layer, self.fonts, self.style, layout=layout)
             self._layer_indices[id(layer)] = len(self.layer_bounds)
             self.layer_bounds.append(bounds)
-            self._layers.append((layer, sprite, layout))
+            self._layers.append((layer, layout))
 
     def close(self):
         if isinstance(self.images, _PanelImages):
@@ -230,28 +230,14 @@ class RenderSnapshot:
                         (bx0 - x0, by0 - y0, bx1 - x0, by1 - y0), outline="black", width=3
                     )
             if lettering:
-                for (layer, sprite, layout), bounds in zip(
-                    self._layers, self.layer_bounds, strict=True
-                ):
+                for (layer, layout), bounds in zip(self._layers, self.layer_bounds, strict=True):
                     if bounds[2] < x0 or bounds[0] >= x1 or bounds[3] < y0 or bounds[1] >= y1:
                         continue
                     self.checkpoint()
-                    shifted = _shift(layer, x0, y0)
-                    if sprite is not None:
-                        # round(.5) is parity-sensitive. Round the global sprite origin
-                        # before translating, rather than rerounding an odd band's origin.
-                        left, top, width, height = sprite
-                        cx = left - x0 + width / 2
-                        cy = top - y0 + height / 2
-                        bx0, by0, bx1, by1 = shifted.box
-                        dx, dy = cx - (bx0 + bx1) / 2, cy - (by0 + by1) / 2
-                        shifted = shifted.model_copy(
-                            update={"box": (bx0 + dx, by0 + dy, bx1 + dx, by1 + dy)}
-                        )
                     LT.draw_layer(
                         canvas,
                         proxy(draw),
-                        shifted,
+                        _shift(layer, x0, y0),
                         self.fonts,
                         self.style,
                         origin=(x0, y0),
@@ -320,7 +306,7 @@ class RenderSnapshot:
         # Check the exact wrapped lines before allocating an expanded panel. SFX
         # were already checked when their sprites were measured for the snapshot.
         index = self._layer_indices[id(layer)]
-        _, _, layout = self._layers[index]
+        _, layout = self._layers[index]
         if layout is not None:
             font = LT.layer_font(layer, self.fonts, self.style)
             try:
@@ -347,7 +333,7 @@ class RenderSnapshot:
             draw = _RegionDraw(image)
             for layer in ES.panel_lettering(self.strip, panel_id):
                 self.checkpoint()
-                _, _, layout = self._layers[self._layer_indices[id(layer)]]
+                _, layout = self._layers[self._layer_indices[id(layer)]]
                 # Round half-pixel boxes and tails before translating to an odd crop origin.
                 LT.draw_layer(
                     image,

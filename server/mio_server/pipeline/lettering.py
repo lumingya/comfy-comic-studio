@@ -398,8 +398,8 @@ def layer_bounds(
     *,
     pad: float = 4.0,
     layout: TextLayout | None = None,
-) -> tuple[tuple[float, float, float, float], tuple[int, int, float, float] | None]:
-    """Tight rendered pixel bounds ``(x0, y0, x1, y1)`` and optional SFX sprite tuple."""
+) -> tuple[float, float, float, float]:
+    """Conservative rendered pixel bounds ``(x0, y0, x1, y1)``."""
     x0, y0, x1, y1 = layer.box
     if layer.kind == DialogueKind.sfx:
         x0, y0, x1, y1 = sfx_box(
@@ -410,8 +410,7 @@ def layer_bounds(
             ((x0 + x1) / 2, (y0 + y1) / 2),
             layer.vertical,
         )
-        sprite = (round(x0), round(y0), x1 - x0, y1 - y0)
-        return (x0 - 8, y0 - 8, x1 + 8, y1 + 8), sprite
+        return x0 - 8, y0 - 8, x1 + 8, y1 + 8
 
     layout = layout or text_layout(layer, fonts, style)
     tw, th = layout.width, layout.height
@@ -430,7 +429,7 @@ def layer_bounds(
         min(by0, ty0) - pad,
         max(bx1, tx1) + pad,
         max(by1, ty1) + pad,
-    ), None
+    )
 
 
 def draw_layer(
@@ -455,7 +454,10 @@ def draw_layer(
         )
         with closing(im):
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-            canvas.paste(im, (round(cx - im.width / 2), round(cy - im.height / 2)), im)
+            # Round half-pixel ties on the full strip so odd crop origins keep the same pixels.
+            left = round(cx + origin[0] - im.width / 2) - origin[0]
+            top = round(cy + origin[1] - im.height / 2) - origin[1]
+            canvas.paste(im, (left, top), im)
         return
     font = layer_font(layer, fonts, style)
     if font is not LY.font_for(layer.kind.value, fonts):
