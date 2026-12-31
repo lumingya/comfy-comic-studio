@@ -95,11 +95,36 @@ it('keeps Tab and Enter inside the review while a second conflict reloads the st
   expect(onResolved).not.toHaveBeenCalled();
 });
 
-it('keeps the selected layer and retry focus until the strip is saved', async () => {
+it('does not ask to save again when a retry finds the edits in the latest version', async () => {
+  const user = userEvent.setup();
+  const saved = conflictingEpisode();
+  const read = vi.fn().mockReturnValueOnce(conflictingEpisode()).mockReturnValue(saved);
+  const { calls, draft, onResolved } = renderConflict({
+    'GET /api/episodes/ep_1': read,
+    'PUT /api/episodes/ep_1/strip': Response.json({ detail: '版本冲突' }, { status: 409 }),
+  });
+  saved.revision++;
+  saved.strip = draft;
+  await user.click(await screen.findByRole('radio', { name: /我的草稿/ }));
+  await user.click(screen.getByRole('button', { name: '保存所选内容' }));
+  expect(await screen.findByText(/最新稿已包含你的修改/)).toBeVisible();
+  expect(screen.queryByText(/请核对后再保存/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+  await waitFor(() => expect(onResolved).toHaveBeenCalledWith(saved, draft, saved.revision));
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'PUT', 'GET', 'GET']);
+});
+
+it.each([
+  { fail: () => Response.json({ detail: '合并失败' }, { status: 500 }), message: '合并失败' },
+  {
+    fail: () => Promise.reject(new TypeError('Failed to fetch')),
+    message: '连接中断，结果尚未确认。已保留你的选择，请重试。',
+  },
+])('keeps the selected layer and retry focus after $message', async ({ fail, message }) => {
   const user = userEvent.setup();
   const write = vi
     .fn()
-    .mockReturnValueOnce(Response.json({ detail: '合并失败' }, { status: 500 }))
+    .mockImplementationOnce(fail)
     .mockImplementation((body) => body);
   const { calls, onResolved, latest, draft } = renderConflict({
     'PUT /api/episodes/ep_1/strip': write,
@@ -108,7 +133,7 @@ it('keeps the selected layer and retry focus until the strip is saved', async ()
   await user.click(mine);
   const save = screen.getByRole('button', { name: '保存所选内容' });
   await user.click(save);
-  await waitFor(() => expect(useToasts.getState().items[0]?.text).toBe('合并失败'));
+  await waitFor(() => expect(useToasts.getState().items[0]?.text).toBe(message));
   expect(save).toHaveFocus();
   expect(save).toBeEnabled();
   expect(mine).toBeChecked();

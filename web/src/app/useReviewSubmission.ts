@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent } from 'react';
-import { ApiError } from '../api/client';
+import { useTranslation } from 'react-i18next';
+import { ApiError, isNetworkError } from '../api/client';
 import { dismissErrorToast, toastError } from '../components/toast';
 import { overlayBlocksShortcut } from './shortcuts';
 
@@ -7,6 +8,7 @@ export function useReviewSubmission(
   reload: () => void,
   apply: (refresh: () => void) => Promise<void>,
 ) {
+  const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const lastFailure = useRef<Error | undefined>(undefined);
@@ -38,6 +40,8 @@ export function useReviewSubmission(
       await apply(refresh);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 409) refresh();
+      else if (isNetworkError(reason))
+        failure = new Error(t('draftReview.interrupted'), { cause: reason });
       else failure = reason instanceof Error ? reason : new Error(String(reason ?? ''));
     } finally {
       busy.current = false;

@@ -210,7 +210,7 @@ export function StripReviewDialog(props: {
         <p role="status">{t('common.loading')}</p>
       ) : (
         <>
-          {request > 0 ? (
+          {request > 0 && changes.length > 0 ? (
             <p className="notice warn" role="alert">
               {t('draftReview.refreshed')}
             </p>

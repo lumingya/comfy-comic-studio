@@ -365,6 +365,7 @@ const en: Widen<Dict> = {
     saved: 'Merged {{n}} edits',
     refreshed: 'The latest version has been reloaded. Review it before saving.',
     same: 'The latest version already includes your edits.',
+    interrupted: 'Connection lost before confirmation. Your choices are still here. Try again.',
     deleted:
       'This panel was deleted. You can copy the text before discarding your draft for this panel.',
     drop: 'Discard this edit',

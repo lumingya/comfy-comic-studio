@@ -195,7 +195,7 @@ export function DraftReviewDialog({
         <p role="status">{t('common.loading')}</p>
       ) : (
         <>
-          {request > 0 ? (
+          {request > 0 && review.options.length > 0 ? (
             <p role="alert" className="notice warn">
               {t('draftReview.refreshed')}
             </p>
