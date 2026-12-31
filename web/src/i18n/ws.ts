@@ -950,6 +950,7 @@ export const readerZh = {
     saveCopy: '保存为我的模板',
     saved: '模板「{{title}}」已保存',
     saveUnconfirmed: '连接中断，无法确认模板是否已保存。草稿已保留，恢复连接后请再次保存。',
+    saveWhilePaused: '保存未确认，草稿已保留。联网后预览会更新，请再保存一次。',
     discardTitle: '放弃未保存的修改？',
     discardHelp: '模板的修改还没有保存。',
     discard: '放弃修改',

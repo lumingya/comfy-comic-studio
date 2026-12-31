@@ -345,8 +345,8 @@ it('marks the old full-screen preview until reconnection renders the edited draf
   expect(frame).toHaveAttribute('title', previous);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('reader.studio.save') }));
   const warning = i18n.t('reader.studio.saveUnconfirmed');
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(warning));
-  expect(screen.getByRole('alert')).toHaveTextContent(paused);
+  const combined = i18n.t('reader.studio.saveWhilePaused');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(combined));
   fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.readFullscreen')));
   const full = screen.getByRole('dialog', { name: 'Edited' });
   const preview = within(full);

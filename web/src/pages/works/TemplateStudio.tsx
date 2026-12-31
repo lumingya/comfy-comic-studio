@@ -276,13 +276,16 @@ export function TemplateStudio(props: {
     : unavailable || unconfirmed
       ? {
           kind: 'error',
-          text: (
-            <>
-              {unconfirmed && t('reader.studio.saveUnconfirmed')}
-              {unconfirmed && unavailable && <br />}
-              {unavailable && <PreviewProblem query={preview} focusTarget={statusRef} />}
-            </>
-          ),
+          text:
+            unconfirmed && preview.isPaused ? (
+              t('reader.studio.saveWhilePaused')
+            ) : (
+              <>
+                {unconfirmed && t('reader.studio.saveUnconfirmed')}
+                {unconfirmed && unavailable && <br />}
+                {unavailable && <PreviewProblem query={preview} focusTarget={statusRef} />}
+              </>
+            ),
         }
       : dirty
         ? { kind: '', text: t('reader.studio.unsaved') }
