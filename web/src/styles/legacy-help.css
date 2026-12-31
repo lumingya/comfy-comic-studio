@@ -620,8 +620,8 @@ dialog.help-drawer::backdrop {
   max-width: 100%;
 }
 .slice-preview-item figcaption {
-  font: 0.6875rem var(--mono);
-  color: var(--accent);
+  font: 0.75rem var(--mono);
+  color: var(--reader-text, var(--text));
   margin-bottom: 6px;
 }
 .slice-preview-crop {
