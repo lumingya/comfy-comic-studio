@@ -913,6 +913,75 @@ describe('saved reading composition', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
   });
 
+  it.each(['success', 'retry', 'focus moved'])(
+    'preserves keyboard focus through a Webtoon ZIP download (%s)',
+    async (scenario) => {
+      const user = userEvent.setup();
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      const download = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      const job = { id: 'job_export', state: 'completed', items: [] };
+      const attachment = () =>
+        new Response('file', {
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="webtoon.zip"',
+          },
+        });
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+      const file = vi.fn(async () => attachment()).mockReturnValueOnce(pending);
+      const { calls } = mount('single', 'webtoon', '/export', undefined, {
+        'GET /api/export/presets': [
+          { id: 'webtoon', label: 'Webtoon', width: 800, max_height: 1280, format: 'JPEG' },
+        ],
+        'GET /api/episodes/ep_1/slices': { preset: 'webtoon', width: 800, heights: [1280, 640] },
+        'POST /api/export/jobs/strip': job,
+        'GET /api/jobs/job_export': job,
+        'GET /api/export/jobs/job_export/file': file,
+      });
+      const format = await screen.findByLabelText('导出格式');
+      await waitFor(() => expect(format).toBeVisible());
+      await user.selectOptions(format, 'slices');
+      await screen.findByText('切片预览');
+      const quality = screen.getByLabelText('画质');
+      await user.selectOptions(quality, 'q95');
+      await user.tab();
+      const submit = screen.getByRole('button', { name: '导出' });
+      expect(submit).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(file).toHaveBeenCalledTimes(1));
+      expect(submit).toBeEnabled();
+      expect(submit).toHaveAttribute('aria-disabled', 'true');
+      expect(submit).toHaveFocus();
+      await user.keyboard('{Enter}');
+      const close = screen.getByRole('button', { name: '收起模板与导出' });
+      if (scenario === 'focus moved') close.focus();
+      if (scenario === 'retry') {
+        finish(new Response(null, { status: 204 }));
+        expect(await screen.findByRole('button', { name: '重新下载' })).toHaveFocus();
+        await user.keyboard('{Enter}');
+      } else {
+        finish(attachment());
+      }
+      await screen.findByText(/下载已开始/);
+      expect(download).toHaveBeenCalledTimes(1);
+      expect(file).toHaveBeenCalledTimes(scenario === 'retry' ? 2 : 1);
+      const requests = calls.filter(({ url }) => url === '/api/export/jobs/strip');
+      expect(requests).toHaveLength(1);
+      expect(requests[0].body).toMatchObject({ fmt: 'slices', preset: 'webtoon', quality: 95 });
+      expect(submit).not.toHaveAttribute('aria-disabled');
+      expect(scenario === 'focus moved' ? close : submit).toHaveFocus();
+      if (scenario === 'success') {
+        await user.tab({ shift: true });
+        expect(quality).toHaveFocus();
+      }
+    },
+  );
+
   it('keeps the slice plan and its retry reachable as the drawer changes columns', async () => {
     const columns = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal('matchMedia', (query: string) =>

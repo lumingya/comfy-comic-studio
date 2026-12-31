@@ -830,9 +830,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.export-drawer-footer > .btn {
-  width: 100%;
-}
 .export-drawer-footer p {
   margin: 0 0 12px;
   font-size: 12px;

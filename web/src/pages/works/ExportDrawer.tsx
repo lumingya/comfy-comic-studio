@@ -167,6 +167,11 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   const ready = exportJob?.state === 'completed';
   const retry = exportJob?.state === 'failed' || exportJob?.state === 'canceled';
   const recoveringLabel = !exportJob ? 'submit' : ready ? 'download' : retry ? 'retry' : 'resume';
+  const primaryLabel = recover
+    ? `exportUi.recovery.${recoveringLabel}`
+    : matching?.missing
+      ? 'exportUi.recovery.current'
+      : 'common.export';
   const chapterTitle = props.episodes.find((item) => item.id === props.episodeId)?.title;
   const scope =
     format === 'html' && props.lettered && !edition ? 'exportUi.canvas.scope' : 'exportUi.scope';
@@ -263,6 +268,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       : format === 'kit'
         ? !kitReady || !selectedEpisodes.length
         : !props.episodeId);
+  const primaryDisabled = disabled && !(recover && exportJob);
   const background = async (plan: ExportRequest, fresh: boolean, signal: AbortSignal) => {
     const current: ExportTicket =
       matching && !matching.missing && !fresh ? matching : { key: `export-${crypto.randomUUID()}` };
@@ -288,7 +294,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     }
   };
   const run = async (fresh = false) => {
-    if (waiting.current || (disabled && (fresh || !recover || !exportJob))) return;
+    if (waiting.current || (fresh ? disabled : primaryDisabled)) return;
     const controller = new AbortController();
     waiting.current = controller;
     setCanceling(false);
@@ -495,51 +501,41 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         ) : null}
         {kitHint || status ? <p role="status">{kitHint || status}</p> : null}
         {recover ? (
-          <>
-            <p className="export-recovery-hint">
-              {t(
-                !exportJob
-                  ? 'exportUi.recovery.unknown'
-                  : ready
-                    ? 'exportUi.recovery.saved'
-                    : 'exportUi.recovery.frozen',
-              )}
-            </p>
-            <div className="export-recovery-actions">
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!exportJob && disabled}
-                onClick={() => void run()}
-              >
-                <Icon name={ready ? 'download' : 'refresh'} sm />
-                {actionLabel(t(`exportUi.recovery.${recoveringLabel}`))}
-              </button>
-              {exportJob ? (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={disabled}
-                  onClick={() => void run(true)}
-                >
-                  {actionLabel(t('exportUi.recovery.current'))}
-                </button>
-              ) : null}
-            </div>
-          </>
-        ) : (
+          <p className="export-recovery-hint">
+            {t(
+              !exportJob
+                ? 'exportUi.recovery.unknown'
+                : ready
+                  ? 'exportUi.recovery.saved'
+                  : 'exportUi.recovery.frozen',
+            )}
+          </p>
+        ) : null}
+        {/* Keep keyboard focus through download and retry. run blocks repeat submissions. */}
+        <div className="export-recovery-actions">
           <button
             type="button"
             className="btn primary"
-            disabled={disabled}
+            disabled={!busy && primaryDisabled}
+            aria-disabled={busy || undefined}
             onClick={() => void run()}
           >
-            <Icon name="download" sm />
+            <Icon name={recover && !ready ? 'refresh' : 'download'} sm />
             {busy
               ? t(ready ? 'exportUi.recovery.downloading' : 'reader.exporting')
-              : actionLabel(t(matching?.missing ? 'exportUi.recovery.current' : 'common.export'))}
+              : actionLabel(t(primaryLabel))}
           </button>
-        )}
+          {recover && exportJob ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={disabled}
+              onClick={() => void run(true)}
+            >
+              {actionLabel(t('exportUi.recovery.current'))}
+            </button>
+          ) : null}
+        </div>
       </footer>
       {studio ? (
         <TemplateStudio
