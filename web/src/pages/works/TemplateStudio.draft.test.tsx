@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TemplateStudio } from './TemplateStudio';
 import { mockFetch } from '../../test/utils';
@@ -21,6 +21,7 @@ function deferred<T>() {
 }
 afterEach(() => {
   clients.forEach((c) => c.clear());
+  onlineManager.setOnline(true);
   for (const item of useToasts.getState().items) useToasts.getState().dismiss(item.id);
   vi.unstubAllGlobals();
 });
@@ -44,7 +45,7 @@ const tpl = {
     font: 'serif',
   },
 };
-it('locks editing and template actions while the submitted snapshot is saving', async () => {
+it('locks only in-flight saves to a reachable local server while offline', async () => {
   const saved = deferred<any>();
   let stored = structuredClone(tpl);
   const calls = mockFetch({
@@ -69,8 +70,14 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   );
   await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
   fireEvent.change(document.getElementById('et-title')!, { target: { value: 'first' } });
+  act(() => onlineManager.setOnline(false));
+  fireEvent.click(document.querySelector('.template-footer .primary')!);
   fireEvent.click(document.querySelector('.template-footer .primary')!);
   await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+  expect(document.getElementById('template-save-status')).toHaveTextContent(
+    i18n.t('common.saving'),
+  );
+  expect(screen.getByLabelText(i18n.t('reader.studio.close'))).toBeDisabled();
   expect(document.getElementById('et-title')).toBeDisabled();
   expect(document.querySelector('.template-library-item')).toBeDisabled();
   expect(document.querySelector('.template-library-select select')).toBeDisabled();
@@ -79,6 +86,8 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('first'));
   expect(stored.title).toBe('first');
   expect(document.querySelector('.template-footer .primary')).toBeDisabled();
+  expect(screen.getByLabelText(i18n.t('reader.studio.close'))).toBeEnabled();
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   expect(
     document.querySelector('.template-workbench [data-notice-slot] + .template-footer'),
   ).toBeTruthy();
@@ -86,6 +95,120 @@ it('locks editing and template actions while the submitted snapshot is saving', 
   toast('Other action');
   fireEvent.change(document.getElementById('et-title')!, { target: { value: 'second' } });
   expect(useToasts.getState().items).toMatchObject([{ text: 'Other action' }]);
+});
+
+it('keeps offline drafts editable until an explicit retry with the latest edits', async () => {
+  const onSaved = vi.fn();
+  const onClose = vi.fn();
+  let attempts = 0;
+  const calls = mockFetch({
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/album-templates': (body: unknown) => {
+      if (++attempts <= 2) throw new TypeError('Failed to fetch');
+      return { ...(body as typeof tpl), source: 'user' };
+    },
+  });
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: undefined, lettered: false, captions: true }}
+        onSaved={onSaved}
+        onClose={onClose}
+      />
+      <ConfirmHost />
+    </QueryClientProvider>,
+  );
+  document.querySelector<HTMLDialogElement>('.template-dialog')!.open = true;
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  const title = document.getElementById('et-title')!;
+  const save = screen.getByRole('button', { name: i18n.t('reader.studio.save') });
+  fireEvent.change(title, { target: { value: 'First draft' } });
+  act(() => onlineManager.setOnline(false));
+  fireEvent.click(save);
+  const warning = i18n.t('reader.studio.saveUnconfirmed');
+  expect(await screen.findByRole('alert')).toHaveTextContent(warning);
+  expect(document.body).not.toHaveTextContent('Failed to fetch');
+  expect(useToasts.getState().items).toEqual([]);
+  expect(title).toBeEnabled();
+  expect(title).toHaveValue('First draft');
+  expect(save).toBeEnabled();
+  expect(screen.getByLabelText(i18n.t('reader.studio.exportFile'))).toBeEnabled();
+  fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.close')));
+  expect(await screen.findByText(i18n.t('reader.studio.discardTitle'))).toBeInTheDocument();
+  fireEvent.click(screen.getByText(i18n.t('common.cancel')));
+  expect(onClose).not.toHaveBeenCalled();
+
+  fireEvent.change(title, { target: { value: 'Revised draft' } });
+  await act(async () => onlineManager.setOnline(true));
+  expect(attempts).toBe(1);
+  expect(onSaved).not.toHaveBeenCalled();
+  fireEvent.click(save);
+  await waitFor(() => expect(attempts).toBe(2));
+  expect(await screen.findByRole('alert')).toHaveTextContent(warning);
+  expect(useToasts.getState().items).toEqual([]);
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(tpl.id));
+  expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toMatchObject([
+    { title: 'First draft' },
+    { title: 'Revised draft' },
+    { title: 'Revised draft' },
+  ]);
+  expect(screen.queryByText(warning)).toBeNull();
+  expect(useToasts.getState().items).toMatchObject([
+    { kind: 'info', text: i18n.t('reader.studio.saved', { title: 'Revised draft' }) },
+  ]);
+});
+
+it('preserves server details and reuses a built-in copy ID when its response is lost', async () => {
+  const onSaved = vi.fn();
+  const copies: (typeof tpl)[] = [];
+  const routes: Record<string, unknown> = {
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/album-templates': (body: typeof tpl) => {
+      if (!body.description) return new Response('{"detail":"请填写简介"}', { status: 422 });
+      copies.push(body);
+      routes[`GET /api/album-templates/${body.id}`] = body;
+      if (copies.length === 1) throw new TypeError('Load failed');
+      return { ...body, source: 'user' };
+    },
+  };
+  mockFetch(routes);
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'builtin' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: undefined, lettered: false, captions: true }}
+        onSaved={onSaved}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  document.querySelector<HTMLDialogElement>('.template-dialog')!.open = true;
+  await waitFor(() => expect(document.getElementById('et-title')).toHaveValue('original'));
+  const title = document.getElementById('et-title')!;
+  const save = screen.getByRole('button', { name: i18n.t('reader.studio.saveCopy') });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(useToasts.getState().items).toMatchObject([{ kind: 'error', text: '请填写简介' }]),
+  );
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(document.getElementById('et-description')!, { target: { value: 'Copy' } });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    i18n.t('reader.studio.saveUnconfirmed'),
+  );
+  expect(useToasts.getState().items).toEqual([]);
+  expect(onSaved).not.toHaveBeenCalled();
+  fireEvent.change(title, { target: { value: 'Final title' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith(copies[0].id));
+  expect(copies[0].id).not.toBe(tpl.id);
+  expect(copies).toHaveLength(2);
+  expect(copies[1]).toMatchObject({ id: copies[0].id, description: 'Copy', title: 'Final title' });
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 it('preserves edits and focus through repeated Escape and cancellation inside the native studio', async () => {
   const calls = mockFetch({ 'GET /api/album-templates/user-test': tpl });
@@ -189,6 +312,71 @@ it('fetches current artwork when reopening the studio', async () => {
   );
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2);
 });
+it('marks the old full-screen preview until reconnection renders the edited draft', async () => {
+  const refreshed = deferred<Response>();
+  let previews = 0;
+  const calls = mockFetch({
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/export/album': () =>
+      ++previews === 1 ? new Response('<p>Previous</p>') : refreshed.promise,
+    'POST /api/album-templates': () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: 'ep_1', lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  document.querySelector<HTMLDialogElement>('.template-dialog')!.open = true;
+  const live = i18n.t('reader.studio.livePreview');
+  const previous = i18n.t('reader.studio.previousPreview');
+  const frame = await screen.findByTitle(live);
+  act(() => onlineManager.setOnline(false));
+  fireEvent.change(document.getElementById('et-title')!, { target: { value: 'Edited' } });
+  const paused = i18n.t('reader.previewPaused');
+  expect(await screen.findByRole('alert')).toHaveTextContent(paused);
+  expect(frame).toHaveAttribute('title', previous);
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('reader.studio.save') }));
+  const warning = i18n.t('reader.studio.saveUnconfirmed');
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(warning));
+  expect(screen.getByRole('alert')).toHaveTextContent(paused);
+  fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.readFullscreen')));
+  const full = screen.getByRole('dialog', { name: 'Edited' });
+  const preview = within(full);
+  const old = preview.getByTitle(i18n.t('reader.studio.previewTitle'));
+  expect(old).toHaveAttribute('srcdoc', '<p>Previous</p>');
+  expect(full).toHaveTextContent(previous);
+  expect(full).not.toHaveTextContent(live);
+  expect(preview.getByRole('status')).toHaveTextContent(paused);
+
+  await act(async () => onlineManager.setOnline(true));
+  await waitFor(() => expect(previews).toBe(2));
+  const updating = i18n.t('reader.templatePreview.updating');
+  await waitFor(() => expect(preview.getByRole('status')).toHaveTextContent(updating));
+  expect(full).toHaveTextContent(previous);
+  expect(old).toBeInTheDocument();
+  await act(async () => refreshed.resolve(new Response('<p>Edited</p>')));
+  await waitFor(() => expect(full).toHaveTextContent(live));
+  expect(preview.queryByRole('status')).toBeNull();
+  expect(preview.getByTitle(i18n.t('reader.studio.previewTitle'))).toHaveAttribute(
+    'srcdoc',
+    '<p>Edited</p>',
+  );
+  expect(screen.getByTitle(live)).toHaveAttribute('srcdoc', '<p>Edited</p>');
+  expect(calls.filter((call) => call.url === '/api/album-templates')).toHaveLength(1);
+  fireEvent.click(preview.getByLabelText(i18n.t('reader.studio.closePreview')));
+  expect(screen.getByRole('alert')).toHaveTextContent(warning);
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('reader.studio.revert') }));
+  expect(screen.queryByText(warning)).toBeNull();
+});
+
 it('retries the current draft preview without saving or losing the edits', async () => {
   let attempts = 0;
   const calls = mockFetch({

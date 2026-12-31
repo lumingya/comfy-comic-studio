@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { raw } from '../../api/client';
+import { isNetworkError, raw } from '../../api/client';
 import {
   useAlbumTemplate,
   useDeleteAlbumTemplate,
@@ -68,6 +68,9 @@ export function TemplateStudio(props: {
   const [tab, setTab] = useState<'design' | 'source'>('design');
   const stored = useAlbumTemplate(fresh ? null : selected);
   const save = useImportAlbumTemplate();
+  const submitting = useRef(false);
+  // A built-in copy may already exist if only the response was lost.
+  const retryCopyId = useRef<string | undefined>(undefined);
   const remove = useDeleteAlbumTemplate();
   const info = props.templates.find((x) => x.id === selected);
   const builtin = !fresh && (info ? info.source !== 'user' : !savedAsUser);
@@ -96,13 +99,20 @@ export function TemplateStudio(props: {
       onConfirmAutoFocus,
     });
   const leave = () => !dirty || confirmDiscard();
+  const clearSaveProblem = () => {
+    retryCopyId.current = undefined;
+    if (save.isError) {
+      dismissErrorToast(save.error);
+      save.reset();
+    }
+  };
   const finishClose = () => {
     if (!ref.current) return;
     ref.current.close?.();
     props.onClose();
   };
   const close = () => {
-    if (save.isPending) return;
+    if (submitting.current || save.isPending) return;
     // The confirmation is portalled into this native dialog. Let it release
     // the reader's focus and aria-hidden state before removing its host.
     if (dirty) void confirmDiscard(finishClose);
@@ -114,6 +124,7 @@ export function TemplateStudio(props: {
     if (fresh && id === tpl?.id) return;
     if (id === selected && !fresh) return;
     if (!(await leave())) return;
+    clearSaveProblem();
     setEdit(null);
     setCommitted(null);
     setFresh(false);
@@ -123,19 +134,22 @@ export function TemplateStudio(props: {
   const copyOf = (
     base: AlbumTemplateDoc,
     title = templateCopyTitle(base.title, t),
+    id = newTemplateId(),
   ): AlbumTemplateDoc => ({
     ...base,
-    id: newTemplateId(),
+    id,
     title,
   });
   const duplicate = async () => {
     if (!tpl || !(await leave())) return;
+    clearSaveProblem();
     setEdit(copyOf(tpl));
     setCommitted(null);
     setFresh(true);
   };
   const create = async () => {
     if (!tpl || !(await leave())) return;
+    clearSaveProblem();
     setEdit({
       ...copyOf(tpl, t('reader.studio.untitled')),
       description: '',
@@ -146,12 +160,16 @@ export function TemplateStudio(props: {
     setFresh(true);
   };
   const submit = () => {
-    if (!tpl) return;
+    if (!tpl || submitting.current || save.isPending || (!dirty && !builtin)) return;
     dismissErrorToast(save.error);
     // Built-in templates stay as they are: saving one makes your own copy.
-    const body = builtin ? copyOf(tpl, tpl.title === info?.title ? undefined : tpl.title) : tpl;
+    const body = builtin
+      ? copyOf(tpl, tpl.title === info?.title ? undefined : tpl.title, retryCopyId.current)
+      : tpl;
+    submitting.current = true;
     save.mutate(body, {
       onSuccess: (out) => {
+        retryCopyId.current = undefined;
         savedTemplate.show(t('reader.studio.saved', { title: out.title }));
         setEdit(null);
         setCommitted(body);
@@ -160,7 +178,13 @@ export function TemplateStudio(props: {
         setSelected(out.id);
         props.onSaved(out.id);
       },
-      onError: toastError,
+      onError: (error) => {
+        if (!isNetworkError(error)) toastError(error);
+        else if (builtin) retryCopyId.current = body.id;
+      },
+      onSettled: () => {
+        submitting.current = false;
+      },
     });
   };
   const destroy = async () => {
@@ -185,6 +209,7 @@ export function TemplateStudio(props: {
           }
           return;
         }
+        clearSaveProblem();
         setEdit(null);
         setCommitted(null);
         setSavedAsUser(false);
@@ -245,11 +270,23 @@ export function TemplateStudio(props: {
 
   const statusRef = useRef<HTMLSpanElement>(null);
   const unavailable = !!preview.error || preview.isPaused;
-  const status = unavailable
-    ? { kind: 'error', text: <PreviewProblem query={preview} focusTarget={statusRef} /> }
-    : dirty
-      ? { kind: '', text: t('reader.studio.unsaved') }
-      : { kind: 'ok', text: t('reader.studio.clean') };
+  const unconfirmed = isNetworkError(save.error);
+  const status = save.isPending
+    ? { kind: '', text: t('common.saving') }
+    : unavailable || unconfirmed
+      ? {
+          kind: 'error',
+          text: (
+            <>
+              {unconfirmed && t('reader.studio.saveUnconfirmed')}
+              {unconfirmed && unavailable && <br />}
+              {unavailable && <PreviewProblem query={preview} focusTarget={statusRef} />}
+            </>
+          ),
+        }
+      : dirty
+        ? { kind: '', text: t('reader.studio.unsaved') }
+        : { kind: 'ok', text: t('reader.studio.clean') };
 
   const choices = props.templates.map(({ id, title }) => ({ value: id, label: title }));
   // The draft or a newly saved copy may not be in the library query yet.
@@ -294,6 +331,7 @@ export function TemplateStudio(props: {
           className="ibtn"
           title={t('reader.studio.close')}
           aria-label={t('reader.studio.close')}
+          disabled={save.isPending}
           onClick={() => void close()}
         >
           <Icon name="close" />
@@ -406,6 +444,13 @@ export function TemplateStudio(props: {
             <TemplateStudioPreview
               html={preview.data}
               unavailable={unavailable}
+              staleNotice={
+                preview.isPaused
+                  ? t('reader.previewPaused')
+                  : preview.isPlaceholderData
+                    ? t('reader.templatePreview.updating')
+                    : undefined
+              }
               title={tpl?.title ?? ''}
               episodeId={props.preview.episodeId}
             />
@@ -426,6 +471,7 @@ export function TemplateStudio(props: {
               className="btn small"
               disabled={!dirty}
               onClick={() => {
+                clearSaveProblem();
                 setEdit(null);
                 if (fresh) {
                   setCommitted(null);

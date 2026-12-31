@@ -8,6 +8,7 @@ import { usePreviewRevision } from './usePreviewRevision';
 export function TemplateStudioPreview(props: {
   html: string | undefined;
   unavailable?: boolean;
+  staleNotice?: string;
   title: string;
   episodeId: string | undefined;
 }) {
@@ -16,6 +17,10 @@ export function TemplateStudioPreview(props: {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [fullPreview, setFullPreview] = useState(false);
   const revision = usePreviewRevision(props.html);
+  const previewLabel =
+    props.html && (props.staleNotice || props.unavailable)
+      ? t('reader.studio.previousPreview')
+      : t('reader.studio.livePreview');
   useWallpaperOcclusion(fullPreview && !!props.html);
   useEffect(() => {
     const d = fullPreviewRef.current;
@@ -34,7 +39,7 @@ export function TemplateStudioPreview(props: {
       <section className="template-preview-pane">
         <div className="preview-toolbar">
           <i className="dot" style={{ width: 4, height: 4 }} />
-          <span>{t('reader.studio.livePreview')}</span>
+          <span>{previewLabel}</span>
           <span className="spacer" />
           <button
             type="button"
@@ -66,7 +71,7 @@ export function TemplateStudioPreview(props: {
               key={revision}
               id="template-preview"
               className="template-frame"
-              title={t('reader.studio.livePreview')}
+              title={previewLabel}
               sandbox="allow-scripts allow-popups"
               srcDoc={props.html}
             />
@@ -93,7 +98,7 @@ export function TemplateStudioPreview(props: {
       >
         <header className="album-preview-head">
           <div>
-            <p className="eyebrow">{t('reader.studio.livePreview')}</p>
+            <p className="eyebrow">{previewLabel}</p>
             <h2 id="template-full-preview-title">{props.title}</h2>
           </div>
           <button
@@ -106,6 +111,11 @@ export function TemplateStudioPreview(props: {
           </button>
         </header>
         <div className="album-preview-body">
+          {fullPreview && props.html && props.staleNotice && (
+            <p className="album-preview-status" role="status">
+              {props.staleNotice}
+            </p>
+          )}
           {fullPreview && props.html ? (
             <iframe
               key={revision}
@@ -116,7 +126,7 @@ export function TemplateStudioPreview(props: {
             />
           ) : (
             <p className="album-preview-status" role="status">
-              {t('reader.studio.loading')}
+              {props.unavailable ? t('reader.previewUnavailable') : t('reader.studio.loading')}
             </p>
           )}
         </div>

@@ -967,6 +967,7 @@ export const readerEn: Widen<typeof readerZh> = {
       'Exactly one books loop containing exactly one frames loop, with {{img}} inside the frames loop.',
     guideSafety: 'Template HTML cannot contain <script>. Mio adds the reader script on export.',
     livePreview: 'Live preview · this album',
+    previousPreview: 'Last preview · this album',
     readFullscreen: 'Read full screen',
     closePreview: 'Close full-screen trial read',
     previewTitle: 'Album full-screen trial read',
@@ -984,6 +985,8 @@ export const readerEn: Widen<typeof readerZh> = {
     save: 'Save template',
     saveCopy: 'Save as my template',
     saved: 'Template “{{title}}” saved',
+    saveUnconfirmed:
+      'Connection lost. We couldn’t confirm the save. Your draft is still here. Save again when you reconnect.',
     discardTitle: 'Discard unsaved changes?',
     discardHelp: 'Your template changes have not been saved.',
     discard: 'Discard',

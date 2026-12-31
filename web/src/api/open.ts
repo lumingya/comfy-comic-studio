@@ -453,6 +453,9 @@ export function useAlbumTemplates() {
 export function useImportAlbumTemplate() {
   const client = useQueryClient();
   return useMutation({
+    // The local server can still be reachable offline. Never queue a write for reconnect.
+    networkMode: 'always',
+    retry: false,
     mutationFn: (tpl: unknown) => json<AlbumTemplateInfo>('/api/album-templates', 'POST', tpl),
     onSuccess: (saved) => {
       // Keep a newly imported ID selectable even before the catalog refresh finishes.
