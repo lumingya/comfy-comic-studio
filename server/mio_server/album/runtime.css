@@ -273,6 +273,37 @@ body[data-mio-paged] [data-cc-frame] {
       max-height: 25%;
     }
   }
+  /* Share the caption baseline only on fitted spreads. Reserve the toolbar
+     outside the subgrid so it cannot consume the prompt's row. */
+  @supports (grid-template-rows: subgrid) {
+    [data-cc-book][data-mio-fit-viewport] > [data-cc-pages][data-mio-pair] {
+      padding-block: 12px calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom) + 12px);
+      grid-template-rows: minmax(0, max-content) fit-content(60%) fit-content(25%);
+      align-content: center;
+
+      & > [data-cc-frame] {
+        display: grid;
+        padding-block: 0;
+        grid-row: 1 / -1;
+        grid-template-rows: subgrid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      & > [data-cc-frame] > img {
+        max-height: 100%;
+        align-self: center;
+      }
+      body:not([data-mio-immersive]) & > [data-cc-frame]:has(> figcaption:not(:empty)) > img {
+        align-self: end;
+      }
+      & > [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]) {
+        max-height: none;
+        min-height: 0;
+      }
+      & > [data-cc-frame] > [data-cc-prompt] {
+        grid-row: 3;
+      }
+    }
+  }
   /* A turning leaf can otherwise widen the mobile viewport and unwrap the toolbar. */
   body[data-mio-paged] [data-cc-book][data-mio-fit-viewport] {
     overflow-x: clip;

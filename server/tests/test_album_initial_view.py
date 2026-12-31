@@ -84,6 +84,11 @@ class InitialViewTests(unittest.TestCase):
         self.assertRegex(rules, r"figcaption[^{}]*:empty \{ display: none;")
         self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*line-height: 1\.5;")
         self.assertIn("overflow-wrap: anywhere", rules)
+        # In a fitted spread the two captions share a row, even if one wraps.
+        pair = "[data-cc-book][data-mio-fit-viewport] > [data-cc-pages][data-mio-pair]"
+        self.assertIn("@supports (grid-template-rows: subgrid) { " + pair, css)
+        self.assertIn("minmax(0, max-content) fit-content(60%) fit-content(25%)", css)
+        self.assertIn("grid-row: 1 / -1; grid-template-rows: subgrid;", css)
         script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
         self.assertRegex(
             script,
