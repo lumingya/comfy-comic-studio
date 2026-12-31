@@ -1,6 +1,9 @@
 import io
 import unittest
+from contextlib import closing
+from traceback import extract_tb
 from unittest.mock import patch
+from weakref import ref
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
@@ -104,6 +107,75 @@ class SfxTests(unittest.TestCase):
         tilted = LT.render_sfx("轰隆隆", None, 40, LetterStyle(rotation=30))
         self.assertGreater(tilted.height, flat.height)
         self.assertEqual(flat.mode, "RGBA")
+
+    def test_invalid_sfx_colours_fail_before_allocating_pixels(self):
+        for field in ("fill", "stroke"):
+            style = LetterStyle(**{field: "invalid-color"})
+            with self.subTest(field=field), patch.object(Image, "new", wraps=Image.new) as allocate:
+                try:
+                    LT.render_sfx("BOOM", None, 20, style)
+                except ValueError as error:
+                    self.assertIn("invalid-color", str(error))
+                    frames = [frame.name for frame in extract_tb(error.__traceback__)]
+                    self.assertIn("getcolor", frames)
+                    allocate.assert_not_called()
+                else:
+                    self.fail("invalid colour unexpectedly rendered")
+
+    def test_retained_sfx_glyph_failure_releases_tile_and_preserves_borrowed_draw(self):
+        tiles, draws = [], []
+        init_draw = ImageDraw.ImageDraw.__init__
+
+        def track_draw(draw, tile, *args, **kwargs):
+            init_draw(draw, tile, *args, **kwargs)
+            if tile.mode == "RGBA":
+                tiles.append(tile)
+                draws.append(ref(draw))
+
+        failure = MemoryError("rasterize SFX")
+        layer = LetteringLayer(kind="sfx", text="B", font_size=20, box=(0, 0, 64, 64))
+        with closing(Image.new("RGB", (64, 64))) as canvas:
+            borrowed = ImageDraw.Draw(canvas)
+            with (
+                patch.object(ImageDraw.ImageDraw, "__init__", new=track_draw),
+                patch.object(ImageFont.FreeTypeFont, "getmask2", side_effect=failure),
+            ):
+                try:
+                    LT.draw_layer(canvas, borrowed, layer, {}, LY.Style())
+                except MemoryError as error:
+                    self.assertIs(error, failure)
+                    frames = [frame.name for frame in extract_tb(error.__traceback__)]
+                    self.assertIn("text", frames)
+                    self.assertTrue(draws)
+                    self.assertTrue(all(draw() is None for draw in draws))
+                    for tile in tiles:
+                        with self.assertRaises(ValueError):
+                            tile.getpixel((0, 0))
+                    borrowed.point((0, 0), fill="red")
+                    self.assertEqual(canvas.getpixel((0, 0)), (255, 0, 0))
+                else:
+                    self.fail("glyph failure unexpectedly ignored")
+
+    def test_sfx_colours_match_native_text_and_ignore_disabled_stroke(self):
+        for stroke, width in (("gold", 2), ("invalid-color", 0)):
+            style = LetterStyle(fill="#204e94", stroke=stroke, stroke_width=width)
+            with (
+                self.subTest(stroke=stroke),
+                closing(Image.new("RGBA", (64, 64))) as tile,
+                closing(LT.render_sfx("B", None, 20, style)) as actual,
+            ):
+                ImageDraw.Draw(tile).text(
+                    (32, 32),
+                    "B",
+                    font=LY.load_font(None, 20),
+                    anchor="mm",
+                    fill=style.fill,
+                    stroke_width=width,
+                    stroke_fill=stroke,
+                )
+                with closing(tile.crop(tile.getbbox())) as expected:
+                    self.assertEqual(actual.size, expected.size)
+                    self.assertEqual(actual.tobytes(), expected.tobytes())
 
     def test_auto_sfx_gets_a_preset_style_and_renders(self):
         series, episode, images = project(2)

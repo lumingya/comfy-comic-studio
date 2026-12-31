@@ -3,10 +3,11 @@ import json
 import unittest
 import zipfile
 from contextlib import closing
+from traceback import extract_tb
 from unittest.mock import patch
 from weakref import ref
 
-from PIL import Image
+from PIL import Image, ImageFont
 
 from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, PanelWidth, Series, Take
 from mio_server.pipeline import export as X
@@ -132,16 +133,15 @@ class StripRenderLifetimeTests(unittest.TestCase):
         self.addCleanup(self.mask.close)
         self.enterContext(patch.object(SP.BD, "frameless_mask", return_value=self.mask))
         self.draws = []
-        draw = SP.ImageDraw.Draw
+        init_draw = SP.ImageDraw.ImageDraw.__init__
 
-        def track_draw(canvas, *args, **kwargs):
-            result = draw(canvas, *args, **kwargs)
+        def track_draw(draw, canvas, *args, **kwargs):
+            init_draw(draw, canvas, *args, **kwargs)
             if canvas.mode == "RGB":
                 self.canvas = canvas
-                self.draws.append(ref(result))
-            return result
+                self.draws.append(ref(draw))
 
-        self.enterContext(patch.object(SP.ImageDraw, "Draw", new=track_draw))
+        self.enterContext(patch.object(SP.ImageDraw.ImageDraw, "__init__", new=track_draw))
 
     def release_scaled(self):
         for image in self.scaled.values():
@@ -179,6 +179,15 @@ class StripRenderLifetimeTests(unittest.TestCase):
         failure = OSError("font unavailable")
         with patch.object(SP.LT, "layer_font", side_effect=failure):
             self.assertIs(self.failed_render(OSError), failure)
+
+    def test_retained_glyph_failure_releases_full_strip_draw(self):
+        self.strip.lettering = [LetteringLayer(text="Ink", box=(8, 170, 80, 220))]
+        failure = MemoryError("rasterize glyph")
+        with patch.object(ImageFont.FreeTypeFont, "getmask2", side_effect=failure):
+            self.assertIs(self.failed_render(MemoryError), failure)
+        frames = [frame.name for frame in extract_tb(failure.__traceback__)]
+        self.assertIn("draw_bubble", frames)
+        self.assertIn("text", frames)
 
     def test_retained_title_cancellation_releases_draw_and_borrowed_images(self):
         cancelled = BaseException("cancelled")

@@ -14,8 +14,9 @@ from __future__ import annotations
 import math
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
+from weakref import proxy
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 from ..models import DialogueKind, LetteringLayer, LetterStyle
 from . import layout as LY
@@ -223,6 +224,17 @@ def glyph_layout(text: str, size: int, style: LetterStyle, vertical: bool, advan
     return out
 
 
+class LetteringDraw(ImageDraw.ImageDraw):
+    """Keep the pixel core out of Pillow's glyph rasterization traceback."""
+
+    def text(self, *args, **kwargs):
+        # Even through a proxy, a bound method gets the real brush as self.
+        # As in _RegionDraw, pass a weak receiver to Pillow's nested draw_text.
+        draw = proxy(self)
+        del self
+        return ImageDraw.ImageDraw.text(draw, *args, **kwargs)
+
+
 def render_sfx(
     text: str, font_path: str | None, size: int, style: LetterStyle, vertical: bool = False
 ) -> Image.Image:
@@ -257,19 +269,26 @@ def render_sfx(
         angle = math.radians(style.rotation)
         c, s = abs(math.cos(angle)), abs(math.sin(angle))
         _sfx_size(math.ceil(width * c + height * s) + 2, math.ceil(width * s + height * c) + 2)
+    # Pillow's bound _getink would retain the tile if colour parsing failed.
+    fill = ImageColor.getcolor(style.fill, "RGBA")
+    stroke = ImageColor.getcolor(style.stroke, "RGBA") if style.stroke_width else None
     with ExitStack() as images:
         canvas = images.enter_context(closing(Image.new("RGBA", (width, height))))
         for g, cell, x, y in cells:
             with closing(Image.new("RGBA", (cell, cell))) as tile:
-                ImageDraw.Draw(tile).text(
-                    (cell / 2, cell / 2),
-                    g["ch"],
-                    font=font(g["size"]),
-                    fill=style.fill,
-                    anchor="mm",
-                    stroke_width=style.stroke_width,
-                    stroke_fill=style.stroke,
-                )
+                draw = LetteringDraw(tile)
+                try:
+                    draw.text(
+                        (cell / 2, cell / 2),
+                        g["ch"],
+                        font=font(g["size"]),
+                        fill=fill,
+                        anchor="mm",
+                        stroke_width=style.stroke_width,
+                        stroke_fill=stroke,
+                    )
+                finally:
+                    del draw
                 if g["angle"]:
                     with closing(tile.rotate(-g["angle"], resample=Image.BICUBIC)) as rotated:
                         canvas.alpha_composite(rotated, (x - x0, y - y0))

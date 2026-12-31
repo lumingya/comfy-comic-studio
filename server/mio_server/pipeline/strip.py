@@ -393,7 +393,7 @@ def render(
 
         # ImageDraw pins the pixel core even after close(). A retained helper
         # traceback must not own the drawing context.
-        draw = ImageDraw.Draw(canvas)
+        draw = LT.LetteringDraw(canvas)
         for layer in visible_layers(strip.lettering, model_lettered_panels(episode)):
             LT.draw_layer(canvas, proxy(draw), layer, fonts, style)
         draw_titles(
