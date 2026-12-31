@@ -33,13 +33,14 @@ class AlbumSwipeTests(unittest.TestCase):
                     for selector in selectors.split(",")
                 }
                 swipe = "touch-action: pan-y pinch-zoom;"
+                normal = "body:not([data-mio-viewport-zoomed])"
                 self.assertEqual(
                     rules,
                     {
                         ":where(html:has(body > .mio-controls))": "overscroll-behavior-x: contain;",
-                        ":where([data-cc-book])": swipe,
-                        ":where(.cc-lightbox:not(:has([data-zoomed])))": swipe,
-                        ":where(.cc-lightbox-viewport:not([data-zoomed]))": swipe,
+                        f":where({normal} [data-cc-book])": swipe,
+                        f":where({normal} .cc-lightbox:not(:has([data-zoomed])))": swipe,
+                        f":where({normal} .cc-lightbox-viewport:not([data-zoomed]))": swipe,
                     },
                 )
 

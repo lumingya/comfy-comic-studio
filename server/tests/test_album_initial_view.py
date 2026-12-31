@@ -146,6 +146,26 @@ class InitialViewTests(unittest.TestCase):
         self.assertIn("const target = navigationTarget();", script)
         self.assertIn('framePoint === "start" ? navigationTarget() : frames[current].panel', script)
 
+    def test_native_zoom_releases_pan_and_cancels_pending_swipes(self):
+        document = render_album(
+            FIT, [Book("海风", [Frame(""), Frame("")])], AlbumOptions(initial_view="single")
+        )
+        styles = " ".join(re.findall(r"<style>(.*?)</style>", document, re.S))
+        css = re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", "", styles, flags=re.S))
+        self.assertIn(
+            ":where(body:not([data-mio-viewport-zoomed])) .cc-lightbox-viewport "
+            "{ overscroll-behavior: contain; }",
+            css,
+        )
+        script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
+        self.assertIn("window.visualViewport?.scale > 1", script)
+        self.assertIn('body.toggleAttribute("data-mio-viewport-zoomed", zoomed)', script)
+        self.assertIn("if (zoomed) swipe = null", script)
+        self.assertIn('addEventListener("resize", syncViewportZoom); syncViewportZoom();', script)
+        start, end = script.split('"touchstart"', 1)[1].split('"touchend"', 1)
+        self.assertIn("!viewportZoomed() && !lightbox?.zoomed?.()", start)
+        self.assertIn("|| viewportZoomed()) return", end.split("turnFromSide(", 1)[0])
+
     def test_preview_and_job_validate_identical_view_choices(self):
         for model in (AlbumExport, AlbumExportJob):
             self.assertEqual(model(episode_ids=["ep"]).initial_view, "template")

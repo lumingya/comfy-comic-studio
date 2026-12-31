@@ -589,6 +589,16 @@
     else return;
     event.preventDefault();
   });
+  // The browser decides touch-action before touchstart. Release horizontal
+  // panning as the viewport zooms, even if the next drag starts on a picture.
+  const viewportZoomed = () => window.visualViewport?.scale > 1;
+  function syncViewportZoom() {
+    const zoomed = viewportZoomed();
+    body.toggleAttribute("data-mio-viewport-zoomed", zoomed);
+    if (zoomed) swipe = null;
+  }
+  window.visualViewport?.addEventListener("resize", syncViewportZoom);
+  syncViewportZoom();
   document.addEventListener(
     "touchstart",
     (event) => {
@@ -601,6 +611,7 @@
         touch &&
         event.touches.length === 1 &&
         !interactive &&
+        !viewportZoomed() &&
         !lightbox?.zoomed?.()
           ? { x: touch.clientX, y: touch.clientY }
           : null;
@@ -613,7 +624,7 @@
       const touch = event.changedTouches[0];
       const start = swipe;
       swipe = null;
-      if (!start || !touch || event.touches.length) return;
+      if (!start || !touch || event.touches.length || viewportZoomed()) return;
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
       if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5) return;

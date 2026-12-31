@@ -297,12 +297,16 @@ body[data-mio-paged][data-mio-direction="rtl"] [data-cc-pages] {
 :where(html:has(body > .mio-controls)) {
   overscroll-behavior-x: contain;
 }
-/* Pages may be display: contents. The lightbox viewport is its own scroll
-   container and needs native panning on both axes when magnified. */
-:where([data-cc-book]),
-:where(.cc-lightbox:not(:has([data-zoomed]))),
-:where(.cc-lightbox-viewport:not([data-zoomed])) {
+/* Leave both axes to the browser during native zoom. The lightbox can
+   also magnify a picture independently in its own scroll container. */
+:where(body:not([data-mio-viewport-zoomed]) [data-cc-book]),
+:where(body:not([data-mio-viewport-zoomed]) .cc-lightbox:not(:has([data-zoomed]))),
+:where(body:not([data-mio-viewport-zoomed]) .cc-lightbox-viewport:not([data-zoomed])) {
   touch-action: pan-y pinch-zoom;
+}
+/* At browser zoom, a drag at the picture's edge must reach the viewport. */
+:where(body:not([data-mio-viewport-zoomed])) .cc-lightbox-viewport {
+  overscroll-behavior: contain;
 }
 body[data-mio-direction] [data-mio-enter][data-mio-turn="left"] {
   animation-name: mio-zine-left;
@@ -409,7 +413,6 @@ body[data-mio-direction] [data-mio-enter][data-mio-turn="right"] {
 .cc-lightbox-viewport {
   max-height: var(--cc-art-height, 78vh);
   overflow: auto;
-  overscroll-behavior: contain;
   border-radius: 8px;
   overflow-anchor: none;
 }
