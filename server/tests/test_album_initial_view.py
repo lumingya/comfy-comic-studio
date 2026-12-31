@@ -178,6 +178,18 @@ class InitialViewTests(unittest.TestCase):
         self.assertIn("const target = navigationTarget();", script)
         self.assertIn('framePoint === "start" ? navigationTarget() : frames[current].panel', script)
 
+    def test_only_the_next_fitted_spread_is_decoded_ahead(self):
+        books = [Book("海风", [Frame("")] * 3), Book("入夜", [Frame("")] * 2)]
+        document = render_album(FIT, books, AlbumOptions(initial_view="double"))
+        script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
+        self.assertIn("updateChrome(); prepareNextSpread(end, columns);", script)
+        prepare = script.split("function prepareNextSpread", 1)[1].split("function show(", 1)[0]
+        self.assertIn("window.clearTimeout(decodeTimer)", prepare)
+        self.assertIn("if (!isPaged() || !entry?.fitViewport) return;", prepare)
+        self.assertIn("Math.min(end + columns, entry.start + entry.count)", prepare)
+        self.assertIn('image?.loading !== "lazy" || !imageSource(image)', prepare)
+        self.assertIn('image.loading = "eager"; image.decode?.().catch(', prepare)
+
     def test_native_zoom_releases_pan_and_cancels_pending_swipes(self):
         document = render_album(
             FIT, [Book("海风", [Frame(""), Frame("")])], AlbumOptions(initial_view="single")

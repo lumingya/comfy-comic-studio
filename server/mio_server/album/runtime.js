@@ -14,6 +14,7 @@
   let mode = !printed && modes.includes(initialView) ? initialView : "template";
   let current = 0;
   let idleTimer;
+  let decodeTimer;
   let scrollFrame;
   let navigationAnchor;
   let cueTimer;
@@ -289,6 +290,24 @@
     if (lightbox && !lightbox.hidden) lightbox.move(direction);
     else if (tray.hidden) turn(direction);
   }
+  // Hidden lazy images otherwise start decoding after the new captions paint.
+  // Skip intermediate turns and stop at the next spread's chapter boundary.
+  function prepareNextSpread(end, columns) {
+    window.clearTimeout(decodeTimer);
+    const entry = frames[end]?.entry;
+    if (!isPaged() || !entry?.fitViewport) return;
+    const limit = Math.min(end + columns, entry.start + entry.count);
+    decodeTimer = window.setTimeout(() => {
+      for (let index = end; index < limit; index++) {
+        const { image } = frames[index];
+        if (image?.loading !== "lazy" || !imageSource(image)) continue;
+        image.loading = "eager";
+        image.decode?.().catch(() => {
+          // An unavailable image must never interrupt navigation.
+        });
+      }
+    }, 120);
+  }
   function show(animate, direction = 1) {
     clearPageCue();
     const paged = isPaged();
@@ -337,6 +356,7 @@
       leaf.setAttribute("data-mio-enter", "");
     }
     updateChrome();
+    prepareNextSpread(end, columns);
   }
   const artworkTrigger =
     "[data-ag-view],[data-mio-zoom],img[role=button],[data-cc-frame][role=button]";
