@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
@@ -7,6 +7,7 @@ import { Icon } from '../../app/icons';
 import { shortcutBlocked } from '../../app/shortcuts';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { AlbumPreviewFrame } from './AlbumPreviewFrame';
+import { PreviewProblem } from './PreviewProblem';
 import { albumBody, type ExportDraft } from './presentation';
 import type { NativeLayout } from './readingStage';
 
@@ -24,6 +25,7 @@ export function ExportPreviewDialog(props: {
   const { t } = useTranslation();
   useWallpaperOcclusion(props.open);
   const ref = useRef<HTMLDialogElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const body = props.episodeId
     ? {
@@ -67,6 +69,13 @@ export function ExportPreviewDialog(props: {
     }
   }, [props.open]);
 
+  useLayoutEffect(() => {
+    // Reconnecting can remove a focused retry button without a click.
+    if (ref.current?.open && document.activeElement === document.body) {
+      stage.current?.focus({ preventScroll: true });
+    }
+  }, [preview.fetchStatus, preview.error]);
+
   const close = () => {
     const dialog = ref.current;
     if (!dialog?.open) return;
@@ -75,15 +84,18 @@ export function ExportPreviewDialog(props: {
     if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     props.onClose();
   };
-  const status = preview.error
-    ? t('reader.templatePreview.failed', { message: (preview.error as Error).message })
-    : !body
-      ? t('reader.templatePreview.empty')
-      : !preview.data
-        ? t('reader.templatePreview.loading')
-        : preview.isFetching
-          ? t('reader.templatePreview.updating')
-          : '';
+  const status =
+    preview.error || preview.isPaused ? (
+      <PreviewProblem query={preview} focusTarget={stage} />
+    ) : !body ? (
+      t('reader.templatePreview.empty')
+    ) : !preview.data ? (
+      t('reader.templatePreview.loading')
+    ) : preview.isFetching ? (
+      t('reader.templatePreview.updating')
+    ) : (
+      ''
+    );
 
   return (
     <dialog
@@ -127,7 +139,7 @@ export function ExportPreviewDialog(props: {
           <Icon name="close" />
         </button>
       </header>
-      <div className="album-preview-body">
+      <div className="album-preview-body" ref={stage} tabIndex={-1}>
         {status ? (
           <p className="album-preview-status" role={preview.error ? 'alert' : 'status'}>
             {status}
