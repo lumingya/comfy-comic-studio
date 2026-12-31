@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { acceptDraftSource, readDraftSource, resolveDraft } from '../api/series';
 import type { Dialogue, Episode, PanelOverrides } from '../api/types';
 import { toast } from '../components/toast';
 import { Modal } from '../components/ui';
 import { DraftCopyButton } from './DraftCopyButton';
-import { compareDraft, reviewedPatch, type DraftSide, type DraftFields } from './draftReview';
-import { useReviewSubmission } from './useReviewSubmission';
+import { compareDraft, reviewedPatch, submittedFields, type DraftFields } from './draftReview';
+import { useReviewSource, useReviewSubmission } from './useReviewSubmission';
 import './draft-review.css';
 
 const labels: Record<string, string> = {
@@ -108,34 +108,27 @@ export function DraftReviewDialog({
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [latest, setLatest] = useState<Episode>();
-  const [choices, setChoices] = useState<Record<string, DraftSide>>({});
-  const [error, setError] = useState('');
-  const [request, setRequest] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setLatest(undefined);
-    setChoices({});
-    setError('');
-    void readDraftSource(base.id, controller.signal)
-      .then((saved) => {
-        if (!controller.signal.aborted) setLatest(saved);
-      })
-      .catch((reason) => {
-        if (!controller.signal.aborted) setError(String(reason.message ?? reason));
-      });
-    return () => controller.abort();
-  }, [base.id, request]);
+  const source = useReviewSource<DraftFields>(base.id, base.series_id, base.revision);
+  const { latest, choices, setChoices, error, intent } = source;
   const review = useMemo(
-    () => latest && compareDraft(base, fields, latest),
-    [base, fields, latest],
+    () => latest && compareDraft(intent?.base ?? base, intent?.draft ?? fields, latest),
+    [base, fields, intent, latest],
   );
-  const selection = latest && review && reviewedPatch(latest.revision, review.options, choices);
-  const reload = () => setRequest((n) => n + 1);
-  const { pending, submit } = useReviewSubmission(reload, async (refresh) => {
+  const options = review && source.remainingChanges(review.options);
+  const selection = latest && options && reviewedPatch(latest.revision, options, choices);
+  const recheck = () => {
+    if (latest && options && selection)
+      source.recheck(
+        options,
+        selection.count ? submittedFields(latest, selection.body) : undefined,
+      );
+  };
+  const { pending, submit } = useReviewSubmission(recheck, async (refresh) => {
     if (!latest || !selection) return;
     if (!selection.count) {
       const confirmed = await readDraftSource(base.id);
+      if (confirmed.id !== base.id || confirmed.series_id !== base.series_id)
+        throw new Error(source.invalid);
       if (confirmed.revision !== latest.revision) return refresh();
       acceptDraftSource(qc, confirmed);
       onClose(confirmed);
@@ -145,8 +138,7 @@ export function DraftReviewDialog({
       toast(t('draftReview.saved', { n: selection.count }));
     }
   });
-  const remaining =
-    review?.options.filter((item) => item.conflict && !choices[item.key]).length ?? 0;
+  const remaining = options?.filter((item) => item.conflict && !choices[item.key]).length ?? 0;
   return (
     <Modal
       open
@@ -187,15 +179,15 @@ export function DraftReviewDialog({
       {error ? (
         <div className="notice error" role="alert">
           {error}
-          <button className="btn sm" onClick={reload}>
+          <button className="btn sm" onClick={source.reload}>
             {t('common.retry')}
           </button>
         </div>
-      ) : !review || !latest ? (
+      ) : !review || !latest || !options ? (
         <p role="status">{t('common.loading')}</p>
       ) : (
         <>
-          {request > 0 && review.options.length > 0 ? (
+          {source.refreshed && options.length > 0 ? (
             <p role="alert" className="notice warn">
               {t('draftReview.refreshed')}
             </p>
@@ -211,8 +203,8 @@ export function DraftReviewDialog({
           ) : review.moved ? (
             <p className="notice warn">{t('draftReview.reordered')}</p>
           ) : null}
-          {!review.options.length ? <p role="status">{t('draftReview.same')}</p> : null}
-          {review.options.map((item) => {
+          {!options.length ? <p role="status">{t('draftReview.same')}</p> : null}
+          {options.map((item) => {
             const selected = choices[item.key] ?? (item.conflict ? undefined : 'mine');
             const name = labels[item.key] ? t(labels[item.key]) : item.key.split('.').at(-1)!;
             return (

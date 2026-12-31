@@ -29,6 +29,69 @@ function reviewTitle(routes: Parameters<typeof mockFetch>[0]) {
   return { calls, onClose };
 }
 
+it('adopts only the submitted title and panel changes after a lost mixed PATCH receipt', async () => {
+  const user = userEvent.setup();
+  const saved = structuredClone(latest);
+  saved.revision++;
+  saved.title = '本地标题';
+  saved.panels[0].description = '新的画面';
+  const calls = mockFetch({
+    'GET /api/episodes/ep_1': vi.fn().mockReturnValueOnce(latest).mockReturnValue(saved),
+    'PATCH /api/episodes/ep_1/draft': vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockReturnValueOnce(Response.json({ detail: '版本冲突' }, { status: 409 })),
+  });
+  const onClose = vi.fn();
+  renderWithProviders(
+    <DraftReviewDialog
+      base={episode}
+      fields={{
+        title: saved.title,
+        synopsis: '',
+        panel: { id: 'p0', values: { description: '新的画面', dialogues: [] } },
+      }}
+      onClose={onClose}
+    />,
+  );
+  await user.click(await screen.findByRole('radio', { name: '标题 · 我的草稿' }));
+  await user.click(screen.getByRole('radio', { name: '梗概 · 最新稿' }));
+  await user.click(screen.getByRole('radio', { name: /台词.*最新稿/ }));
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  await user.click(save);
+  await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('连接中断'));
+  expect(screen.getByRole('radio', { name: '梗概 · 最新稿' })).toBeChecked();
+  await user.click(save);
+  expect(await screen.findByText(/最新稿已包含你的修改/)).toBeVisible();
+  expect(screen.queryByRole('radio')).toBeNull();
+  await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith(saved));
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'PATCH', 'PATCH', 'GET', 'GET']);
+  expect(calls.slice(1, 3).map(({ body }) => body)).toEqual(
+    Array(2).fill({
+      revision: 4,
+      title: '本地标题',
+      panel_id: 'p0',
+      changes: { description: '新的画面' },
+    }),
+  );
+});
+
+it('keeps a discarded title out of a read-only confirmation after unrelated changes', async () => {
+  const user = userEvent.setup();
+  const newer = { ...episode, revision: 5, synopsis: '更新的梗概' };
+  const { calls, onClose } = reviewTitle({
+    'GET /api/episodes/ep_1': vi.fn().mockReturnValueOnce(episode).mockReturnValue(newer),
+  });
+  await user.click(await screen.findByRole('radio', { name: '标题 · 最新稿' }));
+  await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+  expect(await screen.findByText(/最新稿已包含你的修改/)).toBeVisible();
+  expect(screen.queryByRole('radio')).toBeNull();
+  await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith(newer));
+  expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+});
+
 it('keeps keyboard retries on the same button and clears only the review failure', async () => {
   const user = userEvent.setup();
   toastError(new Error('合并失败'));

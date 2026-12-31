@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { episode } from '../test/fixtures';
-import { compareDraft, reviewedPatch } from './draftReview';
+import { compareDraft, reviewedPatch, submittedFields } from './draftReview';
 
 describe('reviewing concurrent drafts', () => {
   it('ignores persisted field order but preserves dialogue sequence', () => {
@@ -86,6 +86,44 @@ describe('reviewing concurrent drafts', () => {
       raw_negative: 'fog',
       append_prompt: '',
       negative_prompt: overrides.negative_prompt,
+    });
+  });
+
+  it('regroups only the approved prompt text if another editor switches modes on retry', () => {
+    const latest = structuredClone(episode);
+    latest.revision++;
+    latest.panels[0].overrides.append_prompt = '保留的画面';
+    const overrides = {
+      ...episode.panels[0].overrides,
+      append_prompt: '已经放弃',
+      negative_prompt: '保留的负向提示词',
+      seed: 0,
+    };
+    const fields = { synopsis: '', panel: { id: 'p0', values: { overrides } } };
+    const first = compareDraft(episode, fields, latest);
+    const selection = reviewedPatch(latest.revision, first.options, {
+      'overrides.append_prompt': 'latest',
+    })!;
+    const intent = submittedFields(latest, selection.body);
+    const newer = structuredClone(latest);
+    newer.revision++;
+    newer.panels[0].overrides.raw_prompt = '手写模式';
+    newer.panels[0].overrides.seed = 0;
+    const { options } = compareDraft(latest, intent, newer);
+    expect(options.map(({ key }) => key)).toEqual(['synopsis', 'promptMode']);
+    expect(reviewedPatch(newer.revision, options, {})).toBeNull();
+    expect(reviewedPatch(newer.revision, options, { promptMode: 'mine' })?.body).toEqual({
+      revision: newer.revision,
+      synopsis: '',
+      panel_id: 'p0',
+      changes: {
+        overrides: {
+          raw_prompt: null,
+          raw_negative: null,
+          append_prompt: '保留的画面',
+          negative_prompt: '保留的负向提示词',
+        },
+      },
     });
   });
 

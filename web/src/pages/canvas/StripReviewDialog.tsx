@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetUrl } from '../../api/client';
 import { useSaveStrip } from '../../api/production';
@@ -8,7 +8,7 @@ import { acceptDraftSource, readDraftSource } from '../../api/series';
 import type { Episode, Series, Strip, Take } from '../../api/types';
 import { DraftCopyButton } from '../../app/DraftCopyButton';
 import type { DraftSide } from '../../app/draftReview';
-import { useReviewSubmission } from '../../app/useReviewSubmission';
+import { useReviewSource, useReviewSubmission } from '../../app/useReviewSubmission';
 import { toast } from '../../components/toast';
 import { Modal } from '../../components/ui';
 import { stripBackground } from './backdrop';
@@ -112,39 +112,24 @@ export function StripReviewDialog(props: {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const save = useSaveStrip(props.episode.id);
-  const [latest, setLatest] = useState<Episode>();
-  const [choices, setChoices] = useState<Record<string, DraftSide>>({});
-  const [error, setError] = useState('');
-  const [request, setRequest] = useState(0);
   const { id, series_id } = props.episode;
-  const invalid = t('canvas.reviewUnavailable');
+  const source = useReviewSource<Strip>(id, series_id, props.revision);
+  const { latest, choices, setChoices, error, intent, invalid } = source;
+  const base = intent?.base.strip ?? props.base;
+  const draft = intent?.draft ?? props.draft;
+  const takes = intent?.base.takes ?? props.baseTakes;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLatest(undefined);
-    setChoices({});
-    setError('');
-    void readDraftSource(id, controller.signal)
-      .then((source) => {
-        if (controller.signal.aborted) return;
-        if (source.id !== id || source.series_id !== series_id || source.revision < props.revision)
-          setError(invalid);
-        else setLatest(source);
-      })
-      .catch((reason) => {
-        if (!controller.signal.aborted) setError(String(reason.message ?? reason));
-      });
-    return () => controller.abort();
-  }, [id, series_id, props.revision, request, invalid]);
-
-  const changes = useMemo(
-    () => latest && compareStrip(props.base, props.draft, latest, props.baseTakes),
-    [props.base, props.draft, latest, props.baseTakes],
+  const compared = useMemo(
+    () => latest && compareStrip(base, draft, latest, takes),
+    [base, draft, latest, takes],
   );
+  const changes = compared && source.remainingChanges(compared);
   const remaining = changes?.filter((c) => c.conflict && !choices[c.key]).length ?? 0;
   const selected = latest && changes && reviewedStrip(latest.strip, changes, choices);
-  const reload = () => setRequest((n) => n + 1);
-  const { pending, submit } = useReviewSubmission(reload, async (refresh) => {
+  const recheck = () => {
+    if (changes && selected) source.recheck(changes, selected.count ? selected.strip : undefined);
+  };
+  const { pending, submit } = useReviewSubmission(recheck, async (refresh) => {
     if (!latest || !selected) return;
     if (!selected.count) {
       const fresh = await readDraftSource(id);
@@ -202,7 +187,7 @@ export function StripReviewDialog(props: {
       {error ? (
         <div className="notice error" role="alert">
           {error}
-          <button className="btn sm" onClick={reload}>
+          <button className="btn sm" onClick={source.reload}>
             {t('common.retry')}
           </button>
         </div>
@@ -210,7 +195,7 @@ export function StripReviewDialog(props: {
         <p role="status">{t('common.loading')}</p>
       ) : (
         <>
-          {request > 0 && changes.length > 0 ? (
+          {source.refreshed && changes.length > 0 ? (
             <p className="notice warn" role="alert">
               {t('draftReview.refreshed')}
             </p>

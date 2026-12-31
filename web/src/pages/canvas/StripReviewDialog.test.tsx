@@ -23,29 +23,150 @@ function conflictingEpisode() {
   return latest;
 }
 
-function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
-  const latest = conflictingEpisode();
-  const draft = structuredClone(episode.strip);
-  draft.lettering[0].source_text = '原始台词';
-  draft.lettering[0].text = '换行后的台词';
-  const calls = mockFetch({ 'GET /api/episodes/ep_1': latest, ...routes });
+function renderReview(
+  base: typeof episode,
+  draft: typeof episode.strip,
+  routes: Parameters<typeof mockFetch>[0],
+) {
+  const calls = mockFetch(routes);
   const onClose = vi.fn();
   const onResolved = vi.fn();
   renderWithProviders(
     <StripReviewDialog
-      episode={episode}
+      episode={base}
       series={series}
-      baseTakes={episode.takes}
-      base={episode.strip}
-      revision={episode.revision}
+      baseTakes={base.takes}
+      base={base.strip}
+      revision={base.revision}
       draft={draft}
       onClose={onClose}
       onCloseAutoFocus={vi.fn()}
       onResolved={onResolved}
     />,
   );
-  return { onClose, onResolved, calls, latest, draft };
+  return { onClose, onResolved, calls };
 }
+
+function renderConflict(routes: Parameters<typeof mockFetch>[0] = {}) {
+  const latest = conflictingEpisode();
+  const draft = structuredClone(episode.strip);
+  draft.lettering[0].source_text = '原始台词';
+  draft.lettering[0].text = '换行后的台词';
+  const view = renderReview(episode, draft, { 'GET /api/episodes/ep_1': latest, ...routes });
+  return { ...view, latest, draft };
+}
+
+function mixedDraft() {
+  const base = structuredClone(episode);
+  base.strip.lettering.push({
+    ...base.strip.lettering[0],
+    id: 'caption',
+    kind: 'caption',
+    text: '潮声里，灯还在。',
+  });
+  const draft = structuredClone(base.strip);
+  draft.width = 880;
+  draft.lettering.pop();
+  draft.lettering[0].text = '啪嗒';
+  const latest = structuredClone(base);
+  latest.revision++;
+  latest.strip.margin = 45;
+  return { base, draft, latest };
+}
+
+async function keepCaptionAndWidth(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('radio', { name: /第 2 个文字图层 · 最新稿/ }));
+  await user.click(screen.getByRole('radio', { name: /宽度.*最新稿/ }));
+  await user.click(screen.getByRole('button', { name: '保存所选内容' }));
+}
+
+it.each([false, true])(
+  'adopts a mixed write after a lost receipt without restoring a deletion or width (reverse keys %s)',
+  async (reverseKeys) => {
+    const user = userEvent.setup();
+    const { base, draft, latest } = mixedDraft();
+    const saved = structuredClone(latest);
+    saved.revision++;
+    saved.strip.lettering[0].text = '啪嗒';
+    const received = reverseKeys
+      ? JSON.parse(JSON.stringify(saved), (_, value) =>
+          value && typeof value === 'object' && !Array.isArray(value)
+            ? Object.fromEntries(Object.entries(value).reverse())
+            : value,
+        )
+      : saved;
+    const { calls, onResolved } = renderReview(base, draft, {
+      'GET /api/episodes/ep_1': vi.fn().mockReturnValueOnce(latest).mockReturnValue(received),
+      'PUT /api/episodes/ep_1/strip': vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockReturnValueOnce(Response.json({ detail: '版本冲突' }, { status: 409 })),
+    });
+    await keepCaptionAndWidth(user);
+    await waitFor(() => expect(useToasts.getState().items[0]?.text).toContain('连接中断'));
+    expect(screen.getByRole('radio', { name: /第 2 个文字图层 · 最新稿/ })).toBeChecked();
+    const notices: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        record.addedNodes.forEach((node) => notices.push(node.textContent ?? ''));
+    });
+    observer.observe(screen.getByRole('dialog'), { subtree: true, childList: true });
+    await user.click(screen.getByRole('button', { name: '保存所选内容' }));
+    expect(await screen.findByText(/最新稿已包含你的修改/)).toBeVisible();
+    observer.disconnect();
+    expect(notices.join('')).not.toContain('已重新读取最新稿');
+    expect(screen.queryByRole('radio')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '采用最新稿' }));
+    await waitFor(() =>
+      expect(onResolved).toHaveBeenCalledWith(saved, saved.strip, saved.revision),
+    );
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'PUT', 'PUT', 'GET', 'GET']);
+    expect(calls.slice(1, 3).map(({ body }) => body)).toEqual([saved.strip, saved.strip]);
+  },
+);
+
+it('keeps the submitted edits through a failed reread and asks again for a changed layer', async () => {
+  const user = userEvent.setup();
+  const { base, draft, latest } = mixedDraft();
+  draft.background = '#123456';
+  const newer = structuredClone(latest);
+  newer.revision++;
+  newer.strip.width = 920;
+  newer.strip.lettering[0].text = '第三方又改了台词';
+  newer.strip.lettering[1].text = '第三方保留的字幕';
+  const { calls, onResolved } = renderReview(base, draft, {
+    'GET /api/episodes/ep_1': vi
+      .fn()
+      .mockReturnValueOnce(latest)
+      .mockReturnValueOnce(Response.json({ detail: '读取失败' }, { status: 503 }))
+      .mockReturnValue(newer),
+    'PUT /api/episodes/ep_1/strip': vi
+      .fn()
+      .mockReturnValueOnce(Response.json({ detail: '版本冲突' }, { status: 409 }))
+      .mockImplementation((body) => body),
+  });
+  await keepCaptionAndWidth(user);
+  await user.click(await screen.findByRole('button', { name: '重试' }));
+  await screen.findByText(/第三方又改了台词/);
+  expect(screen.getAllByRole('radio', { name: /我的草稿/ })).toHaveLength(2);
+  expect(screen.queryByRole('radio', { name: /第 2 个文字图层|宽度/ })).toBeNull();
+  expect(screen.getByRole('radio', { name: /背景色 · 我的草稿/ })).toBeChecked();
+  const mine = screen.getByRole('radio', { name: /第 1 个文字图层 · 我的草稿/ });
+  expect(mine).not.toBeChecked();
+  const save = screen.getByRole('button', { name: '保存所选内容' });
+  expect(save).toBeDisabled();
+  await user.click(mine);
+  await user.click(save);
+  const expected = structuredClone(newer.strip);
+  expected.background = draft.background;
+  expected.lettering[0].text = '啪嗒';
+  await waitFor(() => expect(onResolved).toHaveBeenCalledWith(newer, expected, newer.revision + 1));
+  expect(calls.at(-1)).toEqual({
+    method: 'PUT',
+    url: '/api/episodes/ep_1/strip?base_revision=5',
+    body: expected,
+  });
+});
 
 it('keeps Tab and Enter inside the review while a second conflict reloads the strip', async () => {
   const user = userEvent.setup();

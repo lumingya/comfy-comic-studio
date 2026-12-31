@@ -1,8 +1,89 @@
-import { useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, isNetworkError } from '../api/client';
+import { readDraftSource } from '../api/series';
+import type { Episode } from '../api/types';
 import { dismissErrorToast, toastError } from '../components/toast';
+import type { DraftSide } from './draftReview';
+import { sameDraftValue } from './draftValue';
 import { overlayBlocksShortcut } from './shortcuts';
+
+type ReviewItem = { key: string; latest: unknown; conflict: boolean };
+
+/** Keep the write and the revision it targeted together across conflicts and failed reads. */
+export function useReviewSource<T>(id: string, seriesId: string, revision: number) {
+  const { t } = useTranslation();
+  const [loaded, setLoaded] = useState<Episode>();
+  const [choices, setChoices] = useState<Record<string, DraftSide>>({});
+  const [error, setError] = useState('');
+  const [request, setRequest] = useState(0);
+  const [intent, setIntent] = useState<{ base: Episode; draft: T }>();
+  const [accepted, setAccepted] = useState<Map<string, unknown>>();
+  const invalid = t('canvas.reviewUnavailable');
+  const minimum = Math.max(revision, intent?.base.revision ?? 0);
+  const latest =
+    loaded?.id === id && loaded.series_id === seriesId && loaded.revision >= minimum
+      ? loaded
+      : undefined;
+
+  useEffect(() => {
+    if (latest) return;
+    const controller = new AbortController();
+    setChoices({});
+    setError('');
+    void readDraftSource(id, controller.signal)
+      .then((source) => {
+        if (controller.signal.aborted) return;
+        if (source.id !== id || source.series_id !== seriesId || source.revision < minimum)
+          setError(invalid);
+        else setLoaded(source);
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(String(reason.message ?? reason));
+      });
+    return () => controller.abort();
+  }, [id, seriesId, minimum, request, invalid, latest]);
+
+  const reload = () => {
+    // Do not announce a completed refresh while the old options are still mounted.
+    setLoaded(undefined);
+    setRequest((n) => n + 1);
+  };
+  const recheck = (items: ReviewItem[], draft?: T) => {
+    if (!latest) return;
+    if (draft !== undefined) {
+      setIntent({ base: latest, draft });
+      setAccepted(undefined);
+    } else {
+      // A read-only confirmation raced another edit. Reconfirm changed values only.
+      const confirmed = new Map(accepted);
+      for (const item of items) confirmed.set(item.key, item.latest);
+      setAccepted(confirmed);
+    }
+    reload();
+  };
+  const remainingChanges = <C extends ReviewItem>(items: C[]) =>
+    accepted
+      ? items
+          .filter(
+            (item) =>
+              !accepted.has(item.key) || !sameDraftValue(item.latest, accepted.get(item.key)),
+          )
+          .map((item) => ({ ...item, conflict: true }))
+      : items;
+  return {
+    latest,
+    choices,
+    setChoices,
+    error,
+    refreshed: request > 0,
+    intent,
+    invalid,
+    reload,
+    recheck,
+    remainingChanges,
+  };
+}
 
 export function useReviewSubmission(
   reload: () => void,

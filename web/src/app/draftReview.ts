@@ -132,3 +132,22 @@ export function reviewedPatch(
   }
   return { body, count };
 }
+
+/** Reconstruct the authored fields of a PATCH against the version the author reviewed.
+ * Prompt modes can regroup on the next comparison, so keep the complete accepted overrides. */
+export function submittedFields(base: Episode, patch: EpisodeDraftPatch): DraftFields {
+  const fields: DraftFields = {};
+  for (const key of ['title', 'synopsis', 'base_prompt'] as const) {
+    const value = patch[key];
+    if (value != null) fields[key] = value;
+  }
+  if (patch.panel_id && patch.changes) {
+    const panel = base.panels.find((p) => p.id === patch.panel_id);
+    if (!panel) throw new Error('Missing original panel');
+    const { overrides, ...changes } = patch.changes;
+    const values: Partial<Panel> = { ...changes };
+    if (overrides) values.overrides = Object.assign({}, panel.overrides, overrides);
+    fields.panel = { id: panel.id, values };
+  }
+  return fields;
+}
