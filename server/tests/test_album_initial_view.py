@@ -110,6 +110,17 @@ class InitialViewTests(unittest.TestCase):
             re.sub(r"\s+", " ", script),
         )
 
+    def test_fit_only_reserves_space_for_a_visible_signature(self):
+        books = [Book("海边", [Frame("")])]
+        for name in ("", "画室"):
+            document = render_album(FIT, books, AlbumOptions(signature=name))
+            self.assertIn(f"</article><footer>{name}</footer>", document)
+            css = re.sub(r"\s+", " ", document)
+            self.assertIn("[data-mio-fit-viewport] + footer:empty { display: none;", css)
+            self.assertRegex(
+                css, r"footer:not\(:empty\) \{ padding-bottom: calc\(var\(--mio-controls-height"
+            )
+
     def test_flow_reserves_one_screen_per_frame_including_each_book_heading(self):
         books = [
             Book("首册", [Frame("", caption="开书"), Frame("", caption="后续")]),

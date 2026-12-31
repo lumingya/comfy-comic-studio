@@ -321,6 +321,13 @@ body[data-mio-paged] [data-cc-frame] {
   body[data-mio-paged] [data-cc-book][data-mio-fit-viewport] {
     overflow-x: clip;
   }
+  [data-mio-fit-viewport] + footer:empty {
+    display: none;
+  }
+  [data-mio-fit-viewport] + footer:not(:empty) {
+    padding-bottom: calc(var(--mio-controls-height, 96px) + var(--mio-controls-bottom) + 12px);
+    overflow-wrap: anywhere;
+  }
 }
 /* Let contact-print turns breathe into the book's gutters without widening the page.
    The outer book retains enough gutter for each card's existing focus outline. */
