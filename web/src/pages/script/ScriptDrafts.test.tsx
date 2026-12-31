@@ -222,6 +222,7 @@ it('retains the draft on cancel and asks again when the reviewed version changes
   fireEvent.click(screen.getByRole('radio', { name: '画面描述 · 最新稿' }));
   fireEvent.click(screen.getByRole('button', { name: '采用最新稿' }));
   await waitFor(() => expect(title()).toHaveValue('新的倒影'));
+  await waitFor(() => expect(title()).toHaveFocus());
   expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2);
 });
 

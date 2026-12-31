@@ -101,10 +101,12 @@ export function DraftReviewDialog({
   base,
   fields,
   onClose,
+  onCloseAutoFocus,
 }: {
   base: Episode;
   fields: DraftFields;
   onClose: (saved?: Episode) => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -143,6 +145,7 @@ export function DraftReviewDialog({
     <Modal
       open
       id="draft-review"
+      onCloseAutoFocus={onCloseAutoFocus}
       size="lg"
       title={t('draftReview.title')}
       description={t('draftReview.description')}

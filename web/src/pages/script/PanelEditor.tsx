@@ -402,6 +402,7 @@ export function PanelEditor(props: {
             {String(props.index + 1).padStart(2, '0')}
           </span>
           <input
+            id="script-panel-title"
             className="panel-title-input"
             value={draft.description}
             placeholder={t('classic.editor.titlePlaceholder', { n: props.index + 1 })}
@@ -412,6 +413,7 @@ export function PanelEditor(props: {
           <span className="sr-only">{t('script.panelNo', { n: props.index + 1 })}</span>
           <SaveState state={autosave.state} invalid={nodeOverrides === null} />
           <EpisodeDraftGuard
+            returnId="script-panel-title"
             save={autosave}
             read={() => {
               if (parseOverrides(nodeText) === null) throw new Error(t('common.invalidJson'));

@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../api/client';
 import type { Episode } from '../api/types';
 import { toastError } from '../components/toast';
+import { restoreDialogFocus } from '../components/ui';
 import type { DraftFields } from './draftReview';
 import { DraftReviewDialog } from './DraftReviewDialog';
 import { AutoSaveGuard, flushDraft, type AutosaveController } from './useAutoDraft';
@@ -123,18 +124,34 @@ export class EpisodeDrafts {
 }
 
 const Drafts = createContext<EpisodeDrafts | null>(null);
-const OpenReview = createContext<() => void>(() => {});
+const OpenReview = createContext<(opener: HTMLButtonElement, returnId: string) => void>(() => {});
+
+type Review = {
+  base: Episode;
+  fields: DraftFields;
+  onCloseAutoFocus: (event: Event) => void;
+};
 
 /** React Router supports a single blocker. Key this boundary by the episode being edited. */
 export function EpisodeDraftBoundary({ children }: { children: ReactNode }) {
   const [drafts] = useState(() => new EpisodeDrafts());
-  const [review, setReview] = useState<{ base: Episode; fields: DraftFields } | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
   const [generation, setGeneration] = useState(0);
-  const open = () => {
+  const open = (opener: HTMLButtonElement, returnId: string) => {
+    const href = window.location.href;
+    const onCloseAutoFocus = (event: Event) => {
+      event.preventDefault();
+      if (window.location.href !== href) return;
+      // Cancel keeps the button. Accepting a revision remounts its editor instead.
+      const target = opener.isConnected ? opener : document.getElementById(returnId);
+      restoreDialogFocus(target);
+      if (target && document.activeElement === target)
+        target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    };
     void drafts
       .review()
       .then((snapshot) => {
-        if (snapshot) setReview(snapshot);
+        if (snapshot) setReview({ ...snapshot, onCloseAutoFocus });
       })
       .catch(toastError);
   };
@@ -163,9 +180,11 @@ export function useEpisodeDrafts() {
 export function EpisodeDraftGuard({
   save,
   read,
+  returnId,
 }: {
   save: AutosaveController;
   read: () => DraftFields;
+  returnId: string;
 }) {
   const { t } = useTranslation();
   const drafts = useContext(Drafts);
@@ -175,7 +194,11 @@ export function EpisodeDraftGuard({
   useEffect(() => drafts?.register(save, () => reader.current()), [drafts, save.flush]);
   if (!drafts) return <AutoSaveGuard save={save} includeSearch />;
   return drafts.conflict && save.state === 'error' ? (
-    <button type="button" className="btn sm" onClick={open}>
+    <button
+      type="button"
+      className="btn sm"
+      onClick={(event) => open(event.currentTarget, returnId)}
+    >
       {t('draftReview.open')}
     </button>
   ) : null;

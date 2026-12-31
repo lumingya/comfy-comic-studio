@@ -76,7 +76,7 @@ function Synopsis({ episode }: { episode: Episode }) {
   useEffect(() => drafts.sync(episode), [drafts, episode]);
   return (
     <details className="synopsis editor-fold">
-      <summary className="small muted">
+      <summary id="script-synopsis-summary" className="small muted">
         {t('episode.synopsis')}
         {draft.state !== 'idle' ? <SaveState state={draft.state} /> : null}
       </summary>
@@ -86,7 +86,11 @@ function Synopsis({ episode }: { episode: Episode }) {
         value={draft.value}
         onChange={draft.change}
       />
-      <EpisodeDraftGuard save={draft} read={() => ({ synopsis: draft.read() })} />
+      <EpisodeDraftGuard
+        returnId="script-synopsis-summary"
+        save={draft}
+        read={() => ({ synopsis: draft.read() })}
+      />
       {draft.state === 'error' ? (
         <button className="btn sm" onClick={() => void draft.flushAll().catch(toastError)}>
           {t('common.retry')}

@@ -247,6 +247,7 @@ export function FramePage({
         ) : null}
         {navigation}
         <input
+          id="workshop-frame-name"
           value={name.value}
           placeholder={t('ws.story.frameN', { n: index + 1 })}
           aria-label={t('ws.story.frameName')}
@@ -260,6 +261,7 @@ export function FramePage({
             errorLabel={t(drafts.conflict ? 'draftReview.title' : 'ws.story.saveFailed')}
           />
           <EpisodeDraftGuard
+            returnId="workshop-frame-name"
             save={draft}
             read={() => ({ panel: { id: panel.id, values: draft.read() } })}
           />

@@ -557,12 +557,14 @@ describe('workshop creation-kit sources', () => {
     expect(screen.getByRole('radio', { name: '负向提示词 · 最新稿' })).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(field).toHaveValue('black clouds');
+    await waitFor(() => expect(open).toHaveFocus());
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '核对草稿' }));
     await screen.findByRole('radio', { name: '负向提示词 · 我的草稿' });
     fireEvent.click(screen.getByRole('button', { name: '保存所选内容' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveValue('灯塔的来信');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveFocus());
     expect(document.getElementById('workshop-frame-negative')).toHaveValue('black clouds');
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([
       expect.objectContaining({ revision: 3 }),
@@ -673,6 +675,7 @@ describe('workshop creation-kit sources', () => {
     fireEvent.click(screen.getByRole('button', { name: '采用最新稿' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveValue('latest second frame');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '分幕名称' })).toHaveFocus());
     expect(document.querySelector('[data-editor-key]')).toHaveAttribute('data-editor-key', 'p1');
   });
 
@@ -702,6 +705,7 @@ describe('workshop creation-kit sources', () => {
       'title',
       'Newer title',
     );
+    await waitFor(() => expect(document.getElementById('workshop-story-select')).toHaveFocus());
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
   });
 

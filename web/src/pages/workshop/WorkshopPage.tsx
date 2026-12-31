@@ -443,6 +443,7 @@ function StoryTabContent({ position }: { position: FramePositionRef }) {
           />
         ) : null}
         <EpisodeDraftGuard
+          returnId="workshop-story-select"
           save={titleDraft}
           read={() => {
             const title = titleDraft.read().trim();
@@ -542,7 +543,7 @@ function Synopsis({
   }, [episodeId]);
   return (
     <details className="story-synopsis" onKeyDown={saveStoryShortcut}>
-      <summary>{t('ws.story.synopsis')}</summary>
+      <summary id="workshop-story-summary">{t('ws.story.synopsis')}</summary>
       <div className="field">
         <label className="label" htmlFor="workshop-outline">
           {t('ws.story.outline')}
@@ -572,7 +573,7 @@ function Synopsis({
         />
         <p className="help">{t('ws.story.baseHelp')}</p>
         <SaveState state={draft.state} />
-        <EpisodeDraftGuard save={draft} read={draft.read} />
+        <EpisodeDraftGuard returnId="workshop-story-summary" save={draft} read={draft.read} />
         {draft.state === 'error' ? (
           <button type="button" className="btn small" onClick={commit}>
             {t('common.save')}
