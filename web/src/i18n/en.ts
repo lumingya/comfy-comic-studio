@@ -1463,6 +1463,7 @@ const en: Widen<Dict> = {
       reorderMoving: 'Moving {{title}} to position {{position}} of {{total}}.',
       reorderUndoStale: 'The album order changed, so this undo was not applied.',
       selectionLabel: 'Album selection',
+      jumpToBulk: 'Jump to bulk actions',
       selectionMore: 'More…',
       selectFiltered: 'Select filtered albums',
       clearSelection: 'Clear selection',

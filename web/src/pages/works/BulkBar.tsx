@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTrashSeries } from '../../api/series';
 import { useRestore } from '../../api/system';
@@ -75,6 +75,7 @@ export function BulkBar(props: {
   onExit: () => void;
   pinned?: boolean;
   onMore: (event: MouseEvent<HTMLButtonElement>) => void;
+  exportRef: Ref<HTMLButtonElement>;
   onExport: () => void;
   moveAction?: ReactNode;
 }) {
@@ -115,6 +116,7 @@ export function BulkBar(props: {
       <span className="spacer" />
       {props.moveAction}
       <button
+        ref={props.exportRef}
         type="button"
         className="selection-action"
         disabled={!n || a.busy}

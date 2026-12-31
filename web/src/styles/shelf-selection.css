@@ -10,6 +10,23 @@
   outline: 1px dashed var(--muted);
   outline-offset: 5px;
 }
+/* Only the current card offers a Tab stop, without covering the artwork during selection. */
+#gallery-results .shelf-item:not(:focus-within) .shelf-selection-jump,
+#gallery-results .is-dragging .shelf-selection-jump {
+  display: none;
+}
+#gallery-results .shelf-selection-jump {
+  position: absolute;
+  inset: 38% 10px auto;
+  z-index: 2;
+  padding: 6px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#gallery-results .shelf-selection-jump:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
 #gallery-results .is-context .shelf-cover,
 #gallery-results .shelf-exhibit.is-context .exhibit-cover,
 #gallery-results .shelf-exhibit.is-selected .exhibit-cover {

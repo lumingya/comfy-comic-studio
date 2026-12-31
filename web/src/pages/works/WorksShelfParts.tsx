@@ -127,6 +127,7 @@ export function SeriesCardView(props: {
   index: number;
   state: ShelfState;
   onMenu: (e: MouseEvent<HTMLButtonElement>) => void;
+  onJumpToBulk?: () => void;
   onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void;
   sortable: boolean;
   /** Touch 批量管理 mode: the cover toggles selection instead of opening the reader. */
@@ -152,6 +153,15 @@ export function SeriesCardView(props: {
       tabIndex={0}
       onPointerDown={props.onPointerDown}
     >
+      {props.selected && props.onJumpToBulk ? (
+        <button
+          type="button"
+          className="btn primary shelf-selection-jump"
+          onClick={props.onJumpToBulk}
+        >
+          {t('classic.shelf.jumpToBulk')}
+        </button>
+      ) : null}
       <button
         className="shelf-cover book-cover"
         style={{ '--cover-ratio': 0.75, '--cover-fit': 'cover' } as CSSProperties}

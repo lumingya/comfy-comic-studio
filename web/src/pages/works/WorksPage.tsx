@@ -147,6 +147,7 @@ export default function WorksPage() {
   const selection = useSelection(bookIds);
   const showGrid = view === 'grid' || bulk;
   const bulkActions = useBulkActions(() => selection.clear());
+  const bulkExport = useRef<HTMLButtonElement>(null);
   const menu = useContextMenu<ShelfContext>();
   const otherDialog =
     !!coverFor || !!renaming || !!exporting || collectionDialog || albumImportOpen;
@@ -158,6 +159,7 @@ export default function WorksPage() {
   const shelf = useShelfSelection({
     marqueeFromBlankOnly: true,
     escapeFromFields: true,
+    keepItemFocus: showGrid,
     selection,
     enabled: !readerOpen && !dialogOpen,
     pinned: bulk,
@@ -172,6 +174,8 @@ export default function WorksPage() {
   });
   const visibleSelection = shelf.snapshot ? new Set(shelf.snapshot) : selection.set;
   const chosen = books.filter((b) => visibleSelection.has(b.id!));
+  const jumpToBulk =
+    chosen.length && !bulkActions.busy ? () => bulkExport.current?.focus() : undefined;
   const selectedBookIds = bookIds.filter((id) => selection.has(id));
   /** Legacy reorderCollectionBook: the drop becomes the manual order (and 手动排序 the sort). */
   const moveBook = (source: string, target: string, after: boolean, moving = [source]) => {
@@ -405,6 +409,7 @@ export default function WorksPage() {
               books={books}
               chosen={chosen}
               actions={bulkActions}
+              exportRef={bulkExport}
               onExport={() => setExporting(chosen)}
               moveAction={
                 <CollectionMoveMenu
@@ -463,6 +468,7 @@ export default function WorksPage() {
                   index={i}
                   state={stateOf(s)}
                   onMenu={(e) => openMenu(s, e)}
+                  onJumpToBulk={jumpToBulk}
                   onPointerDown={reorder.onPointerDown}
                   sortable={
                     !collections.busy && (!!collections.query.data || (!bulk && books.length > 1))

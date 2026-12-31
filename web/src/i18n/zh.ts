@@ -1381,6 +1381,7 @@ const zh = {
       reorderMoving: '正在将 {{title}} 移到第 {{position}} 本，共 {{total}} 本。',
       reorderUndoStale: '画册顺序已更改，未应用这次撤销。',
       selectionLabel: '画册选择',
+      jumpToBulk: '跳到批量操作',
       selectionMore: '更多…',
       selectFiltered: '选择当前筛选结果',
       clearSelection: '取消选择',

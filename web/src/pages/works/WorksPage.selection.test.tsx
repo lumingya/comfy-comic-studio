@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { SeriesCard } from '../../api/types';
@@ -47,10 +48,11 @@ function RouteMountProbe() {
   );
 }
 
-async function mount(view: 'grid' | 'showcase' = 'grid', routeAware = false) {
+async function mount(view: 'grid' | 'showcase' = 'grid', routeAware = false, items = books) {
   useUI.setState({ worksView: view, starred: [] });
   const calls = mockFetch({
-    'GET /api/series': books,
+    'GET /api/series': items,
+    'GET /api/album-templates': [],
     'GET /api/settings': { collection_title: '交互测试画册集' },
     'GET /api/update': {},
     'GET /api/jobs': [],
@@ -68,7 +70,7 @@ async function mount(view: 'grid' | 'showcase' = 'grid', routeAware = false) {
     ),
     '/gallery',
   );
-  await screen.findByRole('article', { name: '甲册' });
+  await screen.findByRole('article', { name: items[0].title });
   return calls;
 }
 const card = (name = '甲册') => screen.getByRole('article', { name });
@@ -228,6 +230,70 @@ describe('legacy shelf selection', () => {
     key('Enter');
     expect(screen.getByLabelText('测试路径')).toHaveTextContent('/gallery/book_0');
     expect(picked()).toHaveLength(0);
+  });
+
+  it('moves focus from the ninth card to bulk export with Tab then Enter', async () => {
+    const user = userEvent.setup();
+    const albums = Array.from({ length: 10 }, (_, i) => ({
+      ...books[0],
+      id: `album_${i + 1}`,
+      title: `第 ${i + 1} 本`,
+      created_at: `2026-09-${28 - i}T00:00:00`,
+    }));
+    useUI.setState({ shelfSort: 'createdAt' });
+    const calls = await mount('grid', false, albums);
+    const [eighth, ninth] = screen.getAllByRole('article').slice(7);
+    eighth.focus();
+    await user.keyboard(' ');
+    ninth.focus();
+    await user.keyboard(' ');
+    expect(ninth).toHaveFocus();
+    expect(picked()).toEqual([eighth, ninth]);
+    await user.tab();
+    expect(within(ninth).getByRole('button', { name: '跳到批量操作' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const toolbar = screen.getByRole('toolbar', { name: '画册选择' });
+    const exportButton = within(toolbar).getByRole('button', { name: '导出' });
+    expect(exportButton).toHaveFocus();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(picked()).toEqual([eighth, ninth]);
+    expect(screen.getByLabelText('测试路径')).toHaveTextContent(/^\/gallery$/);
+    expect(calls.some((call) => call.method !== 'GET')).toBe(false);
+
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: '导出 2 本画册' });
+    expect(dialog).toHaveTextContent('第 8 本');
+    expect(dialog).toHaveTextContent('第 9 本');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(exportButton).toHaveFocus());
+    expect(picked()).toEqual([eighth, ninth]);
+  });
+
+  it('keeps range selection and reorder on the card, then exits from the jump with Escape', async () => {
+    const user = userEvent.setup();
+    await mount();
+    fireEvent.click(cover(), { ctrlKey: true });
+    fireEvent.click(cover('乙册'), { shiftKey: true });
+    const second = card('乙册');
+    expect(second).toHaveFocus();
+    expect(picked()).toEqual([card(), second]);
+    key(' ', { shiftKey: true });
+    expect(second).toHaveAttribute('aria-grabbed', 'true');
+    key('Escape');
+    expect(second).not.toHaveAttribute('aria-grabbed');
+    expect(picked()).toEqual([card(), second]);
+    await user.tab();
+    const jump = within(second).getByRole('button', { name: '跳到批量操作' });
+    expect(jump).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(second).toHaveFocus();
+    await user.tab();
+    await user.keyboard('{Escape}');
+    expect(second).toHaveFocus();
+    expect(picked()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '跳到批量操作' })).toBeNull();
+    await user.tab();
+    expect(cover('乙册')).toHaveFocus();
   });
 
   it('the single-selected album has a status and can be opened from shelf focus with Enter', async () => {
@@ -424,6 +490,13 @@ describe('shelf marquee and touch fallback', () => {
     await mount();
     fireEvent.click(screen.getByRole('button', { name: '批量管理' }));
     fireEvent.click(cover());
+    expect(picked()).toHaveLength(1);
+    expect(card()).toHaveFocus();
+    await userEvent.tab();
+    expect(within(card()).getByRole('button', { name: '跳到批量操作' })).toHaveFocus();
+    await userEvent.keyboard(' ');
+    const toolbar = screen.getByRole('toolbar', { name: '画册选择' });
+    expect(within(toolbar).getByRole('button', { name: '导出' })).toHaveFocus();
     expect(picked()).toHaveLength(1);
     expect(screen.getByLabelText('测试路径')).toHaveTextContent(/^\/gallery$/);
     const search = screen.getByRole('searchbox');
