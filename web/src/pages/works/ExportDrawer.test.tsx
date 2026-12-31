@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useToasts } from '../../components/toast';
@@ -1006,16 +1007,72 @@ it('keeps the selected format after an export error and retries the same endpoin
   expect(posts[0].body).toEqual(posts[1].body);
 });
 
+it.each(['completed', 'failed', 'header', 'outside', 'blurred'])(
+  'returns focus only when Cancel still has it as the export settles (%s)',
+  async (scenario) => {
+    const user = userEvent.setup();
+    let finish!: (job: typeof completed) => void;
+    mockFetch({
+      ...routes(),
+      'POST /api/export/jobs/album': { ...completed, state: 'running' },
+      'GET /api/jobs/job_export': new Promise((resolve) => {
+        finish = resolve;
+      }),
+    });
+    mount();
+    const submit = screen.getByRole('button', { name: '导出' });
+    submit.focus();
+    await user.keyboard('{Enter}');
+    const cancel = await screen.findByRole('button', { name: '取消' });
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+
+    if (scenario === 'header') screen.getByRole('button', { name: '收起模板与导出' }).focus();
+    if (scenario === 'outside')
+      renderWithProviders(<button>阅读</button>)
+        .getByText('阅读')
+        .focus();
+    if (scenario === 'blurred') cancel.blur();
+    const target = ['completed', 'failed'].includes(scenario) ? submit : document.activeElement;
+    if (scenario === 'failed') {
+      finish({ ...completed, state: 'failed' });
+      await screen.findByRole('alert');
+    } else {
+      finish(completed);
+      await screen.findByText(/下载已开始/);
+    }
+    expect(cancel).not.toBeInTheDocument();
+    expect(target).toHaveFocus();
+  },
+);
+
+it.each(['close', 'unmount'])('leaves focus restoration to the reader on %s', async (action) => {
+  mockFetch({ ...routes(), 'GET /api/jobs/job_export': { ...completed, state: 'running' } });
+  const view = mount();
+  const submit = screen.getByRole('button', { name: '导出' });
+  run();
+  (await screen.findByRole('button', { name: '取消' })).focus();
+  const focus = vi.spyOn(submit, 'focus');
+  if (action === 'close') view.rerender({ open: false });
+  else view.unmount();
+  expect(focus).not.toHaveBeenCalled();
+});
+
 it.each(['html', 'source'])(
   'cancels the active %s export and retries that frozen job without a second submission',
   async (format) => {
     let state = 'running';
+    let confirm!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      confirm = resolve;
+    });
     const calls = mockFetch({
       ...routes(),
       'POST /api/export/jobs/album': { ...completed, state },
       'POST /api/export/jobs/source': { ...completed, state },
       'GET /api/jobs/job_export': () => ({ ...completed, state }),
-      'POST /api/jobs/job_export/cancel': () => {
+      'POST /api/jobs/job_export/cancel': async () => {
+        await pending;
         state = 'canceled';
         return { ...completed, state };
       },
@@ -1027,8 +1084,19 @@ it.each(['html', 'source'])(
     mount();
     choose(format);
     run();
-    fireEvent.click(await screen.findByRole('button', { name: '取消' }));
+    const cancel = await screen.findByRole('button', { name: '取消' });
+    cancel.focus();
+    act(() => {
+      cancel.click();
+      cancel.click();
+    });
+    expect(cancel).toHaveAttribute('aria-disabled', 'true');
+    expect(cancel).toBeEnabled();
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    confirm();
     await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: '重试上次导出' })).toHaveFocus();
     recover('重试上次导出');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
@@ -1193,10 +1261,19 @@ it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetc
     choose('source');
     run();
     expect(await screen.findByRole('alert')).toHaveTextContent('下载中断');
-    expect(screen.getByRole('button', { name: '重新下载' })).toBeEnabled();
+    const primary = screen.getByRole('button', { name: '重新下载' });
+    expect(primary).toBeEnabled();
     expect(screen.queryByText('第一话')).toBeNull();
-    recover('导出当前版本');
+    const fresh = screen.getByRole('button', { name: '导出当前版本' });
+    fresh.focus();
+    act(() => {
+      fresh.click();
+      fresh.click();
+    });
+    expect(primary).toHaveFocus();
+    expect(primary).toHaveAttribute('aria-disabled', 'true');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('下载已开始'));
+    expect(primary).toHaveFocus();
     const posts = calls.filter(({ method }) => method === 'POST');
     expect(posts).toHaveLength(2);
     expect(posts[0].body).not.toEqual(posts[1].body);

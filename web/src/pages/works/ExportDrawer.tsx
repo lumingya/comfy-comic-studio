@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, isNetworkError, raw } from '../../api/client';
 import {
@@ -109,6 +109,16 @@ function exportRequest(props: PresentationDrawerProps, format: Format): ExportRe
 export function PresentationDrawer(props: PresentationDrawerProps) {
   const { t } = useTranslation();
   const { draft: d } = props;
+  const drawer = useRef<HTMLElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
+  // Ref cleanup runs before removal, while the focused action is still identifiable.
+  const temporaryAction = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (document.activeElement === button && drawer.current?.hidden === false)
+        primary.current?.focus();
+    };
+  }, []);
   const scrollBody = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const body = scrollBody.current;
@@ -177,17 +187,11 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     format === 'html' && props.lettered && !edition ? 'exportUi.canvas.scope' : 'exportUi.scope';
   const portableHint = props.lettered ? 'exportUi.canvas' : 'exportUi.hints';
   const waiting = useRef<AbortController | null>(null);
-  const mounted = useRef(false);
+  const cancelRequest = useRef<AbortController | null>(null);
   const progress = useLive((state) =>
     exportJob ? state.progress[`${exportJob.id}:0`] : undefined,
   );
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      waiting.current?.abort();
-    };
-  }, []);
+  useEffect(() => () => waiting.current?.abort(), []);
   const [studio, setStudio] = useState(false);
   const [trialReading, setTrialReading] = useState(false);
   const [kitTitle, setKitTitle] = useState('');
@@ -282,14 +286,16 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
     return waitForExport(job.id, plan.name, remember, signal);
   };
   const cancel = async () => {
-    if (!exportJob || canceling) return;
     const active = waiting.current;
+    if (!exportJob || !active || cancelRequest.current === active) return;
+    cancelRequest.current = active;
     setCanceling(true);
     try {
       await raw(`/api/jobs/${exportJob.id}/cancel`, { method: 'POST' });
     } catch (error) {
       if (waiting.current === active) toastError(error);
     } finally {
+      if (cancelRequest.current === active) cancelRequest.current = null;
       if (waiting.current === active) setCanceling(false);
     }
   };
@@ -347,7 +353,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
       }
       setFailure(error instanceof Error ? error : new Error(String(error)));
     } finally {
-      if (mounted.current && waiting.current === controller) {
+      if (drawer.current && waiting.current === controller) {
         waiting.current = null;
         setBusy(false);
       }
@@ -355,6 +361,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
   };
   return (
     <aside
+      ref={drawer}
       className="presentation-drawer export-drawer"
       id="presentation-drawer"
       hidden={!props.open}
@@ -477,9 +484,10 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
               {progress !== undefined ? ` · ${Math.round(progress * 100)}%` : ''}
             </span>
             <button
+              ref={temporaryAction}
               type="button"
               className="btn"
-              disabled={canceling}
+              aria-disabled={canceling || undefined}
               onClick={() => void cancel()}
             >
               {t('common.cancel')}
@@ -514,6 +522,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
         {/* Keep keyboard focus through download and retry. run blocks repeat submissions. */}
         <div className="export-recovery-actions">
           <button
+            ref={primary}
             type="button"
             className="btn primary"
             disabled={!busy && primaryDisabled}
@@ -527,6 +536,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
           </button>
           {recover && exportJob ? (
             <button
+              ref={temporaryAction}
               type="button"
               className="btn"
               disabled={disabled}
