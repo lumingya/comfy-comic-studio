@@ -78,19 +78,25 @@ class _RegionDraw(ImageDraw.ImageDraw):
     fraction, shifting antialiased glyph pixels even though geometry moved by an integer.
     """
 
-    def __init__(self, image, origin):
+    def __init__(self, image, origin=None):
         super().__init__(image)
         self.origin = origin
 
     def text(self, xy, text, fill=None, font=None, *args, **kwargs):
-        if not isinstance(font, ImageFont.FreeTypeFont):
-            return super().text(xy, text, fill, font, *args, **kwargs)
+        # Pillow's nested draw_text captures its receiver. Keep ownership in the
+        # render loop even if a failed glyph leaves this whole call stack alive.
+        draw = proxy(self)
+        del self
+        if draw.origin is None or not isinstance(font, ImageFont.FreeTypeFont):
+            return ImageDraw.ImageDraw.text(draw, xy, text, fill, font, *args, **kwargs)
         if (isinstance(text, str) and "\n" in text) or (isinstance(text, bytes) and b"\n" in text):
             layout = getattr(ImageDraw, "ImageText", None)
             if layout is None:
                 # Older Pillow lays out multiline text by recursively calling self.text.
                 # Pass the original font/coordinates so each line gets its own phase view.
-                return super().multiline_text(xy, text, fill, font, *args, **kwargs)
+                return ImageDraw.ImageDraw.multiline_text(
+                    draw, xy, text, fill, font, *args, **kwargs
+                )
             names = (
                 "anchor",
                 "spacing",
@@ -106,7 +112,7 @@ class _RegionDraw(ImageDraw.ImageDraw):
             block = layout.Text(
                 text,
                 font,
-                self.mode,
+                draw.mode,
                 options.get("spacing", 4),
                 options.get("direction"),
                 options.get("features"),
@@ -119,15 +125,15 @@ class _RegionDraw(ImageDraw.ImageDraw):
             # Newer Pillow splits internally instead of recursing through self.text.
             # Reuse its native layout, then apply the phase independently to each line.
             for line in block._split(xy, options.get("anchor"), options.get("align", "left")):
-                self.text(
+                draw.text(
                     (line.x, line.y), line.text, fill, font, **{**options, "anchor": line.anchor}
                 )
             return
-        gx, gy = xy[0] + self.origin[0], xy[1] + self.origin[1]
+        gx, gy = xy[0] + draw.origin[0], xy[1] + draw.origin[1]
         phase = (math.modf(gx)[0], math.modf(gy)[0])
         local_font = _PhaseFont(font, phase)
-        position = (int(gx) - self.origin[0], int(gy) - self.origin[1])
-        return super().text(position, text, fill, local_font, *args, **kwargs)
+        position = (int(gx) - draw.origin[0], int(gy) - draw.origin[1])
+        return ImageDraw.ImageDraw.text(draw, position, text, fill, local_font, *args, **kwargs)
 
 
 class _PanelImages(Mapping):
@@ -207,8 +213,6 @@ class RenderSnapshot:
             BD.paint_track_region(
                 canvas, bg, self.panels, self.strip.panel_boxes, (x0, y0), self.strip.height
             )
-            # ImageDraw keeps the pixel core alive after close(). Give helpers
-            # weak references so their tracebacks cannot retain the canvas.
             draw = _RegionDraw(canvas, (x0, y0))
             for panel in self.panels:
                 bx0, by0, bx1, by1 = map(round, self.strip.panel_boxes[panel.id])
@@ -340,7 +344,7 @@ class RenderSnapshot:
         try:
             with closing(self.render_region(box, lettering=False)) as artwork:
                 image.paste(artwork, (box[0] - x0, box[1] - y0))
-            draw = ImageDraw.Draw(image)
+            draw = _RegionDraw(image)
             for layer in ES.panel_lettering(self.strip, panel_id):
                 self.checkpoint()
                 _, _, layout = self._layers[self._layer_indices[id(layer)]]

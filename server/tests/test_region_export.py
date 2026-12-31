@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 from weakref import ref
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from mio_server.models import Dialogue, Episode, LetteringLayer, Panel, Series, Strip, Take
 from mio_server.pipeline import episode_strip as ES
@@ -108,7 +108,7 @@ class RegionExportTests(ApiCase):
             R.RenderSnapshot(self.series, self.ep, self.ep.strip, {}, checkpoint=stop)
         wrap.assert_not_called()
 
-    def _failed_render(self, render, expected, *, cancellation=None):
+    def _failed_render(self, render, expected, *, cancellation=None, before_panels=False):
         canvases, draws, masks = [], [], []
         init_draw = ImageDraw.ImageDraw.__init__
         frameless_mask = R.BD.frameless_mask
@@ -141,7 +141,7 @@ class RegionExportTests(ApiCase):
                     render(plan)
                 except expected as error:
                     self.assertIsNotNone(error.__traceback__)
-                    self.assertTrue(masks)
+                    self.assertEqual(bool(masks), not before_panels)
                     self.assertTrue(draws)
                     self.assertTrue(all(draw() is None for draw in draws))
                     for image in canvases + masks:
@@ -166,6 +166,25 @@ class RegionExportTests(ApiCase):
 
     def test_panel_releases_artwork_and_draw_on_cancellation_and_text_limit(self):
         self._check_lettering_failures(lambda plan: plan.render_panel("a"))
+
+    def test_retained_gradient_failure_releases_its_local_brush(self):
+        stop = RuntimeError("gradient sample")
+        with mock.patch.object(R.BD, "sample", side_effect=stop):
+            error = self._failed_render(
+                lambda plan: plan.render_region((0, 0, 320, 510)), RuntimeError, before_panels=True
+            )
+        self.assertIs(error, stop)
+
+    def test_retained_glyph_failure_releases_pillow_draw_in_regions_and_panels(self):
+        self.ep.strip.lettering = self.ep.strip.lettering[:1]
+        for render in (
+            lambda plan: plan.render_region((0, 0, 320, 510)),
+            lambda plan: plan.render_panel("a"),
+        ):
+            stop = RuntimeError("rasterize glyph")
+            with mock.patch.object(ImageFont.FreeTypeFont, "getmask2", side_effect=stop):
+                error = self._failed_render(render, RuntimeError)
+            self.assertIs(error, stop)
 
     def test_title_interruption_releases_region_and_sample_row(self):
         stop = InterruptedError("title colour")

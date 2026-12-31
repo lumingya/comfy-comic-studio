@@ -102,16 +102,20 @@ def paint_track_region(canvas, background, panels, boxes, origin, total_height):
             color = sample(stops, (y - start) / max(1, end - start - 1))
             draw.line((0, y - top, canvas.width, y - top), fill=color)
 
-    for i, panel in enumerate(panels):
-        _, y0, _, y1 = map(round, boxes[panel.id])
-        stops = parse_stops(panel.transition_background)
-        after = stops[0] if stops else base
-        if before != base or after != base:
-            band([before, after], y0, y1)
-        gap_end = total_height if i + 1 == len(panels) else round(boxes[panels[i + 1].id][1])
-        if stops and gap_end > y1:
-            band(stops, y1, gap_end)
-        before = stops[-1] if stops else base
+    try:
+        for i, panel in enumerate(panels):
+            _, y0, _, y1 = map(round, boxes[panel.id])
+            stops = parse_stops(panel.transition_background)
+            after = stops[0] if stops else base
+            if before != base or after != base:
+                band([before, after], y0, y1)
+            gap_end = total_height if i + 1 == len(panels) else round(boxes[panels[i + 1].id][1])
+            if stops and gap_end > y1:
+                band(stops, y1, gap_end)
+            before = stops[-1] if stops else base
+    finally:
+        # Drop the brush from band's closure even when sampling raised.
+        draw = None
 
 
 def color_at(canvas: Image.Image, y: int) -> RGB:
