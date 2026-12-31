@@ -10,6 +10,7 @@ import struct
 import tempfile
 import zipfile
 import zlib
+from contextlib import closing
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
@@ -50,7 +51,8 @@ def render_slice(snapshot, width, top, bottom):
     ratio = sh / total
     halo = math.ceil(3 * max(1, ratio)) + 1
     a, b = max(0, math.floor(top * ratio) - halo), min(sh, math.ceil(bottom * ratio) + halo)
-    with snapshot.render_region((0, a, sw, b)) as source:
+    # Pillow's context manager releases files, but in-memory pixels need close().
+    with closing(snapshot.render_region((0, a, sw, b))) as source:
         return source.resize(
             (width, bottom - top),
             Image.Resampling.LANCZOS,
@@ -62,9 +64,9 @@ def _png_rows(rgb, *, predict):
     """Use PNG None or Up. Each band starts with a plain row, independent of its neighbours."""
     stride = rgb.width * 3
     if predict:
-        with ImageChops.offset(rgb, 0, 1) as previous:
+        with closing(ImageChops.offset(rgb, 0, 1)) as previous:
             previous.paste((0, 0, 0), (0, 0, rgb.width, 1))
-            with ImageChops.subtract_modulo(rgb, previous) as delta:
+            with closing(ImageChops.subtract_modulo(rgb, previous)) as delta:
                 pixels = delta.tobytes()
     else:
         pixels = rgb.tobytes()
@@ -84,7 +86,10 @@ def _use_prediction(image, *, png=False):
     for part in (1, 3, 5):
         mid = image.height * part // 6
         top, bottom = max(0, mid - 3), min(image.height, mid + 3)
-        with image.crop((0, top, image.width, bottom)) as sample, sample.convert("RGB") as rgb:
+        with (
+            closing(image.crop((0, top, image.width, bottom))) as sample,
+            closing(sample.convert("RGB")) as rgb,
+        ):
             plain = _png_rows(rgb, predict=False) if png else rgb.tobytes()
             raw += len(zlib.compress(plain))
             filtered += len(zlib.compress(_png_rows(rgb, predict=True), 4))
@@ -97,10 +102,12 @@ def _write_pdf_rgb(image, encoded, checkpoint):
     encoder = zlib.compressobj(4 if predict else zlib.Z_DEFAULT_COMPRESSION)
     for top in range(0, image.height, 64):
         checkpoint()
-        with image.crop((0, top, image.width, min(image.height, top + 64))) as band:
-            with flatten_rgb(band) as rgb:
-                data = _png_rows(rgb, predict=True) if predict else rgb.tobytes()
-                encoded.write(encoder.compress(data))
+        with (
+            closing(image.crop((0, top, image.width, min(image.height, top + 64)))) as band,
+            closing(flatten_rgb(band)) as rgb,
+        ):
+            data = _png_rows(rgb, predict=True) if predict else rgb.tobytes()
+            encoded.write(encoder.compress(data))
     encoded.write(encoder.flush())
     if not predict:
         return "/FlateDecode"
@@ -141,7 +148,7 @@ def write_pdf(
                         filter_ = _write_pdf_rgb(image, encoded, checkpoint)
                     else:
                         filter_ = "/DCTDecode"
-                        with flatten_rgb(image) as rgb:
+                        with closing(flatten_rgb(image)) as rgb:
                             rgb.save(encoded, "JPEG", quality=quality)
                     size = encoded.tell()
                     encoded.seek(0)
@@ -227,14 +234,14 @@ def write_png(snapshot, path, *, width=0, checkpoint=_noop, progress=_noop):
         encoder = None
         for top in range(0, height, 512):
             checkpoint()
-            with render_slice(snapshot, width, top, min(height, top + 512)) as image:
+            with closing(render_slice(snapshot, width, top, min(height, top + 512))) as image:
                 predict = _use_prediction(image, png=True)
                 if encoder is None:
                     # PNG uses one continuous deflate stream, even across IDAT chunks.
                     encoder = zlib.compressobj(4 if predict else zlib.Z_DEFAULT_COMPRESSION)
                 for row in range(0, image.height, 128):
                     checkpoint()
-                    with image.crop((0, row, width, min(row + 128, image.height))) as band:
+                    with closing(image.crop((0, row, width, min(row + 128, image.height)))) as band:
                         data = encoder.compress(_png_rows(band, predict=predict))
                     if data:
                         chunk(stream, b"IDAT", data)
@@ -271,9 +278,8 @@ def write_export(
                     snapshot.strip.width * snapshot.strip.height > 32_000_000
                 ):
                     raise ValueError("长图超过 JPEG 容量，请选择 PNG 或切片导出")
-                with snapshot.render_region(
-                    (0, 0, snapshot.strip.width, snapshot.strip.height)
-                ) as im:
+                box = (0, 0, snapshot.strip.width, snapshot.strip.height)
+                with closing(snapshot.render_region(box)) as im:
                     im.save(path, "JPEG", quality=quality)
                 checkpoint()
                 progress(1, 1)
@@ -308,7 +314,7 @@ def write_export(
             manifest = {"preset": p.id, "width": width, "count": len(ranges), "files": []}
             with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
                 for i, image in enumerate(images(), 1):
-                    with image:
+                    with closing(image):
                         name = f"{safe}_{i:03d}.{X._ext(p.fmt)}"
                         archive.writestr(name, X.encode(image, p.fmt, p.quality))
                         manifest["files"].append({"name": name, "height": image.height})
@@ -328,7 +334,7 @@ def write_export(
                 f"<header><h1>{t}</h1>{sub}<progress max=1 value=0></progress></header><main>\n"
             )
             for i, image in enumerate(images(), 1):
-                with image:
+                with closing(image):
                     data = base64.b64encode(X.encode(image, p.fmt, p.quality)).decode("ascii")
                 stream.write(f'<img alt="" loading="lazy" src="data:image/jpeg;base64,{data}">\n')
                 checkpoint()
