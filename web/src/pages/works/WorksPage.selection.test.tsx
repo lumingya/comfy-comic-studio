@@ -299,6 +299,33 @@ describe('legacy shelf selection', () => {
     expect(cover('乙册').querySelector('.bulk-check')).toBeNull();
   });
 
+  it('keeps the keyboard target in view when the grid changes columns without following stale focus', async () => {
+    const user = userEvent.setup();
+    await mount();
+    fireEvent.click(cover(), { ctrlKey: true });
+    fireEvent.click(cover('乙册'), { shiftKey: true });
+    await user.tab();
+    await user.tab();
+    const target = cover('乙册');
+    expect(target).toHaveFocus();
+    target.scrollIntoView = vi.fn();
+    fireEvent.resize(window);
+    expect(target.scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'nearest', inline: 'nearest' }),
+    );
+    expect(target).toHaveFocus();
+    expect(picked()).toEqual([card(), card('乙册')]);
+
+    const toolbar = screen.getByRole('toolbar', { name: '画册选择' });
+    const action = within(toolbar).getByRole('button', { name: '导出' });
+    action.scrollIntoView = vi.fn();
+    action.focus();
+    fireEvent.resize(window);
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(action.scrollIntoView).not.toHaveBeenCalled();
+    expect(action).toHaveFocus();
+  });
+
   it('the single-selected album has a status and can be opened from shelf focus with Enter', async () => {
     await mount();
     fireEvent.click(cover(), { ctrlKey: true });

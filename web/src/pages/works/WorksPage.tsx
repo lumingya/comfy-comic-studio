@@ -232,6 +232,24 @@ export default function WorksPage() {
   useEffect(() => {
     if (menu.state?.payload.ids.some((id) => !bookIds.includes(id))) menu.close();
   }, [bookIds, menu.state, menu.close]);
+  useEffect(() => {
+    const grid = shelf.ref.current;
+    if (!showGrid || !grid) return;
+    // Changing columns can move keyboard focus behind the fixed navigation bars.
+    const revealFocus = () => {
+      const target = document.activeElement;
+      if (
+        target instanceof HTMLElement &&
+        grid.contains(target) &&
+        target.closest('[data-shelf-id]') &&
+        target.matches(':focus-visible')
+      ) {
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      }
+    };
+    window.addEventListener('resize', revealFocus);
+    return () => window.removeEventListener('resize', revealFocus);
+  }, [showGrid, shelf.ref]);
   const [hintSeen, setHintSeen] = useState(() => browserStorage.getItem(HINT_KEY) === 'seen');
   const seeHint = () => {
     browserStorage.setItem(HINT_KEY, 'seen');
