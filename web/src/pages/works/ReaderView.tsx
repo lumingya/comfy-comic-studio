@@ -1,5 +1,5 @@
 import { Captions, Film } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Outlet } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { readingPanelUrl, readingStripUrl } from '../../api/production';
@@ -82,6 +82,9 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
     setFullscreenHint,
     panel,
   } = reader;
+  const exporting = panel === 'export' && canExport;
+  const covered = exporting && !reader.sideBySide;
+  const [sliceHost, setSliceHost] = useState<HTMLDivElement | null>(null);
   const filmstrip = useRef<HTMLDivElement>(null);
   const openedBook = useRef<string | undefined>(undefined);
   const markOpened = () => {
@@ -198,7 +201,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       id="reader"
       ref={ref}
       className={`reader-dialog art-reader presentation-reader ${native ? '' : 'is-template'} ${
-        panel === 'export' && canExport ? 'presentation-panel-open' : ''
+        exporting ? 'presentation-panel-open' : ''
       }`}
       aria-labelledby="reader-panel-label"
       data-mode={stage}
@@ -217,7 +220,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       })}
     >
       <ReaderHeader reader={reader} />
-      <section className="room-stage">
+      <section className="room-stage" inert={covered}>
         {missingAlbum ? (
           <div className="notice error query-error" role="alert">
             <span className="grow">{t('reader.albumMissing')}</span>
@@ -244,7 +247,12 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         ) : errorNotice ? (
           errorNotice
         ) : drawerStage === 'platform' && chapter ? (
-          <SlicePreview episodeId={chapter.id} preset={draft.preset} revision={chapter.revision} />
+          <SlicePreview
+            episodeId={chapter.id}
+            preset={draft.preset}
+            revision={chapter.revision}
+            host={sliceHost}
+          />
         ) : !native && epId && chapter ? (
           <div
             key={`${epId}|${look}`}
@@ -383,6 +391,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         ref={filmstrip}
         className="room-filmstrip"
         id="room-filmstrip"
+        inert={covered}
         hidden={!filmOpen}
         aria-label={t('reader.film')}
         onWheel={(event) => {
@@ -425,7 +434,7 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
         </div>
       ) : null}
       {nativeStage ? (
-        <footer className="room-footer">
+        <footer className="room-footer" inert={covered}>
           <span
             className="native-reading-controls"
             role="group"
@@ -508,7 +517,8 @@ export function ReaderView({ reader }: { reader: ReaderState }) {
       ) : null}
       {!missingChapter && (
         <PresentationDrawer
-          open={panel === 'export' && canExport}
+          open={exporting}
+          sliceHostRef={covered ? setSliceHost : undefined}
           onClose={closePanel}
           templates={list}
           infos={templates.data ?? []}

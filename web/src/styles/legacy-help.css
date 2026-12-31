@@ -597,7 +597,8 @@ dialog.help-drawer::backdrop {
 /* The slice preview sits on the always-dark reader stage. */
 .slice-preview-head {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   align-items: baseline;
   justify-content: center;
   margin: 0 0 16px;
@@ -616,6 +617,7 @@ dialog.help-drawer::backdrop {
 }
 .slice-preview-item {
   margin: 0;
+  max-width: 100%;
 }
 .slice-preview-item figcaption {
   font: 0.6875rem var(--mono);

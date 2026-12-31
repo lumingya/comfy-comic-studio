@@ -36,4 +36,5 @@ export interface PresentationDrawerProps {
   lettered: boolean;
   hasEmbeddedCaptions?: boolean;
   onPlatform: (open: boolean) => void;
+  sliceHostRef?: (node: HTMLDivElement | null) => void;
 }

@@ -913,6 +913,52 @@ describe('saved reading composition', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
   });
 
+  it('keeps the slice plan and its retry reachable as the drawer changes columns', async () => {
+    const columns = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', (query: string) =>
+      query === '(min-width: 761px)' ? columns : { matches: false },
+    );
+    function resize(sideBySide: boolean) {
+      act(() => {
+        columns.matches = sideBySide;
+        columns.dispatchEvent(new Event('change'));
+      });
+    }
+    let attempts = 0;
+    mount('single', 'webtoon', '/export', undefined, {
+      'GET /api/episodes/ep_1/slices': () => {
+        if (++attempts === 1) throw new TypeError('Failed to fetch');
+        return { preset: 'webtoon', width: 800, heights: [1280, 640] };
+      },
+    });
+    const format = await screen.findByLabelText('导出格式');
+    const stage = document.querySelector('.room-stage');
+    await waitFor(() => expect(format).toBeVisible());
+    expect(stage).toHaveAttribute('inert');
+    fireEvent.change(format, { target: { value: 'slices' } });
+    const retry = () => screen.getByRole('button', { name: '重试预览' });
+    await screen.findByText(/预览连接中断/);
+    expect(retry().closest('.export-drawer-body')).toBeTruthy();
+    retry().focus();
+    resize(true);
+    expect(stage).not.toHaveAttribute('inert');
+    expect(stage).toContainElement(retry());
+    expect(retry()).toHaveFocus();
+    resize(false);
+    expect(retry()).toHaveFocus();
+    fireEvent.click(retry());
+    const preview = await screen.findByText('切片预览');
+    expect(preview.closest('.export-drawer-body')).toBeTruthy();
+    expect(document.querySelectorAll('.slice-preview-crop')).toHaveLength(2);
+    resize(true);
+    expect(stage).toContainElement(screen.getByText('切片预览'));
+    expect(attempts).toBe(2);
+    resize(false);
+    fireEvent.click(screen.getByRole('button', { name: '收起模板与导出' }));
+    await waitFor(() => expect(stage).not.toHaveAttribute('inert'));
+    expect(document.querySelector('.slice-preview')).toBeNull();
+  });
+
   it('opens the same template gallery from the reader after viewing other formats', async () => {
     const { calls } = mount();
     const toggle = await screen.findByRole('button', { name: '模板与导出' });

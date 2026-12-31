@@ -56,6 +56,27 @@
   flex-direction: column;
   gap: 14px;
 }
+.export-drawer-body .slice-preview {
+  --reader-soft: var(--muted);
+  --reader-text: var(--text);
+  margin-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+  padding: 16px 5px 8px;
+  overflow: visible;
+}
+.export-drawer-body .slice-preview-head {
+  justify-content: space-between;
+}
+.export-drawer-body .slice-preview-crop {
+  box-shadow: none;
+}
+.export-drawer-body #presentation-preview-status {
+  padding: 0;
+  text-align: start;
+}
+.export-drawer-body .preview-retry {
+  min-height: 44px;
+}
 #reader .export-drawer-body .field {
   margin: 0;
   min-width: 0;

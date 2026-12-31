@@ -452,6 +452,7 @@ export function PresentationDrawer(props: PresentationDrawerProps) {
             </>
           ) : null}
         </fieldset>
+        {slices && props.sliceHostRef && <div ref={props.sliceHostRef} />}
       </div>
       {props.open ? <div data-notice-slot="" /> : null}
       <footer className="export-drawer-footer">

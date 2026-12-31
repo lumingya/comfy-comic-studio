@@ -1,6 +1,20 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { DESKTOP_QUERY } from './readingStage';
 
+function useViewportMatch(query: string) {
+  const [matches, setMatches] = useState(() =>
+    typeof window.matchMedia === 'function' ? window.matchMedia(query).matches : true,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(query);
+    const onChange = () => setMatches(media.matches);
+    media.addEventListener?.('change', onChange);
+    return () => media.removeEventListener?.('change', onChange);
+  }, [query]);
+  return matches;
+}
+
 /** Own the native dialog, fullscreen state and the current reading viewport. */
 export function useReaderEnvironment(
   ref: RefObject<HTMLDialogElement | null>,
@@ -40,16 +54,9 @@ export function useReaderEnvironment(
     }
   };
   const [view, setView] = useState({ w: 0, h: 0 });
-  const [desktop, setDesktop] = useState(() =>
-    typeof window.matchMedia === 'function' ? window.matchMedia(DESKTOP_QUERY).matches : true,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(DESKTOP_QUERY);
-    const onChange = () => setDesktop(media.matches);
-    media.addEventListener?.('change', onChange);
-    return () => media.removeEventListener?.('change', onChange);
-  }, []);
+  const desktop = useViewportMatch(DESKTOP_QUERY);
+  // The export drawer gets its own column at this width, even on short screens.
+  const sideBySide = useViewportMatch('(min-width: 761px)');
   useEffect(() => {
     const root = scroller;
     if (!root) return;
@@ -90,5 +97,13 @@ export function useReaderEnvironment(
     };
   }, []);
 
-  return { view, desktop, fullscreen, fullscreenHint, setFullscreenHint, toggleFullscreen };
+  return {
+    view,
+    desktop,
+    sideBySide,
+    fullscreen,
+    fullscreenHint,
+    setFullscreenHint,
+    toggleFullscreen,
+  };
 }

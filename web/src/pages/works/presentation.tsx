@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { raw } from '../../api/client';
 import type { AlbumInitialView, AlbumPresentation } from '../../api/open';
@@ -270,6 +271,7 @@ const SCALE = 0.55;
 export function SlicePreview(props: {
   episodeId: string;
   preset: string;
+  host: HTMLDivElement | null;
   /** The episode revision: new images re-plan the cuts and reload the strip. */
   revision?: number;
 }) {
@@ -278,7 +280,6 @@ export function SlicePreview(props: {
   const plan = useQuery({
     queryKey: ['slice-plan', props.episodeId, props.preset, props.revision ?? 0],
     retry: false,
-    placeholderData: (previous) => previous,
     queryFn: async () =>
       (
         await raw(
@@ -288,13 +289,31 @@ export function SlicePreview(props: {
   });
   const p = plan.data;
   const stage = useRef<HTMLDivElement>(null);
+  const retryFocused = useRef(false);
+  useLayoutEffect(() => {
+    // Moving into or out of the drawer replaces the button's DOM node.
+    if (retryFocused.current && document.activeElement === document.body) {
+      stage.current?.querySelector<HTMLButtonElement>('.preview-retry')?.focus();
+    }
+  }, [props.host]);
   const label = presets.data?.find((x) => x.id === props.preset)?.label ?? props.preset;
   const src = p
     ? `/api/episodes/${props.episodeId}/strip.png?width=${p.width}&rev=${props.revision ?? 0}`
     : '';
   let top = 0;
-  return (
-    <div className="room-canvas slice-preview" id="reader-canvas" ref={stage} tabIndex={-1}>
+  const content = (
+    <div
+      className={props.host ? 'slice-preview' : 'room-canvas slice-preview'}
+      id="reader-canvas"
+      ref={stage}
+      tabIndex={-1}
+      onFocus={(event) => {
+        retryFocused.current = event.target.matches('.preview-retry');
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget || event.currentTarget.isConnected) retryFocused.current = false;
+      }}
+    >
       {plan.error || plan.isPaused ? (
         <div id="presentation-preview-status" role={plan.error ? 'alert' : 'status'}>
           <PreviewProblem query={plan} focusTarget={stage} />
@@ -318,16 +337,17 @@ export function SlicePreview(props: {
               const y = top;
               top += h;
               return (
-                <figure key={`${p.preset}-${i}`} className="slice-preview-item">
+                <figure
+                  key={`${p.preset}-${i}`}
+                  className="slice-preview-item"
+                  style={{ width: p.width * SCALE }}
+                >
                   <figcaption>{t('reader.platform.sliceN', { n: i + 1, height: h })}</figcaption>
-                  <div
-                    className="slice-preview-crop"
-                    style={{ width: p.width * SCALE, height: h * SCALE }}
-                  >
+                  <div className="slice-preview-crop" style={{ aspectRatio: `${p.width} / ${h}` }}>
                     <img
                       src={src}
                       alt=""
-                      style={{ width: p.width * SCALE, top: -y * SCALE }}
+                      style={{ width: '100%', top: `-${(y / h) * 100}%` }}
                       draggable={false}
                     />
                   </div>
@@ -339,6 +359,8 @@ export function SlicePreview(props: {
       )}
     </div>
   );
+  // Keep the same plan and request when the drawer changes columns on rotation.
+  return props.host ? createPortal(content, props.host) : content;
 }
 
 function sizeText(bytes: number): string {
