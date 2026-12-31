@@ -985,8 +985,7 @@ export const readerEn: Widen<typeof readerZh> = {
     save: 'Save template',
     saveCopy: 'Save as my template',
     saved: 'Template “{{title}}” saved',
-    saveUnconfirmed:
-      'Connection lost. We couldn’t confirm the save. Your draft is still here. Save again when you reconnect.',
+    saveUnconfirmed: 'We couldn’t confirm your last save. Your draft is here. Please save again.',
     saveWhilePaused: 'Save unconfirmed. Draft kept. Reconnect to preview, then save again.',
     discardTitle: 'Discard unsaved changes?',
     discardHelp: 'Your template changes have not been saved.',
