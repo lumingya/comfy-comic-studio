@@ -84,6 +84,19 @@
   opacity: 0;
   pointer-events: none;
 }
+/* Short preview windows still need room for the chapter and its synopsis.
+   Reduce the chrome around the buttons without shrinking their targets. */
+@media screen and (max-height: 360px) and (orientation: landscape) {
+  :root {
+    --mio-controls-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .mio-controls {
+    padding-block: 3px;
+  }
+  [data-mio-curated-edition] .chapter-header {
+    margin-bottom: 4px;
+  }
+}
 .mio-page-cue {
   position: fixed;
   transform: translateY(-50%);
