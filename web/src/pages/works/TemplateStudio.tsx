@@ -446,14 +446,9 @@ export function TemplateStudio(props: {
             <TemplateEditorFields tpl={tpl} tab={tab} builtin={builtin} onChange={setEdit} />
             <TemplateStudioPreview
               html={preview.data}
-              unavailable={unavailable}
-              staleNotice={
-                preview.isPaused
-                  ? t('reader.previewPaused')
-                  : preview.isPlaceholderData
-                    ? t('reader.templatePreview.updating')
-                    : undefined
-              }
+              problem={unavailable ? preview : undefined}
+              updating={preview.isPlaceholderData}
+              statusRef={statusRef}
               title={tpl?.title ?? ''}
               episodeId={props.preview.episodeId}
             />

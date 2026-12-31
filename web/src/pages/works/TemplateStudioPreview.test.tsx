@@ -1,10 +1,76 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createRef } from 'react';
+import { expect, it, vi } from 'vitest';
+import { ApiError } from '../../api/client';
 import i18n from '../../i18n';
 import { TemplateStudioPreview } from './TemplateStudioPreview';
 
 const liveFrame = () => screen.getByTitle(i18n.t('reader.studio.livePreview'));
 const fullFrame = () => screen.getByTitle(i18n.t('reader.studio.previewTitle'));
+
+it('keeps details for an invalid draft and closes to the studio status when the opener is disabled', () => {
+  const statusRef = createRef<HTMLSpanElement>();
+  const refetch = vi.fn(async () => undefined);
+  const view = (error?: Error) => (
+    <>
+      <TemplateStudioPreview
+        html={error ? undefined : '<p>A</p>'}
+        title="Draft"
+        episodeId="ep_1"
+        problem={error ? { error, isPaused: false, isFetching: false, refetch } : undefined}
+        statusRef={statusRef}
+      />
+      <span ref={statusRef} tabIndex={-1} />
+    </>
+  );
+  const { rerender } = render(view());
+  const opener = screen.getByLabelText(i18n.t('reader.studio.readFullscreen'));
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog');
+  const trial = within(dialog);
+  const close = trial.getByLabelText(i18n.t('reader.studio.closePreview'));
+  close.focus();
+  rerender(view(new ApiError('缺少图片字段', 422)));
+  expect(trial.getByRole('alert')).toHaveTextContent('缺少图片字段');
+  expect(trial.queryByRole('button', { name: i18n.t('reader.retryPreview') })).toBeNull();
+  expect(close).toHaveFocus();
+  expect(opener).toBeDisabled();
+  fireEvent.click(close);
+  expect(dialog).not.toHaveAttribute('open');
+  expect(statusRef.current).toHaveFocus();
+  expect(refetch).not.toHaveBeenCalled();
+});
+
+it('keeps focus in the dialog when automatic reconnection removes Retry without an HTML placeholder', () => {
+  const problem = {
+    error: new TypeError('Load failed'),
+    isPaused: false,
+    isFetching: false,
+    refetch: vi.fn(async () => undefined),
+  };
+  const view = (html?: string, failed = false) => (
+    <TemplateStudioPreview
+      html={html}
+      title="Draft"
+      episodeId="ep_1"
+      problem={failed ? problem : undefined}
+    />
+  );
+  const { rerender } = render(view('<p>A</p>'));
+  fireEvent.click(screen.getByLabelText(i18n.t('reader.studio.readFullscreen')));
+  const dialog = screen.getByRole('dialog');
+  const trial = within(dialog);
+  rerender(view(undefined, true));
+  expect(dialog).not.toHaveTextContent(i18n.t('reader.studio.livePreview'));
+  trial.getByRole('button', { name: i18n.t('reader.retryPreview') }).focus();
+  rerender(view());
+  expect(trial.getByRole('status')).toHaveTextContent(i18n.t('reader.templatePreview.loading'));
+  expect(dialog.querySelector('.album-preview-body')).toHaveFocus();
+  rerender(view('<p>B</p>'));
+  expect(fullFrame()).toHaveAttribute('srcdoc', '<p>B</p>');
+  expect(dialog.querySelector('.album-preview-body')).toHaveFocus();
+  expect(problem.refetch).not.toHaveBeenCalled();
+});
 
 it('replaces only the live iframe on new HTML, keeping editor focus and the mobile view', () => {
   const editor = (html: string) => (

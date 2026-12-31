@@ -1,39 +1,61 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../app/icons';
 import { useWallpaperOcclusion } from '../../app/wallpaperOcclusion';
 import { ownCancel } from '../../components/topLayer';
+import { PreviewProblem, type PreviewQuery } from './PreviewProblem';
 import { usePreviewRevision } from './usePreviewRevision';
 
 export function TemplateStudioPreview(props: {
   html: string | undefined;
-  unavailable?: boolean;
-  staleNotice?: string;
+  problem?: PreviewQuery;
+  updating?: boolean;
+  statusRef?: RefObject<HTMLElement | null>;
   title: string;
   episodeId: string | undefined;
 }) {
   const { t } = useTranslation();
   const fullPreviewRef = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [fullPreview, setFullPreview] = useState(false);
   const revision = usePreviewRevision(props.html);
-  const previewLabel =
-    props.html && (props.staleNotice || props.unavailable)
+  const { problem } = props;
+  const previewLabel = !props.html
+    ? t('reader.previewTitle')
+    : props.updating || problem
       ? t('reader.studio.previousPreview')
       : t('reader.studio.livePreview');
-  useWallpaperOcclusion(fullPreview && !!props.html);
-  useEffect(() => {
+  useWallpaperOcclusion(fullPreview);
+  useLayoutEffect(() => {
     const d = fullPreviewRef.current;
-    if (!d) return;
-    if (fullPreview && props.html && !d.open) {
+    if (!fullPreview || !d) return;
+    if (!d.open) {
       if (d.showModal) d.showModal();
       else d.setAttribute('open', '');
     }
-    if (!fullPreview && d.open) {
-      if (typeof d.close === 'function') d.close();
-      else d.removeAttribute('open');
-    }
-  }, [fullPreview, props.html]);
+    // A failed update can remove the focused frame, and reconnecting can remove Retry.
+    if (!d.contains(document.activeElement)) stage.current?.focus({ preventScroll: true });
+  }, [fullPreview, revision, problem?.error, problem?.isFetching, problem?.isPaused]);
+
+  const close = () => {
+    const d = fullPreviewRef.current;
+    if (!d?.open) return;
+    if (typeof d.close === 'function') d.close();
+    else d.removeAttribute('open');
+    setFullPreview(false);
+    // A failed query drops its placeholder HTML and disables the opener.
+    const target = opener.current?.disabled ? props.statusRef?.current : opener.current;
+    target?.focus({ preventScroll: true });
+  };
+  const status = problem ? (
+    <PreviewProblem query={problem} focusTarget={stage} />
+  ) : props.updating ? (
+    t('reader.templatePreview.updating')
+  ) : !props.html ? (
+    t('reader.templatePreview.loading')
+  ) : null;
   return (
     <>
       <section className="template-preview-pane">
@@ -42,6 +64,7 @@ export function TemplateStudioPreview(props: {
           <span>{previewLabel}</span>
           <span className="spacer" />
           <button
+            ref={opener}
             type="button"
             className="ibtn"
             title={t('reader.studio.readFullscreen')}
@@ -77,7 +100,7 @@ export function TemplateStudioPreview(props: {
             />
           ) : (
             <p className="help">
-              {props.unavailable
+              {problem
                 ? t('reader.previewUnavailable')
                 : props.episodeId
                   ? t('reader.previewing')
@@ -93,7 +116,7 @@ export function TemplateStudioPreview(props: {
         onCancel={(event) => {
           if (!ownCancel(event)) return;
           event.preventDefault();
-          setFullPreview(false);
+          close();
         }}
       >
         <header className="album-preview-head">
@@ -105,18 +128,21 @@ export function TemplateStudioPreview(props: {
             type="button"
             className="ibtn"
             aria-label={t('reader.studio.closePreview')}
-            onClick={() => setFullPreview(false)}
+            onClick={close}
           >
             <Icon name="close" />
           </button>
         </header>
-        <div className="album-preview-body">
-          {fullPreview && props.html && props.staleNotice && (
-            <p className="album-preview-status" role="status">
-              {props.staleNotice}
+        <div className="album-preview-body" ref={stage} tabIndex={-1}>
+          {fullPreview && status && (
+            <p
+              className="album-preview-status"
+              role={problem?.error && !problem.isPaused && !problem.isFetching ? 'alert' : 'status'}
+            >
+              {status}
             </p>
           )}
-          {fullPreview && props.html ? (
+          {fullPreview && props.html && (
             <iframe
               key={revision}
               className="album-preview-frame"
@@ -124,10 +150,6 @@ export function TemplateStudioPreview(props: {
               sandbox="allow-scripts allow-popups"
               srcDoc={props.html}
             />
-          ) : (
-            <p className="album-preview-status" role="status">
-              {props.unavailable ? t('reader.previewUnavailable') : t('reader.studio.loading')}
-            </p>
           )}
         </div>
       </dialog>

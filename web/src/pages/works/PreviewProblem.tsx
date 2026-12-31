@@ -2,14 +2,16 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, isNetworkError } from '../../api/client';
 
+export type PreviewQuery = {
+  error: Error | null;
+  isPaused: boolean;
+  isFetching: boolean;
+  refetch: () => Promise<unknown>;
+};
+
 /** Preview requests are safe to retry. Keep template validation details actionable. */
 export function PreviewProblem(props: {
-  query: {
-    error: Error | null;
-    isPaused: boolean;
-    isFetching: boolean;
-    refetch: () => Promise<unknown>;
-  };
+  query: PreviewQuery;
   focusTarget: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();

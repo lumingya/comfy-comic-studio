@@ -1,5 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TemplateStudio } from './TemplateStudio';
 import { mockFetch } from '../../test/utils';
@@ -355,6 +356,9 @@ it('marks the old full-screen preview until reconnection renders the edited draf
   expect(full).toHaveTextContent(previous);
   expect(full).not.toHaveTextContent(live);
   expect(preview.getByRole('status')).toHaveTextContent(paused);
+  expect(preview.queryByRole('button', { name: i18n.t('reader.retryPreview') })).toBeNull();
+  const close = preview.getByLabelText(i18n.t('reader.studio.closePreview'));
+  close.focus();
 
   await act(async () => onlineManager.setOnline(true));
   await waitFor(() => expect(previews).toBe(2));
@@ -370,11 +374,102 @@ it('marks the old full-screen preview until reconnection renders the edited draf
     '<p>Edited</p>',
   );
   expect(screen.getByTitle(live)).toHaveAttribute('srcdoc', '<p>Edited</p>');
+  expect(previews).toBe(2);
   expect(calls.filter((call) => call.url === '/api/album-templates')).toHaveLength(1);
-  fireEvent.click(preview.getByLabelText(i18n.t('reader.studio.closePreview')));
+  expect(close).toHaveFocus();
+  fireEvent.click(close);
+  expect(screen.getByLabelText(i18n.t('reader.studio.readFullscreen'))).toHaveFocus();
   expect(screen.getByRole('alert')).toHaveTextContent(warning);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('reader.studio.revert') }));
   expect(screen.queryByText(warning)).toBeNull();
+});
+
+it('retries the edited draft by keyboard inside the open trial after losing its placeholder', async () => {
+  const user = userEvent.setup();
+  const update = deferred<void>();
+  const retry = deferred<Response>();
+  let attempts = 0;
+  const calls = mockFetch({
+    'GET /api/album-templates/user-test': tpl,
+    'POST /api/export/album': async () => {
+      if (++attempts === 1) return new Response('<p>Previous</p>');
+      if (attempts === 2) {
+        await update.promise;
+        throw new TypeError('Failed to fetch');
+      }
+      if (attempts === 3) return new Response('{"detail":"试读繁忙"}', { status: 503 });
+      return retry.promise;
+    },
+  });
+  const onClose = vi.fn();
+  render(
+    <QueryClientProvider client={client()}>
+      <TemplateStudio
+        templates={[{ ...tpl, layout_name: 'gallery', source: 'user' }]}
+        initialId={tpl.id}
+        preview={{ episodeId: 'ep_1', lettered: false, captions: true }}
+        onSaved={() => {}}
+        onClose={onClose}
+      />
+    </QueryClientProvider>,
+  );
+  const studio = document.querySelector<HTMLDialogElement>('.template-dialog')!;
+  studio.open = true;
+  await screen.findByTitle(i18n.t('reader.studio.livePreview'));
+  const title = document.getElementById('et-title')!;
+  fireEvent.change(title, { target: { value: 'Edited' } });
+  await screen.findByTitle(i18n.t('reader.studio.previousPreview'));
+  const opener = screen.getByLabelText(i18n.t('reader.studio.readFullscreen'));
+  await user.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'Edited' });
+  const trial = within(dialog);
+  const stage = dialog.querySelector('.album-preview-body');
+  const frameTitle = i18n.t('reader.studio.previewTitle');
+  const retryName = i18n.t('reader.retryPreview');
+  const updating = i18n.t('reader.templatePreview.updating');
+  expect(trial.getByRole('status')).toHaveTextContent(updating);
+  trial.getByTitle(frameTitle).focus();
+  await act(async () => update.resolve());
+  expect(await trial.findByRole('alert')).toHaveTextContent(i18n.t('reader.previewDisconnected'));
+  expect(dialog).not.toHaveTextContent('Failed to fetch');
+  expect(trial.queryByTitle(frameTitle)).toBeNull();
+  expect(stage).toHaveFocus();
+  await user.tab();
+  expect(trial.getByRole('button', { name: retryName })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await trial.findByText(/试读繁忙/);
+  expect(stage).toHaveFocus();
+  await user.tab();
+  expect(trial.getByRole('button', { name: retryName })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(await trial.findByRole('status')).toHaveTextContent(updating);
+  expect(trial.getByTitle(frameTitle)).toHaveAttribute('srcdoc', '<p>Previous</p>');
+  expect(trial.queryByRole('button', { name: retryName })).toBeNull();
+  await act(async () => retry.resolve(new Response('<p>Edited</p>')));
+  await waitFor(() =>
+    expect(trial.getByTitle(frameTitle)).toHaveAttribute('srcdoc', '<p>Edited</p>'),
+  );
+  expect(trial.queryByRole('status')).toBeNull();
+  expect(trial.queryByRole('alert')).toBeNull();
+  expect(dialog).toHaveAttribute('open');
+  expect(stage).toHaveFocus();
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(dialog).not.toHaveAttribute('open');
+  expect(studio.open).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(opener).toHaveFocus();
+  expect(title).toHaveValue('Edited');
+  expect(document.getElementById('template-save-status')).toHaveTextContent(
+    i18n.t('reader.studio.unsaved'),
+  );
+  const posts = calls.filter((call) => call.method === 'POST');
+  expect(posts).toHaveLength(4);
+  expect(posts[1]).toMatchObject({
+    url: '/api/export/album',
+    body: { template: { title: 'Edited' }, include_source_data: false, image_profile: 'preview' },
+  });
+  expect(posts[2]).toEqual(posts[1]);
+  expect(posts[3]).toEqual(posts[1]);
 });
 
 it('retries the current draft preview without saving or losing the edits', async () => {
