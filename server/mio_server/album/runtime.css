@@ -294,10 +294,15 @@ body[data-mio-paged][data-mio-direction] .zine [data-cc-frame]:nth-child(n) {
 body[data-mio-paged][data-mio-direction="rtl"] [data-cc-pages] {
   direction: rtl;
 }
-html:has(body[data-mio-direction]) {
+/* The shared reader handles swipes in scrolling and paged views alike. */
+:where(html:has(body > .mio-controls)) {
   overscroll-behavior-x: contain;
 }
-body[data-mio-paged][data-mio-direction] [data-cc-pages] {
+/* Pages may be display: contents. The lightbox viewport is its own scroll
+   container and needs native panning on both axes when magnified. */
+:where([data-cc-book]),
+:where(.cc-lightbox:not(:has([data-zoomed]))),
+:where(.cc-lightbox-viewport:not([data-zoomed])) {
   touch-action: pan-y pinch-zoom;
 }
 body[data-mio-direction] [data-mio-enter][data-mio-turn="left"] {
