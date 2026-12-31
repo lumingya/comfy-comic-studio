@@ -10,9 +10,17 @@
   outline: 1px dashed var(--muted);
   outline-offset: 5px;
 }
-#gallery-results .shelf-item:not(.is-selected) .shelf-cover:focus-visible {
+#gallery-results .shelf-item .shelf-cover:focus-visible {
   outline: 2px dashed var(--text);
   outline-offset: 3px;
+  scroll-margin-block: 8px;
+}
+/* Leave the outline free to show keyboard focus, even inside a selected range. */
+#gallery-results .shelf-item.is-selected .shelf-cover:focus-visible {
+  outline-offset: 6px;
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 5px var(--accent);
 }
 /* Only the current card offers a Tab stop, without covering the artwork during selection. */
 #gallery-results .shelf-item:not(:focus-within) .shelf-selection-jump,
