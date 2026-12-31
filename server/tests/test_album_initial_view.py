@@ -64,15 +64,10 @@ class InitialViewTests(unittest.TestCase):
         self.assertIn("<figcaption data-cc-caption>海风", document)
         self.assertEqual(document.count("<figcaption data-cc-caption></figcaption>"), 2)
 
-        # Changing the active spread or hiding its text must release the full image area.
+        # The heading and controls keep their space across turns and text toggles.
         styles = re.findall(r"<style>(.*?)</style>", document, re.S)
         css = re.sub(r"\s+", " ", " ".join(styles))
-        scope = (
-            "@media screen { body:not([data-mio-immersive]) "
-            "[data-cc-book][data-mio-fit-viewport]:has( > [data-cc-pages] "
-            "> [data-cc-frame]:not([hidden]) "
-            "> img + figcaption[data-cc-caption]:not(:empty) )"
-        )
+        scope = "@media screen { [data-cc-book][data-mio-fit-viewport]"
         block = re.search(re.escape(scope) + r" \{((?:[^{}]|\{[^{}]*\})*)\}", css)
         self.assertIsNotNone(block)
         rules = block[1]
@@ -85,7 +80,9 @@ class InitialViewTests(unittest.TestCase):
         self.assertIn("bottom: var(--mio-controls-bottom)", css)
         self.assertNotIn("data-idle", rules)
         self.assertRegex(rules, r"> img \{[^}]*height: auto;[^}]*min-height: 0;")
-        self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*max-height: \d+%;[^}]*overflow: auto;")
+        self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*max-height: 60%;[^}]*overflow: auto;")
+        self.assertRegex(rules, r"figcaption[^{}]*:empty \{ display: none;")
+        self.assertRegex(rules, r"figcaption[^{}]*\{[^}]*line-height: 1\.5;")
         self.assertIn("overflow-wrap: anywhere", rules)
         script = re.sub(r"\s+", " ", document.split("<script nonce=", 1)[1])
         self.assertRegex(
@@ -95,6 +92,18 @@ class InitialViewTests(unittest.TestCase):
         )
         observer = script.split("new ResizeObserver(", 1)[1].split(".observe(controls)", 1)[0]
         self.assertNotRegex(observer, r"scrollTo|reframe\(|go\(")
+
+    def test_text_free_spread_measures_controls_without_an_immersive_toggle(self):
+        document = render_album(
+            FIT, [Book("海边", [Frame("")])], AlbumOptions(initial_view="single")
+        )
+        script = re.sub(r"//[^\n]*", "", document.split("<script nonce=", 1)[1])
+        self.assertIn(
+            "body.append(ambient, controls, tray); "
+            "if (window.ResizeObserver && books.some((entry) => entry.fitViewport)) { "
+            "new ResizeObserver(",
+            re.sub(r"\s+", " ", script),
+        )
 
     def test_flow_reserves_one_screen_per_frame_including_each_book_heading(self):
         books = [

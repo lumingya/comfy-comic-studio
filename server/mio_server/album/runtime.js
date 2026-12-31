@@ -203,15 +203,6 @@
       : "隐藏阅读器叠加的文字，保留画内文字";
     immerse.setAttribute("aria-pressed", "false");
     controls.append(immerse);
-    // A wrapped toolbar can take two rows. Its box stays put while it fades.
-    if (window.ResizeObserver && books.some((entry) => entry.fitViewport)) {
-      new ResizeObserver(() => {
-        body.style.setProperty(
-          "--mio-controls-height",
-          controls.offsetHeight + "px",
-        );
-      }).observe(controls);
-    }
   }
   if (directionControl) controls.append(directionControl);
   const fullscreenAvailable = () =>
@@ -231,6 +222,16 @@
   trayHeader.append(trayClose);
   tray.append(trayHeader, thumbnails);
   body.append(ambient, controls, tray);
+  // Even a text-free spread shares its screen with the wrapping toolbar.
+  // Its box stays put while it fades.
+  if (window.ResizeObserver && books.some((entry) => entry.fitViewport)) {
+    new ResizeObserver(() => {
+      body.style.setProperty(
+        "--mio-controls-height",
+        controls.offsetHeight + "px",
+      );
+    }).observe(controls);
+  }
 
   function spread() {
     const entry = frames[current].entry;

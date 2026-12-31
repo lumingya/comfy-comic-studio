@@ -209,15 +209,10 @@ body[data-mio-paged] [data-cc-pages] {
 body[data-mio-paged] [data-cc-frame] {
   min-width: 0;
 }
-/* Authors can share a viewport between a heading, the artwork and its text.
-   Leave text-free spreads at the author's full size. */
+/* On opted-in books the heading and toolbar stay put across text toggles
+   and turns. Empty captions give their space back to the artwork. */
 @media screen {
-  body:not([data-mio-immersive])
-    [data-cc-book][data-mio-fit-viewport]:has(
-      > [data-cc-pages]
-        > [data-cc-frame]:not([hidden])
-        > img + figcaption[data-cc-caption]:not(:empty)
-    ) {
+  [data-cc-book][data-mio-fit-viewport] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -261,13 +256,17 @@ body[data-mio-paged] [data-cc-frame] {
     }
     & [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]) {
       flex: none;
-      max-height: 40%;
+      max-height: 60%;
       overflow: auto;
       overflow-wrap: anywhere;
     }
+    & [data-cc-frame] > :is(figcaption[data-cc-caption], [data-cc-prompt]):empty {
+      display: none;
+    }
     & [data-cc-frame] > figcaption[data-cc-caption] {
       white-space: pre-line;
-      padding-block: 8px 0;
+      line-height: 1.5;
+      padding: 6px min(2vw, 12px) 0;
     }
     & [data-cc-frame] > [data-cc-prompt] {
       margin-block: 8px 0;
